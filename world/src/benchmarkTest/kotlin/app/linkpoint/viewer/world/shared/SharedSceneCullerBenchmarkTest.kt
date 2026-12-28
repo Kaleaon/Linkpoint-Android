@@ -92,15 +92,36 @@ class SharedSceneCullerBenchmarkTest {
         }
 
         val poseCount = 8
-        val cullers = List(poseCount) { idx ->
+        val poses = List(poseCount) { idx ->
             val angle = (idx * 2.0 * Math.PI / poseCount).toFloat()
             val eye = Vec3(128f, 128f, 27f)
             val center = Vec3(eye.x + cos(angle) * 32f, eye.y + sin(angle) * 32f, 25f)
+            CameraPose(eye = eye, center = center, up = Vec3(0f, 0f, 1f), fovYDegrees = 60f)
+        }
+        val cullers = List(poseCount) { idx ->
             FrustumCuller.fromCamera(
-                CameraPose(eye = eye, center = center, up = Vec3(0f, 0f, 1f), fovYDegrees = 60f),
+                poses[idx],
                 aspect = 16f / 9f,
                 near = 0.1f,
                 far = 192f,
+            )
+        }
+        val occlusionConfigs = List(poseCount) { idx ->
+            val vp = FloatArray(16)
+            assertTrue(
+                "Expected valid view-projection matrix for camera pose $idx",
+                OcclusionViewProj.buildFromCamera(
+                    pose = poses[idx],
+                    aspect = 16f / 9f,
+                    near = 0.1f,
+                    far = 192f,
+                    outMatrix = vp,
+                ),
+            )
+            OcclusionCullingConfig(
+                enabled = true,
+                viewProj = vp,
+                backend = KotlinSoftwareOcclusionRasterizer,
             )
         }
         val filter = RenderDebugFilter()
@@ -225,6 +246,79 @@ class SharedSceneCullerBenchmarkTest {
             budgetSamplesNs[s] = (System.nanoTime() - t1) / budgetBatch
         }
 
+        val occlusionScratch = SharedSceneCuller.Scratch()
+        val occlusionWarmupRounds = 24
+        repeat(occlusionWarmupRounds) { w ->
+            val poseIdx = w % poseCount
+            val res = SharedSceneCuller.collectCandidates(
+                all = allObjects,
+                scene = scene,
+                camX = 128f,
+                camY = 128f,
+                camZ = 27f,
+                drawDistanceMeters = 128f,
+                culler = cullers[poseIdx],
+                filter = filter,
+                selfLocalId = selfLocalId,
+                isMouselook = false,
+                waterHiddenLocalIds = waterHidden,
+                isJellyDolled = { false },
+                selfAvatarId = selfAvatarId,
+                minScreenSizePx = 4f,
+                viewportHeightPx = 1080,
+                fovYDegrees = 60f,
+                priorVisibleLocalIds = priorVisible,
+                scratch = occlusionScratch,
+                occlusionConfig = occlusionConfigs[poseIdx],
+            )
+            blackhole.consume(res.candidates.size)
+            blackhole.consume(res.occludedCount)
+            blackhole.consume(res.pendingOcclusionCount)
+        }
+
+        val occlusionBatch = 4
+        val occlusionSamplesNs = LongArray(samples)
+        var totalOcclusionActivity = 0L
+        for (s in 0 until samples) {
+            val poseIdx = s % poseCount
+            val culler = cullers[poseIdx]
+            val occConfig = occlusionConfigs[poseIdx]
+            val t2 = System.nanoTime()
+            repeat(occlusionBatch) {
+                val res = SharedSceneCuller.collectCandidates(
+                    all = allObjects,
+                    scene = scene,
+                    camX = 128f,
+                    camY = 128f,
+                    camZ = 27f,
+                    drawDistanceMeters = 128f,
+                    culler = culler,
+                    filter = filter,
+                    selfLocalId = selfLocalId,
+                    isMouselook = false,
+                    waterHiddenLocalIds = waterHidden,
+                    isJellyDolled = { false },
+                    selfAvatarId = selfAvatarId,
+                    minScreenSizePx = 4f,
+                    viewportHeightPx = 1080,
+                    fovYDegrees = 60f,
+                    priorVisibleLocalIds = priorVisible,
+                    scratch = occlusionScratch,
+                    occlusionConfig = occConfig,
+                )
+                totalOcclusionActivity += res.occludedCount.toLong() + res.pendingOcclusionCount.toLong()
+                blackhole.consume(res.candidates.size)
+                blackhole.consume(res.culledCount)
+                blackhole.consume(res.occludedCount)
+            }
+            occlusionSamplesNs[s] = (System.nanoTime() - t2) / occlusionBatch
+        }
+
+        assertTrue(
+            "Expected Kotlin software occlusion pass to evaluate occlusion on benchmark scene",
+            totalOcclusionActivity > 0L,
+        )
+
         val flushedBlackhole = blackhole.flush()
         assertTrue("Expected blackhole to consume culling results", blackhole.consumedCount > 0L)
         assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
@@ -241,6 +335,12 @@ class SharedSceneCullerBenchmarkTest {
             samplesNanos = budgetSamplesNs,
             unit = "us/pass",
             scaleDivisor = 1_000.0,
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "SharedSceneCullerBenchmarkTest",
+            metric = "collect_candidates_1650_objs_kotlin_occlusion",
+            samplesNanos = occlusionSamplesNs,
+            unit = "ms",
         )
     }
 }

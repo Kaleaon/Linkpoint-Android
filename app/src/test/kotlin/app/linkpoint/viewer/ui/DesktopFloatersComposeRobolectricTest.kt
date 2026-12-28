@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -17,16 +18,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
@@ -45,6 +52,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.audioClickable
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -56,6 +64,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import android.view.PointerIcon as AndroidPointerIcon
 
 /**
  * Canonical 1440x900 desktop floater geometry and viewport-bounds tests covering all 20 floaters
@@ -356,9 +366,17 @@ class DesktopFloatersComposeRobolectricTest {
 
     @Test
     fun rightDockedFloaterRegistersSystemGestureExclusionScopedToResizeHandle() {
-        for (panelId in CANONICAL_FLOATER_IDS) {
+        for (panelId in host.layoutState.value.panels.keys) {
             host.closeLayoutPanel(panelId)
+            if (host.layoutState.value.panels[panelId]?.open == true) {
+                host.minimiseLayoutPanel(panelId)
+            }
         }
+        // Chat is permanent chrome: closeLayoutPanel deliberately leaves it open.
+        // Minimise it so only inventory contributes a visible resize handle.
+        assertTrue(host.layoutState.value.panels.getValue("chat").open)
+        host.minimiseLayoutPanel("chat")
+        assertTrue(host.layoutState.value.panels.getValue("chat").minimised)
         // Dock inventory flush against the right edge of the 1440x900 viewport.
         host.floatLayoutPanel("inventory", LpRect(xDp = 1094, yDp = 48, widthDp = 346, heightDp = 400))
 
@@ -385,6 +403,7 @@ class DesktopFloatersComposeRobolectricTest {
         val view = requireNotNull(hostView)
         val density = composeRule.density.density
         val floaterBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("floater_resize_chat").assertDoesNotExist()
         val resizeNode = composeRule.onNodeWithTag("floater_resize_inventory")
         val _ = resizeNode.assertIsDisplayed()
         val resizeBounds = resizeNode.getUnclippedBoundsInRoot()
@@ -582,6 +601,131 @@ class DesktopFloatersComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("stateful_input_search").assertTextEquals("music clubs")
         assertEquals(teleportIndexBeforeZen, requireNotNull(latestListStates["teleport"]).firstVisibleItemIndex)
         assertEquals(searchIndexBeforeZen, requireNotNull(latestListStates["search"]).firstVisibleItemIndex)
+    }
+
+    @Test
+    fun zenModeRoundTripKeepsDesktopFloatersHostMountedForwardsZenToWorldViewportAndPreservesSaveableState() {
+        closeAllCanonicalFloaters()
+        host.floatLayoutPanel("teleport", LpRect(xDp = 60, yDp = 60, widthDp = 420, heightDp = 400))
+
+        val activeCompositions = mutableMapOf<String, Int>()
+        val latestListStates = mutableMapOf<String, LazyListState>()
+        var hostMountCount = 0
+        var hostDisposeCount = 0
+        var latestWorldViewportZen: Boolean? = null
+        var isZen by mutableStateOf(false)
+        var desktopMoreModalOpen by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                val useDesktopFloaters = shouldUseDesktopFloaters(
+                    destination = NavDestination.WORLD,
+                    pocketModeEnabled = false,
+                    splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                )
+                if (useDesktopFloaters) {
+                    DisposableEffect(Unit) {
+                        hostMountCount++
+                        onDispose { hostDisposeCount++ }
+                    }
+                    val showDesktopMoreModal = shouldShowDesktopMoreModal(
+                        desktopMoreModalOpen = desktopMoreModalOpen,
+                        isZen = isZen,
+                    )
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, viewportIsZen, _, _ ->
+                            latestWorldViewportZen = viewportIsZen
+                            Box(Modifier.fillMaxSize().testTag("fake_world_viewport")) {
+                                if (!viewportIsZen) {
+                                    Text(
+                                        text = "HUD Chrome",
+                                        modifier = Modifier.testTag("fake_world_hud_chrome"),
+                                    )
+                                }
+                            }
+                        },
+                        activeModalTitle = if (showDesktopMoreModal) "More" else null,
+                        onDismissModal = if (showDesktopMoreModal) ({ desktopMoreModalOpen = false }) else null,
+                        modalContent = if (showDesktopMoreModal) {
+                            {
+                                Text(
+                                    text = "More Modal Body",
+                                    modifier = Modifier.testTag("fake_desktop_more_modal"),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        panelContentOverride = { panelId ->
+                            StatefulTestFloaterBody(
+                                panelId = panelId,
+                                activeCompositions = activeCompositions,
+                                latestListStates = latestListStates,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, hostMountCount)
+        assertEquals(0, hostDisposeCount)
+        assertEquals(false, latestWorldViewportZen)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fake_world_hud_chrome").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fake_desktop_more_modal").assertIsDisplayed()
+
+        // Dismiss modal momentarily to interact with the floater, then re-open modal before Zen toggle.
+        composeRule.runOnIdle { desktopMoreModalOpen = false }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("stateful_input_teleport").performTextInput("Ahern/128/128/24")
+        val _ = composeRule.onNodeWithTag("stateful_list_teleport").performScrollToIndex(12)
+        composeRule.waitForIdle()
+        val scrollIndexBeforeZen = requireNotNull(latestListStates["teleport"]).firstVisibleItemIndex
+
+        composeRule.runOnIdle { desktopMoreModalOpen = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("fake_desktop_more_modal").assertIsDisplayed()
+
+        // Enable Zen mode: DesktopFloatersHost stays mounted, worldViewport receives isZen = true,
+        // HUD chrome, floaters, and desktop modal overlay are all hidden.
+        composeRule.runOnIdle {
+            isZen = true
+            val _ = host.layoutPackController.setZen(true)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, hostMountCount)
+        assertEquals(0, hostDisposeCount)
+        assertEquals(true, latestWorldViewportZen)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        composeRule.onNodeWithTag("fake_world_hud_chrome").assertDoesNotExist()
+        composeRule.onNodeWithTag("fake_desktop_more_modal").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_teleport").assertDoesNotExist()
+        assertEquals(0, activeCompositions["teleport"])
+
+        // Disable Zen mode: HUD chrome and floater return with exact rememberSaveable state intact.
+        composeRule.runOnIdle {
+            isZen = false
+            desktopMoreModalOpen = false
+            val _ = host.layoutPackController.setZen(false)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, hostMountCount)
+        assertEquals(0, hostDisposeCount)
+        assertEquals(false, latestWorldViewportZen)
+        val _ = composeRule.onNodeWithTag("fake_world_hud_chrome").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stateful_input_teleport").assertTextEquals("Ahern/128/128/24")
+        assertEquals(scrollIndexBeforeZen, requireNotNull(latestListStates["teleport"]).firstVisibleItemIndex)
     }
 
     @Test
@@ -810,6 +954,780 @@ class DesktopFloatersComposeRobolectricTest {
                 .not(),
         )
     }
+
+    @Test
+    fun rapidMultiEventTitlebarDragAndResizePreserveCumulativeDeltasWithoutRecomposition() {
+        val initialRect = LpRect(xDp = 120, yDp = 120, widthDp = 360, heightDp = 280)
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        val emittedMoves = mutableListOf<LpRect>()
+        val emittedResizes = mutableListOf<LpRect>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Intentionally keep `rect` static (never updating Compose state mid-gesture)
+                    // to verify that rapid pointer events accumulate on gesture-local `runningRect`
+                    // rather than overwriting each other against a stale `currentRect`.
+                    FloaterWindowFrame(
+                        panelId = "rapid",
+                        title = "Rapid",
+                        rect = initialRect,
+                        viewport = viewport,
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onTransientRectChange = { updated ->
+                            if (updated.widthDp != initialRect.widthDp || updated.heightDp != initialRect.heightDp) {
+                                emittedResizes += updated
+                            } else {
+                                emittedMoves += updated
+                            }
+                        },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        val step1 = Offset(30f * density, 20f * density)
+        val step2 = Offset(25f * density, 15f * density)
+        val step3 = Offset(20f * density, 10f * density)
+        val expectedMoveDx = ((step1.x + step2.x + step3.x) / density).roundToInt()
+        val expectedMoveDy = ((step1.y + step2.y + step3.y) / density).roundToInt()
+
+        composeRule.onNodeWithTag("floater_titlebar_rapid").performTouchInput {
+            down(center)
+            moveBy(step1)
+            moveBy(step2)
+            moveBy(step3)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Expected multiple transient move updates", emittedMoves.size >= 3)
+        val finalMoved = emittedMoves.last()
+        assertEquals(initialRect.xDp + expectedMoveDx, finalMoved.xDp)
+        assertEquals(initialRect.yDp + expectedMoveDy, finalMoved.yDp)
+
+        composeRule.onNodeWithTag("floater_resize_rapid").performTouchInput {
+            down(center)
+            moveBy(step1)
+            moveBy(step2)
+            moveBy(step3)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Expected multiple transient resize updates", emittedResizes.size >= 2)
+        val finalResized = emittedResizes.last()
+        // detectDragGestures consumes touchSlop on the first move; subsequent step2 + step3 must
+        // both accumulate rather than losing step2 against stale currentRect.
+        val minAdditionalW = ((step2.x + step3.x) / density).roundToInt()
+        val minAdditionalH = ((step2.y + step3.y) / density).roundToInt()
+        assertTrue(
+            "Expected cumulative width growth >= $minAdditionalW dp, got ${finalResized.widthDp - initialRect.widthDp}",
+            finalResized.widthDp >= initialRect.widthDp + minAdditionalW,
+        )
+        assertTrue(
+            "Expected cumulative height growth >= $minAdditionalH dp, got ${finalResized.heightDp - initialRect.heightDp}",
+            finalResized.heightDp >= initialRect.heightDp + minAdditionalH,
+        )
+    }
+
+    @Test
+    fun bottomRightBodyButtonReceivesClickWithoutResizeHandleInterception() {
+        closeAllCanonicalFloaters()
+        val initialRect = LpRect(xDp = 120, yDp = 100, widthDp = 400, heightDp = 320)
+        host.floatLayoutPanel("inventory", initialRect)
+        var bodyButtonClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(48.dp)
+                                    .audioClickable(role = Role.Button) {
+                                        bodyButtonClicks += 1
+                                    }
+                                    .testTag("bottom_right_body_action_$panelId"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("OK")
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("bottom_right_body_action_inventory").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Bottom-right body button should receive click", 1, bodyButtonClicks)
+        assertEquals(initialRect, host.layoutState.value.panels["inventory"]!!.floatRectDp)
+    }
+
+    @Test
+    fun perimeterEdgeAndCornerHandlesResizeWithoutOppositeEdgeDriftAtMinimumSize() {
+        closeAllCanonicalFloaters()
+        val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 320, heightDp = 220)
+        host.floatLayoutPanel("inventory", startRect)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+
+        // Right edge grows width while anchoring left edge.
+        composeRule.onNodeWithTag("floater_resize_right_inventory").performTouchInput {
+            down(center)
+            moveBy(Offset(24f * density, 0f))
+            moveBy(Offset(40f * density, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterRight = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertEquals("Right edge resize must anchor xDp", startRect.xDp, afterRight.xDp)
+        assertTrue("Right edge resize must grow widthDp", afterRight.widthDp > startRect.widthDp)
+
+        // Bottom edge grows height while anchoring top edge.
+        composeRule.onNodeWithTag("floater_resize_bottom_inventory").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 24f * density))
+            moveBy(Offset(0f, 40f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterBottom = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertEquals("Bottom edge resize must anchor yDp", afterRight.yDp, afterBottom.yDp)
+        assertTrue("Bottom edge resize must grow heightDp", afterBottom.heightDp > afterRight.heightDp)
+
+        // Left edge shrink past MIN_FLOATER_WIDTH_DP must anchor right edge without drift.
+        val rightEdgeBeforeLeft = afterBottom.xDp + afterBottom.widthDp
+        composeRule.onNodeWithTag("floater_resize_left_inventory").performTouchInput {
+            down(center)
+            moveBy(Offset(24f * density, 0f))
+            moveBy(Offset(400f * density, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterLeftShrink = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertEquals(LayoutPackStateController.MIN_FLOATER_WIDTH_DP, afterLeftShrink.widthDp)
+        assertEquals(
+            "Left edge shrink must anchor right edge at minimum width",
+            rightEdgeBeforeLeft,
+            afterLeftShrink.xDp + afterLeftShrink.widthDp,
+        )
+
+        // Top edge shrink past MIN_FLOATER_HEIGHT_DP must anchor bottom edge without drift.
+        val bottomEdgeBeforeTop = afterLeftShrink.yDp + afterLeftShrink.heightDp
+        composeRule.onNodeWithTag("floater_resize_top_inventory").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 24f * density))
+            moveBy(Offset(0f, 400f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterTopShrink = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertEquals(LayoutPackStateController.MIN_FLOATER_HEIGHT_DP, afterTopShrink.heightDp)
+        assertEquals(
+            "Top edge shrink must anchor bottom edge at minimum height",
+            bottomEdgeBeforeTop,
+            afterTopShrink.yDp + afterTopShrink.heightDp,
+        )
+
+        // Top-left corner expands west & north while anchoring bottom-right corner.
+        val rightEdgeBeforeTopLeft = afterTopShrink.xDp + afterTopShrink.widthDp
+        val bottomEdgeBeforeTopLeft = afterTopShrink.yDp + afterTopShrink.heightDp
+        composeRule.onNodeWithTag("floater_resize_top_left_inventory").performTouchInput {
+            down(center)
+            moveBy(Offset(-24f * density, -24f * density))
+            moveBy(Offset(-40f * density, -40f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterTopLeft = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertTrue("Top-left resize must move xDp left", afterTopLeft.xDp < afterTopShrink.xDp)
+        assertTrue("Top-left resize must move yDp up", afterTopLeft.yDp < afterTopShrink.yDp)
+        assertEquals(rightEdgeBeforeTopLeft, afterTopLeft.xDp + afterTopLeft.widthDp)
+        assertEquals(bottomEdgeBeforeTopLeft, afterTopLeft.yDp + afterTopLeft.heightDp)
+    }
+
+    @Test
+    fun perimeterResizeLayerRegistersSingleSystemGestureExclusionOnBottomRightHandleOnly() {
+        var hostView: View? = null
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "excl",
+                        title = "Exclusion",
+                        rect = LpRect(xDp = 1094, yDp = 48, widthDp = 346, heightDp = 400),
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(hostView)
+        val density = composeRule.density.density
+        val resizeNode = composeRule.onNodeWithTag("floater_resize_excl")
+        val _ = resizeNode.assertIsDisplayed()
+        val resizeBounds = resizeNode.getUnclippedBoundsInRoot()
+
+        val exclusionRects = view.systemGestureExclusionRects
+        assertEquals(
+            "Only the compact bottom-right corner handle should register systemGestureExclusion",
+            1,
+            exclusionRects.size,
+        )
+        val rect = exclusionRects.single()
+        assertTrue(abs(rect.width() - resizeBounds.width.value * density) <= 2f)
+        assertTrue(abs(rect.height() - resizeBounds.height.value * density) <= 2f)
+        assertTrue(rect.height() / density <= 200f)
+    }
+
+    @Test
+    fun titlebarCloseButtonUpperCornersReceiveClicksInStandardAndMacAquaThemes() {
+        var standardCloseClicks = 0
+        var macAquaCloseClicks = 0
+        var standardRectChanges = 0
+        var macAquaRectChanges = 0
+
+        composeRule.setContent {
+            Box(modifier = Modifier.fillMaxSize()) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    FloaterWindowFrame(
+                        panelId = "std_close",
+                        title = "Standard",
+                        rect = LpRect(xDp = 80, yDp = 80, widthDp = 360, heightDp = 280),
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { standardRectChanges += 1 },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = { standardCloseClicks += 1 },
+                    ) {
+                        Text("Standard Body")
+                    }
+                }
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("mac_aqua"),
+                ) {
+                    FloaterWindowFrame(
+                        panelId = "aqua_close",
+                        title = "Mac Aqua",
+                        rect = LpRect(xDp = 520, yDp = 80, widthDp = 360, heightDp = 280),
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 2,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { macAquaRectChanges += 1 },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = { macAquaCloseClicks += 1 },
+                    ) {
+                        Text("Aqua Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        val insetPx = 2f * density
+
+        // Tap upper-right and upper-left corners of standard FloaterCaptionButton close target.
+        composeRule.onNodeWithTag("floater_close_std_close").performTouchInput {
+            click(Offset(right - insetPx, top + insetPx))
+        }
+        composeRule.onNodeWithTag("floater_close_std_close").performTouchInput {
+            click(Offset(left + insetPx, top + insetPx))
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Upper corners of standard floater close button must fire onClose without resize interception",
+            2,
+            standardCloseClicks,
+        )
+        assertEquals("Clicking standard close button corners must not trigger resize", 0, standardRectChanges)
+
+        // Tap upper-left and upper-right corners of Mac Aqua traffic-light close target.
+        composeRule.onNodeWithTag("floater_close_aqua_close").performTouchInput {
+            click(Offset(left + insetPx, top + insetPx))
+        }
+        composeRule.onNodeWithTag("floater_close_aqua_close").performTouchInput {
+            click(Offset(right - insetPx, top + insetPx))
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Upper corners of Mac Aqua floater close button must fire onClose without resize interception",
+            2,
+            macAquaCloseClicks,
+        )
+        assertEquals("Clicking Mac Aqua close button corners must not trigger resize", 0, macAquaRectChanges)
+    }
+
+    @Test
+    fun perimeterResizeHandlesMapAllEightEdgesToDirectionalPointerIcons() {
+        val expectedTypes = mapOf(
+            FloaterResizeEdge.LEFT to AndroidPointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW,
+            FloaterResizeEdge.RIGHT to AndroidPointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW,
+            FloaterResizeEdge.TOP to AndroidPointerIcon.TYPE_VERTICAL_DOUBLE_ARROW,
+            FloaterResizeEdge.BOTTOM to AndroidPointerIcon.TYPE_VERTICAL_DOUBLE_ARROW,
+            FloaterResizeEdge.TOP_LEFT to AndroidPointerIcon.TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW,
+            FloaterResizeEdge.BOTTOM_RIGHT to AndroidPointerIcon.TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW,
+            FloaterResizeEdge.TOP_RIGHT to AndroidPointerIcon.TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW,
+            FloaterResizeEdge.BOTTOM_LEFT to AndroidPointerIcon.TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW,
+        )
+        assertEquals(FloaterResizeEdge.entries.size, expectedTypes.size)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "cursors",
+                        title = "Cursors",
+                        rect = LpRect(xDp = 120, yDp = 100, widthDp = 360, heightDp = 280),
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (edge in FloaterResizeEdge.entries) {
+            val expectedType = requireNotNull(expectedTypes[edge])
+            assertEquals("FloaterResizeEdge.$edge pointerIconType mismatch", expectedType, edge.pointerIconType)
+            val tag = "${edge.testTagPrefix}cursors"
+            assertEquals(
+                "$tag must attach directional PointerIcon($expectedType)",
+                listOf(PointerIcon(expectedType)),
+                pointerHoverIconsForTag(tag),
+            )
+        }
+        assertEquals(
+            "Titlebar drag cursor must remain PointerIcon.Hand",
+            listOf(PointerIcon.Hand),
+            pointerHoverIconsForTag("floater_titlebar_cursors"),
+        )
+    }
+
+    @Test
+    fun flushViewportEdgeFloatersRemainResizableFromExposedInwardStraddlingLips() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        var currentRect by mutableStateOf(LpRect(xDp = 0, yDp = 0, widthDp = 360, heightDp = 280))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(DESKTOP_WIDTH_DP.dp, DESKTOP_HEIGHT_DP.dp)
+                        .clipToBounds()
+                        .testTag("clipped_viewport"),
+                ) {
+                    FloaterWindowFrame(
+                        panelId = "flush",
+                        title = "Flush",
+                        rect = currentRect,
+                        viewport = viewport,
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { currentRect = it },
+                        onTransientRectChange = { currentRect = it },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        val viewportNode = composeRule.onNodeWithTag("clipped_viewport")
+
+        // 1. Flush at x = 0, y = 0: drag inward LEFT lip (x = 2dp, mid-height) rightward.
+        viewportNode.performTouchInput {
+            down(Offset(2f * density, 140f * density))
+            moveBy(Offset(24f * density, 0f))
+            moveBy(Offset(40f * density, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Flush LEFT inward lip must shrink width by moving xDp right", currentRect.xDp > 0)
+        assertEquals("Flush LEFT resize must anchor right edge", 360, currentRect.xDp + currentRect.widthDp)
+
+        // 2. Flush at y = 0: drag inward TOP lip (center X, y = 1dp) downward.
+        val topAnchorBottom = currentRect.yDp + currentRect.heightDp
+        viewportNode.performTouchInput {
+            down(Offset((currentRect.xDp + currentRect.widthDp / 2f) * density, 1f * density))
+            moveBy(Offset(0f, 24f * density))
+            moveBy(Offset(0f, 40f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Flush TOP inward lip must shrink height by moving yDp down", currentRect.yDp > 0)
+        assertEquals("Flush TOP resize must anchor bottom edge", topAnchorBottom, currentRect.yDp + currentRect.heightDp)
+
+        // 3. Flush at x = 0, y = 0: drag inward TOP_LEFT top lip (x = 4dp, y = 1dp) down-right.
+        composeRule.runOnIdle {
+            currentRect = LpRect(xDp = 0, yDp = 0, widthDp = 360, heightDp = 280)
+        }
+        composeRule.waitForIdle()
+        viewportNode.performTouchInput {
+            down(Offset(4f * density, 1f * density))
+            moveBy(Offset(24f * density, 24f * density))
+            moveBy(Offset(32f * density, 32f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Flush TOP_LEFT top lip must move xDp right", currentRect.xDp > 0)
+        assertTrue("Flush TOP_LEFT top lip must move yDp down", currentRect.yDp > 0)
+        assertEquals(360, currentRect.xDp + currentRect.widthDp)
+        assertEquals(280, currentRect.yDp + currentRect.heightDp)
+
+        // 4. Flush at x = 0, y = 0: drag inward TOP_LEFT side arm (x = 2dp, y = 8dp) down-right.
+        composeRule.runOnIdle {
+            currentRect = LpRect(xDp = 0, yDp = 0, widthDp = 360, heightDp = 280)
+        }
+        composeRule.waitForIdle()
+        viewportNode.performTouchInput {
+            down(Offset(2f * density, 8f * density))
+            moveBy(Offset(24f * density, 24f * density))
+            moveBy(Offset(32f * density, 32f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Flush TOP_LEFT side arm must move xDp right", currentRect.xDp > 0)
+        assertTrue("Flush TOP_LEFT side arm must move yDp down", currentRect.yDp > 0)
+        assertEquals(360, currentRect.xDp + currentRect.widthDp)
+        assertEquals(280, currentRect.yDp + currentRect.heightDp)
+
+        // 5. Flush at right = viewport.width, bottom = viewport.height: drag RIGHT, BOTTOM, and BOTTOM_RIGHT.
+        val dockedRightX = DESKTOP_WIDTH_DP - 360
+        val dockedBottomY = DESKTOP_HEIGHT_DP - 280
+        composeRule.runOnIdle {
+            currentRect = LpRect(xDp = dockedRightX, yDp = dockedBottomY, widthDp = 360, heightDp = 280)
+        }
+        composeRule.waitForIdle()
+
+        // RIGHT inward lip (x = viewport.width - 2dp, mid-height) dragged left.
+        viewportNode.performTouchInput {
+            down(Offset((DESKTOP_WIDTH_DP - 2f) * density, (dockedBottomY + 140f) * density))
+            moveBy(Offset(-24f * density, 0f))
+            moveBy(Offset(-40f * density, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals("Flush RIGHT resize must anchor xDp", dockedRightX, currentRect.xDp)
+        assertTrue("Flush RIGHT inward lip must shrink widthDp", currentRect.widthDp < 360)
+
+        // BOTTOM inward lip (center X, y = viewport.height - 2dp) dragged up.
+        viewportNode.performTouchInput {
+            down(Offset((currentRect.xDp + currentRect.widthDp / 2f) * density, (DESKTOP_HEIGHT_DP - 2f) * density))
+            moveBy(Offset(0f, -24f * density))
+            moveBy(Offset(0f, -40f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals("Flush BOTTOM resize must anchor yDp", dockedBottomY, currentRect.yDp)
+        assertTrue("Flush BOTTOM inward lip must shrink heightDp", currentRect.heightDp < 280)
+
+        // BOTTOM_RIGHT inward lip (viewport.width - 6dp, viewport.height - 6dp) dragged up-left.
+        composeRule.runOnIdle {
+            currentRect = LpRect(xDp = dockedRightX, yDp = dockedBottomY, widthDp = 360, heightDp = 280)
+        }
+        composeRule.waitForIdle()
+        viewportNode.performTouchInput {
+            down(Offset((DESKTOP_WIDTH_DP - 6f) * density, (DESKTOP_HEIGHT_DP - 6f) * density))
+            moveBy(Offset(-24f * density, -24f * density))
+            moveBy(Offset(-32f * density, -32f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(dockedRightX, currentRect.xDp)
+        assertEquals(dockedBottomY, currentRect.yDp)
+        assertTrue("Flush BOTTOM_RIGHT must shrink widthDp", currentRect.widthDp < 360)
+        assertTrue("Flush BOTTOM_RIGHT must shrink heightDp", currentRect.heightDp < 280)
+
+        // 6. Flush at right = viewport.width, y = 0: drag TOP_RIGHT inward lip down-left.
+        composeRule.runOnIdle {
+            currentRect = LpRect(xDp = dockedRightX, yDp = 0, widthDp = 360, heightDp = 280)
+        }
+        composeRule.waitForIdle()
+        viewportNode.performTouchInput {
+            down(Offset((DESKTOP_WIDTH_DP - 6f) * density, 1f * density))
+            moveBy(Offset(-24f * density, 24f * density))
+            moveBy(Offset(-32f * density, 32f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals("Flush TOP_RIGHT must anchor xDp", dockedRightX, currentRect.xDp)
+        assertTrue("Flush TOP_RIGHT must shrink widthDp", currentRect.widthDp < 360)
+        assertTrue("Flush TOP_RIGHT must move yDp down", currentRect.yDp > 0)
+        assertEquals("Flush TOP_RIGHT must anchor bottom edge", 280, currentRect.yDp + currentRect.heightDp)
+
+        // 7. Flush at x = 0, bottom = viewport.height: drag BOTTOM_LEFT inward lip up-right.
+        composeRule.runOnIdle {
+            currentRect = LpRect(xDp = 0, yDp = dockedBottomY, widthDp = 360, heightDp = 280)
+        }
+        composeRule.waitForIdle()
+        viewportNode.performTouchInput {
+            down(Offset(6f * density, (DESKTOP_HEIGHT_DP - 6f) * density))
+            moveBy(Offset(24f * density, -24f * density))
+            moveBy(Offset(32f * density, -32f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Flush BOTTOM_LEFT must move xDp right", currentRect.xDp > 0)
+        assertEquals("Flush BOTTOM_LEFT must anchor right edge", 360, currentRect.xDp + currentRect.widthDp)
+        assertEquals("Flush BOTTOM_LEFT must anchor yDp", dockedBottomY, currentRect.yDp)
+        assertTrue("Flush BOTTOM_LEFT must shrink heightDp", currentRect.heightDp < 280)
+    }
+
+    @Test
+    fun straddlingResizeBordersAndUnifiedSixteenDpCornersEliminateBottomRightDeadZone() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        val initialRect = LpRect(xDp = 200, yDp = 160, widthDp = 360, heightDp = 280)
+        var currentRect by mutableStateOf(initialRect)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "straddle",
+                        title = "Straddle",
+                        rect = currentRect,
+                        viewport = viewport,
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { currentRect = it },
+                        onTransientRectChange = { currentRect = it },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val leftBounds = composeRule.onNodeWithTag("floater_resize_left_straddle").getUnclippedBoundsInRoot()
+        val rightBounds = composeRule.onNodeWithTag("floater_resize_right_straddle").getUnclippedBoundsInRoot()
+        val topBounds = composeRule.onNodeWithTag("floater_resize_top_straddle").getUnclippedBoundsInRoot()
+        val bottomBounds = composeRule.onNodeWithTag("floater_resize_bottom_straddle").getUnclippedBoundsInRoot()
+        val topLeftBounds = composeRule.onNodeWithTag("floater_resize_top_left_straddle").getUnclippedBoundsInRoot()
+        val topRightBounds = composeRule.onNodeWithTag("floater_resize_top_right_straddle").getUnclippedBoundsInRoot()
+        val bottomLeftBounds = composeRule.onNodeWithTag("floater_resize_bottom_left_straddle").getUnclippedBoundsInRoot()
+        val bottomRightBounds = composeRule.onNodeWithTag("floater_resize_straddle").getUnclippedBoundsInRoot()
+
+        // LEFT/RIGHT/BOTTOM straddle 4dp out / 4dp in (8dp total).
+        assertEquals(196f, leftBounds.left.value, 1f)
+        assertEquals(204f, leftBounds.right.value, 1f)
+        assertEquals(556f, rightBounds.left.value, 1f)
+        assertEquals(564f, rightBounds.right.value, 1f)
+        assertEquals(436f, bottomBounds.top.value, 1f)
+        assertEquals(444f, bottomBounds.bottom.value, 1f)
+
+        // TOP straddles 4dp out / 2dp in (6dp total) to stay clear of caption buttons.
+        assertEquals(156f, topBounds.top.value, 1f)
+        assertEquals(162f, topBounds.bottom.value, 1f)
+
+        // All four corners span 16dp along the straddling perimeter.
+        assertEquals(16f, topLeftBounds.width.value, 1f)
+        assertEquals(6f, topLeftBounds.height.value, 1f)
+        assertEquals(16f, topRightBounds.width.value, 1f)
+        assertEquals(6f, topRightBounds.height.value, 1f)
+        assertEquals(16f, bottomLeftBounds.width.value, 1f)
+        assertEquals(16f, bottomLeftBounds.height.value, 1f)
+        assertEquals(16f, bottomRightBounds.width.value, 1f)
+        assertEquals(16f, bottomRightBounds.height.value, 1f)
+
+        // Unified BOTTOM_RIGHT handle extends 4dp outside the inner frame (560, 440) -> (564, 444).
+        assertEquals(548f, bottomRightBounds.left.value, 1f)
+        assertEquals(564f, bottomRightBounds.right.value, 1f)
+        assertEquals(428f, bottomRightBounds.top.value, 1f)
+        assertEquals(444f, bottomRightBounds.bottom.value, 1f)
+
+        // Dragging from the outer 4dp corner (562dp, 442dp — 2dp outside the inner frame) must resize with no dead zone.
+        val density = composeRule.density.density
+        composeRule.onRoot().performTouchInput {
+            down(Offset(562f * density, 442f * density))
+            moveBy(Offset(24f * density, 24f * density))
+            moveBy(Offset(32f * density, 32f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Outer 4dp BOTTOM_RIGHT corner must resize width without a dead zone",
+            currentRect.widthDp > initialRect.widthDp,
+        )
+        assertTrue(
+            "Outer 4dp BOTTOM_RIGHT corner must resize height without a dead zone",
+            currentRect.heightDp > initialRect.heightDp,
+        )
+    }
+
+    @Test
+    fun shadedFloaterKeepsZeroOutsetAndOmitsAllResizeHandles() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        val rect = LpRect(xDp = 120, yDp = 96, widthDp = 360, heightDp = 280)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "shaded_zero",
+                        title = "Shaded",
+                        rect = rect,
+                        viewport = viewport,
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = true,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val floaterBounds = composeRule.onNodeWithTag("desktop_floater_shaded_zero").getUnclippedBoundsInRoot()
+        assertEquals(rect.xDp.toFloat(), floaterBounds.left.value, 1f)
+        assertEquals(rect.yDp.toFloat(), floaterBounds.top.value, 1f)
+        assertEquals(rect.widthDp.toFloat(), floaterBounds.width.value, 1f)
+
+        for (edge in FloaterResizeEdge.entries) {
+            composeRule.onNodeWithTag("${edge.testTagPrefix}shaded_zero").assertDoesNotExist()
+        }
+    }
+
+    private fun pointerHoverIconsForTag(tag: String): List<PointerIcon> = composeRule.onNodeWithTag(tag)
+        .fetchSemanticsNode()
+        .layoutInfo
+        .getModifierInfo()
+        .mapNotNull { info ->
+            val mod = info.modifier
+            if (mod.javaClass.simpleName != "PointerHoverIconModifierElement") return@mapNotNull null
+            val iconField = mod.javaClass.declaredFields.firstOrNull { it.name == "icon" } ?: return@mapNotNull null
+            iconField.isAccessible = true
+            iconField.get(mod) as? PointerIcon
+        }
 
     private fun closeAllCanonicalFloaters() {
         for (panelId in CANONICAL_FLOATER_IDS) {

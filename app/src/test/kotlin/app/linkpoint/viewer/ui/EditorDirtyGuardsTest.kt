@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventorySaleType
@@ -11,17 +12,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class EditorDirtyGuardsTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val direct = File(relativePath)
-        val file = if (direct.exists()) direct else File("app/$relativePath")
-        assertTrue("Expected source file to exist: ${file.path}", file.exists())
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun sampleItem(
         description: String = "Original description",
@@ -369,12 +364,12 @@ class EditorDirtyGuardsTest {
 
     @Test
     fun uiContractsWireConfirmDialogsUndoSnackbarsAndHoistedShapeState() {
-        val notecardSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt")
-        val dialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt")
-        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt")
-        val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val notecardSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val dialogsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val studioSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         // Requirement 1: NotecardEditorDialog dirty guard & interactive embedded attachments section
         assertTrue(notecardSrc.contains("NotecardEditorLogic.hasUnsavedEdits"))

@@ -14,6 +14,11 @@
     <string name="wear_action_sync">Telefon sync.</string>
     <string name="wear_action_teleport_home">Nach Hause teleportieren</string>
     <string name="wear_action_unmute">Mikro aktivieren</string>
+    <string name="wear_audio_phone_muted">Auf Telefon stumm</string>
+    <string name="wear_audio_sounds_muted">Uhr-Töne stumm</string>
+    <string name="wear_audio_sounds_on">Uhr-Töne an</string>
+    <string name="wear_audio_tap_to_mute">Tippen zum Stummschalten</string>
+    <string name="wear_audio_tap_to_unmute">Tippen zum Aktivieren</string>
     <string name="wear_camera_capturing">Aufnahme…</string>
     <string name="wear_camera_countdown">Aufnahme in %1$d…</string>
     <string name="wear_camera_error_viewport">Öffne zuerst die 3D-Ansicht auf dem Telefon</string>
