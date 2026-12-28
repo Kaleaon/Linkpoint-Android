@@ -28,8 +28,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
-import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks

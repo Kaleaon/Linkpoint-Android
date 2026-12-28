@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EndpointPolicy
@@ -12,9 +13,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
@@ -114,7 +112,7 @@ class FlightStateUiAndMcpTest {
                     maxResponseBytes: Int,
                 ) = HttpResponse(404, ByteArray(0))
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
@@ -186,11 +184,11 @@ class FlightStateUiAndMcpTest {
     @Test
     fun worldScreenAndQuickPrefsDrawerDriveFlightExclusivelyFromViewerSession() {
         val worldSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val quickPrefsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val quickPrefsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "QuickPrefsDrawer")
 
         assertFalse(
             "WorldScreen must not keep a composable-local fly boolean",
-            Regex("""var\s+fly\s+by\s+remember""").containsMatchIn(worldSrc),
+            Regex("""fun\s+WorldScreen\b[\s\S]*?var\s+fly\s+by\s+remember""").containsMatchIn(worldSrc),
         )
         assertTrue(
             "WorldScreen must collect host.session.isFlying",

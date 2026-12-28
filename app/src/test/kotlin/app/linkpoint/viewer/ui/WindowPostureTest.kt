@@ -2568,4 +2568,15 @@ class WindowPostureTest {
         assertFalse(shouldStackTextureConsoleSearchAndSort(availableWidth = Dp.Unspecified, effectiveFontScale = 1.0f))
         assertFalse(shouldStackTextureConsoleSearchAndSort(availableWidth = 480.dp, effectiveFontScale = Float.NaN))
     }
+
+    @Test
+    fun shouldWrapLoginTopBar_wrapsBelow640dpAndAtLargeFontScale() {
+        assertTrue(shouldWrapLoginTopBar(containerWidth = 520.dp))
+        assertTrue(shouldWrapLoginTopBar(containerWidth = 600.dp))
+        assertTrue(shouldWrapLoginTopBar(containerWidth = 639.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldWrapLoginTopBar(containerWidth = 640.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldWrapLoginTopBar(containerWidth = 1100.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldWrapLoginTopBar(containerWidth = 1100.dp, effectiveFontScale = 1.3f))
+        assertFalse(shouldWrapLoginTopBar(containerWidth = 640.dp, effectiveFontScale = Float.NaN))
+    }
 }

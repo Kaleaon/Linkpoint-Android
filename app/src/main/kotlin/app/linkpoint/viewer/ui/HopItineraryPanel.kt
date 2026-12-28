@@ -53,6 +53,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -500,10 +503,16 @@ private fun HopItineraryCard(
             }
 
             if (itinerary.stops.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.hop_itinerary_no_stops_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                LinkpointStateBlock(
+                    kind = StateBlockKind.EMPTY,
+                    surface = StateBlockSurface.INLINE,
+                    icon = LinkpointIcons.World.DestinationGuide,
+                    title = stringResource(R.string.hop_itinerary_no_stops_title),
+                    message = stringResource(R.string.hop_itinerary_no_stops_hint),
+                    scrollable = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hop_itinerary_stops_empty_${itinerary.id}"),
                 )
             } else {
                 itinerary.stops.forEachIndexed { stopIndex, stop ->

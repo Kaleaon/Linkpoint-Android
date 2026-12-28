@@ -2759,11 +2759,11 @@ class Win95ControlBevelComposeRobolectricTest {
             ) {
                 val layout = LocalLinkpointLayout.current
                 val look = LocalLinkpointLook.current
-                val cs = MaterialTheme.colorScheme
+                val glassEnabled = LocalGlassEffectsEnabled.current
                 val hubChrome = resolveMoreHubChromeConfig(
                     layout = layout,
                     look = look,
-                    glassEnabled = LocalGlassEffectsEnabled.current,
+                    glassEnabled = glassEnabled,
                 )
                 Column(modifier = Modifier.padding(12.dp)) {
                     ThemedCard(
@@ -2809,7 +2809,7 @@ class Win95ControlBevelComposeRobolectricTest {
                         look = look,
                         hubChrome = hubChrome,
                         tileShape = look.tileShape,
-                        tileSurfaceColor = cs.surfaceContainerHigh,
+                        tileSurfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         profileAndTileBorder = null,
                         isFrosted = false,
                     )

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import org.junit.Assert.assertEquals
@@ -87,7 +88,7 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun sharedOverflowMenuAndFlowActionRowAreDefinedInAccessibleControls() {
-        val src = uiFile("components/AccessibleControls.kt")
+        val src = uiFile("components/AccessibleToggleAndMenuControls.kt")
         assertTrue(src.contains("fun ThemedOverflowActionMenu("))
         assertTrue(src.contains("fun ThemedFlowActionRow("))
         assertTrue(src.contains("minimumInteractiveComponentSize()"))
@@ -175,7 +176,7 @@ class ReflowAndOverflowUiTest {
             teleportSrc.contains("10.sp"),
         )
 
-        val mapSrc = uiFile("MapScreen.kt")
+        val mapSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MapDestinationBar")
         assertTrue(mapSrc.contains("ThemedFlowActionRow("))
     }
 
@@ -200,7 +201,7 @@ class ReflowAndOverflowUiTest {
             // 3: Shared adaptive compact nav bar primitives
             "ShellChromePrimitives.kt" to 3,
             // 1: Shared focus-safe horizontal scroll strip primitive (LinkpointHorizontalScrollStrip)
-            "components/AccessibleControls.kt" to 1,
+            "components/AccessibleFocusAndTextField.kt" to 1,
             // 1: Shared ThemedSegmentedSubViewBar scroll-mode primitive
             "components/ThemedSegmentedSubViewBar.kt" to 1,
         )

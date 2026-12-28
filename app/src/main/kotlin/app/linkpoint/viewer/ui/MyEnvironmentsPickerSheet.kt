@@ -52,8 +52,11 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -269,12 +272,46 @@ fun MyEnvironmentsPickerSheet(
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             if (visibleItems.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.my_environments_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                val isFiltered = query.isNotBlank() || activeFilter != MyEnvironmentsFilter.ALL
+                LinkpointStateBlock(
+                    kind = StateBlockKind.EMPTY,
+                    surface = StateBlockSurface.CARD,
+                    icon = if (isFiltered) {
+                        LinkpointIcons.Status.NoResults
+                    } else {
+                        LinkpointIcons.World.EnvironmentSun
+                    },
+                    title = stringResource(
+                        if (isFiltered) {
+                            R.string.my_environments_empty_filtered_title
+                        } else {
+                            R.string.my_environments_empty_title
+                        },
+                    ),
+                    message = stringResource(
+                        if (isFiltered) {
+                            R.string.my_environments_empty_filtered
+                        } else {
+                            R.string.my_environments_empty
+                        },
+                    ),
+                    actionLabel = if (isFiltered) {
+                        stringResource(R.string.world_places_clear_filter)
+                    } else {
+                        null
+                    },
+                    onAction = if (isFiltered) {
+                        {
+                            query = ""
+                            activeFilter = MyEnvironmentsFilter.ALL
+                        }
+                    } else {
+                        null
+                    },
+                    scrollable = false,
+                    primaryActionTestTag = "my_environments_clear_filter",
                     modifier = Modifier
-                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                        .fillMaxWidth()
                         .testTag("my_environments_empty"),
                 )
             } else {
