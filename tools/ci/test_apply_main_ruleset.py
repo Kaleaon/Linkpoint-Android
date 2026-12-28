@@ -133,56 +133,74 @@ elif "/rulesets/" in endpoint and method == "PUT":
             break
     rulesets_path.write_text(json.dumps(rulesets), encoding="utf-8")
     print(json.dumps(rs))
-elif endpoint.endswith("/environments/production-release") and method == "GET":
-    if (state / "env_get_error.flag").exists():
-        sys.stderr.write("HTTP 404: Not Found\\n")
-        sys.exit(1)
-    live_env = json.loads(env_path.read_text(encoding="utf-8")) if env_path.exists() else default_env
-    print(json.dumps(live_env))
-elif endpoint.endswith("/environments/production-release") and method == "PUT":
-    put_payload = json.loads(Path(input_file).read_text(encoding="utf-8"))
-    (state / "last_env_put.json").write_text(json.dumps(put_payload, indent=2), encoding="utf-8")
-    protection_rules = []
-    if "wait_timer" in put_payload:
-        protection_rules.append({{"id": 100, "type": "wait_timer", "wait_timer": put_payload["wait_timer"]}})
-    if "reviewers" in put_payload:
-        rev_rule = {{
-            "id": 101,
-            "type": "required_reviewers",
-            "reviewers": [
-                {{"type": r["type"], "reviewer": {{"id": r["id"]}}}}
-                for r in put_payload["reviewers"]
-            ],
+elif "/environments/" in endpoint:
+    env_tail = endpoint.split("/environments/", 1)[1]
+    env_parts = env_tail.split("/")
+    env_name = env_parts[0]
+    target_env_path = env_path if env_name == "production-release" else (state / f"live_environment_{{env_name}}.json")
+    target_policies_path = (
+        branch_policies_path
+        if env_name == "production-release"
+        else (state / f"live_branch_policies_{{env_name}}.json")
+    )
+    default_target_env = dict(default_env, name=env_name)
+    if len(env_parts) == 1 and method == "GET":
+        if (state / "env_get_error.flag").exists():
+            sys.stderr.write("HTTP 403: Resource not accessible by integration\\n")
+            sys.exit(1)
+        live_env = json.loads(target_env_path.read_text(encoding="utf-8")) if target_env_path.exists() else default_target_env
+        print(json.dumps(live_env))
+    elif len(env_parts) == 1 and method == "PUT":
+        put_payload = json.loads(Path(input_file).read_text(encoding="utf-8"))
+        (state / "last_env_put.json").write_text(json.dumps(put_payload, indent=2), encoding="utf-8")
+        (state / f"last_env_put_{{env_name}}.json").write_text(json.dumps(put_payload, indent=2), encoding="utf-8")
+        protection_rules = []
+        if "wait_timer" in put_payload:
+            protection_rules.append({{"id": 100, "type": "wait_timer", "wait_timer": put_payload["wait_timer"]}})
+        if "reviewers" in put_payload:
+            rev_rule = {{
+                "id": 101,
+                "type": "required_reviewers",
+                "reviewers": [
+                    {{"type": r["type"], "reviewer": {{"id": r["id"]}}}}
+                    for r in put_payload["reviewers"]
+                ],
+            }}
+            if "prevent_self_review" in put_payload:
+                rev_rule["prevent_self_review"] = put_payload["prevent_self_review"]
+            protection_rules.append(rev_rule)
+        live_env = {{
+            "id": 30560334549,
+            "name": env_name,
+            "protection_rules": protection_rules,
+            "deployment_branch_policy": put_payload.get("deployment_branch_policy"),
         }}
-        if "prevent_self_review" in put_payload:
-            rev_rule["prevent_self_review"] = put_payload["prevent_self_review"]
-        protection_rules.append(rev_rule)
-    live_env = {{
-        "id": 30560334549,
-        "name": "production-release",
-        "protection_rules": protection_rules,
-        "deployment_branch_policy": put_payload.get("deployment_branch_policy"),
-    }}
-    env_path.write_text(json.dumps(live_env), encoding="utf-8")
-    print(json.dumps(live_env))
-elif endpoint.endswith("/environments/production-release/deployment-branch-policies") and method == "GET":
-    live_policies = json.loads(branch_policies_path.read_text(encoding="utf-8")) if branch_policies_path.exists() else default_policies
-    print(json.dumps(live_policies))
-elif endpoint.endswith("/environments/production-release/deployment-branch-policies") and method == "POST":
-    live_policies = json.loads(branch_policies_path.read_text(encoding="utf-8")) if branch_policies_path.exists() else {{"total_count": 0, "branch_policies": []}}
-    entries = list(live_policies.get("branch_policies", []))
-    next_id = max((int(p["id"]) for p in entries), default=10) + 1
-    new_entry = {{"id": next_id, "name": fields.get("name"), "type": fields.get("type", "branch")}}
-    entries.append(new_entry)
-    updated = {{"total_count": len(entries), "branch_policies": entries}}
-    branch_policies_path.write_text(json.dumps(updated), encoding="utf-8")
-    print(json.dumps(new_entry))
-elif "/environments/production-release/deployment-branch-policies/" in endpoint and method == "DELETE":
-    pid = int(endpoint.rsplit("/", 1)[1])
-    live_policies = json.loads(branch_policies_path.read_text(encoding="utf-8")) if branch_policies_path.exists() else {{"total_count": 0, "branch_policies": []}}
-    entries = [p for p in live_policies.get("branch_policies", []) if int(p["id"]) != pid]
-    updated = {{"total_count": len(entries), "branch_policies": entries}}
-    branch_policies_path.write_text(json.dumps(updated), encoding="utf-8")
+        target_env_path.write_text(json.dumps(live_env), encoding="utf-8")
+        print(json.dumps(live_env))
+    elif len(env_parts) == 2 and env_parts[1] == "deployment-branch-policies" and method == "GET":
+        if (state / "branch_policies_get_error.flag").exists():
+            sys.stderr.write("HTTP 403: Resource not accessible by integration\\n")
+            sys.exit(1)
+        live_policies = json.loads(target_policies_path.read_text(encoding="utf-8")) if target_policies_path.exists() else default_policies
+        print(json.dumps(live_policies))
+    elif len(env_parts) == 2 and env_parts[1] == "deployment-branch-policies" and method == "POST":
+        live_policies = json.loads(target_policies_path.read_text(encoding="utf-8")) if target_policies_path.exists() else {{"total_count": 0, "branch_policies": []}}
+        entries = list(live_policies.get("branch_policies", []))
+        next_id = max((int(p["id"]) for p in entries), default=10) + 1
+        new_entry = {{"id": next_id, "name": fields.get("name"), "type": fields.get("type", "branch")}}
+        entries.append(new_entry)
+        updated = {{"total_count": len(entries), "branch_policies": entries}}
+        target_policies_path.write_text(json.dumps(updated), encoding="utf-8")
+        print(json.dumps(new_entry))
+    elif len(env_parts) == 3 and env_parts[1] == "deployment-branch-policies" and method == "DELETE":
+        pid = int(env_parts[2])
+        live_policies = json.loads(target_policies_path.read_text(encoding="utf-8")) if target_policies_path.exists() else {{"total_count": 0, "branch_policies": []}}
+        entries = [p for p in live_policies.get("branch_policies", []) if int(p["id"]) != pid]
+        updated = {{"total_count": len(entries), "branch_policies": entries}}
+        target_policies_path.write_text(json.dumps(updated), encoding="utf-8")
+    else:
+        sys.stderr.write(f"unexpected gh environment call: {{method}} {{endpoint}}\\n")
+        sys.exit(1)
 elif endpoint.startswith("/repos/") and endpoint.count("/") == 3 and method == "GET":
     print(repo_path.read_text(encoding="utf-8"))
 elif endpoint.startswith("/repos/") and endpoint.count("/") == 3 and method == "PATCH":
@@ -1209,6 +1227,272 @@ print(json.dumps(payloads[branch]))
 
         verify_res = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", "--verify", bin_dir=bin_dir)
         self.assertEqual(verify_res.returncode, 0, msg=f"stdout:\n{verify_res.stdout}\nstderr:\n{verify_res.stderr}")
+
+    def test_environments_only_dry_run_limits_output_to_target_environment(self) -> None:
+        result = self._run_apply(
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--environments-only",
+            "--environment",
+            "physical-device-lab",
+            "--dry-run",
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("Dry-run OK (scope=environments-only)", result.stdout)
+        self.assertIn("environment 'physical-device-lab'", result.stdout)
+        self.assertIn("custom_branch_policies=true, protected_branches=false, allowed branch: main", result.stdout)
+        self.assertNotIn("Protect main", result.stdout)
+        self.assertNotIn("Protect shared branches", result.stdout)
+        self.assertNotIn("Protect sync branches", result.stdout)
+        self.assertNotIn("delete_branch_on_merge=true", result.stdout)
+        self.assertNotIn("production-release", result.stdout)
+
+    def test_environments_only_apply_and_verify_enforces_main_only_without_ruleset_calls(self) -> None:
+        state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (state_dir / "live_repo.json").write_text(json.dumps({"delete_branch_on_merge": False}), encoding="utf-8")
+        (state_dir / "live_environment_physical-device-lab.json").write_text(
+            json.dumps(
+                {
+                    "id": 987654321,
+                    "name": "physical-device-lab",
+                    "protection_rules": [
+                        {"id": 100, "type": "wait_timer", "wait_timer": 5},
+                        {
+                            "id": 101,
+                            "type": "required_reviewers",
+                            "prevent_self_review": True,
+                            "reviewers": [
+                                {"type": "User", "reviewer": {"id": 54321, "login": "Kaleaon"}},
+                            ],
+                        },
+                    ],
+                    "deployment_branch_policy": None,
+                }
+            ),
+            encoding="utf-8",
+        )
+        (state_dir / "live_branch_policies_physical-device-lab.json").write_text(
+            json.dumps(
+                {
+                    "total_count": 2,
+                    "branch_policies": [
+                        {"id": 21, "name": "feature/*", "type": "branch"},
+                        {"id": 22, "name": "v*", "type": "tag"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        bin_dir = self._make_fake_gh(state_dir)
+
+        res_apply = self._run_apply(
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--environments-only",
+            "--environment",
+            "physical-device-lab",
+            bin_dir=bin_dir,
+        )
+        self.assertEqual(
+            res_apply.returncode,
+            0,
+            msg=f"stdout:\n{res_apply.stdout}\nstderr:\n{res_apply.stderr}",
+        )
+        self.assertIn(
+            "Verified environment 'physical-device-lab' deployment branch policy (main-only) on Kaleaon/Linkpoint-Android.",
+            res_apply.stdout,
+        )
+
+        # Existing wait_timer and reviewers are preserved while enforcing custom main-only policy.
+        put_payload = json.loads((state_dir / "last_env_put_physical-device-lab.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            put_payload,
+            {
+                "deployment_branch_policy": {
+                    "protected_branches": False,
+                    "custom_branch_policies": True,
+                },
+                "wait_timer": 5,
+                "prevent_self_review": True,
+                "reviewers": [{"type": "User", "id": 54321}],
+            },
+        )
+
+        # Non-main policies were deleted and main branch policy was created.
+        final_policies = json.loads(
+            (state_dir / "live_branch_policies_physical-device-lab.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            [{"name": p["name"], "type": p["type"]} for p in final_policies["branch_policies"]],
+            [{"name": "main", "type": "branch"}],
+        )
+
+        # Repository settings and rulesets remain untouched.
+        live_repo = json.loads((state_dir / "live_repo.json").read_text(encoding="utf-8"))
+        self.assertFalse(live_repo["delete_branch_on_merge"])
+        self.assertFalse((state_dir / "live_rulesets.json").exists())
+
+        # Both --verify and --verify-effective succeed in --environments-only mode.
+        for verify_flag in ("--verify", "--verify-effective"):
+            with self.subTest(verify_flag=verify_flag):
+                res_verify = self._run_apply(
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--environments-only",
+                    "--environment",
+                    "physical-device-lab",
+                    verify_flag,
+                    bin_dir=bin_dir,
+                )
+                self.assertEqual(
+                    res_verify.returncode,
+                    0,
+                    msg=f"stdout:\n{res_verify.stdout}\nstderr:\n{res_verify.stderr}",
+                )
+                self.assertIn(
+                    "Verified environment 'physical-device-lab' deployment branch policy (main-only) on Kaleaon/Linkpoint-Android.",
+                    res_verify.stdout,
+                )
+
+        # Confirm zero /rulesets, /rules/branches/, or repo merge settings API calls occurred.
+        calls = [
+            json.loads(line)
+            for line in (state_dir / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        self.assertTrue(len(calls) > 0)
+        for call in calls:
+            endpoint = call["endpoint"]
+            self.assertNotIn("/rulesets", endpoint, msg=f"Unexpected ruleset call: {call}")
+            self.assertNotIn("/rules/branches/", endpoint, msg=f"Unexpected branch rules call: {call}")
+            self.assertNotEqual(endpoint, "/repos/Kaleaon/Linkpoint-Android", msg=f"Unexpected repo settings call: {call}")
+            self.assertTrue(
+                endpoint.startswith("/repos/Kaleaon/Linkpoint-Android/environments/physical-device-lab"),
+                msg=f"Unexpected endpoint outside target environment: {call}",
+            )
+
+    def test_environments_only_verify_fails_on_drift_and_access_error(self) -> None:
+        state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        bin_dir = self._make_fake_gh(state_dir)
+
+        # 1. deployment_branch_policy: null (live drift case)
+        (state_dir / "live_environment_physical-device-lab.json").write_text(
+            json.dumps(
+                {
+                    "id": 987654321,
+                    "name": "physical-device-lab",
+                    "protection_rules": [],
+                    "deployment_branch_policy": None,
+                }
+            ),
+            encoding="utf-8",
+        )
+        res_null = self._run_apply(
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--environments-only",
+            "--environment",
+            "physical-device-lab",
+            "--verify",
+            bin_dir=bin_dir,
+        )
+        self.assertEqual(res_null.returncode, 1)
+        self.assertIn("environment physical-device-lab", res_null.stderr)
+        self.assertIn("deployment_branch_policy=nil", res_null.stderr)
+        self.assertIn("--environments-only --environment physical-device-lab", res_null.stderr)
+
+        # 2. Extra branch policy alongside main
+        (state_dir / "live_environment_physical-device-lab.json").write_text(
+            json.dumps(
+                {
+                    "id": 987654321,
+                    "name": "physical-device-lab",
+                    "protection_rules": [],
+                    "deployment_branch_policy": {
+                        "protected_branches": False,
+                        "custom_branch_policies": True,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        (state_dir / "live_branch_policies_physical-device-lab.json").write_text(
+            json.dumps(
+                {
+                    "total_count": 2,
+                    "branch_policies": [
+                        {"id": 1, "name": "main", "type": "branch"},
+                        {"id": 2, "name": "staging", "type": "branch"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        res_extra = self._run_apply(
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--environments-only",
+            "--environment",
+            "physical-device-lab",
+            "--verify",
+            bin_dir=bin_dir,
+        )
+        self.assertEqual(res_extra.returncode, 1)
+        self.assertIn("deployment-branch-policies mismatch", res_extra.stderr)
+        self.assertIn("--environments-only --environment physical-device-lab", res_extra.stderr)
+
+        # 3. Token lacks read access to environment policies (e.g. private repo 403)
+        (state_dir / "env_get_error.flag").write_text("1", encoding="utf-8")
+        res_err = self._run_apply(
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--environments-only",
+            "--environment",
+            "physical-device-lab",
+            "--verify",
+            bin_dir=bin_dir,
+        )
+        self.assertEqual(res_err.returncode, 1)
+        self.assertIn(
+            "failed to query GET /repos/Kaleaon/Linkpoint-Android/environments/physical-device-lab",
+            res_err.stderr,
+        )
+        self.assertIn("Environments: Read-only", res_err.stderr)
+
+        # Verify zero ruleset or branch-rules calls across all failure cases.
+        calls = [
+            json.loads(line)
+            for line in (state_dir / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        for call in calls:
+            self.assertNotIn("/rulesets", call["endpoint"])
+            self.assertNotIn("/rules/branches/", call["endpoint"])
+
+    def test_environment_argument_validation_and_conflicting_scopes(self) -> None:
+        res_missing = self._run_apply("--environments-only", "--environment")
+        self.assertEqual(res_missing.returncode, 2)
+        self.assertIn("--environment requires a non-empty environment name", res_missing.stderr)
+
+        res_empty = self._run_apply("--environments-only", "--environment", "")
+        self.assertEqual(res_empty.returncode, 2)
+        self.assertIn("--environment requires a non-empty environment name", res_empty.stderr)
+
+        res_slash = self._run_apply("--environments-only", "--environment", "foo/bar")
+        self.assertEqual(res_slash.returncode, 2)
+        self.assertIn("invalid --environment 'foo/bar'", res_slash.stderr)
+
+        res_conflict = self._run_apply("--environments-only", "--sync-branches-only", "--dry-run")
+        self.assertEqual(res_conflict.returncode, 2)
+        self.assertIn("--environments-only and --sync-branches-only cannot be combined", res_conflict.stderr)
+
+        res_sync_env = self._run_apply("--sync-branches-only", "--environment", "physical-device-lab", "--dry-run")
+        self.assertEqual(res_sync_env.returncode, 2)
+        self.assertIn("--environment cannot be combined with --sync-branches-only", res_sync_env.stderr)
 
 
 def load_tests(
