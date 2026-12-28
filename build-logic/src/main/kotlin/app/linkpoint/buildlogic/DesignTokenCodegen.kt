@@ -250,6 +250,51 @@ object DesignTokenCodegen {
         appendLine("$indent),")
     }
 
+    private fun StringBuilder.appendStargateTelemetry(
+        indent: String,
+        st: Map<String, Any?>,
+        ownerLabel: String,
+    ) {
+        fun reqNum(key: String): Number = requireNotNull(st[key] as? Number) {
+            "Missing number '$ownerLabel.$key' in canonical-tokens.json"
+        }
+
+        appendLine("${indent}chevronCount = ${reqNum("chevronCount").toInt()},")
+        appendLine("${indent}narrowWidthThreshold = ${formatDp(reqNum("narrowWidthThresholdDp"))},")
+        appendLine("${indent}fullPreferredGap = ${formatDp(reqNum("fullPreferredGapDp"))},")
+        appendLine("${indent}narrowMinGapDp = ${formatFloat(reqNum("narrowMinGapDp"))},")
+        appendLine("${indent}narrowMaxGapDp = ${formatFloat(reqNum("narrowMaxGapDp"))},")
+        appendLine("${indent}tipMaxWidthRatio = ${formatFloat(reqNum("tipMaxWidthRatio"))},")
+        appendLine("${indent}tipMaxHeightRatio = ${formatFloat(reqNum("tipMaxHeightRatio"))},")
+        appendLine("${indent}maxTip = ${formatDp(reqNum("maxTipDp"))},")
+        appendLine("${indent}tacticalFrameChamfer = ${formatDp(reqNum("tacticalFrameChamferDp"))},")
+        appendLine("${indent}tacticalFrameStrokeWidth = ${formatDp(reqNum("tacticalFrameStrokeWidthDp"))},")
+        appendLine("${indent}bracketArmRatio = ${formatFloat(reqNum("bracketArmRatio"))},")
+        appendLine("${indent}bracketMaxArmRatio = ${formatFloat(reqNum("bracketMaxArmRatio"))},")
+        appendLine("${indent}notchMinSurfaceWidth = ${formatDp(reqNum("notchMinSurfaceWidthDp"))},")
+        appendLine("${indent}notchMinSurfaceHeight = ${formatDp(reqNum("notchMinSurfaceHeightDp"))},")
+        appendLine("${indent}notchWidth = ${formatDp(reqNum("notchWidthDp"))},")
+        appendLine("${indent}notchHeight = ${formatDp(reqNum("notchHeightDp"))},")
+        appendLine("${indent}notchGap = ${formatDp(reqNum("notchGapDp"))},")
+        appendLine("${indent}notchTip = ${formatDp(reqNum("notchTipDp"))},")
+        appendLine("${indent}notchCount = ${reqNum("notchCount").toInt()},")
+        appendLine("${indent}notchSideAlpha = ${formatFloat(reqNum("notchSideAlpha"))},")
+        appendLine("${indent}compactInlineMinWidth = ${formatDp(reqNum("compactInlineMinWidthDp"))},")
+        appendLine("${indent}compactInlineWideWidth = ${formatDp(reqNum("compactInlineWideWidthDp"))},")
+        appendLine("${indent}compactInlineStripWideWidth = ${formatDp(reqNum("compactInlineStripWideWidthDp"))},")
+        appendLine("${indent}compactInlineStripCompactWidth = ${formatDp(reqNum("compactInlineStripCompactWidthDp"))},")
+        appendLine("${indent}compactInlineStripHeight = ${formatDp(reqNum("compactInlineStripHeightDp"))},")
+        appendLine("${indent}compactHairlineStripHeight = ${formatDp(reqNum("compactHairlineStripHeightDp"))},")
+        appendLine("${indent}fullStripHeight = ${formatDp(reqNum("fullStripHeightDp"))},")
+        appendLine("${indent}desktopMenuReadoutBreakpoint = ${formatDp(reqNum("desktopMenuReadoutBreakpointDp"))},")
+        appendLine("${indent}desktopMenuMediumBreakpoint = ${formatDp(reqNum("desktopMenuMediumBreakpointDp"))},")
+        appendLine("${indent}desktopMenuStripMinBreakpoint = ${formatDp(reqNum("desktopMenuStripMinBreakpointDp"))},")
+        appendLine("${indent}desktopMenuStripWideWidth = ${formatDp(reqNum("desktopMenuStripWideWidthDp"))},")
+        appendLine("${indent}desktopMenuStripMediumWidth = ${formatDp(reqNum("desktopMenuStripMediumWidthDp"))},")
+        appendLine("${indent}desktopMenuStripCompactWidth = ${formatDp(reqNum("desktopMenuStripCompactWidthDp"))},")
+        appendLine("${indent}desktopMenuReadoutMaxWidth = ${formatDp(reqNum("desktopMenuReadoutMaxWidthDp"))},")
+    }
+
     private val validFontTokens =
         setOf(
             "ANTONIO",
@@ -579,10 +624,28 @@ object DesignTokenCodegen {
                 appendLine("            measure = $lookMeasure,")
             }
             appendLine("        ),")
-            appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            val layoutDesktopAdaptation = layout["desktopAdaptation"] as? Map<String, Any?>
+            if (layoutDesktopAdaptation != null) {
+                appendLine("        desktopAdaptation = DesktopAdaptation(")
+                appendDesktopAdaptation("            ", layoutDesktopAdaptation, "layouts.$androidKey.desktopAdaptation")
+                appendLine("        ),")
+            } else {
+                appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            }
+            val stargateTelemetry = layout["stargateTelemetry"] as? Map<String, Any?>
+            if (stargateTelemetry != null) {
+                appendLine("        stargateTelemetry = StargateTelemetryTokens(")
+                appendStargateTelemetry("            ", stargateTelemetry, "layouts.$androidKey.stargateTelemetry")
+                appendLine("        ),")
+            }
             appendLine("    )")
             appendLine()
         }
+        appendLine("    val STARGATE_TELEMETRY: StargateTelemetryTokens =")
+        appendLine("        requireNotNull(STARGATE.stargateTelemetry) {")
+        appendLine("            \"Missing canonical stargateTelemetry on CanonicalLayoutPacks.STARGATE\"")
+        appendLine("        }")
+        appendLine()
         appendLine("    val ALL: List<LayoutPack> = listOf(")
         for (layout in layouts) {
             appendLine("        ${layout["constName"]},")

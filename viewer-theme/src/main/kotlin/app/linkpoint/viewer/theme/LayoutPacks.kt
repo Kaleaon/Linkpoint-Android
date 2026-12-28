@@ -185,6 +185,7 @@ data class LayoutPack(
     val shadowPolicy: ShadowPolicy = ShadowPolicy.ELEVATED,
     val look: LayoutLook,
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
+    val stargateTelemetry: StargateTelemetryTokens? = null,
     val cameraHud: DesktopCameraHudTokens = DesktopCameraHudTokens.defaultFor(
         cornerSmall = cornerSmall,
         cornerMedium = cornerMedium,
@@ -424,46 +425,7 @@ object LayoutPacks {
     val COMPACT: LayoutPack = CanonicalLayoutPacks.COMPACT.copy(
         desktopAdaptation = COMPACT_DESKTOP_ADAPTATION,
     )
-    private val STARGATE_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
-        windowChrome = DesktopWindowChromeTokens(
-            titleBarHeight = 26.dp,
-            headerStyle = DesktopHeaderStyle.STANDARD,
-            cornerStyle = DesktopCornerStyle.SHARP,
-            panelRadius = 6.dp,
-            controlRadius = 4.dp,
-            borderWidth = 1.dp,
-            shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
-        ),
-        menuBar = DesktopMenuBarTokens(
-            height = 28.dp,
-            fontSize = 11.sp,
-            letterSpacingEm = 0.08f,
-            textTransform = DesktopTextTransform.UPPERCASE,
-            dropdownRadius = 6.dp,
-            dropdownShadow = DesktopAdaptation.DEFAULT.menuBar.dropdownShadow,
-        ),
-        taskbar = DesktopTaskbarTokens(
-            height = 40.dp,
-            buttonRadius = 4.dp,
-            dockAlignment = DesktopDockAlignment.LEFT,
-            quickChatBorderRadius = 4.dp,
-        ),
-        cameraHud = DesktopAdaptationCameraHudTokens(
-            panelRadius = 6.dp,
-            buttonRadius = 4.dp,
-            shadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
-        ),
-        sweep = DesktopSweepTokens(
-            elbowWidth = 30.dp,
-            titleCapRadius = 4.dp,
-            accentBand = DesktopAccentBand.PRIMARY,
-            showElbowBar = false,
-        ),
-    )
-
-    val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE.copy(
-        desktopAdaptation = STARGATE_DESKTOP_ADAPTATION,
-    )
+    val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE
     private val WINAMP_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         windowChrome = DesktopWindowChromeTokens(
             titleBarHeight = 28.dp,

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -468,12 +469,13 @@ internal fun resolveStargateCornerChamfers(
 fun Modifier.stargateTacticalFrame(
     borderColor: Color,
     chevronColor: Color = borderColor,
-    chamferSize: Dp = 7.dp,
-    strokeWidth: Dp = 1.5.dp,
+    chamferSize: Dp = CanonicalLayoutPacks.STARGATE_TELEMETRY.tacticalFrameChamfer,
+    strokeWidth: Dp = CanonicalLayoutPacks.STARGATE_TELEMETRY.tacticalFrameStrokeWidth,
     showChevronNotches: Boolean = true,
     topBorderColor: Color = borderColor,
     cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = drawWithCache {
+    val telemetry = CanonicalLayoutPacks.STARGATE_TELEMETRY
     val notchPath = Path()
     onDrawWithContent {
         drawContent()
@@ -491,12 +493,12 @@ fun Modifier.stargateTacticalFrame(
             heightPx = h,
             density = this,
         )
-        val maxArm = minOf(w, h) * 0.35f
+        val maxArm = minOf(w, h) * telemetry.bracketMaxArmRatio
 
         // Top-left chamfered corner bracket
         if (chamfers.topLeftPx > 0f) {
             val chamfer = chamfers.topLeftPx
-            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            val arm = (chamfer * telemetry.bracketArmRatio).coerceAtMost(maxArm)
             drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
             drawLine(topBorderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
             drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
@@ -505,7 +507,7 @@ fun Modifier.stargateTacticalFrame(
         // Top-right chamfered corner bracket
         if (chamfers.topRightPx > 0f) {
             val chamfer = chamfers.topRightPx
-            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            val arm = (chamfer * telemetry.bracketArmRatio).coerceAtMost(maxArm)
             drawLine(topBorderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
             drawLine(topBorderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
             drawLine(topBorderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
@@ -514,7 +516,7 @@ fun Modifier.stargateTacticalFrame(
         // Bottom-left chamfered corner bracket
         if (chamfers.bottomLeftPx > 0f) {
             val chamfer = chamfers.bottomLeftPx
-            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            val arm = (chamfer * telemetry.bracketArmRatio).coerceAtMost(maxArm)
             drawLine(borderColor, Offset(half, h - half - chamfer), Offset(half + chamfer, h - half), sw, StrokeCap.Square)
             drawLine(borderColor, Offset(half + chamfer, h - half), Offset(half + chamfer + arm, h - half), sw, StrokeCap.Square)
             drawLine(borderColor, Offset(half, h - half - chamfer - arm), Offset(half, h - half - chamfer), sw, StrokeCap.Square)
@@ -523,22 +525,27 @@ fun Modifier.stargateTacticalFrame(
         // Bottom-right chamfered corner bracket
         if (chamfers.bottomRightPx > 0f) {
             val chamfer = chamfers.bottomRightPx
-            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            val arm = (chamfer * telemetry.bracketArmRatio).coerceAtMost(maxArm)
             drawLine(borderColor, Offset(w - half - chamfer, h - half), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
             drawLine(borderColor, Offset(w - half - chamfer - arm, h - half), Offset(w - half - chamfer, h - half), sw, StrokeCap.Square)
             drawLine(borderColor, Offset(w - half, h - half - chamfer - arm), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
         }
 
         // Subtle top-center chevron notch accents when the surface is wide enough
-        if (showChevronNotches && w >= 64.dp.toPx() && h >= 20.dp.toPx()) {
-            val notchW = 8.dp.toPx()
-            val notchH = 2.5.dp.toPx()
-            val notchGap = 4.dp.toPx()
-            val totalNotchW = notchW * 3f + notchGap * 2f
+        if (showChevronNotches &&
+            w >= telemetry.notchMinSurfaceWidth.toPx() &&
+            h >= telemetry.notchMinSurfaceHeight.toPx()
+        ) {
+            val notchCount = telemetry.notchCount
+            val notchW = telemetry.notchWidth.toPx()
+            val notchH = telemetry.notchHeight.toPx()
+            val notchGap = telemetry.notchGap.toPx()
+            val totalNotchW = notchW * notchCount + notchGap * (notchCount - 1).coerceAtLeast(0)
             val startX = (w - totalNotchW) * 0.5f
-            val tip = 2.dp.toPx()
+            val tip = telemetry.notchTip.toPx()
             val notchTop = sw
-            for (i in 0 until 3) {
+            val centerIndex = notchCount / 2
+            for (i in 0 until notchCount) {
                 val left = startX + i * (notchW + notchGap)
                 notchPath.rewind()
                 notchPath.moveTo(left, notchTop)
@@ -546,7 +553,7 @@ fun Modifier.stargateTacticalFrame(
                 notchPath.lineTo(left + notchW - tip, notchTop + notchH)
                 notchPath.lineTo(left + tip, notchTop + notchH)
                 notchPath.close()
-                val alpha = if (i == 1) 1f else 0.72f
+                val alpha = if (i == centerIndex) 1f else telemetry.notchSideAlpha
                 drawPath(path = notchPath, color = chevronColor.copy(alpha = alpha))
             }
         }
@@ -563,7 +570,7 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     containerColor: Color,
     colorScheme: ColorScheme,
     chamferSize: Dp = 8.dp,
-    strokeWidth: Dp = 1.5.dp,
+    strokeWidth: Dp = CanonicalLayoutPacks.STARGATE_TELEMETRY.tacticalFrameStrokeWidth,
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
     cornerRadii: SurfaceCornerRadii? = null,

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
@@ -68,23 +69,19 @@ internal fun resolveStargateChevronStripColors(
     )
 }
 
-private val STARGATE_CHEVRON_NARROW_WIDTH_THRESHOLD: Dp = 140.dp
-private val STARGATE_CHEVRON_FULL_PREFERRED_GAP: Dp = 6.dp
-private const val STARGATE_CHEVRON_NARROW_MIN_GAP_DP: Float = 2f
-private const val STARGATE_CHEVRON_NARROW_MAX_GAP_DP: Float = 3f
-private const val STARGATE_CHEVRON_TIP_MAX_WIDTH_RATIO: Float = 0.22f
-private const val STARGATE_CHEVRON_TIP_MAX_HEIGHT_RATIO: Float = 0.4f
+private val stargateTelemetry get() = CanonicalLayoutPacks.STARGATE_TELEMETRY
 
 internal fun resolveStargateChevronPreferredGapDp(totalWidthDp: Dp): Dp {
+    val telemetry = stargateTelemetry
     val safeWidthDp = totalWidthDp.coerceAtLeast(0.dp)
-    if (safeWidthDp >= STARGATE_CHEVRON_NARROW_WIDTH_THRESHOLD) {
-        return STARGATE_CHEVRON_FULL_PREFERRED_GAP
+    if (safeWidthDp >= telemetry.narrowWidthThreshold) {
+        return telemetry.fullPreferredGap
     }
-    val scaledGapDp = (safeWidthDp.value / STARGATE_CHEVRON_NARROW_WIDTH_THRESHOLD.value) *
-        STARGATE_CHEVRON_NARROW_MAX_GAP_DP
+    val scaledGapDp = (safeWidthDp.value / telemetry.narrowWidthThreshold.value) *
+        telemetry.narrowMaxGapDp
     return scaledGapDp.coerceIn(
-        STARGATE_CHEVRON_NARROW_MIN_GAP_DP,
-        STARGATE_CHEVRON_NARROW_MAX_GAP_DP,
+        telemetry.narrowMinGapDp,
+        telemetry.narrowMaxGapDp,
     ).dp
 }
 
@@ -92,11 +89,14 @@ internal fun resolveStargateChevronTipPx(
     segmentWidthPx: Float,
     stripHeightPx: Float,
     maxTipPx: Float,
-): Float = minOf(
-    maxTipPx.coerceAtLeast(0f),
-    segmentWidthPx.coerceAtLeast(0f) * STARGATE_CHEVRON_TIP_MAX_WIDTH_RATIO,
-    stripHeightPx.coerceAtLeast(0f) * STARGATE_CHEVRON_TIP_MAX_HEIGHT_RATIO,
-)
+): Float {
+    val telemetry = stargateTelemetry
+    return minOf(
+        maxTipPx.coerceAtLeast(0f),
+        segmentWidthPx.coerceAtLeast(0f) * telemetry.tipMaxWidthRatio,
+        stripHeightPx.coerceAtLeast(0f) * telemetry.tipMaxHeightRatio,
+    )
+}
 
 @Composable
 internal fun StargateChevronStrip(
@@ -159,7 +159,7 @@ internal fun StargateChevronStrip(
     val segmentCache = remember { StargateChevronSegmentCache() }
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 10.dp)
+            .defaultMinSize(minHeight = stargateTelemetry.fullStripHeight)
             .clipToBounds()
             .testTag("stargate_chevron_strip")
             .semantics {
@@ -177,7 +177,7 @@ internal fun StargateChevronStrip(
                 isRtl = layoutDirection == LayoutDirection.Rtl,
             )
             if (segments.isEmpty()) return@Canvas
-            val maxTipPx = 4.dp.toPx()
+            val maxTipPx = stargateTelemetry.maxTip.toPx()
             for (segment in segments) {
                 val i = segment.logicalIndex
                 val left = segment.left

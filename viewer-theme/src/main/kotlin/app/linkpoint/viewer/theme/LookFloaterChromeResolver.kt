@@ -52,16 +52,17 @@ fun resolveFloaterChromeInternal(
     val isSwissGrid = isSwissGridLayout(layout)
     val isBrutalist = isBrutalistLayout(layout)
     val isCyberpunk = isCyberpunkLayout(layout)
+    val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
     val rawHeaderStyle = when {
         isEditorialPress -> DesktopHeaderStyle.EDITORIAL
         isSwissGrid -> DesktopHeaderStyle.RULE
         isBrutalist -> DesktopHeaderStyle.FLAT
-        isCyberpunk -> DesktopHeaderStyle.STANDARD
+        isCyberpunk || isStargateTacticalFrame -> DesktopHeaderStyle.STANDARD
         else -> wc.headerStyle
     }
     val cornerStyle = when {
         isEditorialPress -> DesktopCornerStyle.QUIET
-        isSwissGrid || isBrutalist || isCyberpunk -> DesktopCornerStyle.SHARP
+        isSwissGrid || isBrutalist || isCyberpunk || isStargateTacticalFrame -> DesktopCornerStyle.SHARP
         else -> wc.cornerStyle
     }
     val effectivePanelRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.panelRadius
@@ -87,7 +88,6 @@ fun resolveFloaterChromeInternal(
         layout.cornerMedium <= 0.dp &&
         cornerStyle == DesktopCornerStyle.SHARP
     val isChamferFrame = layout.look.card == CardStyle.CHAMFER
-    val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
     val isMacAquaChrome = !isEditorialPress &&
         !isSwissGrid &&
         !isBrutalist &&
@@ -120,6 +120,7 @@ fun resolveFloaterChromeInternal(
         !isSwissGrid &&
         !isBrutalist &&
         !isCyberpunkCornerTicksFrame &&
+        !isStargateTacticalFrame &&
         !isBevelFrame &&
         !isSweepDesk &&
         !isTitlebarChrome &&

@@ -691,7 +691,96 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 8.dp,
         ),
-        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
+        desktopAdaptation = DesktopAdaptation(
+            windowChrome = DesktopWindowChromeTokens(
+                titleBarHeight = 26.dp,
+                headerStyle = DesktopHeaderStyle.STANDARD,
+                cornerStyle = DesktopCornerStyle.SHARP,
+                panelRadius = 6.dp,
+                controlRadius = 4.dp,
+                borderWidth = 1.dp,
+                shadow = DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 0.dp,
+                    offsetY = 14.dp,
+                    blurRadius = 36.dp,
+                    color = Color(0x80000000),
+                ),
+            ),
+            menuBar = DesktopMenuBarTokens(
+                height = 28.dp,
+                fontSize = 11.sp,
+                letterSpacingEm = 0.08f,
+                textTransform = DesktopTextTransform.UPPERCASE,
+                dropdownRadius = 6.dp,
+                dropdownShadow = DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 0.dp,
+                    offsetY = 12.dp,
+                    blurRadius = 28.dp,
+                    color = Color(0x66000000),
+                ),
+            ),
+            taskbar = DesktopTaskbarTokens(
+                height = 40.dp,
+                buttonRadius = 4.dp,
+                dockAlignment = DesktopDockAlignment.LEFT,
+                quickChatBorderRadius = 4.dp,
+            ),
+            cameraHud = DesktopAdaptationCameraHudTokens(
+                panelRadius = 6.dp,
+                buttonRadius = 4.dp,
+                shadow = DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 0.dp,
+                    offsetY = 8.dp,
+                    blurRadius = 20.dp,
+                    color = Color(0x4D000000),
+                ),
+            ),
+            sweep = DesktopSweepTokens(
+                elbowWidth = 30.dp,
+                titleCapRadius = 4.dp,
+                accentBand = DesktopAccentBand.PRIMARY,
+                showElbowBar = false,
+            ),
+        ),
+        stargateTelemetry = StargateTelemetryTokens(
+            chevronCount = 7,
+            narrowWidthThreshold = 140.dp,
+            fullPreferredGap = 6.dp,
+            narrowMinGapDp = 2.0f,
+            narrowMaxGapDp = 3.0f,
+            tipMaxWidthRatio = 0.22f,
+            tipMaxHeightRatio = 0.4f,
+            maxTip = 4.dp,
+            tacticalFrameChamfer = 7.dp,
+            tacticalFrameStrokeWidth = 1.5.dp,
+            bracketArmRatio = 1.4f,
+            bracketMaxArmRatio = 0.35f,
+            notchMinSurfaceWidth = 64.dp,
+            notchMinSurfaceHeight = 20.dp,
+            notchWidth = 8.dp,
+            notchHeight = 2.5.dp,
+            notchGap = 4.dp,
+            notchTip = 2.dp,
+            notchCount = 3,
+            notchSideAlpha = 0.72f,
+            compactInlineMinWidth = 480.dp,
+            compactInlineWideWidth = 600.dp,
+            compactInlineStripWideWidth = 112.dp,
+            compactInlineStripCompactWidth = 92.dp,
+            compactInlineStripHeight = 10.dp,
+            compactHairlineStripHeight = 6.dp,
+            fullStripHeight = 10.dp,
+            desktopMenuReadoutBreakpoint = 960.dp,
+            desktopMenuMediumBreakpoint = 700.dp,
+            desktopMenuStripMinBreakpoint = 560.dp,
+            desktopMenuStripWideWidth = 96.dp,
+            desktopMenuStripMediumWidth = 76.dp,
+            desktopMenuStripCompactWidth = 64.dp,
+            desktopMenuReadoutMaxWidth = 224.dp,
+        ),
     )
 
     val WINAMP = LayoutPack(
@@ -798,6 +887,11 @@ object CanonicalLayoutPacks {
         ),
         desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
+
+    val STARGATE_TELEMETRY: StargateTelemetryTokens =
+        requireNotNull(STARGATE.stargateTelemetry) {
+            "Missing canonical stargateTelemetry on CanonicalLayoutPacks.STARGATE"
+        }
 
     val ALL: List<LayoutPack> = listOf(
         TERMINAL,
