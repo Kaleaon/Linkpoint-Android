@@ -1192,7 +1192,8 @@ internal fun Main(
                 val backdropBlurAllowed = LocalBackdropBlurEnabled.current
                 val backdropBlurActive = (LocalBackdropBlurController.current?.hasActiveOverlay == true || hasOpenModalState.value) &&
                     currentDestination != NavDestination.WORLD
-                Box(Modifier.fillMaxSize()) {
+                var subViewLeadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+                Box(Modifier.fillMaxSize().trackLeadingWindowOffset { if (subViewLeadingOffsetDp != it) subViewLeadingOffsetDp = it }) {
                     Column(
                         Modifier
                             .fillMaxSize()
@@ -1220,6 +1221,7 @@ internal fun Main(
                         )
                         val shellNavChrome = LocalLinkpointLayout.current.navChrome
                         val shellUseStartRail = LocalShellCompactHeightPolicy.current.useStartRail
+                        val subViewBookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(shellUseStartRail, subViewLeadingOffsetDp)
                         val shellInSplitPane = LocalInSplitCockpitPane.current
                         val shellImeVisible = rememberImeVisible()
                         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
@@ -1229,10 +1231,7 @@ internal fun Main(
                             inSplitPane = shellInSplitPane,
                         )
                         if (!isZen && !suppressTopSubViewBar) {
-                            SubViewBarHost(
-                                host = host,
-                                screenKey = shellSubViewKey,
-                            )
+                            SubViewBarHost(host = host, screenKey = shellSubViewKey, bookMaxWidthDp = subViewBookMaxWidthDp)
                         }
                         var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
                         BoxWithConstraints(
@@ -1445,14 +1444,11 @@ internal fun Main(
                         )
                         if (!isZen && dockBottomSubViewBar && !shellImeVisible) {
                             Box(
-                                modifier = Modifier
+                                modifier = (subViewBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
                                     .fillMaxWidth()
                                     .testTag("shell_pipboy_bottom_subview_bar"),
                             ) {
-                                SubViewBarHost(
-                                    host = host,
-                                    screenKey = shellSubViewKey,
-                                )
+                                SubViewBarHost(host = host, screenKey = shellSubViewKey, bookMaxWidthDp = subViewBookMaxWidthDp)
                             }
                         }
                         ErrorRecoveryModal(
