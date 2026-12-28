@@ -579,6 +579,7 @@ internal fun WorldDockedViewportHostFrame(
         ),
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = {
                 val attempt = currentOnAttemptDismissDockedTool
                 if (attempt != null) {

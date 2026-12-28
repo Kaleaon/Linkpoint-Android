@@ -555,6 +555,7 @@ fun BlockKeypadDialog(
         softKeyRight = SoftKeyAction(
             label = stringResource(R.string.action_cancel),
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = onDismiss,
         ),
         dismissButton = {
@@ -794,6 +795,7 @@ fun BlockKeypadDialog(
         softKeyRight = SoftKeyAction(
             label = stringResource(R.string.action_cancel),
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = onDismiss,
         ),
         dismissButton = {

@@ -13,7 +13,7 @@ data class SoftKeyAction(
     val enabled: Boolean = true,
     val legendOnly: Boolean = false,
     val sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
-    val allowDuringTextInput: Boolean = true,
+    val allowDuringTextInput: Boolean = false,
     val onInvoke: () -> Unit = {},
 )
 
@@ -37,6 +37,7 @@ data class SoftKeyEntry(
 class SoftKeyHost(
     private val isInterceptBlocked: () -> Boolean = { false },
     private val isExternalTextInputFocused: () -> Boolean = { false },
+    private val externalTextInputFocusedStateProvider: () -> StateFlow<Boolean>? = { null },
 ) {
     private val lock = Any()
     private val stack = ArrayDeque<SoftKeyEntry>()
@@ -54,6 +55,13 @@ class SoftKeyHost(
 
     /** Observable state indicating whether one or more Compose text inputs registered with this host hold focus. */
     val isTextInputFocused: StateFlow<Boolean> = _isTextInputFocused.asStateFlow()
+
+    /**
+     * Optional observable external text-input focus flow (for example [WorldInputController.textInputFocusedState])
+     * so UI observers such as `SoftKeyBar` stay in sync with external text-input focus leases.
+     */
+    val externalTextInputFocusedState: StateFlow<Boolean>?
+        get() = externalTextInputFocusedStateProvider()
 
     /** Increments the active text-input focus reference count while a Compose text input holds focus. */
     fun acquireTextInputFocus() {
@@ -220,7 +228,7 @@ fun shouldInterceptSoftKeyEvent(
     rebindCaptureActive: Boolean,
     isTextEditorFocused: Boolean,
     isImeVisible: Boolean = false,
-    allowDuringTextInput: Boolean = true,
+    allowDuringTextInput: Boolean = false,
 ): Boolean {
     if (!isSoftKeyCode(keyCode)) return false
     if (rebindCaptureActive || isImeVisible) return false
@@ -245,6 +253,7 @@ fun dispatchSoftKeyIfEligible(
         rebindCaptureActive = worldInput.captureListener != null,
         isTextEditorFocused = isTextEditorFocused,
         isImeVisible = isImeVisible,
+        allowDuringTextInput = true,
     )
     if (!eligible) return false
     return softKeyHost.dispatchKeyEvent(

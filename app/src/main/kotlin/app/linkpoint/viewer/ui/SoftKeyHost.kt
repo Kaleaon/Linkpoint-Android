@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -143,6 +144,7 @@ fun BackHandlerWithSoftKey(
         right = SoftKeyAction(
             label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
             sound = softKeyRightSound,
+            allowDuringTextInput = true,
             onInvoke = { currentOnBack() },
         ),
         enabled = enabled && registerSoftKeys,
@@ -269,8 +271,11 @@ internal fun SoftKeyBar(
 ) {
     val entryState = registry?.activeEntry?.collectAsStateWithLifecycle()
     val activeEntry = entryState?.value
-    val textInputFocusedState = registry?.isTextInputFocused?.collectAsStateWithLifecycle()
-    val textInputFocused = textInputFocusedState?.value == true
+    val hostTextInputFocused = registry?.isTextInputFocused?.collectAsStateWithLifecycle()?.value == true
+    val externalTextInputFocusedFlow =
+        registry?.externalTextInputFocusedState ?: LocalWorldInputController.current?.textInputFocusedState
+    val externalTextInputFocused = externalTextInputFocusedFlow?.collectAsStateWithLifecycle()?.value == true
+    val textInputFocused = hostTextInputFocused || externalTextInputFocused
     val cs = MaterialTheme.colorScheme
     val containerColor = cs.surfaceContainerHigh
     val foregroundColor = remember(containerColor, cs.onSurface, cs.onBackground) {

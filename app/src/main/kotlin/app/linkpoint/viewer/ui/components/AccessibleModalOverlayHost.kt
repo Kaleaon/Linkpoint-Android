@@ -99,6 +99,7 @@ fun AccessibleModalOverlayHost(
         SoftKeyAction(
             label = defaultOverlayCloseLabel,
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = handleDismiss,
         )
     } else {

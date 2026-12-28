@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -563,46 +564,48 @@ fun InlineTranscriptSearchBar(
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BasicTextField(
-                        value = queryValue,
-                        onValueChange = { currentOnQueryChange.value(it) },
-                        singleLine = true,
-                        interactionSource = searchInteractionSource,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
-                        cursorBrush = SolidColor(inputCs.secondary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                if (currentHasMatches.value) currentOnPrevious.value()
-                            },
-                        ),
-                        decorationBox = { innerTextField ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                if (queryValue.isEmpty()) {
-                                    Text(
-                                        text = placeholderText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = inputCs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                    CompositionLocalProvider(LocalWorldInputController provides currentWorldInput.value) {
+                        BasicTextField(
+                            value = queryValue,
+                            onValueChange = { currentOnQueryChange.value(it) },
+                            singleLine = true,
+                            interactionSource = searchInteractionSource,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
+                            cursorBrush = SolidColor(inputCs.secondary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    if (currentHasMatches.value) currentOnPrevious.value()
+                                },
+                            ),
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (queryValue.isEmpty()) {
+                                        Text(
+                                            text = placeholderText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = inputCs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    innerTextField()
                                 }
-                                innerTextField()
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .linkpointFieldLabel(placeholderText)
-                            .focusRequester(focusRequester)
-                            .worldTextInputFocus(currentWorldInput.value)
-                            .testTag("${currentTestTagPrefix.value}_search_input"),
-                    )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .linkpointFieldLabel(placeholderText)
+                                .focusRequester(focusRequester)
+                                .autoWorldTextInputFocus()
+                                .testTag("${currentTestTagPrefix.value}_search_input"),
+                        )
+                    }
                     if (queryValue.isNotEmpty()) {
                         ThemedIconButton(
                             onClick = { currentOnQueryChange.value("") },

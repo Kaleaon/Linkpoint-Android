@@ -19,9 +19,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -1902,5 +1905,87 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         assertEquals(1, webViewGoBackCount)
         assertEquals(0, parentCloseCount)
         assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+    }
+
+    @Test
+    fun softKeyBarDimsBlockedDefaultActionDuringInternalAndExternalTextInputFocusWhileKeepingOptedInRightActive() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { worldInput.captureListener != null },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+            externalTextInputFocusedStateProvider = { worldInput.textInputFocusedState },
+        )
+        var leftCount = 0
+        var rightCount = 0
+
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost = softKeyHost) {
+                RegisterSoftKeys(
+                    left = SoftKeyAction("Options") { leftCount++ },
+                    center = SoftKeyAction("Select", legendOnly = true),
+                    right = SoftKeyAction("Back", allowDuringTextInput = true) { rightCount++ },
+                )
+            }
+        }
+
+        fun slotColor(tag: String): Color {
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val getLayout = node.config[SemanticsActions.GetTextLayoutResult].action
+            assertTrue("Expected GetTextLayoutResult on $tag", getLayout?.invoke(layouts) == true && layouts.isNotEmpty())
+            return layouts.first().layoutInput.style.color
+        }
+
+        val unfocusedLeftAlpha = slotColor("soft_key_left").alpha
+        val unfocusedRightAlpha = slotColor("soft_key_right").alpha
+        assertEquals(1f, unfocusedLeftAlpha, 0.01f)
+        assertEquals(1f, unfocusedRightAlpha, 0.01f)
+
+        // Internal SoftKeyHost focus dims default left action and keeps opted-in right action full contrast.
+        composeRule.runOnUiThread { softKeyHost.acquireTextInputFocus() }
+        composeRule.waitForIdle()
+        assertEquals(0.5f, slotColor("soft_key_left").alpha, 0.01f)
+        assertEquals(1f, slotColor("soft_key_right").alpha, 0.01f)
+
+        composeRule.runOnUiThread { softKeyHost.releaseTextInputFocus() }
+        composeRule.waitForIdle()
+        assertEquals(1f, slotColor("soft_key_left").alpha, 0.01f)
+
+        // External WorldInputController textInputFocusedState also dims default left action, blocks left dispatch,
+        // and keeps opted-in right action undimmed and dispatchable when IME is hidden.
+        val lease = worldInput.acquireTextInputFocus()
+        try {
+            composeRule.waitForIdle()
+            assertEquals(0.5f, slotColor("soft_key_left").alpha, 0.01f)
+            assertEquals(1f, slotColor("soft_key_right").alpha, 0.01f)
+            composeRule.runOnUiThread {
+                assertFalse(
+                    dispatchSoftKeyIfEligible(
+                        event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT),
+                        softKeyHost = softKeyHost,
+                        worldInput = worldInput,
+                        currentFocus = null,
+                        isImeVisible = false,
+                    ),
+                )
+                assertTrue(
+                    dispatchSoftKeyIfEligible(
+                        event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT),
+                        softKeyHost = softKeyHost,
+                        worldInput = worldInput,
+                        currentFocus = null,
+                        isImeVisible = false,
+                    ),
+                )
+            }
+            assertEquals(0, leftCount)
+            assertEquals(1, rightCount)
+        } finally {
+            lease.release()
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1f, slotColor("soft_key_left").alpha, 0.01f)
     }
 }

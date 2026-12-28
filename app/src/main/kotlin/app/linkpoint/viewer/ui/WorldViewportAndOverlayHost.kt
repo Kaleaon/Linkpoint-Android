@@ -112,6 +112,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = {
                 haltWorldInputs()
                 onFocusChat()
@@ -136,6 +137,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = { chatMiniFeedExpanded = false },
         ),
         enabled = isActive && !isInPip && !zenMode && chatMiniFeedExpanded,
@@ -149,6 +151,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = { hudEditLayoutMode = false },
         ),
         enabled = isActive && !isInPip && !zenMode && hudEditLayoutMode,
@@ -162,6 +165,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = { exitHud2dEditLayoutMode() },
         ),
         enabled = isActive && !isInPip && !zenMode && hud2dEditLayoutMode,

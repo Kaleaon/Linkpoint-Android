@@ -1904,8 +1904,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
-                // Source editor in LslScriptEditorDialog.kt; find, replace, and go-to-line in LslScriptEditorToolbars.kt.
-                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
+                // Find, replace, and go-to-line in LslScriptEditorToolbars.kt (source editor uses autoWorldTextInputFocus).
                 "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorToolbars.kt" to 3,
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
@@ -1944,6 +1943,14 @@ class AccessibleControlsTest {
                 assertNotNull(
                     "Expected DesktopInlineChatInput in DesktopChromeControls.kt to apply Modifier.autoWorldTextInputFocus()",
                     inlineChatFocusRegex.find(source),
+                )
+            }
+            if (file.name == "LslScriptEditorDialog.kt") {
+                val lslSourceFocusRegex =
+                    Regex("""BasicTextField\([\s\S]*?\.autoWorldTextInputFocus\(\)""")
+                assertNotNull(
+                    "Expected BasicTextField in LslScriptEditorDialog.kt to apply Modifier.autoWorldTextInputFocus()",
+                    lslSourceFocusRegex.find(source),
                 )
             }
         }

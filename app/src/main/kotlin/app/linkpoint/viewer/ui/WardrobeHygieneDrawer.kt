@@ -103,6 +103,7 @@ internal fun WardrobeHygieneDrawer(
         ),
         right = SoftKeyAction(
             label = backSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = onClose,
         ),
     )

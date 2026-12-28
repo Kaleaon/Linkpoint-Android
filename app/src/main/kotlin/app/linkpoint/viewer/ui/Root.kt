@@ -409,6 +409,7 @@ internal fun ConnectingScreen(
         ),
         right = SoftKeyAction(
             label = cancelSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = { host.cancelLogin() },
         ),
     )
@@ -1472,6 +1473,7 @@ internal fun Main(
                     ),
                     right = SoftKeyAction(
                         label = zenBackSoftKeyLabel,
+                        allowDuringTextInput = true,
                         onInvoke = { zenMode = false },
                     ),
                 )
@@ -1743,6 +1745,7 @@ internal fun Main(
                         right = if (destination != NavDestination.CHAT) {
                             SoftKeyAction(
                                 label = softKeyBackLabel,
+                                allowDuringTextInput = true,
                                 onInvoke = { handleSelectDestination(NavDestination.CHAT) },
                             )
                         } else {
