@@ -93,6 +93,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import app.linkpoint.viewer.world.FrameRateCap
@@ -159,6 +160,7 @@ fun QuickPrefsDrawer(
     var showAddSettingSheet by remember { mutableStateOf(false) }
     var editingPinnedControl by remember { mutableStateOf<QuickPrefsPinnedControl?>(null) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var showSoundSheet by rememberSaveable { mutableStateOf(false) }
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
     val toggleCollapsed: () -> Unit = {
@@ -343,8 +345,23 @@ fun QuickPrefsDrawer(
                         }
 
                         QuickPrefsLayoutSettings.SECTION_AUDIO -> {
-                            // Audio & Chimes quick mute controls
+                            // Audio & Chimes quick mute controls + unified Sound sheet shortcut
                             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_audio_section))
+                            ThemedButton(
+                                onClick = { showSoundSheet = true },
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quick_prefs_open_sound_sheet"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Media.VolumeOn,
+                                    contentDescription = null,
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
+                                Text(stringResource(R.string.shell_login_sound))
+                            }
                             ThemedSwitchRow(
                                 title = stringResource(R.string.world_quick_prefs_audio_master_mute),
                                 checked = audioCfg.masterMuted,
@@ -910,6 +927,13 @@ fun QuickPrefsDrawer(
                 host.resetQuickPrefsLayoutSettings()
                 showResetConfirmDialog = false
             },
+        )
+    }
+
+    if (showSoundSheet) {
+        UnifiedSoundSheetDialog(
+            host = host,
+            onDismiss = { showSoundSheet = false },
         )
     }
 }
