@@ -2,12 +2,10 @@ package app.linkpoint.core.image
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.awaitIdle
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -126,7 +124,7 @@ class TextureMemoryTierTest {
 
     @Test
     fun constrainedTierConfiguresScaledFetcherLimits() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val http = object : Http {
                 override suspend fun get(
@@ -169,7 +167,7 @@ class TextureMemoryTierTest {
 
     @Test
     fun standardTierPreservesAllExistingFetcherAndDecoderDefaults() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val http = object : Http {
                 override suspend fun get(
@@ -227,7 +225,7 @@ class TextureMemoryTierTest {
 
     @Test
     fun constrainedTierClampsInitialOverrideAndRuntimeUpdatesWhileRespectingLowerAndHardwareLimits() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val http = object : Http {
                 override suspend fun get(
@@ -410,7 +408,7 @@ class TextureMemoryTierTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val constrained = TextureFetcher.forMemoryTier(
                 tier = TextureMemoryTier.CONSTRAINED,
@@ -502,7 +500,7 @@ class TextureMemoryTierTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val constrained = TextureFetcher.forMemoryTier(
                 tier = TextureMemoryTier.CONSTRAINED,

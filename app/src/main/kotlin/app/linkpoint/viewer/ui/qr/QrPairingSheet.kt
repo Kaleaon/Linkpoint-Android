@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Nfc
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,7 +59,8 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -360,7 +360,7 @@ fun QrPairingSheet(
                     ThemedSurface(
                         role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                         border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                         modifier =
                         Modifier
@@ -490,11 +490,10 @@ fun QrPairingSheet(
             }
 
             // Bottom 48dp action buttons
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         onCopyClick()
@@ -502,8 +501,7 @@ fun QrPairingSheet(
                     },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier =
-                    Modifier
-                        .weight(1f)
+                    itemModifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .then(if (copiedFeedback) Modifier.linkpointPoliteStatus() else Modifier)
                         .testTag("qr_sheet_copy_button"),
@@ -525,13 +523,12 @@ fun QrPairingSheet(
                             onScanQrClick()
                         },
                         modifier =
-                        Modifier
-                            .weight(1f)
+                        itemModifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("qr_sheet_scan_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCodeScanner,
+                            imageVector = LinkpointIcons.Action.QrScan,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -628,7 +625,7 @@ fun QrPairingSheet(
                     ThemedSurface(
                         role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        containerColor = if (nfcStatusIsError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
+                        containerColor = if (nfcStatusIsError) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
                         border = if (nfcStatusIsError) {
                             LocalLinkpointLook.current.borderStroke(color = cs.error)
                         } else {

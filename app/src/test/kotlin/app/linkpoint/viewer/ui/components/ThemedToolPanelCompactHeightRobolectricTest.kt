@@ -11,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -378,7 +379,7 @@ class ThemedToolPanelCompactHeightRobolectricTest {
         var compactObserved by mutableStateOf(false)
         var tallObserved by mutableStateOf(true)
         var optOutObserved by mutableStateOf(true)
-        var showMode by mutableStateOf(0)
+        var showMode by mutableIntStateOf(0)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -477,5 +478,62 @@ class ThemedToolPanelCompactHeightRobolectricTest {
         )
         assertEquals(320.dp, clampedMid.first)
         assertEquals(450.dp, clampedMid.second)
+    }
+
+    @Test
+    fun themedToolPanelUnpinsEarlyWhenCompactBodyHeaderReserveIsDeclared() {
+        assertEquals(
+            196.dp,
+            resolveEffectiveCompactMinBodyHeight(
+                compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+                compactBodyHeaderReserve = 124.dp,
+            ),
+        )
+
+        var reservedUnifiedScroll by mutableStateOf(false)
+        var unreservedUnifiedScroll by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 220dp container - ~64dp header = ~156dp remaining body space:
+                    // above default 72dp, but below 72dp + 124dp = 196dp.
+                    Box(modifier = Modifier.size(width = 360.dp, height = 220.dp)) {
+                        ThemedToolPanel(
+                            title = "Reserved Header Panel",
+                            onClose = {},
+                            scrollableBody = false,
+                            compactBodyHeaderReserve = 124.dp,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            reservedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                            Text("Reserved body")
+                        }
+                    }
+                    Box(modifier = Modifier.size(width = 360.dp, height = 220.dp)) {
+                        ThemedToolPanel(
+                            title = "Default Header Panel",
+                            onClose = {},
+                            scrollableBody = false,
+                            compactBodyHeaderReserve = 0.dp,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            unreservedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                            Text("Default body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected ThemedToolPanel with compactBodyHeaderReserve=124.dp to activate unified scroll at ~156dp body height",
+            reservedUnifiedScroll,
+        )
+        assertFalse(
+            "Expected ThemedToolPanel with compactBodyHeaderReserve=0.dp to stay pinned at ~156dp body height",
+            unreservedUnifiedScroll,
+        )
     }
 }

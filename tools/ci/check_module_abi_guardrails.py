@@ -24,6 +24,14 @@ from pathlib import Path
 import re
 import sys
 
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import (  # noqa: E402
+    strip_kotlin_comments_preserving_strings as strip_gradle_comments,
+)
+
 WORLD_BUILD_REL_PATH = Path("world/build.gradle.kts")
 APP_BUILD_REL_PATH = Path("app/build.gradle.kts")
 
@@ -42,27 +50,6 @@ FORBIDDEN_APP_MAIN_DEPS: tuple[str, ...] = (
     "libs.media3.datasource.okhttp",
     "libs.coil.network.okhttp",
 )
-
-_GRADLE_COMMENT_OR_STRING_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|'(?:\\.|[^'\\])*'"
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
-)
-
-
-def strip_gradle_comments(source: str) -> str:
-    """Replace line and block comments with spaces while preserving line numbers and strings."""
-
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        if token.startswith("//") or token.startswith("/*"):
-            return "".join("\n" if ch == "\n" else " " for ch in token)
-        return token
-
-    return _GRADLE_COMMENT_OR_STRING_RE.sub(_replace, source)
-
 
 def _find_dependency_calls(
     stripped_source: str,

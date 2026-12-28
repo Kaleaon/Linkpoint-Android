@@ -3,6 +3,10 @@ package app.linkpoint.viewer
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.hasSavedPassword
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.mfaHash
+import app.linkpoint.viewer.data.upsertSavedAccount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

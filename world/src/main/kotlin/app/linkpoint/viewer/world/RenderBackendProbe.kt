@@ -728,6 +728,7 @@ object RenderBackendProbe {
         "commandbufferagecounter",
         "vulkancommands",
         "vulkanswapchain",
+        "createvksurfacekhr",
         "vkqueuesubmit",
         "vkwaitforfences",
         "filamentvulkan",
@@ -800,7 +801,8 @@ object RenderBackendProbe {
         if (FILAMENT_VULKAN_NATIVE_CRASH_TOKENS.any { token -> haystack.contains(token) }) {
             return true
         }
-        return haystack.contains("libfilament-jni.so") && haystack.contains("libvulkan")
+        return haystack.contains("libfilament-jni.so") &&
+            (haystack.contains("libvulkan") || haystack.contains("vkcreateandroidsurfacekhr"))
     }
 
     /**

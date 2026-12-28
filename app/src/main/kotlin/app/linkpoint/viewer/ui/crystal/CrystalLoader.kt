@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
@@ -38,6 +39,14 @@ object CrystalLoaderDefaults {
     /** Single bounded convergence cycle duration (< 4.5s) satisfying WCAG 2.2 SC 2.2.2 (< 5.0s). */
     const val BOUNDED_DURATION_MS = 2_600
 
+    /**
+     * Process-wide default for [LocalCrystalLoaderBounded]. Remains `false` in production builds
+     * so loading indicators animate continuously, and can be set to `true` in test applications
+     * (such as `TestLinkpointApp`) so Robolectric Compose tests settle cleanly on `waitForIdle()`.
+     */
+    @Volatile
+    var defaultBounded: Boolean = false
+
     fun isReducedMotion(animatorDurationScale: Float): Boolean = animatorDurationScale <= 0f
 
     fun buildSemantics(description: String): SemanticsPropertyReceiver.() -> Unit = {
@@ -45,6 +54,12 @@ object CrystalLoaderDefaults {
         contentDescription = description
     }
 }
+
+/**
+ * Controls whether [CrystalLoader] and [app.linkpoint.viewer.ui.components.LinkpointLoadingState]
+ * default to a single bounded convergence cycle (`true`) or an unbounded continuous loop (`false`).
+ */
+val LocalCrystalLoaderBounded = staticCompositionLocalOf { CrystalLoaderDefaults.defaultBounded }
 
 internal fun Modifier.crystalImageSemantics(contentDescription: String?): Modifier = if (contentDescription != null) {
     this.semantics(properties = CrystalLoaderDefaults.buildSemantics(contentDescription))
@@ -66,7 +81,7 @@ fun CrystalLoader(
     size: Dp? = null,
     variant: CrystalLoaderVariant = CrystalLoaderVariant.Block,
     contentDescription: String? = CrystalLoaderDefaults.DEFAULT_CONTENT_DESCRIPTION,
-    bounded: Boolean = false,
+    bounded: Boolean = LocalCrystalLoaderBounded.current,
 ) {
     val reducedMotion = rememberReducedMotionEnabled()
     // The English DEFAULT_CONTENT_DESCRIPTION stays as the pure-JVM test
