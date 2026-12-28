@@ -7,9 +7,13 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
 /**
- * Per-avatar packed `SkinningBuffer` slab manager with reference-counted slice deduplication,
+ * Per-skeleton packed `SkinningBuffer` slab manager with reference-counted slice deduplication,
  * dynamic slab growth/overflow, strict rebind-before-destroy ordering, and single-JNI batched
  * matrix uploads per active slab per pose tick.
+ *
+ * Pools are isolated by `(PoolOwnerKind, ownerLocalId)` so classic avatar bodies + rigged
+ * attachments (`AVATAR`) and in-world or attached Animesh linksets (`ANIMESH`) never share slabs
+ * or pose revisions even if an Animesh linkset is attached to an avatar.
  *
  * Parameterized over buffer type [B] (bound to Filament's `SkinningBuffer` in [AvatarRenderer])
  * so all allocation, deduplication, growth, overflow, batched upload, and teardown invariants can
@@ -125,14 +129,29 @@ internal class AvatarSkinningAtlas<B : Any>(
         val bindings: MutableList<SliceHandle<B>> = mutableListOf()
     }
 
-    /** Per-attachment handle referencing a (possibly deduplicated) [Slice]. */
+    /** Skeleton pool ownership namespace keeping avatar and Animesh pose revisions isolated. */
+    internal enum class PoolOwnerKind {
+        AVATAR,
+        ANIMESH,
+    }
+
+    /** Typed pool key isolating [PoolOwnerKind.AVATAR] and [PoolOwnerKind.ANIMESH] slab pools. */
+    internal data class PoolKey(
+        val kind: PoolOwnerKind,
+        val ownerLocalId: Long,
+    )
+
+    /** Per-entity handle referencing a (possibly deduplicated) [Slice]. */
     internal class SliceHandle<B : Any>(
-        val avatarLocalId: Long,
+        val poolKey: PoolKey,
         val slice: Slice<B>,
     ) {
         internal var onRebind: ((buffer: B, offset: Int) -> Unit)? = null
         internal var released: Boolean = false
 
+        val ownerKind: PoolOwnerKind get() = poolKey.kind
+        val ownerLocalId: Long get() = poolKey.ownerLocalId
+        val avatarLocalId: Long get() = poolKey.ownerLocalId
         val buffer: B get() = slice.slab.buffer
         val offset: Int get() = slice.offset
         val boneCount: Int get() = slice.boneCount
@@ -161,44 +180,63 @@ internal class AvatarSkinningAtlas<B : Any>(
         }
     }
 
-    private class AvatarPool<B : Any> {
+    private class SkeletonPool<B : Any> {
         val slabs: MutableList<Slab<B>> = mutableListOf()
         val slicesByKey: HashMap<SkinSliceKey, Slice<B>> = HashMap()
     }
 
-    private val avatarPools = HashMap<Long, AvatarPool<B>>()
+    private val pools = HashMap<PoolKey, SkeletonPool<B>>()
     private val dirtySlabs = ArrayList<Slab<B>>()
     private var stagingDirectBuffer: ByteBuffer? = null
     private var stagingFloatView: FloatBuffer? = null
     private var flattenScratch: FloatArray? = null
 
-    /** Number of avatars currently owning at least one active slab. */
-    val activeAvatarCount: Int get() = avatarPools.size
+    /** Total number of active skeleton pools across both [PoolOwnerKind.AVATAR] and [PoolOwnerKind.ANIMESH]. */
+    val activePoolCount: Int get() = pools.size
 
-    /** Total number of active slabs across all avatars. */
+    /** Number of avatars currently owning at least one active slab. */
+    val activeAvatarCount: Int get() = pools.keys.count { it.kind == PoolOwnerKind.AVATAR }
+
+    /** Number of Animesh roots currently owning at least one active slab. */
+    val activeAnimeshCount: Int get() = pools.keys.count { it.kind == PoolOwnerKind.ANIMESH }
+
+    /** Total number of active slabs across all skeleton pools. */
     val activeSlabCount: Int
         get() {
             var total = 0
-            for (pool in avatarPools.values) total += pool.slabs.size
+            for (pool in pools.values) total += pool.slabs.size
             return total
         }
 
+    /** Number of active slabs currently owned by `(ownerKind, ownerLocalId)`. */
+    fun slabCountForPool(ownerKind: PoolOwnerKind, ownerLocalId: Long): Int = pools[PoolKey(ownerKind, ownerLocalId)]?.slabs?.size ?: 0
+
+    /** Number of unique deduplicated slices currently owned by `(ownerKind, ownerLocalId)`. */
+    fun uniqueSliceCountForPool(ownerKind: PoolOwnerKind, ownerLocalId: Long): Int = pools[PoolKey(ownerKind, ownerLocalId)]?.slicesByKey?.size ?: 0
+
     /** Number of active slabs currently owned by [avatarLocalId]. */
-    fun slabCountForAvatar(avatarLocalId: Long): Int = avatarPools[avatarLocalId]?.slabs?.size ?: 0
+    fun slabCountForAvatar(avatarLocalId: Long): Int = slabCountForPool(PoolOwnerKind.AVATAR, avatarLocalId)
 
     /** Number of unique deduplicated slices currently owned by [avatarLocalId]. */
-    fun uniqueSliceCountForAvatar(avatarLocalId: Long): Int = avatarPools[avatarLocalId]?.slicesByKey?.size ?: 0
+    fun uniqueSliceCountForAvatar(avatarLocalId: Long): Int = uniqueSliceCountForPool(PoolOwnerKind.AVATAR, avatarLocalId)
+
+    /** Number of active slabs currently owned by [animeshRootLocalId]. */
+    fun slabCountForAnimesh(animeshRootLocalId: Long): Int = slabCountForPool(PoolOwnerKind.ANIMESH, animeshRootLocalId)
+
+    /** Number of unique deduplicated slices currently owned by [animeshRootLocalId]. */
+    fun uniqueSliceCountForAnimesh(animeshRootLocalId: Long): Int = uniqueSliceCountForPool(PoolOwnerKind.ANIMESH, animeshRootLocalId)
 
     /**
-     * Acquire a `(offset, boneCount)` slice in [avatarLocalId]'s shared slab pool.
+     * Acquire a `(offset, boneCount)` slice in `(ownerKind, ownerLocalId)`'s shared slab pool.
      *
-     * If an identical `(skin, activeJointIndices, boneCount)` slice already exists for this avatar,
+     * If an identical `(skin, activeJointIndices, boneCount)` slice already exists in this pool,
      * its reference count is incremented and the same slice is reused. Otherwise a contiguous range
      * is allocated from an existing slab, growing up to [maxSlabBones] or overflowing to a new
      * secondary slab when full.
      */
     fun acquire(
-        avatarLocalId: Long,
+        ownerKind: PoolOwnerKind,
+        ownerLocalId: Long,
         skin: LlMesh.MeshSkin,
         activeJointIndices: IntArray?,
         boneCount: Int,
@@ -206,11 +244,12 @@ internal class AvatarSkinningAtlas<B : Any>(
         require(boneCount in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) {
             "boneCount ($boneCount) must be in 1..${SharedBoneStagingBuffer.MAX_GPU_BONES}"
         }
-        val pool = avatarPools.getOrPut(avatarLocalId) { AvatarPool() }
+        val poolKey = PoolKey(ownerKind, ownerLocalId)
+        val pool = pools.getOrPut(poolKey) { SkeletonPool() }
         val key = SkinSliceKey(skin, activeJointIndices, boneCount)
         val existing = pool.slicesByKey[key]
         if (existing != null) {
-            val handle = SliceHandle(avatarLocalId, existing)
+            val handle = SliceHandle(poolKey, existing)
             existing.refCount++
             existing.bindings.add(handle)
             return handle
@@ -218,13 +257,27 @@ internal class AvatarSkinningAtlas<B : Any>(
 
         val (slab, offset) = allocateRange(pool, boneCount)
         val slice = Slice(key = key, slab = slab, offset = offset, boneCount = boneCount)
-        val handle = SliceHandle(avatarLocalId, slice)
+        val handle = SliceHandle(poolKey, slice)
         slice.refCount = 1
         slice.bindings.add(handle)
         slab.activeSlices.add(slice)
         pool.slicesByKey[key] = slice
         return handle
     }
+
+    /** Acquire a slice in [avatarLocalId]'s [PoolOwnerKind.AVATAR] slab pool. */
+    fun acquire(
+        avatarLocalId: Long,
+        skin: LlMesh.MeshSkin,
+        activeJointIndices: IntArray?,
+        boneCount: Int,
+    ): SliceHandle<B> = acquire(
+        ownerKind = PoolOwnerKind.AVATAR,
+        ownerLocalId = avatarLocalId,
+        skin = skin,
+        activeJointIndices = activeJointIndices,
+        boneCount = boneCount,
+    )
 
     /** Register the renderable rebind callback invoked if the handle's slab later grows. */
     fun bind(handle: SliceHandle<B>, onRebind: (buffer: B, offset: Int) -> Unit) {
@@ -362,7 +415,7 @@ internal class AvatarSkinningAtlas<B : Any>(
         slice.pendingPose = null
         val _ = slab.dirtySlices.remove(slice)
         val _ = slab.activeSlices.remove(slice)
-        val pool = avatarPools[handle.avatarLocalId]
+        val pool = pools[handle.poolKey]
         val _ = pool?.slicesByKey?.remove(slice.key)
         freeRange(slab, slice.offset, slice.boneCount)
 
@@ -372,7 +425,7 @@ internal class AvatarSkinningAtlas<B : Any>(
             val _ = dirtySlabs.remove(slab)
             val _ = pool?.slabs?.remove(slab)
             if (pool != null && pool.slabs.isEmpty()) {
-                val _ = avatarPools.remove(handle.avatarLocalId)
+                val _ = pools.remove(handle.poolKey)
             }
             destroyBuffer(slab.buffer)
         }
@@ -388,7 +441,7 @@ internal class AvatarSkinningAtlas<B : Any>(
     /** Destroy all remaining slabs and release staging memory (called during renderer teardown). */
     fun clear() {
         dirtySlabs.clear()
-        for (pool in avatarPools.values) {
+        for (pool in pools.values) {
             for (slab in pool.slabs) {
                 for (slice in slab.activeSlices) {
                     for (handle in slice.bindings) {
@@ -405,11 +458,11 @@ internal class AvatarSkinningAtlas<B : Any>(
             pool.slabs.clear()
             pool.slicesByKey.clear()
         }
-        avatarPools.clear()
+        pools.clear()
         trimStagingBuffers()
     }
 
-    private fun allocateRange(pool: AvatarPool<B>, boneCount: Int): Pair<Slab<B>, Int> {
+    private fun allocateRange(pool: SkeletonPool<B>, boneCount: Int): Pair<Slab<B>, Int> {
         // 1. First-fit from an existing slab's free list.
         for (i in pool.slabs.indices) {
             val slab = pool.slabs[i]
@@ -542,6 +595,42 @@ internal class AvatarSkinningAtlas<B : Any>(
     companion object {
         const val DEFAULT_INITIAL_SLAB_BONES: Int = 256
         const val DEFAULT_MAX_SLAB_BONES: Int = 2048
+
+        /**
+         * Resolve the typed [PoolKey] for a GPU-skinned entity so system avatar bodies and rigged
+         * attachments share an [PoolOwnerKind.AVATAR] pool keyed by `ownerAvatarLocalId`, while
+         * in-world or attached Animesh parts use an isolated [PoolOwnerKind.ANIMESH] pool keyed by
+         * `animeshRootLocalId`.
+         */
+        internal fun resolvePoolKey(
+            isAvatar: Boolean,
+            isRiggedAttachment: Boolean,
+            isAnimesh: Boolean,
+            objectLocalId: Long,
+            ownerAvatarLocalId: Long?,
+            animeshRootLocalId: Long?,
+            hasSkin: Boolean,
+        ): PoolKey? {
+            if (!hasSkin) return null
+            return when {
+                isAnimesh -> PoolKey(
+                    kind = PoolOwnerKind.ANIMESH,
+                    ownerLocalId = animeshRootLocalId ?: objectLocalId,
+                )
+
+                isRiggedAttachment && ownerAvatarLocalId != null -> PoolKey(
+                    kind = PoolOwnerKind.AVATAR,
+                    ownerLocalId = ownerAvatarLocalId,
+                )
+
+                isAvatar -> PoolKey(
+                    kind = PoolOwnerKind.AVATAR,
+                    ownerLocalId = ownerAvatarLocalId ?: objectLocalId,
+                )
+
+                else -> null
+            }
+        }
 
         private fun createIdentityPalette(boneCount: Int): FloatArray {
             val arr = FloatArray(boneCount * SharedBoneStagingBuffer.FLOATS_PER_BONE)

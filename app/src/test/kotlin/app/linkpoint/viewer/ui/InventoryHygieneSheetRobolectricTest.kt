@@ -10,12 +10,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.LinkBulkOperationResult
@@ -37,6 +41,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -362,5 +367,74 @@ class InventoryHygieneSheetRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_hygiene_tab_demos").assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun tabletopPostureUsesBottomSheetAndPreservesVirtualizedListViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val folders = baseFolders()
+        val itemsByFolder = linkedMapOf<UUID, MutableList<InventoryItem>>()
+        repeat(8) { idx ->
+            val assetId = UUID.randomUUID()
+            val first = item(parentId = clothingId, name = "Duplicate Jacket $idx", assetId = assetId)
+            val second = item(parentId = receivedId, name = "Duplicate Jacket $idx", assetId = assetId)
+            itemsByFolder.getOrPut(clothingId) { mutableListOf() }.add(first)
+            itemsByFolder.getOrPut(receivedId) { mutableListOf() }.add(second)
+        }
+        val unloadedFolderId = UUID.randomUUID()
+        folders[unloadedFolderId] = InventoryFolder(unloadedFolderId, objectsId, "Pending Box", typeDefault = -1, version = 1)
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = itemsByFolder,
+            loaded = folders.keys - unloadedFolderId,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 400, right = 600, bottom = 420),
+            isSeparating = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                    InventoryHygieneSheet(
+                        host = app.host,
+                        inv = state,
+                        crawlProgress = InventoryCrawlProgress(isCrawling = false, loadedFolders = 8, totalFolders = 9),
+                        isConnected = true,
+                        isMutationBusy = false,
+                        onJumpToFolder = {},
+                        onJumpToItem = {},
+                        onTrashTargetsWithUndo = { _, _ -> },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(hasTestTag("inventory_hygiene_list")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // Lower safe pane is 380dp (< 480dp), so CONTENT_READER falls back to full-width BOTTOM_SHEET
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertDoesNotExist()
+
+        // Virtualized findings list gets generous height (>= 180dp) with only header + tabs pinned
+        val listBounds = composeRule.onNodeWithTag("inventory_hygiene_list").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected virtualized findings list to have >= 180dp visible height in tabletop posture, got ${listBounds.height}",
+            listBounds.height.value >= 180f,
+        )
+
+        // Crawl banner is at the top of the LazyColumn and action footer is reachable by scrolling
+        val _ = composeRule.onNodeWithTag("inventory_hygiene_scan_remaining_btn").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_hygiene_list")
+            .performScrollToNode(hasTestTag("inventory_hygiene_trash_duplicates_btn"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn").assertIsDisplayed()
     }
 }
