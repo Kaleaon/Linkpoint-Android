@@ -962,6 +962,12 @@ fun ThemedIconButton(
     val buttonShape = containerStyle.shape
     val isRetroBevel = look.usesRetroBevelChrome()
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val iconBorderWidth = if (highContrast) {
+        look.controlBorderWidth.coerceAtLeast(2.dp)
+    } else {
+        look.controlBorderWidth
+    }
     val bevelPolarity = rememberRetroBevelPolarity(
         look = look,
         interactionSource = resolvedInteractionSource,
@@ -1011,7 +1017,7 @@ fun ThemedIconButton(
             } else {
                 containerStyle.borderColor?.let { borderColor ->
                     Modifier.border(
-                        1.dp,
+                        iconBorderWidth,
                         borderColor,
                         buttonShape,
                     )

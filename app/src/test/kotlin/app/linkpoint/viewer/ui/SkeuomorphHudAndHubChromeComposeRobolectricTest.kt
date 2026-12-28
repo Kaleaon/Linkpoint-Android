@@ -49,8 +49,10 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveCardShadowElevation
 import app.linkpoint.viewer.theme.supportsGlassEffects
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
@@ -1204,6 +1206,132 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                 val _ = node.performTouchInput { up() }
                 composeRule.waitForIdle()
             }
+        }
+    }
+
+    @Test
+    fun resolveCardShadowElevationZeroesSkeuomorphInHighContrastWhilePreservingOtherPacks() {
+        assertEquals(2.dp, resolveCardShadowElevation(LayoutPacks.SKEUOMORPH, highContrast = false))
+        assertEquals(0.dp, resolveCardShadowElevation(LayoutPacks.SKEUOMORPH, highContrast = true))
+        assertEquals(0.dp, resolveCardShadowElevation(LayoutPacks.WIN95, highContrast = false))
+        assertEquals(0.dp, resolveCardShadowElevation(LayoutPacks.WIN95, highContrast = true))
+        assertEquals(0.dp, resolveCardShadowElevation(LayoutPacks.WINAMP, highContrast = false))
+        assertEquals(0.dp, resolveCardShadowElevation(LayoutPacks.WINAMP, highContrast = true))
+
+        // Non-Skeuomorph CardStyle.BOX packs keep unchanged elevation and usesWireframeHudChrome behavior.
+        assertEquals(
+            resolveCardShadowElevation(LayoutPacks.BRUTALIST, highContrast = false),
+            resolveCardShadowElevation(LayoutPacks.BRUTALIST, highContrast = true),
+        )
+        assertEquals(
+            resolveCardShadowElevation(LayoutPacks.TERMINAL, highContrast = false),
+            resolveCardShadowElevation(LayoutPacks.TERMINAL, highContrast = true),
+        )
+
+        for (palette in listOf(lightPalette(), darkPalette())) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+            val standardLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, cs, extra, highContrast = false)
+            val highContrastLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, cs, extra, highContrast = true)
+
+            assertEquals("Standard Skeuomorph cardShadowElevation must stay 2.dp", 2.dp, standardLook.cardShadowElevation)
+            assertEquals("Standard Skeuomorph cardElevation must stay 2.dp", 2.dp, standardLook.cardElevation)
+            assertEquals("Standard Skeuomorph cardTonalElevation must stay 2.dp", 2.dp, standardLook.cardTonalElevation)
+
+            assertEquals("HC Skeuomorph cardShadowElevation must collapse to 0.dp", 0.dp, highContrastLook.cardShadowElevation)
+            assertEquals("HC Skeuomorph cardElevation must collapse to 0.dp", 0.dp, highContrastLook.cardElevation)
+            assertEquals("HC Skeuomorph cardTonalElevation must collapse to 0.dp", 0.dp, highContrastLook.cardTonalElevation)
+            assertEquals(
+                "HC Skeuomorph must keep SurfaceTreatment.BEVEL",
+                SurfaceTreatment.BEVEL,
+                highContrastLook.surfaceTreatment,
+            )
+        }
+    }
+
+    @Test
+    fun skeuomorphHighContrastRendersHudChipsNearbyChatAndWorldChatBarAtZeroShadowElevation() {
+        val app = testApp()
+        var useLight by mutableStateOf(true)
+        val toastEntry = ChatEntry(
+            id = 99L,
+            timestampMs = 1_700_000_000_000L,
+            kind = ChatKind.LOCAL,
+            fromId = null,
+            fromName = "Resident",
+            text = "High contrast nearby chat toast",
+        )
+        val activeToasts = listOf(NearbyChatToastItem(entry = toastEntry, expiresAtMs = 1_700_000_010_000L))
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH, highContrast = true) {
+                val look = LocalLinkpointLook.current
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = "Active",
+                        active = true,
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = {},
+                        modifier = Modifier.testTag("hc_hud_chip_active"),
+                    )
+                    ThemedHudChip(
+                        label = "Inactive",
+                        active = false,
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = {},
+                        modifier = Modifier.testTag("hc_hud_chip_inactive"),
+                    )
+                    NearbyChatOverlayStripForTest(
+                        toasts = activeToasts,
+                        translationStates = emptyMap(),
+                        privacyShieldActive = false,
+                        shape = look.feedShape,
+                        onTapToast = {},
+                    )
+                    WorldChatBar(
+                        host = app.host,
+                        focusRequester = remember { FocusRequester() },
+                        onOpenFullChat = {},
+                    )
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                useLight = light
+            }
+            composeRule.waitForIdle()
+
+            val activeChipMods = modifierInfoForTag("hc_hud_chip_active")
+            val inactiveChipMods = modifierInfoForTag("hc_hud_chip_inactive")
+            val toastMods = modifierInfoForTag("world_chat_toast_item_99")
+            val chatBarMods = modifierInfoForTag("world_chat_bar")
+
+            assertEquals(
+                "Active ThemedHudChip must have zero drop shadows in Skeuomorph HC (light=$light)",
+                0,
+                activeChipMods.count { it.isNonZeroShadowModifier() },
+            )
+            assertEquals(
+                "Inactive ThemedHudChip must have zero drop shadows in Skeuomorph HC (light=$light)",
+                0,
+                inactiveChipMods.count { it.isNonZeroShadowModifier() },
+            )
+            assertEquals(
+                "NearbyChatOverlayStrip toast pill must have zero drop shadows in Skeuomorph HC (light=$light)",
+                0,
+                toastMods.count { it.isNonZeroShadowModifier() },
+            )
+            assertEquals(
+                "WorldChatBar must have zero drop shadows in Skeuomorph HC (light=$light)",
+                0,
+                chatBarMods.count { it.isNonZeroShadowModifier() },
+            )
         }
     }
 
