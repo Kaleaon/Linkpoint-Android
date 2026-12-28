@@ -379,6 +379,12 @@ internal class WorldRendererFrameLoopDelegate(
                 return
             }
             if (renderer.beginFrame(extSc, frameTimeNanos)) {
+                framePacing.computePresentationTimeNanos(
+                    frameTimeNanos = frameTimeNanos,
+                    telemetry = displayPowerMonitor.telemetry.value,
+                    bypassForCapture = capturingCubemap,
+                    decision = decision,
+                )?.let(renderer::setPresentationTime)
                 beginFrameBackoff.onBeginFrameAccepted()
                 consecutiveSkippedBeginFrames = 0L
                 val useNativeCompletionCallback = shouldUseNativeFirstFrameCallback(postProcessingSupported)
@@ -1916,6 +1922,12 @@ internal class WorldRendererFrameLoopDelegate(
                 return
             }
             if (renderer.beginFrame(sc, frameTimeNanos)) {
+                framePacing.computePresentationTimeNanos(
+                    frameTimeNanos = frameTimeNanos,
+                    telemetry = displayPowerMonitor.telemetry.value,
+                    bypassForCapture = capturingCubemap,
+                    decision = decision,
+                )?.let(renderer::setPresentationTime)
                 renderedFrameCount++
                 beginFrameBackoff.onBeginFrameAccepted()
                 consecutiveSkippedBeginFrames = 0L

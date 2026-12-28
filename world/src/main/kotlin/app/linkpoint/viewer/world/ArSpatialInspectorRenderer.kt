@@ -502,6 +502,7 @@ class ArSpatialInspectorRenderer(
             addCallback = { it.addCallback(this) },
             onReplaceSurface = {
                 surfaceFrameRateApplier.reset()
+                pacingCoordinator.resetPresentationPacing()
                 surfaceLease.clear()
                 cancelScheduledFrame()
                 if (arCoreCameraFrameSubmitted) attachedSurface?.let(::concealCameraSurface)
@@ -538,6 +539,7 @@ class ArSpatialInspectorRenderer(
         if (paused) {
             displayPowerMonitor.stop()
             cancelScheduledFrame()
+            pacingCoordinator.resetPresentationPacing()
             hideArSurfaceWhilePaused()
             deactivateArCoreSession()
             trimDispatcher.onStopped()
@@ -704,6 +706,7 @@ class ArSpatialInspectorRenderer(
         val generation = surfaceLease.created(holder) ?: return
         if (!paused) displayPowerMonitor.start(attachedSurface?.display)
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         vsyncDirty = true
         viewQualityDirty = true
         recreateSwapChain(holder, generation)
@@ -729,6 +732,7 @@ class ArSpatialInspectorRenderer(
         if (destroyed || !surfaceLease.destroyed(holder)) return
         displayPowerMonitor.stop()
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         cancelScheduledFrame()
         deactivateArCoreSession()
         val _ = swapChainCoordinator.onSurfaceDestroyed()
@@ -805,6 +809,10 @@ class ArSpatialInspectorRenderer(
             )
             applyFramePassPolicy(framePassPolicy)
             if (activeRenderer.beginFrame(swapChain, frameTimeNanos)) {
+                pacingCoordinator.computePresentationTimeNanos(
+                    frameTimeNanos = frameTimeNanos,
+                    telemetry = telemetry,
+                )?.let(activeRenderer::setPresentationTime)
                 if (framePassPolicy.renderCameraBackground) {
                     arCoreSceneLayer?.renderCameraBackground(activeRenderer, width, height)
                 }
@@ -843,6 +851,7 @@ class ArSpatialInspectorRenderer(
         displayPowerMonitor.stop()
         performanceHintController.close()
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         cancelScheduledFrame()
         trimDispatcher.cancel()
         mainHandler.removeCallbacks(pendingGpuCacheFlushDrainRunnable)
