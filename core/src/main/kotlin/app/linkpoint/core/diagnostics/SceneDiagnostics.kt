@@ -1244,10 +1244,10 @@ object SceneDiagnosticsFormatter {
         explicitNulls = true
     }
 
-    private fun f2(v: Float): String = String.format(Locale.US, "%.2f", v)
+    internal fun f2(v: Float): String = String.format(Locale.US, "%.2f", v)
     private fun f3(v: Float): String = String.format(Locale.US, "%.3f", v)
-    private fun cleanFloat(v: Float): Float = if (v.isFinite()) v else 0f
-    private fun cleanNullableFloat(v: Float?): Float? = v?.takeIf { it.isFinite() }
+    internal fun cleanFloat(v: Float): Float = if (v.isFinite()) v else 0f
+    internal fun cleanNullableFloat(v: Float?): Float? = v?.takeIf { it.isFinite() }
     private fun cleanStr(s: String): String = BugReportSanitizer.sanitize(s)
     private fun cleanNullableStr(s: String?): String? = s?.let(BugReportSanitizer::sanitize)
 
@@ -1512,24 +1512,7 @@ object SceneDiagnosticsFormatter {
                     workerPoolMaxSize = st.workerPoolMaxSize,
                 )
             },
-            simTelemetry = snapshot.simTelemetry?.let { sim ->
-                JsonSimTelemetry(
-                    simFps = sim.simFps?.let(::cleanFloat),
-                    timeDilation = sim.timeDilation?.let(::cleanFloat),
-                    physicsFps = sim.physicsFps?.let(::cleanFloat),
-                    pingRttMs = sim.pingRttMs,
-                    packetLossRatio = cleanFloat(sim.packetLossRatio),
-                    activeAgents = sim.activeAgents,
-                    activeScripts = sim.activeScripts,
-                    updatedAtMs = sim.updatedAtMs,
-                    frameTimeMs = sim.frameTimeMs?.let(::cleanFloat),
-                    netTimeMs = sim.netTimeMs?.let(::cleanFloat),
-                    physicsTimeMs = sim.physicsTimeMs?.let(::cleanFloat),
-                    scriptsTimeMs = sim.scriptsTimeMs?.let(::cleanFloat),
-                    agentTimeMs = sim.agentTimeMs?.let(::cleanFloat),
-                    imageTimeMs = sim.imageTimeMs?.let(::cleanFloat),
-                )
-            },
+            simTelemetry = snapshot.simTelemetry?.toJsonSimTelemetry(),
             thermalGovernor = snapshot.thermalGovernor?.let { tg ->
                 JsonThermalGovernorTelemetry(
                     budgetTier = cleanStr(tg.budgetTier),
@@ -1825,25 +1808,7 @@ object SceneDiagnosticsFormatter {
                             "idleTimeouts=`${nt.eventQueueIdleTimeouts}`, errorPolls=`${nt.eventQueueErrorPollCount}`",
                     )
                 }
-                snapshot.simTelemetry?.let { sim ->
-                    val simFps = sim.simFps?.let(::f2) ?: "—"
-                    val td = sim.timeDilation?.let(::f2) ?: "—"
-                    val physFps = sim.physicsFps?.let(::f2) ?: "—"
-                    appendLine(
-                        "- **Simulator:** simFps=`$simFps`, timeDilation=`$td`, physicsFps=`$physFps`, " +
-                            "agents=`${sim.activeAgents?.toString() ?: "—"}`, scripts=`${sim.activeScripts?.toString() ?: "—"}`",
-                    )
-                    val simFrameMs = sim.frameTimeMs?.let { "${f2(it)} ms" } ?: "—"
-                    val simNetMs = sim.netTimeMs?.let { "${f2(it)} ms" } ?: "—"
-                    val simPhysicsMs = sim.physicsTimeMs?.let { "${f2(it)} ms" } ?: "—"
-                    val simScriptsMs = sim.scriptsTimeMs?.let { "${f2(it)} ms" } ?: "—"
-                    val simAgentMs = sim.agentTimeMs?.let { "${f2(it)} ms" } ?: "—"
-                    val simImageMs = sim.imageTimeMs?.let { "${f2(it)} ms" } ?: "—"
-                    appendLine(
-                        "- **Simulator Times:** frame=`$simFrameMs`, net=`$simNetMs`, physics=`$simPhysicsMs`, " +
-                            "scripts=`$simScriptsMs`, agent=`$simAgentMs`, image=`$simImageMs`",
-                    )
-                }
+                snapshot.simTelemetry?.let(::appendSimTelemetryMarkdown)
             }
             snapshot.thermalGovernor?.let { tg ->
                 appendLine()
@@ -2372,24 +2337,6 @@ object SceneDiagnosticsFormatter {
         val eventQueueMaxPollMs: Long?,
         val eventQueueIdleTimeouts: Long = 0L,
         val eventQueueErrorPollCount: Long = 0L,
-    )
-
-    @Serializable
-    private data class JsonSimTelemetry(
-        val simFps: Float?,
-        val timeDilation: Float?,
-        val physicsFps: Float?,
-        val pingRttMs: Long?,
-        val packetLossRatio: Float,
-        val activeAgents: Int?,
-        val activeScripts: Int?,
-        val updatedAtMs: Long,
-        val frameTimeMs: Float?,
-        val netTimeMs: Float?,
-        val physicsTimeMs: Float?,
-        val scriptsTimeMs: Float?,
-        val agentTimeMs: Float?,
-        val imageTimeMs: Float?,
     )
 
     @Serializable
