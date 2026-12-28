@@ -441,7 +441,7 @@ fun ChatVoiceBar(
     val modeActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
     val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
     val horizontalBarPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
-    val verticalBarPadding = LocalLinkpointLook.current.densityTokens.microSpacing
+    val verticalBarPadding = LocalLinkpointDensity.current.microSpacing
 
     val modeControl: @Composable () -> Unit = {
         ThemedSurface(

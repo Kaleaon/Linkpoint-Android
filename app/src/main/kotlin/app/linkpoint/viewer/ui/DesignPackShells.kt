@@ -460,9 +460,16 @@ internal fun LiquidGlassShell(
 
         // Floating top canopy capsule (omitted when merged into the start rail on wide compact-height viewports)
         if (compactPolicy.mergeHeaderIntoRail) {
+            val mergedBannerMaxWidthDp = if (bookLeadingPaneWidthDp != null && useStartRail) {
+                (bookLeadingPaneWidthDp - startOverlayInsetDp).coerceAtLeast(0.dp)
+            } else {
+                bookLeadingPaneWidthDp
+            }
             ShellTopBarFrame(
                 host = state.host,
                 applyStatusBarsPadding = false,
+                clampToBookLeadingPane = false,
+                availableWidthDpOverride = mergedBannerMaxWidthDp,
                 modifier = Modifier.bookLeadingPaneOverlayHost(
                     boxScope = this,
                     bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
@@ -482,9 +489,16 @@ internal fun LiquidGlassShell(
             } else {
                 null
             }
+            val resolvedBookCanopyMaxWidthDp = when {
+                bookRailCanopyMaxWidth != null && state.isWide -> minOf(400.dp, bookRailCanopyMaxWidth)
+                bookRailCanopyMaxWidth != null -> bookRailCanopyMaxWidth
+                else -> bookLeadingPaneWidthDp
+            }
             ShellTopBarFrame(
                 host = state.host,
                 applyStatusBarsPadding = false,
+                clampToBookLeadingPane = false,
+                availableWidthDpOverride = resolvedBookCanopyMaxWidthDp,
                 modifier = Modifier.bookLeadingPaneOverlayHost(
                     boxScope = this,
                     bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
@@ -556,7 +570,7 @@ internal fun LiquidGlassShell(
                                 trailingActions = {
                                     HeaderActionIcons(
                                         state = state,
-                                        forceCollapseSecondary = state.isWide || bookDockWidthDp != null,
+                                        forceCollapseSecondary = state.isWide || bookDockWidthDp != null || useBookCompactRail,
                                     )
                                 },
                                 modifier = Modifier.padding(
