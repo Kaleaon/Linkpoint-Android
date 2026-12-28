@@ -262,12 +262,7 @@ class SharedViewportPickCoordinator(
                         bypassAvatarPromotion = buildModeSelectionActive,
                     ) ?: return@execute
                     postToMainThread {
-                        if (
-                            !isDestroyed() &&
-                            pickGeneration.get() == gen &&
-                            isReadOnlyMeasureMode() == measureMode &&
-                            isLiveResolvedHit(anchoredHit)
-                        ) {
+                        if (!isDestroyed() && isReadOnlyMeasureMode() == measureMode && pickGeneration.get() == gen && isLiveResolvedHit(anchoredHit)) {
                             onWorldPickProvider()?.invoke(anchoredHit)
                         }
                     }
@@ -742,13 +737,7 @@ class SharedViewportPickCoordinator(
             if (hit != null && !isDestroyed() && pickGeneration.get() == gen) {
                 val anchoredHit = normalizeWorldPickHit(hit.copy(screenX = tapX, screenY = tapY)) ?: return@execute
                 postToMainThread {
-                    if (
-                        !isDestroyed() &&
-                        !isReadOnlyMeasureMode() &&
-                        !hudControls.isHudEditActive() &&
-                        pickGeneration.get() == gen &&
-                        isLiveResolvedHit(anchoredHit)
-                    ) {
+                    if (!isDestroyed() && !isReadOnlyMeasureMode() && !hudControls.isHudEditActive() && pickGeneration.get() == gen && isLiveResolvedHit(anchoredHit)) {
                         (onWorldSecondaryPickProvider() ?: onWorldPickProvider())?.invoke(anchoredHit)
                     }
                 }

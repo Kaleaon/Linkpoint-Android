@@ -27,6 +27,7 @@ import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -120,6 +121,11 @@ internal fun InventoryScreenModalsHost(
     onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     val sessionCapabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewNote()
+    }
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val mutationGate = remember(connectionState, uiState.mutationBusy) {
         InventoryMutationGateState(
@@ -146,15 +152,23 @@ internal fun InventoryScreenModalsHost(
             onNewNotecard = { folderId ->
                 if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
-                notecardEditorMode = NotecardEditMode.Create(folderId)
+                if (!rlvaAllowsViewNote) {
+                    outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                } else {
+                    notecardEditorMode = NotecardEditMode.Create(folderId)
+                }
             },
             onNewScript = { folderId ->
                 if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 runMutation("create script") {
                     val created = host.session.createScriptAsync(folderId = folderId)
-                    editingScriptIsNewState.value = true
-                    editingScript = created
+                    if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+                    } else {
+                        editingScriptIsNewState.value = true
+                        editingScript = created
+                    }
                 }
             },
             onNewGesture = { folderId ->
@@ -1094,6 +1108,11 @@ private fun InventoryPreviewAndEditorModalsHost(
     isOutfitSwapBusy: Boolean,
     items: List<InventoryItem>,
 ) {
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewNote()
+    }
     with(uiState) {
         // About Landmark Inspector Bottom Sheet
         confirmLandmarkTeleport?.let { landmark ->
@@ -1126,10 +1145,14 @@ private fun InventoryPreviewAndEditorModalsHost(
                 error = notecardError,
                 body = notecardBody,
                 embeddedItems = notecardEmbeddedItems,
-                canEdit = !isNestedNotecard && InventoryActionLogic.canEditInventoryItem(inv, notecard),
+                canEdit = !isNestedNotecard && rlvaAllowsViewNote && InventoryActionLogic.canEditInventoryItem(inv, notecard),
                 onDismiss = { readingNotecard = null },
                 onRetryLoad = { notecardReloadNonce++ },
                 onEdit = {
+                    if (!rlvaAllowsViewNote) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                        return@NotecardReaderBottomSheet
+                    }
                     val currentBody = notecardBody ?: return@NotecardReaderBottomSheet
                     readingNotecard = null
                     notecardEditorMode = NotecardEditMode.Edit(
@@ -1160,7 +1183,11 @@ private fun InventoryPreviewAndEditorModalsHost(
                     previewingMedia = embeddedAsInventoryItem(embeddedItem)
                 },
                 onOpenNotecard = { embeddedItem ->
-                    readingNotecard = embeddedAsInventoryItem(embeddedItem)
+                    if (!rlvaAllowsViewNote) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    } else {
+                        readingNotecard = embeddedAsInventoryItem(embeddedItem)
+                    }
                 },
             )
         }

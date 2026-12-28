@@ -194,10 +194,6 @@ class ViewportGizmoController(
     private var lastPointerToolType: Int = MotionEvent.TOOL_TYPE_FINGER
     private var lastPointerPressure: Float = 1f
 
-    /** True from the configured tool, even before the first camera projection. */
-    val isMeasureMode: Boolean
-        get() = synchronized(lock) { config.kind == ViewportGizmoKind.BUILD_STUDIO && config.mode == GizmoMode.MEASURE }
-
     /** True when Terrain Sculpt is active in Sculpt mode (enabling two-finger camera handoff). */
     val isTerrainSculptActive: Boolean
         get() = config.kind == ViewportGizmoKind.TERRAIN_SCULPT && !config.terrainCameraMode
@@ -213,6 +209,10 @@ class ViewportGizmoController(
             }
         }
     }
+
+    /** True from the configured tool, even before the first camera projection. */
+    val isMeasureMode: Boolean
+        get() = synchronized(lock) { config.kind == ViewportGizmoKind.BUILD_STUDIO && config.mode == GizmoMode.MEASURE }
 
     fun configure(next: ViewportGizmoConfig) {
         synchronized(lock) {

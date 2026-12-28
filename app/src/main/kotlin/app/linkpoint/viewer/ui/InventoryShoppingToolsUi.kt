@@ -1396,7 +1396,11 @@ fun NotecardEditorDialog(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = e.toUserFacingError(context, fallbackMessage = saveFailedFallback)
+                            error = if (e is IllegalStateException && !host.session.rlva.canViewNote()) {
+                                context.getString(R.string.core_notice_rlva_viewnote_restricted)
+                            } else {
+                                e.toUserFacingError(context, fallbackMessage = saveFailedFallback)
+                            }
                         } finally {
                             saving = false
                         }

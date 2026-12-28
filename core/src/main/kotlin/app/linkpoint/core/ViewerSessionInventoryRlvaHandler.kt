@@ -135,6 +135,7 @@ internal suspend fun ViewerSession.saveNotecardTextImpl(
     preserveExistingEmbeddedItems: Boolean = true,
     embeddedItems: List<InventoryItem>? = null,
 ): UUID? {
+    requireRlvaCanViewNote()
     requireConnected()
     NotecardParser.requireValidBodyByteLength(plainText)
     val resolved = requireEditableInventoryItem(item, "notecard")
@@ -335,6 +336,9 @@ internal suspend fun ViewerSession.createNotecardAsyncImpl(
     embeddedItemsBlock: ByteArray? = null,
     embeddedItems: List<InventoryItem>? = null,
 ): InventoryItem {
+    if (bodyText.isNotEmpty() || embeddedItemsBlock != null || !embeddedItems.isNullOrEmpty()) {
+        requireRlvaCanViewNote()
+    }
     requireConnected()
     requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.NOTECARD))
     requireNotTrashFolder(folderId, "Cannot create notecards inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD))
@@ -1448,10 +1452,12 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
     if (!isConnectedForOutfitAction()) return
 
     var removedItemIds: Set<UUID> = emptySet()
+    var committedStackableOrder: Map<WearableType, List<UUID>> = emptyMap()
     var cofId: UUID? = null
     var staleLinks: List<UUID> = emptyList()
     val _ = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = emptyMap(),
+        guardLayerOrder = true,
         triggerSync = true,
         timeoutMs = rlvaCofSyncTimeoutMs,
         swallowCofErrors = true,
@@ -1493,14 +1499,18 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
                     if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
                 }
                 val removed = LinkedHashSet<UUID>()
+                val modifiedStackableSlots = LinkedHashSet<WearableType>()
                 for (slot in slotsToRemove) {
                     val layers = updatedWearables[slot].orEmpty()
-                    val part = attachmentRlvaGate.partitionDetachableWearables(layers)
+                    val part = attachmentRlvaGate.partitionDetachableWearables(layers, checkUnshared = false)
                     if (part.removable.isEmpty()) continue
                     if (part.locked.isEmpty()) {
                         val _ = updatedWearables.remove(slot)
                     } else {
                         updatedWearables[slot] = part.locked.toMutableList()
+                        if (slot.allowsMultipleLayers) {
+                            modifiedStackableSlots += slot
+                        }
                     }
                     for (wearable in part.removable) {
                         removed += wearable.itemId
@@ -1515,6 +1525,7 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
                     )
                 }
                 val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
+                committedStackableOrder = buildStackableOrderBySlot(snapshot, modifiedStackableSlots)
                 WornWearablesStore.MutationDecision(
                     nextWearables = snapshot,
                     result = removed,
@@ -1534,6 +1545,7 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
             }
         },
         cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
+        resolveStackableOrderAfterMutation = { committedStackableOrder },
     )
 }
 
