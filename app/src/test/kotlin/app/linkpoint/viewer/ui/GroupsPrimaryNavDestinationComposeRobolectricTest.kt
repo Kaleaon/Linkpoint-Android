@@ -242,6 +242,7 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
     fun stargateAndLcarsWideRailsRenderGroupsDestination() {
         var selected by mutableStateOf(NavDestination.GROUPS)
         val badges = mapOf(NavDestination.GROUPS to 3)
+        val socialLayout = NavigationLayoutPreset.SOCIAL.toSettings().toProjection()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("stargate"), layout = LayoutPacks.byKey("stargate")) {
@@ -250,7 +251,7 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
                         isWide = true,
                         selected = selected,
                         onSelect = { selected = it },
-                        navLayout = NavigationLayoutPreset.SOCIAL.toSettings().toProjection(),
+                        navLayout = socialLayout,
                         badges = badges,
                     ),
                     content = { Text("groups_body", modifier = Modifier.testTag("stargate_groups_body")) },
@@ -266,6 +267,7 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
     @Config(qualifiers = "w1280dp-h800dp-land")
     fun lcarsWideRailRendersGroupsCodeWithoutIndexErrors() {
         var selected by mutableStateOf(NavDestination.GROUPS)
+        val socialLayout = NavigationLayoutPreset.SOCIAL.toSettings().toProjection()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("lcars"), layout = LayoutPacks.byKey("lcars")) {
@@ -275,7 +277,7 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
                         isWide = true,
                         selected = selected,
                         onSelect = { selected = it },
-                        navLayout = NavigationLayoutPreset.SOCIAL.toSettings().toProjection(),
+                        navLayout = socialLayout,
                         badges = mapOf(NavDestination.GROUPS to 2),
                     ),
                     content = { Text("lcars_groups_body", modifier = Modifier.testTag("lcars_groups_body")) },

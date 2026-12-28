@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.chat.TranslationSkipReason
 import app.linkpoint.core.login.Grid
@@ -54,6 +55,7 @@ import app.linkpoint.viewer.chat.AdHocTranslationOutcome
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.lens.VisualLensActionItem
+import app.linkpoint.viewer.lens.VisualLensBitmapResolver
 import app.linkpoint.viewer.lens.VisualLensEngineFailure
 import app.linkpoint.viewer.lens.VisualLensFallbackReason
 import app.linkpoint.viewer.lens.VisualLensLinkExtractor
@@ -71,6 +73,8 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.PhototoolsCaptureMode
 import app.linkpoint.viewer.ui.PhototoolsDrawer
 import app.linkpoint.viewer.ui.WorldActionSheet
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
+import app.linkpoint.viewer.world.SnapshotCapture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1112,5 +1116,93 @@ class VisualLensUiComposeTest {
         assertTrue("Expected right-edge corner exclusion rects", rightEdgeHeightDp > 0f)
         assertTrue("Left-edge combined exclusion ($leftEdgeHeightDp dp) must stay <= 200dp", leftEdgeHeightDp <= 200f)
         assertTrue("Right-edge combined exclusion ($rightEdgeHeightDp dp) must stay <= 200dp", rightEdgeHeightDp <= 200f)
+    }
+
+    @Test
+    fun visualLensCapturePolicy_capsConstrainedBatterySaverAndThermalAndKeepsHigherTiersNative() {
+        val constrained = resolveVisualLensCapturePolicy(
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = false,
+        )
+        val batterySaver = resolveVisualLensCapturePolicy(
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = true,
+            thermalProtectionActive = false,
+        )
+        val thermal = resolveVisualLensCapturePolicy(
+            deviceTier = DeviceTier.HIGH_END,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+        )
+        val highEndNormal = resolveVisualLensCapturePolicy(
+            deviceTier = DeviceTier.HIGH_END,
+            batterySaverEnabled = false,
+            thermalProtectionActive = false,
+        )
+
+        assertEquals(
+            SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX,
+            constrained.resolveMaxLongEdgePx(1080, 2400),
+        )
+        assertEquals(
+            SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX,
+            batterySaver.resolveMaxLongEdgePx(1080, 2400),
+        )
+        assertEquals(
+            SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX,
+            thermal.resolveMaxLongEdgePx(1080, 2400),
+        )
+        assertEquals(0, highEndNormal.resolveMaxLongEdgePx(1080, 2400))
+        assertTrue(constrained is PixelCopyCapturePolicy.TierAwareViewport)
+    }
+
+    @Test
+    fun visualLensTapViewportSize_preservesTapAlignmentWhenPixelCopyDownscalesBitmap() {
+        val surfaceW = 1080
+        val surfaceH = 2400
+        val (scaledW, scaledH) = SnapshotCapture.computeBoundedCaptureDimensions(
+            srcW = surfaceW,
+            srcH = surfaceH,
+            capturePolicy = PixelCopyCapturePolicy.TierAwareViewport(deviceTier = DeviceTier.CONSTRAINED),
+        )
+        assertEquals(864, scaledW)
+        assertEquals(1920, scaledH)
+
+        val (tapViewportW, tapViewportH) = resolveVisualLensTapViewportSize(
+            surfaceWidth = surfaceW,
+            surfaceHeight = surfaceH,
+            bitmapWidth = scaledW,
+            bitmapHeight = scaledH,
+        )
+        assertEquals(surfaceW, tapViewportW)
+        assertEquals(surfaceH, tapViewportH)
+
+        // Tap at (540, 1200) in SurfaceView coordinates must stay centered at (0.5, 0.5)
+        // even though the captured bitmap was hardware-scaled to 864x1920.
+        val expectedNativeCrop = VisualLensBitmapResolver.initialCropAroundTap(
+            screenX = 540f,
+            screenY = 1200f,
+            viewportWidth = surfaceW,
+            viewportHeight = surfaceH,
+        )
+        val alignedScaledCrop = VisualLensBitmapResolver.initialCropAroundTap(
+            screenX = 540f,
+            screenY = 1200f,
+            viewportWidth = tapViewportW,
+            viewportHeight = tapViewportH,
+        )
+        assertEquals(expectedNativeCrop, alignedScaledCrop)
+
+        // When no SurfaceView is available (e.g. test override), falls back to bitmap dimensions.
+        assertEquals(
+            scaledW to scaledH,
+            resolveVisualLensTapViewportSize(
+                surfaceWidth = 0,
+                surfaceHeight = 0,
+                bitmapWidth = scaledW,
+                bitmapHeight = scaledH,
+            ),
+        )
     }
 }
