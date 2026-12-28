@@ -86,6 +86,16 @@ class OfflineBuildStudioController(
     private val _retainedAssetsVersion = MutableStateFlow(0)
     val retainedAssetsVersion: StateFlow<Int> = _retainedAssetsVersion.asStateFlow()
 
+    private data class PendingJournalEntry(
+        val ordinal: Long,
+        val entry: StudioJournalEntry,
+    )
+
+    private data class JournalDrainResult(
+        val capturedWatermarkSequence: Long,
+        val firstPostCaptureSequence: Long?,
+    )
+
     private val ioMutex = Mutex()
     private val sessionId: String = UUID.randomUUID().toString()
     private val dirty = AtomicBoolean(false)
@@ -93,9 +103,10 @@ class OfflineBuildStudioController(
     private val initialized = AtomicBoolean(false)
     private val autosaveJobLock = Any()
     private val journalStateLock = Any()
-    private val journalSequence = AtomicLong(0L)
+    private val nextPendingJournalOrdinal = AtomicLong(0L)
+    private var lastDrainedJournalSequence: Long = 0L
     private val firstSessionJournalSequence = AtomicLong(Long.MAX_VALUE)
-    private val pendingJournalEntries = ConcurrentLinkedQueue<StudioJournalEntry>()
+    private val pendingJournalEntries = ConcurrentLinkedQueue<PendingJournalEntry>()
     private var lastJournaledPrims: Map<Long, LocalScenePrim> = emptyMap()
     private var debouncedAutosaveJob: Job? = null
 
@@ -164,8 +175,6 @@ class OfflineBuildStudioController(
                             entries = recovery.replayedJournalEntries,
                             defaultProjectName = DEFAULT_PROJECT_NAME,
                         )
-                        val maxSeq = recovery.replayedJournalEntries.maxOfOrNull { it.sequence } ?: 0L
-                        val _ = journalSequence.updateAndGet { current -> maxOf(current, maxSeq) }
                         val project = replayed.project
                         if (project != null && !userEditedBeforeInit.get()) {
                             retainProjectMetadata(project)
@@ -225,30 +234,40 @@ class OfflineBuildStudioController(
             if (!dirty.getAndSet(false)) return@withLock null
             withContext(ioDispatcher) {
                 try {
-                    // Capture the scene and journal watermark together on the scene owner.
-                    val (prims, watermark) = withContext(mainDispatcher) {
+                    // Capture the scene and pending journal ordinal together on the scene owner.
+                    val (prims, capturedOrdinal) = withContext(mainDispatcher) {
                         synchronized(journalStateLock) {
-                            state.buildLocalScenePrims() to journalSequence.get()
+                            state.buildLocalScenePrims() to nextPendingJournalOrdinal.get()
                         }
                     }
                     val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME, prims)
                     val store = projectStore()
-                    drainPendingJournalEntriesLocked(store)
+                    val drainBeforeSave = drainPendingJournalEntriesLocked(
+                        store = store,
+                        captureOrdinal = capturedOrdinal,
+                    )
+                    val watermark = drainBeforeSave.capturedWatermarkSequence
                     val exported = store.saveAtomic(
                         project,
                         clearJournal = true,
                         clearJournalThroughSequence = watermark,
+                        clearJournalSessionId = sessionId,
                     )
                     synchronized(journalStateLock) {
                         // Preserve the current-session floor for edits made after capture.
                         // Explicit recovery must still treat those unsaved edits as active.
                         if (firstSessionJournalSequence.get() <= watermark) {
+                            val nextPostCapture = drainBeforeSave.firstPostCaptureSequence
                             firstSessionJournalSequence.set(
-                                if (journalSequence.get() > watermark) watermark + 1L else Long.MAX_VALUE,
+                                when {
+                                    nextPostCapture != null -> nextPostCapture
+                                    lastDrainedJournalSequence > watermark -> watermark + 1L
+                                    else -> Long.MAX_VALUE
+                                },
                             )
                         }
                     }
-                    drainPendingJournalEntriesLocked(store)
+                    val _ = drainPendingJournalEntriesLocked(store)
                     val status = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
                     publishPersistenceState { current ->
@@ -316,8 +335,6 @@ class OfflineBuildStudioController(
                         project = replayed.project,
                         replayedJournalEntries = replayed.appliedEntries,
                     )
-                    val maxSeq = entriesToReplay.maxOfOrNull { it.sequence } ?: 0L
-                    val _ = journalSequence.updateAndGet { current -> maxOf(current, maxSeq) }
                     val project = result.project
                     var replayedDirty = false
                     if (project != null) {
@@ -496,31 +513,37 @@ class OfflineBuildStudioController(
 
     private fun enqueueEditJournalDeltas() {
         val currentPrims = state.buildLocalScenePrims().associateBy { it.localId }
-        val deltas = ArrayList<StudioJournalEntry>()
+        val deltas = ArrayList<PendingJournalEntry>()
         synchronized(journalStateLock) {
             val previousPrims = lastJournaledPrims
             for ((localId, afterPrim) in currentPrims) {
                 val beforePrim = previousPrims[localId]
                 if (beforePrim == null) {
                     val _ = deltas.add(
-                        StudioJournalEntry(
-                            sequence = journalSequence.incrementAndGet(),
-                            localId = localId,
-                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
-                            beforeJson = "",
-                            afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
-                            sessionId = sessionId,
+                        PendingJournalEntry(
+                            ordinal = nextPendingJournalOrdinal.incrementAndGet(),
+                            entry = StudioJournalEntry(
+                                sequence = 0L,
+                                localId = localId,
+                                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                                beforeJson = "",
+                                afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
+                                sessionId = sessionId,
+                            ),
                         ),
                     )
                 } else if (beforePrim != afterPrim) {
                     val _ = deltas.add(
-                        StudioJournalEntry(
-                            sequence = journalSequence.incrementAndGet(),
-                            localId = localId,
-                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
-                            beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
-                            afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
-                            sessionId = sessionId,
+                        PendingJournalEntry(
+                            ordinal = nextPendingJournalOrdinal.incrementAndGet(),
+                            entry = StudioJournalEntry(
+                                sequence = 0L,
+                                localId = localId,
+                                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                                beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
+                                afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
+                                sessionId = sessionId,
+                            ),
                         ),
                     )
                 }
@@ -528,42 +551,66 @@ class OfflineBuildStudioController(
             for ((localId, beforePrim) in previousPrims) {
                 if (localId !in currentPrims) {
                     val _ = deltas.add(
-                        StudioJournalEntry(
-                            sequence = journalSequence.incrementAndGet(),
-                            localId = localId,
-                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
-                            beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
-                            afterJson = "",
-                            sessionId = sessionId,
+                        PendingJournalEntry(
+                            ordinal = nextPendingJournalOrdinal.incrementAndGet(),
+                            entry = StudioJournalEntry(
+                                sequence = 0L,
+                                localId = localId,
+                                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
+                                beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
+                                afterJson = "",
+                                sessionId = sessionId,
+                            ),
                         ),
                     )
                 }
             }
             lastJournaledPrims = currentPrims
-            if (deltas.isNotEmpty()) {
-                val _ = firstSessionJournalSequence.compareAndSet(Long.MAX_VALUE, deltas.first().sequence)
-            }
-            for (entry in deltas) {
-                val _ = pendingJournalEntries.add(entry)
+            for (pending in deltas) {
+                val _ = pendingJournalEntries.add(pending)
             }
         }
         if (deltas.isEmpty()) return
         val _ = scope.launch(ioDispatcher) {
             val _ = runCatching {
                 ioMutex.withLock {
-                    drainPendingJournalEntriesLocked(projectStore())
+                    val _ = drainPendingJournalEntriesLocked(projectStore())
                 }
             }
         }
     }
 
-    private fun drainPendingJournalEntriesLocked(store: StudioProjectStore) {
-        while (true) {
-            val entry = pendingJournalEntries.peek() ?: break
-            // Keep a failed append queued rather than silently discarding the edit.
-            store.appendJournalEntry(entry)
-            val _ = pendingJournalEntries.poll()
+    private fun drainPendingJournalEntriesLocked(
+        store: StudioProjectStore,
+        captureOrdinal: Long? = null,
+    ): JournalDrainResult {
+        var watermarkSequence = synchronized(journalStateLock) {
+            lastDrainedJournalSequence
         }
+        var firstPostCaptureSequence: Long? = null
+        while (true) {
+            val pending = pendingJournalEntries.peek() ?: break
+            // Keep a failed append queued rather than silently discarding the edit.
+            val written = store.appendJournalEntryAssigningSequence(pending.entry)
+            synchronized(journalStateLock) {
+                lastDrainedJournalSequence = written.sequence
+                val _ = firstSessionJournalSequence.compareAndSet(Long.MAX_VALUE, written.sequence)
+                val _ = pendingJournalEntries.poll()
+                if (captureOrdinal != null) {
+                    if (pending.ordinal <= captureOrdinal) {
+                        watermarkSequence = written.sequence
+                    } else if (firstPostCaptureSequence == null) {
+                        firstPostCaptureSequence = written.sequence
+                    }
+                } else {
+                    watermarkSequence = written.sequence
+                }
+            }
+        }
+        return JournalDrainResult(
+            capturedWatermarkSequence = watermarkSequence,
+            firstPostCaptureSequence = firstPostCaptureSequence,
+        )
     }
 
     private fun scheduleDebouncedAutosave() {

@@ -919,18 +919,104 @@ class OfflineBuildStudioControllerTest {
         val historical = store.readJournal().entries
         assertEquals(listOf(1L, 2L), historical.map { it.sequence })
 
-        // A new controller edits before ensureLoaded initializes the historical sequence.
+        // A new controller edits before ensureLoaded runs; the store assigns a monotonic sequence.
         val second = newController(debounceMs = 60_000L)
         val _ = second.state.createPrim(position = Vec3(144f, 128f, 25f))
         advanceTimeBy(10L)
         val before = store.readJournal().entries
-        assertEquals(listOf(1L, 2L, 1L), before.map { it.sequence })
+        assertEquals(listOf(1L, 2L, 3L), before.map { it.sequence })
         val currentPrims = second.state.primsSnapshot()
 
         assertTrue(runCatching { second.recoverFromStore() }.isFailure)
         assertEquals(before, store.readJournal().entries)
         assertEquals(currentPrims, second.state.primsSnapshot())
         assertTrue(second.persistenceState.value.hasUnsavedChanges)
+    }
+
+    @Test
+    fun preInitEditAutosavePrunesPriorSessionJournalEntriesSoStaleEditsNeverReplay() = runTest {
+        val first = newController(debounceMs = 60_000L)
+        first.ensureLoaded()
+        val stalePrim = first.state.createPrim(position = Vec3(120f, 128f, 25f))
+        val _ = first.state.updateFaceAppearance(stalePrim.localId) { it.copy(glow = 0.5f) }
+        advanceTimeBy(10L)
+        val store = first.projectStore()
+        assertEquals(listOf(1L, 2L), store.readJournal().entries.map { it.sequence })
+
+        // New controller edits before ensureLoaded() and flushes autosave.
+        val second = newController(debounceMs = 60_000L)
+        val freshPrim = second.state.createPrim(position = Vec3(150f, 128f, 25f))
+        advanceTimeBy(10L)
+        assertEquals(listOf(1L, 2L, 3L), store.readJournal().entries.map { it.sequence })
+
+        assertNotNull(second.flushPendingAutosaveNow())
+        assertTrue(
+            "Autosave after pre-init edit must prune all superseded prior-session journal entries",
+            store.readJournal().entries.isEmpty(),
+        )
+
+        // Relaunching a third controller must load only the autosaved scene without stale edits.
+        val third = newController(debounceMs = 60_000L)
+        third.ensureLoaded()
+        val loaded = third.state.primsSnapshot()
+        assertEquals(1, loaded.size)
+        assertEquals(freshPrim.localId, loaded.single().localId)
+        assertEquals(150f, loaded.single().position.x, 1e-4f)
+    }
+
+    @Test
+    fun ensureLoadedReplaysLegacyCollidingSessionJournalInSessionOrder() = runTest {
+        val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
+        val primV1 = app.linkpoint.core.sim.LocalScenePrim(
+            localId = 42L,
+            name = "Legacy Prim",
+            x = 120f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val primV2 = primV1.copy(x = 130f)
+        val primV3 = primV1.copy(x = 155f)
+
+        // Simulate a legacy journal with colliding sequences across sessions: [1L (s1), 2L (s1), 1L (s2)].
+        store.appendJournalEntry(
+            app.linkpoint.core.sim.StudioJournalEntry(
+                sequence = 1L,
+                localId = 42L,
+                editKind = app.linkpoint.core.sim.StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV1),
+                sessionId = "legacy-session-1",
+            ),
+        )
+        store.appendJournalEntry(
+            app.linkpoint.core.sim.StudioJournalEntry(
+                sequence = 2L,
+                localId = 42L,
+                editKind = app.linkpoint.core.sim.StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(primV1),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV2),
+                sessionId = "legacy-session-1",
+            ),
+        )
+        store.appendJournalEntry(
+            app.linkpoint.core.sim.StudioJournalEntry(
+                sequence = 1L,
+                localId = 42L,
+                editKind = app.linkpoint.core.sim.StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(primV2),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV3),
+                sessionId = "legacy-session-2",
+            ),
+        )
+
+        val recovered = newController(debounceMs = 60_000L)
+        recovered.ensureLoaded()
+        val restored = recovered.state.primsSnapshot().single()
+        assertEquals(42L, restored.localId)
+        assertEquals(155f, restored.position.x, 1e-4f)
     }
 
     @Test
