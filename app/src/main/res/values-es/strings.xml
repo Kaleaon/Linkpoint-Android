@@ -10252,7 +10252,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
     <string name="shell_redo_action">Rehacer</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menú de cuenta (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un enlace externo solicitó un teletransporte en el mundo a esta región y coordenadas. Confirma para teletransportarte ahora.</string>
     <string name="shell_root_auto_reply">Respuesta automática</string>
@@ -10277,7 +10276,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Solo por invitación</string>
     <string name="shell_root_group_open_enrollment">Inscripción abierta</string>
     <string name="shell_root_ignore">Ignoro</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Ubicación oculta</string>
     <string name="shell_root_log_out">¡Fuera de aquí!</string>
@@ -12458,6 +12456,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="teleport_transfer_failed">No se pudo completar la transferencia</string>
     <string name="teleport_within_region">Teletransportándote dentro de %1$s</string>
     <string name="texture_console_action_copied">Copiado</string>
+    <string name="texture_console_action_copied_cd">UUID de textura %1$s copiado</string>
     <string name="texture_console_action_copy">Copiar</string>
     <string name="texture_console_action_copy_cd">Copiar UUID de textura %1$s</string>
     <string name="texture_console_action_evict">Expulsar</string>

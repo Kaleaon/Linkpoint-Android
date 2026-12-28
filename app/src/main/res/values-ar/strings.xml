@@ -11125,7 +11125,6 @@
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">قائمة حساب (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">وقد طلبت وصلة خارجية نقلا عن بُعد إلى هذه المنطقة ونسقت ذلك، مؤكدة على النقل عن بعد الآن.</string>
     <string name="shell_root_auto_reply">رد تلقائي</string>
@@ -11153,7 +11152,6 @@
     <string name="shell_root_group_invite_only">بدعوة فقط</string>
     <string name="shell_root_group_open_enrollment">انضمام مفتوح</string>
     <string name="shell_root_ignore">تجاهل</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT ; %1$s</string>
     <string name="shell_root_location_hidden">مكان الاحتجاز</string>
     <string name="shell_root_log_out">تسجيل الخروج</string>
@@ -13514,6 +13512,7 @@
     <string name="teleport_transfer_failed">تعذّر إكمال النقل</string>
     <string name="teleport_within_region">جارٍ الانتقال داخل %1$s</string>
     <string name="texture_console_action_copied">تم النسخ</string>
+    <string name="texture_console_action_copied_cd">تم نسخ معرّف UUID للنسيج %1$s</string>
     <string name="texture_console_action_copy">نسخ</string>
     <string name="texture_console_action_copy_cd">نسخ معرّف UUID للنسيج %1$s</string>
     <string name="texture_console_action_evict">إخراج</string>

@@ -9670,7 +9670,6 @@
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
     <string name="shell_redo_action">やり直し</string>
-    <string name="shell_root_47_ok">47-OK(47-OK)</string>
     <string name="shell_root_account_menu">口座メニュー(%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">外部リンクは、この領域に世界内通信を要求し、座標を調整しました。今すぐ通信してください。</string>
     <string name="shell_root_auto_reply">自動返信</string>
@@ -9693,7 +9692,6 @@
     <string name="shell_root_group_invite_only">招待制</string>
     <string name="shell_root_group_open_enrollment">自由参加</string>
     <string name="shell_root_ignore">イグノーレ</string>
-    <string name="shell_root_lcars_47">LCARS-47の特長</string>
     <string name="shell_root_linkpoint">LINKPOINT・%1$s</string>
     <string name="shell_root_location_hidden">ロケーション 非表示</string>
     <string name="shell_root_log_out">ログイン</string>
@@ -11754,6 +11752,7 @@
     <string name="teleport_transfer_failed">転送を完了できませんでした</string>
     <string name="teleport_within_region">%1$s 内をテレポート中</string>
     <string name="texture_console_action_copied">コピー済み</string>
+    <string name="texture_console_action_copied_cd">テクスチャ UUID %1$s をコピーしました</string>
     <string name="texture_console_action_copy">コピー</string>
     <string name="texture_console_action_copy_cd">テクスチャ UUID %1$s をコピー</string>
     <string name="texture_console_action_evict">破棄</string>

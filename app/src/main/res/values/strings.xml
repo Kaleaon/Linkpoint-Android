@@ -6811,6 +6811,8 @@
     <string name="settings_cache_cached_grids_title">Cached Grids</string>
     <string name="settings_cache_chart_active_grid_external_label">Active Grid Data</string>
     <string name="settings_cache_chart_inactive_grids_label">Other Grids</string>
+    <string name="settings_cache_clear_and_relog_now">Clear &amp; Relog Now</string>
+    <string name="settings_cache_clear_only">Clear Only</string>
     <string name="settings_cache_confirm_clear_bucket_message">Deletes all cached files in %1$s. Assets will be re-downloaded as needed.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Clear %1$s Cache?</string>
     <string name="settings_cache_confirm_switch_root_action">Switch &amp; Wipe</string>
@@ -6831,14 +6833,21 @@
     <string name="settings_cache_limit_input_gb">Cache limit (GB, max 100)</string>
     <string name="settings_cache_limit_input_mb">Cache limit (MB, max 102400)</string>
     <string name="settings_cache_limit_range_hint">Range: 256 MB (0.25 GB) – 100 GB (102,400 MB)</string>
+    <string name="settings_cache_live_session_warning">You are currently connected. Clearing cache while signed in leaves active scene objects and inventory in memory until you relog.</string>
     <string name="settings_cache_max_total_limit_label">Maximum total cache limit</string>
     <string name="settings_cache_no_passwords_saved">No passwords saved on this device. You can opt in per account on the login screen.</string>
     <string name="settings_cache_operation_already_external">Cache is already using external storage.</string>
     <string name="settings_cache_operation_already_internal">Cache is already using internal storage.</string>
     <string name="settings_cache_operation_clear_all_failed">Could not clear all grid caches.</string>
+    <string name="settings_cache_operation_clear_all_relog_running">Clearing all grid caches and relogging…</string>
+    <string name="settings_cache_operation_clear_all_relog_success">Cleared all grid caches. Reconnecting…</string>
     <string name="settings_cache_operation_clear_all_running">Clearing all grid caches…</string>
     <string name="settings_cache_operation_clear_all_success">Cleared all grid caches.</string>
     <string name="settings_cache_operation_clear_failed">Could not clear %1$s cache.</string>
+    <string name="settings_cache_operation_clear_relog_running">Clearing %1$s cache and relogging…</string>
+    <string name="settings_cache_operation_clear_relog_sign_in_required">Cache cleared. Sign in on the login screen to reconnect.</string>
+    <string name="settings_cache_operation_clear_relog_success">Cleared %1$s cache. Reconnecting…</string>
+    <string name="settings_cache_operation_clear_relog_timeout">Cache cleared after logout timed out. Sign in on the login screen to reconnect.</string>
     <string name="settings_cache_operation_clear_running">Clearing %1$s cache…</string>
     <string name="settings_cache_operation_clear_skipped">Skipped %1$s cache clear (active grid changed).</string>
     <string name="settings_cache_operation_clear_success">Cleared %1$s cache.</string>
@@ -10053,7 +10062,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
-    <string name="shell_root_47_ok">47-OK</string>
+    <string name="shell_root_47_ok" translatable="false">47-OK</string>
     <string name="shell_root_account_menu">Account menu (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.</string>
     <string name="shell_root_auto_reply">Auto-Reply</string>
@@ -10077,7 +10086,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Invite only</string>
     <string name="shell_root_group_open_enrollment">Open enrollment</string>
     <string name="shell_root_ignore">Ignore</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
+    <string name="shell_root_lcars_47" translatable="false">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Location Hidden</string>
     <string name="shell_root_log_out">Log Out</string>
@@ -12221,6 +12230,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="teleport_transfer_failed">Unable to complete transfer</string>
     <string name="teleport_within_region">Teleporting within %1$s</string>
     <string name="texture_console_action_copied">Copied</string>
+    <string name="texture_console_action_copied_cd">Copied texture UUID %1$s</string>
     <string name="texture_console_action_copy">Copy</string>
     <string name="texture_console_action_copy_cd">Copy texture UUID %1$s</string>
     <string name="texture_console_action_evict">Evict</string>
@@ -13905,6 +13915,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_bulk_content_perms_scope_label">Scope</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Entire Linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Selected Prim</string>
+    <string name="world_build_studio_bulk_content_perms_select_asset_type_error">Select at least one asset type to apply permissions.</string>
     <string name="world_build_studio_bulk_content_perms_short">Bulk Perms</string>
     <string name="world_build_studio_bulk_content_perms_summary">Updated %1$d · Skipped %2$d · Failed %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Cancelled · Updated %1$d · Skipped %2$d · Failed %3$d</string>
