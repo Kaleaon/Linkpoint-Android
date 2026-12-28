@@ -8,19 +8,30 @@ set -euo pipefail
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
-# 1. Verify required executable permissions, Git index modes, Gradle wrapper SHA-256 checksums, SHA-pinned GitHub Actions workflows, Dependabot config, and branch ruleset guardrails.
+# 1. Determine staged files and whether this is a docs-only commit (failing open to full guardrails when invoked directly with no staged files).
+ALL_STAGED="$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRD || true)"
+IS_DOCS_ONLY=false
+if [ -n "$ALL_STAGED" ]; then
+    NON_DOC_STAGED="$(printf '%s\n' "$ALL_STAGED" | grep -vE '(\.md$|^docs/)' || true)"
+    if [ -z "$NON_DOC_STAGED" ]; then
+        IS_DOCS_ONLY=true
+    fi
+fi
+
+# 2. Verify required executable permissions, Git index modes, SHA-pinned GitHub Actions workflows, Dependabot config, branch ruleset guardrails, and (for non-doc commits) full repository guardrails including string catalog sorting.
 if ! test -x tools/ci/check_repo_guardrails.sh; then
     echo "pre-commit error: 'tools/ci/check_repo_guardrails.sh' is missing or not executable on disk." >&2
     echo "Fix with: chmod +x tools/ci/check_repo_guardrails.sh && git update-index --chmod=+x tools/ci/check_repo_guardrails.sh" >&2
     exit 1
 fi
+if [ "$IS_DOCS_ONLY" = true ]; then
+    ./tools/ci/check_repo_guardrails.sh --docs-only
+    echo "[pre-commit] Docs-only changes staged; skipping Kotlin/XML source scanners, Python unit tests, and Gradle checks."
+    exit 0
+fi
 ./tools/ci/check_repo_guardrails.sh
 
-if [ -x tools/ci/sort_string_catalogs.py ] && { [ -d app/src/main/res ] || [ -d wear/src/main/res ]; }; then
-    python3 ./tools/ci/sort_string_catalogs.py --check
-fi
-
-# 2. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
+# 3. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
 STAGED_PNM_FILES="$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR -- 'core/src/test/resources/j2k/*.pgm' 'core/src/test/resources/j2k/*.ppm' || true)"
 if [ -n "$STAGED_PNM_FILES" ]; then
     if ! command -v python3 >/dev/null 2>&1; then
@@ -39,16 +50,6 @@ if [ -n "$STAGED_PNM_FILES" ]; then
             exit 1
         fi
     done <<< "$STAGED_PNM_FILES"
-fi
-
-# 3. Skip Python unit tests and Gradle build/test gates only when staged changes exist and are exclusively Markdown/docs.
-ALL_STAGED="$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRD || true)"
-if [ -n "$ALL_STAGED" ]; then
-    NON_DOC_STAGED="$(printf '%s\n' "$ALL_STAGED" | grep -vE '(\.md$|^docs/)' || true)"
-    if [ -z "$NON_DOC_STAGED" ]; then
-        echo "[pre-commit] Docs-only changes staged; skipping Python unit tests and Gradle checks."
-        exit 0
-    fi
 fi
 
 # 4. Run CI and OpenSim Python unit tests when helper paths are staged, or fail open on direct invocation / classification failure.
