@@ -57,6 +57,8 @@ import java.util.UUID
 
 private val INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT = 460.dp
 
+internal val LocalInventoryCompositionObserver = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
 private val UuidListSaver = listSaver<List<UUID>, String>(
     save = { list -> list.map(UUID::toString) },
     restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
@@ -123,6 +125,9 @@ fun InventoryScreen(
     showInlineTabs: Boolean = false,
 ) {
     val isPrimaryInstance = instanceId == InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID
+    LocalInventoryCompositionObserver.current?.let { observer ->
+        SideEffect { observer(instanceId) }
+    }
     val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
@@ -140,9 +145,8 @@ fun InventoryScreen(
     val reduceMotion by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val pendingReveal by host.pendingInventoryReveal.collectAsStateWithLifecycle()
     val inventoryClipboard by host.inventoryClipboard.collectAsStateWithLifecycle()
-    val primaryNavHistory by host.inventoryNavigation.history.collectAsStateWithLifecycle()
     val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()
-    val panesSnapshot by host.inventoryPaneCoordinator.panes.collectAsStateWithLifecycle()
+    val paneTargetsSnapshot by host.inventoryPaneCoordinator.paneTargets.collectAsStateWithLifecycle()
     val mountedInstances by host.inventoryPaneCoordinator.mountedInstances.collectAsStateWithLifecycle()
     val uiScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -157,8 +161,6 @@ fun InventoryScreen(
     val undoActionLabel = stringResource(R.string.shell_undo_action)
     val undoTargetMissingMsg = stringResource(R.string.inventory_undo_target_missing)
     val redoTargetMissingMsg = stringResource(R.string.inventory_redo_target_missing)
-    val primaryPath by host.inventoryNavigation.allPath.collectAsStateWithLifecycle()
-    val primaryLibraryPath by host.inventoryNavigation.libraryPath.collectAsStateWithLifecycle()
     val paneDisplayLabel = when {
         isPrimaryInstance -> stringResource(R.string.social_info_inventory_title)
 
@@ -179,8 +181,16 @@ fun InventoryScreen(
     var secondaryLibraryPath by rememberSaveable(instanceId, stateSaver = UuidListSaver) {
         mutableStateOf(initialPaneState.libraryPath)
     }
-    val path = if (isPrimaryInstance) primaryPath else secondaryPath
-    val libraryPath = if (isPrimaryInstance) primaryLibraryPath else secondaryLibraryPath
+    val path = if (isPrimaryInstance) {
+        host.inventoryNavigation.allPath.collectAsStateWithLifecycle().value
+    } else {
+        secondaryPath
+    }
+    val libraryPath = if (isPrimaryInstance) {
+        host.inventoryNavigation.libraryPath.collectAsStateWithLifecycle().value
+    } else {
+        secondaryLibraryPath
+    }
     var filterQuery by rememberSaveable(instanceId) {
         mutableStateOf(initialPaneState.filterQuery)
     }
@@ -190,13 +200,21 @@ fun InventoryScreen(
     var secondaryNavHistory by remember(instanceId) {
         mutableStateOf(initialPaneState.navigationHistory)
     }
-    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = if (isPrimaryInstance) {
-        subViewSelections[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
+        val primarySubViewFlow = remember(host) {
+            host.subViews.activeSubViewFlow(ScreenSubViewRegistry.SCREEN_INVENTORY)
+        }
+        primarySubViewFlow.collectAsStateWithLifecycle(
+            initialValue = host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_INVENTORY),
+        ).value.ifBlank { "all" }
     } else {
         secondarySubView
     }
-    val navHistory = if (isPrimaryInstance) primaryNavHistory else secondaryNavHistory
+    val navHistory = if (isPrimaryInstance) {
+        host.inventoryNavigation.history.collectAsStateWithLifecycle().value
+    } else {
+        secondaryNavHistory
+    }
     val activeTab = resolveInventorySubViewTab(activeSubView)
     val isLibraryTab = activeTab == InventoryTab.LIBRARY
     fun updateNavHistory(next: InventoryNavigationHistoryState) {
@@ -747,19 +765,19 @@ fun InventoryScreen(
                 )
             }
         }
-        val otherPaneTarget = remember(instanceId, inv, panesSnapshot, mountedInstances) {
+        val otherPaneTarget = remember(instanceId, inv, paneTargetsSnapshot, mountedInstances) {
             host.inventoryPaneCoordinator.resolveOtherPaneTarget(
                 sourceInstanceId = instanceId,
                 inv = inv,
-                panesSnapshot = panesSnapshot,
+                targetsSnapshot = paneTargetsSnapshot,
                 mountedSnapshot = mountedInstances,
             )
         }
-        val isTargetForOtherPane = remember(instanceId, inv, panesSnapshot, mountedInstances) {
+        val isTargetForOtherPane = remember(instanceId, inv, paneTargetsSnapshot, mountedInstances) {
             host.inventoryPaneCoordinator.isTargetForAnotherPane(
                 instanceId = instanceId,
                 inv = inv,
-                panesSnapshot = panesSnapshot,
+                targetsSnapshot = paneTargetsSnapshot,
                 mountedSnapshot = mountedInstances,
             )
         }
