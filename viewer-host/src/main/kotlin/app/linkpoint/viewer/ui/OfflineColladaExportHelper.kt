@@ -1,9 +1,13 @@
 package app.linkpoint.viewer.ui
 
-import android.annotation.SuppressLint
+import android.os.StatFs
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -129,6 +133,10 @@ object OfflineColladaExportHelper {
     const val STAGED_FILE_PREFIX: String = "collada_export_stage_"
     const val LOD_TEMP_DIR_PREFIX: String = "collada_lod_"
     const val DEFAULT_MIN_FREE_SPACE_BYTES: Long = 64L * 1024L * 1024L
+    const val DEFAULT_SCULPT_MAX_DIMENSION: Int = 64
+    const val DEFAULT_SCULPT_CACHE_MAX_BYTES: Long = 512L * 1024L
+    const val DEFAULT_SCULPT_CACHE_MAX_ENTRIES: Int = 32
+    private const val SCULPT_CACHE_ENTRY_OVERHEAD_BYTES: Long = 64L
     private const val SUGGESTED_DAE_FILENAME: String = "linkpoint-offline-build.dae"
     private const val SUGGESTED_LOD_ZIP_FILENAME: String = "linkpoint-offline-build-lod.zip"
 
@@ -216,6 +224,9 @@ object OfflineColladaExportHelper {
         format: OfflineColladaExportFormat? = null,
         localTexturePngReader: ((UUID) -> ByteArray?)? = null,
         localTextureExists: ((UUID) -> Boolean)? = null,
+        maxMeshInflatedBytes: Int = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
+        maxSculptSourcePixels: Long = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
+        maxSculptCacheBytes: Long = DEFAULT_SCULPT_CACHE_MAX_BYTES,
     ): List<String> {
         if (prims.isEmpty()) return emptyList()
         val resolverWarnings = ArrayList<String>()
@@ -224,6 +235,9 @@ object OfflineColladaExportHelper {
             sculptBytesProvider = sculptBytesProvider,
             decodedMeshProvider = decodedMeshProvider,
             decodedSculptProvider = decodedSculptProvider,
+            maxMeshInflatedBytes = maxMeshInflatedBytes,
+            maxSculptSourcePixels = maxSculptSourcePixels,
+            maxSculptCacheBytes = maxSculptCacheBytes,
             warnings = resolverWarnings,
         )
         val pbrByLocalId = LinkedHashMap<Long, Map<Int, ResolvedPbr>>(prims.size)
@@ -287,6 +301,9 @@ object OfflineColladaExportHelper {
         decodedSculptProvider: ((UUID) -> J2kImage?)? = null,
         baseMaterialProvider: ((UUID) -> GltfMaterial?)? = null,
         materialOverridesProvider: ((Long) -> Map<Int, MaterialOverride>?)? = null,
+        maxMeshInflatedBytes: Int = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
+        maxSculptSourcePixels: Long = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
+        maxSculptCacheBytes: Long = DEFAULT_SCULPT_CACHE_MAX_BYTES,
     ): OfflineColladaExportSummary {
         require(prims.isNotEmpty()) { "No prims to export" }
         val resolverWarnings = ArrayList<String>()
@@ -295,6 +312,9 @@ object OfflineColladaExportHelper {
             sculptBytesProvider = sculptBytesProvider,
             decodedMeshProvider = decodedMeshProvider,
             decodedSculptProvider = decodedSculptProvider,
+            maxMeshInflatedBytes = maxMeshInflatedBytes,
+            maxSculptSourcePixels = maxSculptSourcePixels,
+            maxSculptCacheBytes = maxSculptCacheBytes,
             warnings = resolverWarnings,
         )
         val pbrByLocalId = LinkedHashMap<Long, Map<Int, ResolvedPbr>>(prims.size)
@@ -375,6 +395,9 @@ object OfflineColladaExportHelper {
         decodedSculptProvider: ((UUID) -> J2kImage?)? = null,
         baseMaterialProvider: ((UUID) -> GltfMaterial?)? = null,
         materialOverridesProvider: ((Long) -> Map<Int, MaterialOverride>?)? = null,
+        maxMeshInflatedBytes: Int = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
+        maxSculptSourcePixels: Long = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
+        maxSculptCacheBytes: Long = DEFAULT_SCULPT_CACHE_MAX_BYTES,
     ): OfflineColladaExportSummary {
         require(prims.isNotEmpty()) { "No prims to export" }
         ensureSufficientFreeSpace(
@@ -400,6 +423,9 @@ object OfflineColladaExportHelper {
                 sculptBytesProvider = sculptBytesProvider,
                 decodedMeshProvider = decodedMeshProvider,
                 decodedSculptProvider = decodedSculptProvider,
+                maxMeshInflatedBytes = maxMeshInflatedBytes,
+                maxSculptSourcePixels = maxSculptSourcePixels,
+                maxSculptCacheBytes = maxSculptCacheBytes,
                 warnings = resolverWarnings,
             )
             val pbrResolver = buildPbrResolver(
@@ -523,6 +549,9 @@ object OfflineColladaExportHelper {
         decodedSculptProvider: ((UUID) -> J2kImage?)? = null,
         baseMaterialProvider: ((UUID) -> GltfMaterial?)? = null,
         materialOverridesProvider: ((Long) -> Map<Int, MaterialOverride>?)? = null,
+        maxMeshInflatedBytes: Int = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
+        maxSculptSourcePixels: Long = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
+        maxSculptCacheBytes: Long = DEFAULT_SCULPT_CACHE_MAX_BYTES,
     ): OfflineStagedColladaExport {
         require(prims.isNotEmpty()) { "No prims to export" }
         ensureSufficientFreeSpace(
@@ -560,6 +589,9 @@ object OfflineColladaExportHelper {
                                 decodedSculptProvider = decodedSculptProvider,
                                 baseMaterialProvider = baseMaterialProvider,
                                 materialOverridesProvider = materialOverridesProvider,
+                                maxMeshInflatedBytes = maxMeshInflatedBytes,
+                                maxSculptSourcePixels = maxSculptSourcePixels,
+                                maxSculptCacheBytes = maxSculptCacheBytes,
                             )
                         }
 
@@ -581,6 +613,9 @@ object OfflineColladaExportHelper {
                                 decodedSculptProvider = decodedSculptProvider,
                                 baseMaterialProvider = baseMaterialProvider,
                                 materialOverridesProvider = materialOverridesProvider,
+                                maxMeshInflatedBytes = maxMeshInflatedBytes,
+                                maxSculptSourcePixels = maxSculptSourcePixels,
+                                maxSculptCacheBytes = maxSculptCacheBytes,
                             )
                         }
                     }
@@ -727,15 +762,45 @@ object OfflineColladaExportHelper {
         }
     }
 
+    private class SculptCacheEntry(
+        val image: J2kImage?,
+        val byteSize: Long,
+    )
+
     private fun buildGeometryResolver(
         meshBytesProvider: ((UUID) -> ByteArray?)?,
         sculptBytesProvider: ((UUID) -> ByteArray?)?,
         decodedMeshProvider: ((UUID, String?) -> LlMesh.Decoded?)?,
         decodedSculptProvider: ((UUID) -> J2kImage?)?,
+        maxMeshInflatedBytes: Int = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
+        maxSculptSourcePixels: Long = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
+        maxSculptCacheBytes: Long = DEFAULT_SCULPT_CACHE_MAX_BYTES,
         warnings: MutableList<String>,
     ): (SimObject, Int) -> PrimMesh {
-        val decodedSculptCache = HashMap<UUID, J2kImage?>()
+        val safeMaxMeshInflatedBytes = maxMeshInflatedBytes.coerceAtLeast(1)
+        val safeMaxSculptSourcePixels = maxSculptSourcePixels.coerceAtLeast(1L)
+        val safeMaxSculptCacheBytes = maxSculptCacheBytes.coerceAtLeast(0L)
+        val decodedSculptCache = LinkedHashMap<UUID, SculptCacheEntry>(16, 0.75f, true)
+        var cachedSculptBytes = 0L
         val warnedAssets = HashSet<Pair<Long, UUID>>()
+
+        fun putSculptCache(assetId: UUID, image: J2kImage?) {
+            if (safeMaxSculptCacheBytes <= 0L) return
+            val entryBytes = (image?.data?.size?.toLong() ?: 0L) + SCULPT_CACHE_ENTRY_OVERHEAD_BYTES
+            if (entryBytes > safeMaxSculptCacheBytes) return
+            val previous = decodedSculptCache.remove(assetId)
+            if (previous != null) {
+                cachedSculptBytes -= previous.byteSize
+            }
+            decodedSculptCache[assetId] = SculptCacheEntry(image = image, byteSize = entryBytes)
+            cachedSculptBytes += entryBytes
+            val iter = decodedSculptCache.entries.iterator()
+            while (iter.hasNext() && (cachedSculptBytes > safeMaxSculptCacheBytes || decodedSculptCache.size > DEFAULT_SCULPT_CACHE_MAX_ENTRIES)) {
+                val eldest = iter.next()
+                cachedSculptBytes -= eldest.value.byteSize
+                iter.remove()
+            }
+        }
 
         return { obj, detail ->
             val sculpt = obj.sculpt
@@ -749,7 +814,13 @@ object OfflineColladaExportHelper {
                         val lodName = lodNameForDetail(detail)
                         val rawBytes = meshBytesProvider?.invoke(assetId)?.takeIf { it.isNotEmpty() }
                         val decoded: LlMesh.Decoded? = if (rawBytes != null) {
-                            runCatching { LlMesh.decode(rawBytes, preferred = lodName) }.getOrNull()
+                            runCatching {
+                                LlMesh.decode(
+                                    asset = rawBytes,
+                                    preferred = lodName,
+                                    maxInflatedBytes = safeMaxMeshInflatedBytes,
+                                )
+                            }.getOrNull()
                         } else {
                             decodedMeshProvider?.invoke(assetId, lodName)
                         }
@@ -766,17 +837,35 @@ object OfflineColladaExportHelper {
 
                     SculptKind.SCULPT -> {
                         var hadRawBytes = false
-                        val image: J2kImage? = if (decodedSculptCache.containsKey(assetId)) {
-                            decodedSculptCache[assetId]
+                        val cachedEntry = decodedSculptCache[assetId]
+                        val image: J2kImage? = if (cachedEntry != null) {
+                            cachedEntry.image
                         } else {
                             val rawBytes = sculptBytesProvider?.invoke(assetId)?.takeIf { it.isNotEmpty() }
                             hadRawBytes = rawBytes != null
                             val resolved = if (rawBytes != null) {
-                                runCatching { J2kDecoder.decode(rawBytes) }.getOrNull()
+                                runCatching {
+                                    val decoded = J2kDecoder.decode(
+                                        bytes = rawBytes,
+                                        discardLevels = J2kHeader.discardLevelsFor(rawBytes, DEFAULT_SCULPT_MAX_DIMENSION),
+                                        maxSourcePixels = safeMaxSculptSourcePixels,
+                                    )
+                                    TextureOps.downsampleToMaxDimension(
+                                        img = decoded,
+                                        targetMaxDimension = DEFAULT_SCULPT_MAX_DIMENSION,
+                                        usage = TextureUsage.LINEAR_DATA,
+                                    )
+                                }.getOrNull()
                             } else {
-                                decodedSculptProvider?.invoke(assetId)
+                                decodedSculptProvider?.invoke(assetId)?.let { decoded ->
+                                    TextureOps.downsampleToMaxDimension(
+                                        img = decoded,
+                                        targetMaxDimension = DEFAULT_SCULPT_MAX_DIMENSION,
+                                        usage = TextureUsage.LINEAR_DATA,
+                                    )
+                                }
                             }
-                            decodedSculptCache[assetId] = resolved
+                            putSculptCache(assetId, resolved)
                             resolved
                         }
                         if (image != null) {
@@ -1009,20 +1098,23 @@ object OfflineColladaExportHelper {
 
     private fun isLegacyLodTempDir(file: File): Boolean = isDirectoryNoFollow(file) && file.name.startsWith(LOD_TEMP_DIR_PREFIX)
 
-    // Production callers pass an allocatable-bytes provider
-    // (OfflineBuildStudioScreen.queryColladaExportAllocatableSpaceBytes,
-    // StorageManager.getAllocatableBytes); this default is the pure-JVM
-    // fallback for tests/callers without a Context, mirroring
-    // BulkUploadSpooler. Lint cannot see the provider across files.
-    @SuppressLint("UsableSpace")
-    private fun defaultUsableSpaceBytes(dir: File): Long {
+    // Production callers can supply allocatable bytes; this fallback only queries free storage.
+    private fun defaultUsableSpaceBytes(dir: File): Long = queryAvailableStagingSpace(dir)
+
+    internal fun queryAvailableStagingSpace(
+        dir: File,
+        fileStoreSpace: (File) -> Long = { Files.getFileStore(it.toPath()).usableSpace },
+        statFsSpace: (File) -> Long = { StatFs(it.absolutePath).availableBytes },
+    ): Long {
         var candidate: File? = dir
         while (candidate != null && !candidate.exists()) {
             candidate = candidate.parentFile
         }
         val existing = candidate ?: return 0L
-        val fileStoreUsable = runCatching { Files.getFileStore(existing.toPath()).usableSpace }.getOrDefault(0L)
-        return if (fileStoreUsable > 0L) fileStoreUsable else existing.usableSpace.coerceAtLeast(0L)
+        // Query already-free storage only; do not request allocation or cache eviction here.
+        return runCatching { fileStoreSpace(existing) }
+            .getOrElse { runCatching { statFsSpace(existing) }.getOrDefault(0L) }
+            .coerceAtLeast(0L)
     }
 
     private fun canonicalPathOrAbsolute(file: File): String = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }

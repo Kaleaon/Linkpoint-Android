@@ -32,6 +32,7 @@ internal object ColladaDomParser {
             private set
         var totalVertices: Int = 0
             private set
+        private var totalIndices: Int = 0
 
         fun recordNodeVisit(format: String) {
             visits++
@@ -42,13 +43,18 @@ internal object ColladaDomParser {
             }
         }
 
-        fun recordPrimitiveEmission(vertexCount: Int, format: String) {
+        fun recordPrimitiveEmission(vertexCount: Int, format: String, indexCount: Int = 0) {
             emittedPrimitives++
             if (emittedPrimitives > maxPrimitives) {
                 throw IllegalArgumentException(
                     "$format model exceeds maximum submesh limit ($maxPrimitives)",
                 )
             }
+            recordVertices(vertexCount, format)
+            recordIndices(indexCount, format)
+        }
+
+        fun recordVertices(vertexCount: Int, format: String) {
             val safeVertexCount = vertexCount.coerceAtLeast(0)
             if (safeVertexCount > maxTotalVertices - totalVertices) {
                 throw IllegalArgumentException(
@@ -56,6 +62,13 @@ internal object ColladaDomParser {
                 )
             }
             totalVertices += safeVertexCount
+        }
+
+        fun recordIndices(indexCount: Int, format: String) {
+            require(indexCount in 0..(MeshUploadEncoder.MAX_MODEL_TOTAL_INDICES - totalIndices)) {
+                "$format model exceeds maximum total index limit (${MeshUploadEncoder.MAX_MODEL_TOTAL_INDICES})"
+            }
+            totalIndices += indexCount
         }
     }
 
@@ -65,6 +78,12 @@ internal object ColladaDomParser {
         val authoringTool: String = "Unknown",
     )
 
+    internal data class ColladaSkinData(
+        val jointNames: List<String>,
+        val bindShapeMatrix: FloatArray,
+        val inverseBindMatrices: List<FloatArray>,
+    )
+
     internal data class ParsedPrimitive(
         val name: String,
         val materialSymbol: String,
@@ -72,6 +91,10 @@ internal object ColladaDomParser {
         val normals: FloatArray?,
         val uvs: FloatArray,
         val indices: IntArray,
+        val sourceVertexIndices: IntArray? = null,
+        val skinJoints: IntArray? = null,
+        val skinWeights: FloatArray? = null,
+        val skin: ColladaSkinData? = null,
     )
 
     internal data class ParsedMaterialTable(
@@ -274,11 +297,13 @@ internal object ColladaDomParser {
     internal fun parseScenePrimitives(doc: Document): List<ParsedPrimitive> {
         val indexed = parseGeometriesIndexed(doc)
         if (indexed.allPrimitives.isEmpty()) return emptyList()
+        val controllers = parseControllers(doc)
 
         val activeVisualScene = findActiveVisualScene(doc)
         if (activeVisualScene == null) {
-            validateRawPrimitivesBudget(indexed.allPrimitives)
-            return indexed.allPrimitives
+            val fallback = attachFallbackControllers(indexed, controllers)
+            validateRawPrimitivesBudget(fallback)
+            return fallback
         }
         val nodesById = indexNodesById(doc)
         val out = ArrayList<ParsedPrimitive>()
@@ -291,6 +316,7 @@ internal object ColladaDomParser {
                 nodeEl = nodeEl,
                 parentWorld = rootIdentity,
                 geometriesById = indexed.byId,
+                controllersById = controllers,
                 nodesById = nodesById,
                 activePath = activePath,
                 budget = budget,
@@ -300,14 +326,15 @@ internal object ColladaDomParser {
         }
 
         if (out.isNotEmpty()) return out
-        validateRawPrimitivesBudget(indexed.allPrimitives)
-        return indexed.allPrimitives
+        val fallback = attachFallbackControllers(indexed, controllers)
+        validateRawPrimitivesBudget(fallback)
+        return fallback
     }
 
     private fun validateRawPrimitivesBudget(primitives: List<ParsedPrimitive>) {
         val budget = SceneGraphBudget()
         for (prim in primitives) {
-            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada")
+            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada", prim.indices.size)
         }
     }
 
@@ -406,10 +433,218 @@ internal object ColladaDomParser {
         return map
     }
 
+    private data class ParsedColladaController(
+        val id: String,
+        val geometryId: String,
+        val skin: ColladaSkinData,
+        val vertexJoints: IntArray,
+        val vertexWeights: FloatArray,
+        val sourceVertexCount: Int,
+    )
+
+    private fun attachFallbackControllers(
+        indexed: IndexedGeometries,
+        controllers: Map<String, ParsedColladaController>,
+    ): List<ParsedPrimitive> {
+        if (controllers.isEmpty()) return indexed.allPrimitives
+        val byGeometryId = HashMap<String, ParsedColladaController>(controllers.size)
+        for (ctrl in controllers.values) {
+            val _ = byGeometryId.putIfAbsent(ctrl.geometryId, ctrl)
+        }
+        val out = ArrayList<ParsedPrimitive>(indexed.allPrimitives.size)
+        for ((geomId, geomPrims) in indexed.byId) {
+            val ctrl = byGeometryId[geomId]
+            for (prim in geomPrims) {
+                val _ = out.add(if (ctrl != null) applyControllerSkin(prim, ctrl) else prim)
+            }
+        }
+        return if (out.isNotEmpty()) out else indexed.allPrimitives
+    }
+
+    private fun applyControllerSkin(
+        prim: ParsedPrimitive,
+        ctrl: ParsedColladaController,
+    ): ParsedPrimitive {
+        val srcIndices = prim.sourceVertexIndices ?: return prim
+        val vertCount = prim.positions.size / 3
+        if (vertCount <= 0 || srcIndices.size != vertCount) return prim
+        val outJoints = IntArray(vertCount * 4)
+        val outWeights = FloatArray(vertCount * 4)
+        var anyWeight = false
+        for (v in 0 until vertCount) {
+            val srcIdx = srcIndices[v]
+            if (srcIdx in 0 until ctrl.sourceVertexCount) {
+                for (k in 0 until 4) {
+                    val j = ctrl.vertexJoints[srcIdx * 4 + k]
+                    val w = ctrl.vertexWeights[srcIdx * 4 + k]
+                    outJoints[v * 4 + k] = j
+                    outWeights[v * 4 + k] = w
+                    if (w > 0f) anyWeight = true
+                }
+            }
+        }
+        if (!anyWeight) return prim
+        return prim.copy(
+            skinJoints = outJoints,
+            skinWeights = outWeights,
+            skin = ctrl.skin,
+        )
+    }
+
+    private fun parseControllers(doc: Document): Map<String, ParsedColladaController> {
+        val controllers = doc.getElementsByTagName("controller")
+        if (controllers.length == 0) return emptyMap()
+        val out = LinkedHashMap<String, ParsedColladaController>(controllers.length)
+        for (i in 0 until controllers.length) {
+            val ctrlEl = controllers.item(i) as? Element ?: continue
+            val ctrlId = ctrlEl.getAttribute("id")
+            if (ctrlId.isBlank()) continue
+            val skinEl = XmlSupport.firstChildByTag(ctrlEl, "skin") ?: continue
+            val geomId = skinEl.getAttribute("source").removePrefix("#")
+            if (geomId.isBlank()) continue
+
+            val bindShapeText = XmlSupport.firstChildByTag(skinEl, "bind_shape_matrix")?.textContent.orEmpty()
+            val bindShapeFloats = parseFloatList(bindShapeText)
+            val bindShape = if (bindShapeFloats.size >= 16 && (0 until 16).all { bindShapeFloats[it].isFinite() }) {
+                mat4FromRowMajor(bindShapeFloats)
+            } else {
+                identityMat4()
+            }
+
+            val nameSources = HashMap<String, List<String>>()
+            val floatSources = HashMap<String, FloatArray>()
+            for (src in XmlSupport.childElementsByTag(skinEl, "source")) {
+                val srcId = src.getAttribute("id")
+                if (srcId.isBlank()) continue
+                val nameArrayEl = XmlSupport.firstChildByTag(src, "Name_array")
+                    ?: XmlSupport.firstChildByTag(src, "IDREF_array")
+                if (nameArrayEl != null) {
+                    val names = nameArrayEl.textContent.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                    if (names.isNotEmpty()) {
+                        nameSources[srcId] = names
+                    }
+                }
+                val floatArrayEl = XmlSupport.firstChildByTag(src, "float_array")
+                if (floatArrayEl != null) {
+                    val floats = parseFloatList(floatArrayEl.textContent.orEmpty())
+                    if (floats.isNotEmpty()) {
+                        floatSources[srcId] = floats
+                    }
+                }
+            }
+
+            val jointsEl = XmlSupport.firstChildByTag(skinEl, "joints") ?: continue
+            var jointSrcId: String? = null
+            var invBindSrcId: String? = null
+            for (inp in XmlSupport.childElementsByTag(jointsEl, "input")) {
+                val ref = inp.getAttribute("source").removePrefix("#")
+                when (inp.getAttribute("semantic")) {
+                    "JOINT" -> jointSrcId = ref
+                    "INV_BIND_MATRIX" -> invBindSrcId = ref
+                }
+            }
+            val jointNames = jointSrcId?.let { nameSources[it] } ?: continue
+            if (jointNames.isEmpty()) continue
+            val invBindFloats = invBindSrcId?.let { floatSources[it] }
+            val inverseBinds = List(jointNames.size) { jIdx ->
+                if (invBindFloats != null && (jIdx + 1) * 16 <= invBindFloats.size) {
+                    val slice = FloatArray(16) { k -> invBindFloats[jIdx * 16 + k] }
+                    if (slice.all { it.isFinite() }) mat4FromRowMajor(slice) else identityMat4()
+                } else {
+                    identityMat4()
+                }
+            }
+
+            val vwEl = XmlSupport.firstChildByTag(skinEl, "vertex_weights") ?: continue
+            var jointOffset = -1
+            var weightOffset = -1
+            var weightSrcId: String? = null
+            var maxOffset = 0
+            for (inp in XmlSupport.childElementsByTag(vwEl, "input")) {
+                val off = inp.getAttribute("offset").toIntOrNull() ?: 0
+                maxOffset = max(maxOffset, off)
+                val ref = inp.getAttribute("source").removePrefix("#")
+                when (inp.getAttribute("semantic")) {
+                    "JOINT" -> jointOffset = off
+
+                    "WEIGHT" -> {
+                        weightOffset = off
+                        weightSrcId = ref
+                    }
+                }
+            }
+            if (jointOffset < 0 || weightOffset < 0) continue
+            val weightsArr = weightSrcId?.let { floatSources[it] } ?: continue
+            val vcount = parseIntList(XmlSupport.firstChildByTag(vwEl, "vcount")?.textContent.orEmpty())
+            val vData = parseIntList(XmlSupport.firstChildByTag(vwEl, "v")?.textContent.orEmpty())
+            if (vcount.isEmpty() || vData.isEmpty()) continue
+
+            val stride = maxOffset + 1
+            val vertCount = vcount.size
+            val outJoints = IntArray(vertCount * 4)
+            val outWeights = FloatArray(vertCount * 4)
+            var cursor = 0
+            val tmpJoints = IntArray(4)
+            val tmpWeights = FloatArray(4)
+
+            for (v in 0 until vertCount) {
+                val count = vcount[v].coerceAtLeast(0)
+                var kept = 0
+                for (k in 0 until count) {
+                    val base = (cursor + k) * stride
+                    if (base + maxOffset >= vData.size) break
+                    val jIdx = vData[base + jointOffset]
+                    val wIdx = vData[base + weightOffset]
+                    if (jIdx !in jointNames.indices || wIdx !in weightsArr.indices) continue
+                    val w = weightsArr[wIdx]
+                    if (!w.isFinite() || w <= 0f) continue
+                    if (kept < 4) {
+                        tmpJoints[kept] = jIdx
+                        tmpWeights[kept] = w
+                        kept++
+                    } else {
+                        var minSlot = 0
+                        for (s in 1 until 4) {
+                            if (tmpWeights[s] < tmpWeights[minSlot]) minSlot = s
+                        }
+                        if (w > tmpWeights[minSlot]) {
+                            tmpJoints[minSlot] = jIdx
+                            tmpWeights[minSlot] = w
+                        }
+                    }
+                }
+                cursor += count
+                var sum = 0f
+                for (s in 0 until kept) sum += tmpWeights[s]
+                if (sum > 1e-6f) {
+                    for (s in 0 until kept) {
+                        outJoints[v * 4 + s] = tmpJoints[s]
+                        outWeights[v * 4 + s] = tmpWeights[s] / sum
+                    }
+                }
+            }
+
+            out[ctrlId] = ParsedColladaController(
+                id = ctrlId,
+                geometryId = geomId,
+                skin = ColladaSkinData(
+                    jointNames = jointNames,
+                    bindShapeMatrix = bindShape,
+                    inverseBindMatrices = inverseBinds,
+                ),
+                vertexJoints = outJoints,
+                vertexWeights = outWeights,
+                sourceVertexCount = vertCount,
+            )
+        }
+        return out
+    }
+
     private fun traverseColladaNode(
         nodeEl: Element,
         parentWorld: FloatArray,
         geometriesById: Map<String, List<ParsedPrimitive>>,
+        controllersById: Map<String, ParsedColladaController>,
         nodesById: Map<String, Element>,
         activePath: MutableSet<String>,
         budget: SceneGraphBudget,
@@ -437,7 +672,7 @@ internal object ColladaDomParser {
                         val geomPrims = geometriesById[geomId] ?: continue
                         val bindMap = parseBindMaterialMap(child)
                         for (prim in geomPrims) {
-                            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada")
+                            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada", prim.indices.size)
                             val resolvedSymbol = bindMap[prim.materialSymbol] ?: prim.materialSymbol
                             val bakedPositions = if (isIdentity) {
                                 prim.positions.copyOf()
@@ -464,6 +699,30 @@ internal object ColladaDomParser {
                                     normals = bakedNormals,
                                     uvs = prim.uvs.copyOf(),
                                     indices = bakedIndices,
+                                    sourceVertexIndices = prim.sourceVertexIndices?.copyOf(),
+                                ),
+                            )
+                        }
+                    }
+
+                    "instance_controller" -> {
+                        val ctrlId = child.getAttribute("url").removePrefix("#")
+                        val ctrl = controllersById[ctrlId] ?: continue
+                        val geomPrims = geometriesById[ctrl.geometryId] ?: continue
+                        val bindMap = parseBindMaterialMap(child)
+                        for (prim in geomPrims) {
+                            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada")
+                            val resolvedSymbol = bindMap[prim.materialSymbol] ?: prim.materialSymbol
+                            val skinned = applyControllerSkin(prim, ctrl)
+                            // Rigged vertices stay in bind space; the controller's bind_shape_matrix
+                            // handles skin-to-skeleton alignment per Collada / LLMesh spec.
+                            val _ = out.add(
+                                skinned.copy(
+                                    materialSymbol = resolvedSymbol,
+                                    positions = skinned.positions.copyOf(),
+                                    normals = skinned.normals?.copyOf(),
+                                    uvs = skinned.uvs.copyOf(),
+                                    indices = skinned.indices.copyOf(),
                                 ),
                             )
                         }
@@ -474,6 +733,7 @@ internal object ColladaDomParser {
                             nodeEl = child,
                             parentWorld = worldMat,
                             geometriesById = geometriesById,
+                            controllersById = controllersById,
                             nodesById = nodesById,
                             activePath = activePath,
                             budget = budget,
@@ -489,6 +749,7 @@ internal object ColladaDomParser {
                             nodeEl = targetNode,
                             parentWorld = worldMat,
                             geometriesById = geometriesById,
+                            controllersById = controllersById,
                             nodesById = nodesById,
                             activePath = activePath,
                             budget = budget,
@@ -506,6 +767,7 @@ internal object ColladaDomParser {
     }
 
     private fun parseGeometriesIndexed(doc: Document): IndexedGeometries {
+        val rawBudget = SceneGraphBudget()
         val primitives = ArrayList<ParsedPrimitive>()
         val byId = LinkedHashMap<String, List<ParsedPrimitive>>()
         val geometries = doc.getElementsByTagName("geometry")
@@ -617,13 +879,20 @@ internal object ColladaDomParser {
 
                 // Expand and fan-triangulate polylist / triangles into indexed vertices
                 val cornerCount = rawIndices.size / stride
-                val triCorners = ArrayList<Int>(cornerCount)
+                val triCorners = ArrayList<Int>(minOf(cornerCount, 4_096))
                 if (vcountList.isEmpty()) {
-                    for (c in 0 until cornerCount - (cornerCount % 3)) triCorners += c
+                    val indexCount = cornerCount - (cornerCount % 3)
+                    rawBudget.recordIndices(indexCount, "Collada source")
+                    for (c in 0 until indexCount) triCorners += c
                 } else {
                     var cursor = 0
                     for (vc in vcountList) {
-                        if (vc < 0 || cursor + vc > cornerCount) break
+                        if (vc < 0 || vc > cornerCount - cursor) break
+                        val fanIndexCount = (vc.toLong() - 2L).coerceAtLeast(0L) * 3L
+                        require(fanIndexCount <= MeshUploadEncoder.MAX_MODEL_TOTAL_INDICES) {
+                            "Collada source polygon exceeds maximum total index limit"
+                        }
+                        rawBudget.recordIndices(fanIndexCount.toInt(), "Collada source")
                         for (k in 1 until vc - 1) {
                             triCorners += cursor
                             triCorners += cursor + k
@@ -633,11 +902,13 @@ internal object ColladaDomParser {
                     }
                 }
                 if (triCorners.size < 3) continue
+                rawBudget.recordPrimitiveEmission(0, "Collada source")
 
                 val vertKeyMap = LinkedHashMap<String, Int>()
                 val outPos = ArrayList<Float>()
                 val outNorm = ArrayList<Float>()
                 val outUv = ArrayList<Float>()
+                val outSrcVerts = ArrayList<Int>()
                 val outIdx = IntArray(triCorners.size)
 
                 for ((i, corner) in triCorners.withIndex()) {
@@ -647,7 +918,9 @@ internal object ColladaDomParser {
                     val ui = if (uvOffset >= 0) rawIndices[base + uvOffset] else -1
                     val key = "$pi/$ni/$ui"
                     val mapped = vertKeyMap.getOrPut(key) {
+                        rawBudget.recordVertices(1, "Collada source")
                         val idx = vertKeyMap.size
+                        outSrcVerts += pi
                         val pStride = posData.second
                         outPos += posData.first.getOrElse(pi * pStride) { 0f }
                         outPos += posData.first.getOrElse(pi * pStride + 1) { 0f }
@@ -684,6 +957,7 @@ internal object ColladaDomParser {
                     normals = normArr,
                     uvs = uvArr,
                     indices = outIdx,
+                    sourceVertexIndices = outSrcVerts.toIntArray(),
                 )
                 primitives += prim
                 geomPrimitives += prim

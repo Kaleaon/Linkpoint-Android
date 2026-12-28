@@ -9,7 +9,7 @@ name: Branch Hygiene
 
 on:
   schedule:
-    - cron: '0 */4 * * *'
+    - cron: '0 */12 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -36,6 +36,34 @@ on:
         description: 'Optional lightweight archive ref/tag prefix pushed before expiring clean post-merge branches when PR_AUTOMATION_TOKEN is unset'
         type: string
         default: 'archive/post-merge/'
+      expire_stale_automated_prs:
+        description: 'Warn and expire stale conflicting/drifted non-draft automated PRs (dot/, codex/, stitch/)'
+        type: boolean
+        default: true
+      automated_pr_ttl_days:
+        description: 'Minimum head-commit age in days before a stale non-draft automated PR is eligible for expiry'
+        type: number
+        default: 7
+      automated_pr_grace_hours:
+        description: 'Minimum grace period in hours after warning comment before closing a stale non-draft automated PR'
+        type: number
+        default: 48
+      automated_pr_max_closures:
+        description: 'Maximum stale non-draft automated PRs to close per run'
+        type: number
+        default: 50
+      automated_pr_severe_drift_commits:
+        description: 'Minimum commits behind origin/main for severe-drift fast-track automated PR expiry'
+        type: number
+        default: 1000
+      automated_pr_severe_drift_ttl_days:
+        description: 'Minimum head-commit age in days for severe-drift fast-track automated PR expiry'
+        type: number
+        default: 1
+      automated_pr_severe_drift_grace_hours:
+        description: 'Minimum grace period in hours after warning comment for severe-drift fast-track automated PR expiry'
+        type: number
+        default: 12
 
 permissions:
   contents: read
@@ -105,6 +133,13 @@ jobs:
           INPUT_CLEAN_GRACE_DAYS: ${{ inputs.clean_grace_days }}
           INPUT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS: ${{ inputs.closed_sha_mismatch_max_age_days }}
           INPUT_ARCHIVE_REF_PREFIX: ${{ inputs.archive_ref_prefix }}
+          INPUT_EXPIRE_STALE_AUTOMATED_PRS: ${{ inputs.expire_stale_automated_prs }}
+          INPUT_AUTOMATED_PR_TTL_DAYS: ${{ inputs.automated_pr_ttl_days }}
+          INPUT_AUTOMATED_PR_GRACE_HOURS: ${{ inputs.automated_pr_grace_hours }}
+          INPUT_AUTOMATED_PR_MAX_CLOSURES: ${{ inputs.automated_pr_max_closures }}
+          INPUT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS: ${{ inputs.automated_pr_severe_drift_commits }}
+          INPUT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS: ${{ inputs.automated_pr_severe_drift_ttl_days }}
+          INPUT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS: ${{ inputs.automated_pr_severe_drift_grace_hours }}
           MAX_POST_MERGE_RECOVERIES: '25'
         run: |
           set -euo pipefail
@@ -167,20 +202,34 @@ jobs:
             PRUNE_STALE="false"
           fi
 
+          EXPIRE_STALE_AUTOMATED_PRS="true"
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_EXPIRE_STALE_AUTOMATED_PRS:-true}" != "true" ]; then
+            EXPIRE_STALE_AUTOMATED_PRS="false"
+          fi
+
           MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"
           CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-2}"
           CLOSED_SHA_MISMATCH_MAX_AGE_DAYS="${INPUT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS:-14}"
           ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-archive/post-merge/}"
+          AUTOMATED_PR_TTL_DAYS="${INPUT_AUTOMATED_PR_TTL_DAYS:-7}"
+          AUTOMATED_PR_GRACE_HOURS="${INPUT_AUTOMATED_PR_GRACE_HOURS:-48}"
+          AUTOMATED_PR_MAX_CLOSURES="${INPUT_AUTOMATED_PR_MAX_CLOSURES:-50}"
+          AUTOMATED_PR_SEVERE_DRIFT_COMMITS="${INPUT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS:-1000}"
+          AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS="${INPUT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS:-1}"
+          AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS="${INPUT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS:-12}"
 
           MERGED_LOG="${RUNNER_TEMP}/branch-hygiene-merged.log"
           RECOVERY_LOG="${RUNNER_TEMP}/branch-hygiene-recovery.log"
           STALE_LOG="${RUNNER_TEMP}/branch-hygiene-stale.log"
+          AUTOMATED_PR_LOG="${RUNNER_TEMP}/branch-hygiene-automated-pr-expiry.log"
           MERGED_REPORT="${RUNNER_TEMP}/branch-hygiene-merged.json"
           STALE_REPORT="${RUNNER_TEMP}/branch-hygiene-stale.json"
+          AUTOMATED_PR_REPORT="${RUNNER_TEMP}/branch-hygiene-automated-pr-expiry.json"
           : > "${MERGED_LOG}"
           : > "${RECOVERY_LOG}"
           : > "${STALE_LOG}"
-          rm -f "${MERGED_REPORT}" "${STALE_REPORT}"
+          : > "${AUTOMATED_PR_LOG}"
+          rm -f "${MERGED_REPORT}" "${STALE_REPORT}" "${AUTOMATED_PR_REPORT}"
 
           MERGED_ARGS=(
             --fetch
@@ -240,7 +289,37 @@ jobs:
             python3 tools/ci/prune_merged_branches.py "${STALE_ARGS[@]}" 2>&1 | tee "${STALE_LOG}" || STALE_EXIT=$?
           fi
 
-          export DRY_RUN PRUNE_STALE MIN_COMMITS_BEHIND CLEAN_GRACE_DAYS CLOSED_SHA_MISMATCH_MAX_AGE_DAYS ARCHIVE_REF_PREFIX MERGED_LOG RECOVERY_LOG STALE_LOG MERGED_REPORT STALE_REPORT MERGED_EXIT RECOVERY_EXIT RECOVERY_RAN STALE_EXIT STALE_RAN
+          AUTOMATED_PR_EXIT=0
+          AUTOMATED_PR_RAN="false"
+          if [ "${MERGED_EXIT}" -eq 0 ] && [ "${EXPIRE_STALE_AUTOMATED_PRS}" = "true" ]; then
+            AUTOMATED_PR_RAN="true"
+            AUTOMATED_PR_ARGS=(
+              --expire-stale-automated-prs
+              --repo "${GITHUB_REPOSITORY}"
+              --protect import-build
+              --protect tests-only
+              --automated-pr-prefix dot/
+              --automated-pr-prefix codex/
+              --automated-pr-prefix stitch/
+              --min-commits-behind "${MIN_COMMITS_BEHIND}"
+              --automated-pr-ttl-days "${AUTOMATED_PR_TTL_DAYS}"
+              --automated-pr-grace-hours "${AUTOMATED_PR_GRACE_HOURS}"
+              --automated-pr-max-closures "${AUTOMATED_PR_MAX_CLOSURES}"
+              --automated-pr-severe-drift-commits "${AUTOMATED_PR_SEVERE_DRIFT_COMMITS}"
+              --automated-pr-severe-drift-ttl-days "${AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS}"
+              --automated-pr-severe-drift-grace-hours "${AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS}"
+              --report-json "${AUTOMATED_PR_REPORT}"
+            )
+            if [ -n "${ARCHIVE_REF_PREFIX}" ]; then
+              AUTOMATED_PR_ARGS+=(--archive-ref-prefix "${ARCHIVE_REF_PREFIX}")
+            fi
+            if [ "${DRY_RUN}" = "true" ]; then
+              AUTOMATED_PR_ARGS+=(--dry-run)
+            fi
+            python3 tools/ci/prune_merged_branches.py "${AUTOMATED_PR_ARGS[@]}" 2>&1 | tee "${AUTOMATED_PR_LOG}" || AUTOMATED_PR_EXIT=$?
+          fi
+
+          export DRY_RUN PRUNE_STALE EXPIRE_STALE_AUTOMATED_PRS MIN_COMMITS_BEHIND CLEAN_GRACE_DAYS CLOSED_SHA_MISMATCH_MAX_AGE_DAYS ARCHIVE_REF_PREFIX AUTOMATED_PR_TTL_DAYS AUTOMATED_PR_GRACE_HOURS AUTOMATED_PR_MAX_CLOSURES AUTOMATED_PR_SEVERE_DRIFT_COMMITS AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS MERGED_LOG RECOVERY_LOG STALE_LOG AUTOMATED_PR_LOG MERGED_REPORT STALE_REPORT AUTOMATED_PR_REPORT MERGED_EXIT RECOVERY_EXIT RECOVERY_RAN STALE_EXIT STALE_RAN AUTOMATED_PR_EXIT AUTOMATED_PR_RAN
           python3 - <<'PY'
           import json
           import os
@@ -259,10 +338,18 @@ jobs:
           dry_run = os.environ.get("DRY_RUN", "false") == "true"
           prune_stale = os.environ.get("PRUNE_STALE", "true") == "true"
           stale_ran = os.environ.get("STALE_RAN", "false") == "true"
+          expire_automated_prs = os.environ.get("EXPIRE_STALE_AUTOMATED_PRS", "true") == "true"
+          automated_pr_ran = os.environ.get("AUTOMATED_PR_RAN", "false") == "true"
           min_behind = os.environ.get("MIN_COMMITS_BEHIND", "250")
           clean_grace_days = os.environ.get("CLEAN_GRACE_DAYS", "2")
           closed_sha_mismatch_max_age = os.environ.get("CLOSED_SHA_MISMATCH_MAX_AGE_DAYS", "14")
           archive_ref_prefix = (os.environ.get("ARCHIVE_REF_PREFIX") or "").strip()
+          automated_pr_ttl_days = os.environ.get("AUTOMATED_PR_TTL_DAYS", "7")
+          automated_pr_grace_hours = os.environ.get("AUTOMATED_PR_GRACE_HOURS", "48")
+          automated_pr_max_closures = os.environ.get("AUTOMATED_PR_MAX_CLOSURES", "50")
+          automated_pr_severe_drift_commits = os.environ.get("AUTOMATED_PR_SEVERE_DRIFT_COMMITS", "1000")
+          automated_pr_severe_drift_ttl_days = os.environ.get("AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS", "1")
+          automated_pr_severe_drift_grace_hours = os.environ.get("AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS", "12")
           gh_token = (os.environ.get("GH_TOKEN") or "").strip()
           pr_create_token = (os.environ.get("PR_CREATE_TOKEN") or "").strip()
           pr_create_token_configured = bool(pr_create_token and pr_create_token != gh_token)
@@ -271,10 +358,12 @@ jobs:
           recovery_exit = int(os.environ.get("RECOVERY_EXIT", "0"))
           recovery_ran = os.environ.get("RECOVERY_RAN", "false") == "true"
           stale_exit = int(os.environ.get("STALE_EXIT", "0"))
+          automated_pr_exit = int(os.environ.get("AUTOMATED_PR_EXIT", "0"))
 
           merged_text = Path(os.environ["MERGED_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
           recovery_text = Path(os.environ["RECOVERY_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
           stale_text = Path(os.environ["STALE_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
+          automated_pr_text = Path(os.environ["AUTOMATED_PR_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
 
           def load_report(env_key: str):
               raw_path = os.environ.get(env_key)
@@ -290,6 +379,7 @@ jobs:
 
           merged_report = load_report("MERGED_REPORT")
           stale_report = load_report("STALE_REPORT")
+          automated_pr_report = load_report("AUTOMATED_PR_REPORT")
 
           def parse_counts(log_text: str) -> str:
               m_dry = re.search(r"Dry-run:\s+(\d+)\s+.+?branch\(es\)\s+eligible", log_text)
@@ -334,7 +424,34 @@ jobs:
           else:
               stale_summary = parse_counts(stale_text)
 
-          recovery_cmds = extract_recovery_commands(merged_text) + extract_recovery_commands(stale_text)
+          if not expire_automated_prs:
+              automated_pr_summary = "skipped (`expire_stale_automated_prs: false`)"
+          elif not automated_pr_ran:
+              automated_pr_summary = "skipped (merged pruning failed)"
+          elif automated_pr_exit != 0:
+              automated_pr_summary = f"failed (exit {automated_pr_exit})"
+          elif isinstance(automated_pr_report, dict):
+              if dry_run:
+                  automated_pr_summary = (
+                      f"{automated_pr_report.get('warn_eligible', 0)} to warn, "
+                      f"{automated_pr_report.get('wait_grace_count', 0)} waiting grace, "
+                      f"{automated_pr_report.get('close_eligible', 0)} eligible to close (dry-run)"
+                  )
+              else:
+                  automated_pr_summary = (
+                      f"warned {automated_pr_report.get('warned', 0)}, "
+                      f"waiting grace {automated_pr_report.get('wait_grace_count', 0)}, "
+                      f"closed {automated_pr_report.get('closed', 0)}/{automated_pr_report.get('close_eligible', 0)} "
+                      f"(deleted {automated_pr_report.get('deleted_branches', 0)} branch(es))"
+                  )
+          else:
+              automated_pr_summary = "completed"
+
+          recovery_cmds = (
+              extract_recovery_commands(merged_text)
+              + extract_recovery_commands(stale_text)
+              + extract_recovery_commands(automated_pr_text)
+          )
           preserved_post_merge = list(dict.fromkeys(
               extract_preserved_post_merge(merged_text) + extract_preserved_post_merge(stale_text)
           ))
@@ -370,6 +487,14 @@ jobs:
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
               f"- **Post-merge clean diff recovery result:** {recovery_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",
+              (
+                  f"- **Stale non-draft automated PR expiry (`dot/`, `codex/`, `stitch/`):** "
+                  f"{automated_pr_summary} (`ttl_days={automated_pr_ttl_days}`, "
+                  f"`grace_hours={automated_pr_grace_hours}`, `max_closures={automated_pr_max_closures}`, "
+                  f"`severe_drift_commits={automated_pr_severe_drift_commits}`, "
+                  f"`severe_drift_ttl_days={automated_pr_severe_drift_ttl_days}`, "
+                  f"`severe_drift_grace_hours={automated_pr_severe_drift_grace_hours}`)"
+              ),
               f"- **Preserved post-merge commit branches:** `{len(preserved_post_merge)}`",
               "",
               *triage_lines,
@@ -390,6 +515,18 @@ jobs:
               lines.extend([
                   "```text",
                   stale_text or "(no output)",
+                  "```",
+              ])
+
+          lines.extend(["", "#### Stale non-draft automated PR expiry output"])
+          if not expire_automated_prs:
+              lines.append("Skipped because `expire_stale_automated_prs` was set to `false`.")
+          elif not automated_pr_ran:
+              lines.append("Skipped because the preceding merged-branch pruning step failed.")
+          else:
+              lines.extend([
+                  "```text",
+                  automated_pr_text or "(no output)",
                   "```",
               ])
 
@@ -422,4 +559,7 @@ jobs:
           fi
           if [ "${STALE_EXIT}" -ne 0 ]; then
             exit "${STALE_EXIT}"
+          fi
+          if [ "${AUTOMATED_PR_EXIT}" -ne 0 ]; then
+            exit "${AUTOMATED_PR_EXIT}"
           fi

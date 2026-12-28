@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,12 +31,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.core.scene.SpatialPinColor
 import app.linkpoint.viewer.PendingSpatialPinImport
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -551,6 +555,40 @@ class SpatialPinUiRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "en")
+    fun pinCountsAndUntitledImportPackUseQuantityResources() {
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
+        assertEquals("1 pin", resources.getQuantityString(R.plurals.offline_hub_field_notes_pin_count_format, 1, 1))
+        assertEquals("2 pins", resources.getQuantityString(R.plurals.offline_hub_field_notes_pin_count_format, 2, 2))
+        assertEquals(
+            "Import 21 Spatial Pins",
+            resources.getQuantityString(R.plurals.spatial_pin_import_title_pack, 21, 21),
+        )
+
+        val firstPin = SharedSpatialPinEntry(
+            regionName = "Ahern",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            title = "Welcome Arch",
+            note = "Meet here",
+            category = SpatialPinCategory.LANDMARK,
+            color = SpatialPinColor.VIOLET,
+        )
+        val pending = PendingSpatialPinImport(
+            pins = listOf(firstPin, firstPin.copy(title = "Pier")),
+            packTitle = null,
+            sourceLabel = "Nearby Chat",
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                UriSpatialPinImportSheet(pending = pending, onConfirmImport = {}, onDismiss = {})
+            }
+        }
+        composeRule.onNodeWithText("Import 2 Spatial Pins").assertIsDisplayed()
+    }
+
+    @Test
     fun spatialPinDetailSheetExposesNonToggleableCategoryBadgeAndHeadingSemantics() {
         val pin = SpatialPin(
             id = UUID.fromString("22222222-3333-4444-5555-666666666666"),
@@ -754,7 +792,7 @@ class SpatialPinUiRobolectricTest {
     @Test
     @Config(qualifiers = "w320dp-h533dp")
     fun spatialPinSheetsStackButtonsAndAdaptHeaderAt320dpAnd2xFontScale() {
-        var activeSheet by mutableStateOf(0)
+        var activeSheet by mutableIntStateOf(0)
         val pin = SpatialPin(
             id = UUID.fromString("33333333-4444-5555-6666-777777777777"),
             gridScope = "agni",

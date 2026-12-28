@@ -15,6 +15,7 @@ class ScriptEditorDraftStore(
     private val lock = Any()
     private val drafts = LinkedHashMap<UUID, String>(16, 0.75f, true)
     private var totalBytes = 0
+    private var boundAccountKey: String? = null
 
     val entryCount: Int
         get() = synchronized(lock) { drafts.size }
@@ -75,8 +76,28 @@ class ScriptEditorDraftStore(
 
     fun clear() {
         synchronized(lock) {
+            boundAccountKey = null
             drafts.clear()
             totalBytes = 0
+        }
+    }
+
+    /**
+     * Binds the store to the connected resident account key.
+     *
+     * Same-account reconnects preserve existing script drafts; connecting under a different
+     * account clears all previously stored drafts and resets [retainedBytes] to zero.
+     */
+    fun bindAccount(accountKey: String) {
+        val normalized = accountKey.trim()
+        if (normalized.isEmpty()) return
+        synchronized(lock) {
+            val previous = boundAccountKey
+            if (previous != null && previous != normalized) {
+                drafts.clear()
+                totalBytes = 0
+            }
+            boundAccountKey = normalized
         }
     }
 

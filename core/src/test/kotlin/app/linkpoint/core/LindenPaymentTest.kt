@@ -26,9 +26,6 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -295,7 +292,7 @@ class LindenPaymentTest {
     @Test
     fun localGuardrailsBlockInvalidPaymentsBeforeAnyPacketIsTransmitted() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s = ViewerSession(noHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(
                 LoginResult(
@@ -373,7 +370,7 @@ class LindenPaymentTest {
             grid.objectMetadata[vendorId] = Triple(friendId, "Neon Synth Vendor", "Limited edition synth")
 
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val login = LoginClient.login(
                 http,
                 LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "pay-test"),
@@ -502,7 +499,7 @@ class LindenPaymentTest {
             grid.objectGroupIds[groupVendorId] = groupId
 
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val login = LoginClient.login(
                 http,
                 LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "group-pay-test"),
@@ -559,7 +556,7 @@ class LindenPaymentTest {
     @Test
     fun groupOwnedObjectResolvesGroupOwnerNameForPaymentConfirmation() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s = ViewerSession(noHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(
                 LoginResult(
@@ -682,7 +679,7 @@ class LindenPaymentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(
                 LoginResult(

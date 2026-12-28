@@ -6,7 +6,7 @@
             }
             vec3 specTint = specSample.rgb * materialParams.uSpecColor;
             float specPeak = clamp(max(specTint.r, max(specTint.g, specTint.b)), 0.0, 1.0);
-            float gloss = clamp(materialParams.uSpecExp * normalAlpha * specPeak, 0.0, 1.0);
+            float gloss = clamp(materialParams.uSpecExp * normalAlpha, 0.0, 1.0);
             float env = clamp(materialParams.uEnvIntensity * specSample.a, 0.0, 1.0);
             material.roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
             material.metallic = 0.0;
@@ -99,6 +99,7 @@
             float anisoStrength = clamp(materialParams.uAnisotropy, -1.0, 1.0);
             vec3 anisoDir = materialParams.uAnisotropyDirection;
 //!ifndef PBR_LIT_EXT_LOCAL_PROBE
+//!ifndef PBR_LIT_EXT_PROJECTOR
             if (materialParams.uUseAnisotropyMap > 0.5) {
                 vec2 anisoUv = khrUv(uv, materialParams.uKhrAnisotropyXform, materialParams.uKhrAnisotropyRotation);
                 vec3 anisoTex = texture(materialParams_uAnisotropyMap, anisoUv).rgb;
@@ -112,6 +113,7 @@
                 anisoDir = dirLen > 1e-4 ? vec3(rotatedDir / dirLen, 0.0) : vec3(1.0, 0.0, 0.0);
                 anisoStrength *= anisoTex.b;
             }
+//!endif
 //!endif
             material.anisotropy = clamp(anisoStrength, -1.0, 1.0);
             material.anisotropyDirection = anisoDir;

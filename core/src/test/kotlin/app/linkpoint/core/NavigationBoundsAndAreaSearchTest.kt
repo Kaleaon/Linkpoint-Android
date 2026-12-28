@@ -23,9 +23,6 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -33,7 +30,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class NavigationBoundsAndAreaSearchTest {
@@ -111,18 +107,9 @@ class NavigationBoundsAndAreaSearchTest {
         return Received(Msg.ReplyTaskInventory, body)
     }
 
-    private fun readCoreSource(relativePath: String): String {
-        val file = listOf(
-            File(relativePath),
-            File("core/$relativePath"),
-        ).firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
-
     @Test
     fun constrainedSessionEnforcesLruCapsAndPreservesActiveRegionMapBlock() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(stubHttp(), scope, deviceTier = DeviceTier.CONSTRAINED)
             val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
@@ -195,7 +182,7 @@ class NavigationBoundsAndAreaSearchTest {
 
     @Test
     fun trimNavigationCachesEvictsMapItemsNonCurrentBlocksAndStaleTaskInventories() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
             val agentId = UUID.randomUUID()
@@ -248,7 +235,7 @@ class NavigationBoundsAndAreaSearchTest {
     fun regionTransitionClearsTaskInventoriesAndInFlightXfersWhilePreservingActiveRegionMetadata() = runBlocking<Unit> {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -316,7 +303,7 @@ class NavigationBoundsAndAreaSearchTest {
 
     @Test
     fun areaSearchEngineUsesForEachObjectWithoutSnapshotAndReturnsIdenticalSortedResults() {
-        val areaSearchSrc = readCoreSource("src/main/kotlin/app/linkpoint/core/scene/AreaSearch.kt")
+        val areaSearchSrc = KotlinPackageSourceLookup.readSymbolSource("core", "app.linkpoint.core.scene", "AreaSearchEngine")
         assertTrue("AreaSearchEngine.search must iterate via scene.forEachObject", areaSearchSrc.contains("scene.forEachObject"))
         assertFalse("AreaSearchEngine.search must not call scene.snapshot()", areaSearchSrc.contains("scene.snapshot()"))
 
@@ -350,15 +337,13 @@ class NavigationBoundsAndAreaSearchTest {
 
     @Test
     fun prefetchMissingObjectNamesRespectsMaxRequestsSelectsNearestFirstAndAvoidsSnapshot() = runBlocking<Unit> {
-        val sessionSrc = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSession.kt")
-        val prefetchBody = sessionSrc.substringAfter("suspend fun prefetchMissingObjectNames(")
-            .substringBefore("fun requestAgentName(")
-        assertTrue("prefetchMissingObjectNames must scan via scene.forEachObject", prefetchBody.contains("scene.forEachObject"))
-        assertFalse("prefetchMissingObjectNames must not call scene.snapshot()", prefetchBody.contains("scene.snapshot()"))
+        val prefetchInternalBody = KotlinPackageSourceLookup.readDeclarationBlock("core", "app.linkpoint.core", "prefetchMissingObjectNamesInternal")
+        assertTrue("prefetchMissingObjectNames must scan via scene.forEachObject", prefetchInternalBody.contains("scene.forEachObject"))
+        assertFalse("prefetchMissingObjectNamesInternal must not call scene.snapshot()", prefetchInternalBody.contains("scene.snapshot()"))
 
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,

@@ -9,6 +9,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.DEFERRED_LIGHT_FALLOFF
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LIGHT_MAX_FALLOFF
@@ -1680,5 +1681,143 @@ class GlesLightingAndProjectorTest {
         assertEquals(1, buffers.shadowActiveSlotCount)
         assertEquals(1f, buffers.shadowParams[0], 0f)
         assertEquals(0f, buffers.shadowViewProj[16 + 12], 0f)
+    }
+
+    @Test
+    fun resolveGlesSpotProjectorsCullsOffScreenSpheresAndPrioritizesForwardFacing() {
+        val eye = Vec3(0f, 0f, 0f)
+        val forward = Vec3(1f, 0f, 0f)
+        val pose = CameraPose(
+            eye = eye,
+            center = Vec3(10f, 0f, 0f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val culler = FrustumCuller.fromCamera(pose, aspect = 1.5f, near = 0.1f, far = 128f)
+
+        val texBehindOffScreen = UUID(71L, 1L)
+        val texBehindPending = UUID(71L, 2L)
+        val texFront1 = UUID(71L, 3L)
+        val texFront2 = UUID(71L, 4L)
+        val texGrazing = UUID(71L, 5L)
+
+        // Two close projectors completely behind the camera (x = -12, radius = 4 -> sphere stops at x = -8),
+        // plus one grazing projector and two visible projectors in front of the camera.
+        val entries = listOf(
+            lightEntry(
+                localId = 1L,
+                position = Vec3(-12f, 0f, 0f),
+                radius = 4f,
+                lightImage = LightImageParams(texture = texBehindOffScreen, fov = 1.1f, focus = 0.5f, ambiance = 0.1f),
+            ),
+            lightEntry(
+                localId = 2L,
+                position = Vec3(-10f, 0f, 0f),
+                radius = 3f,
+                lightImage = LightImageParams(texture = texBehindPending, fov = 1.1f, focus = 0.5f, ambiance = 0.1f),
+            ),
+            // Grazing at same distance (15m) as front1, inside frustum via radius = 6m.
+            lightEntry(
+                localId = 3L,
+                position = Vec3(9f, 12f, 0f),
+                radius = 6f,
+                lightImage = LightImageParams(texture = texGrazing, fov = 1.1f, focus = 0.5f, ambiance = 0.1f),
+            ),
+            lightEntry(
+                localId = 4L,
+                position = Vec3(15f, 0f, 0f),
+                radius = 6f,
+                lightImage = LightImageParams(texture = texFront1, fov = 1.1f, focus = 0.5f, ambiance = 0.1f),
+            ),
+            lightEntry(
+                localId = 5L,
+                position = Vec3(17.5f, 0f, 0f),
+                radius = 6f,
+                lightImage = LightImageParams(texture = texFront2, fov = 1.1f, focus = 0.5f, ambiance = 0.1f),
+            ),
+        )
+        val resident = mapOf(
+            texBehindOffScreen to GlesProjectorTextureHandle(glId = 501, width = 256, flipY = false),
+            texFront1 to GlesProjectorTextureHandle(glId = 502, width = 256, flipY = false),
+            texFront2 to GlesProjectorTextureHandle(glId = 503, width = 256, flipY = false),
+            texGrazing to GlesProjectorTextureHandle(glId = 504, width = 256, flipY = false),
+        )
+
+        val resolved = resolveGlesSpotProjectors(
+            entries = entries,
+            eye = eye,
+            effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
+            isEs3 = true,
+            resolveTexture = { resident[it] },
+            frustumCuller = culler,
+            cameraForward = forward,
+        )
+        // Off-screen projectors (1, 2) must neither take active slots nor queue prefetches.
+        assertEquals(listOf(4L, 5L), resolved.projectors.map { it.projector.localId })
+        assertEquals(setOf(4L, 5L), resolved.activeLocalIds)
+        assertTrue("Off-screen pending projector must not consume prefetch budget", resolved.prefetchTextureIds.isEmpty())
+
+        // Hysteresis keeps previously active grazing projector (3L) ahead of slightly-ahead competitor (5L)
+        // when their scores are close at the cap boundary.
+        val withHysteresis = resolveGlesSpotProjectors(
+            entries = entries,
+            eye = eye,
+            effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
+            isEs3 = true,
+            resolveTexture = { resident[it] },
+            frustumCuller = culler,
+            cameraForward = forward,
+            previousActiveIds = longArrayOf(4L, 3L),
+        )
+        assertEquals(listOf(4L, 3L), withHysteresis.projectors.map { it.projector.localId })
+    }
+
+    @Test
+    fun resolveGlesSpotProjectorsRetainsRearOverlappingAndCameraEnclosingProjectors() {
+        val eye = Vec3(0f, 0f, 0f)
+        val forward = Vec3(1f, 0f, 0f)
+        val pose = CameraPose(
+            eye = eye,
+            center = Vec3(10f, 0f, 0f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val culler = FrustumCuller.fromCamera(pose, aspect = 1.5f, near = 0.1f, far = 128f)
+
+        val texRearEnclosing = UUID(72L, 1L)
+        val texFrontFurther = UUID(72L, 2L)
+
+        // Rear projector at x = -2 with radius = 8 contains the camera and overlaps the frustum:
+        // it must be retained and exempt from forward penalty, beating a farther front projector at x = 6.
+        val entries = listOf(
+            lightEntry(
+                localId = 10L,
+                position = Vec3(-2f, 0f, 0f),
+                radius = 8f,
+                lightImage = LightImageParams(texture = texRearEnclosing, fov = 1.1f, focus = 0.5f, ambiance = 0.1f),
+            ),
+            lightEntry(
+                localId = 20L,
+                position = Vec3(6f, 0f, 0f),
+                radius = 8f,
+                lightImage = LightImageParams(texture = texFrontFurther, fov = 1.1f, focus = 0.5f, ambiance = 0.1f),
+            ),
+        )
+        val resident = mapOf(
+            texRearEnclosing to GlesProjectorTextureHandle(glId = 601, width = 256, flipY = false),
+            texFrontFurther to GlesProjectorTextureHandle(glId = 602, width = 256, flipY = false),
+        )
+
+        val resolved = resolveGlesSpotProjectors(
+            entries = entries,
+            eye = eye,
+            effectsBudget = effectsBudget(maxGlesLocalLights = 2, allowProjectorPrefetch = true),
+            isEs3 = true,
+            resolveTexture = { resident[it] },
+            frustumCuller = culler,
+            cameraForward = forward,
+        )
+        assertEquals(1, resolved.projectors.size)
+        assertEquals(10L, resolved.projectors[0].projector.localId)
     }
 }

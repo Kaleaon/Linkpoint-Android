@@ -4,6 +4,11 @@ import android.content.SharedPreferences
 import app.linkpoint.core.voice.VoiceApmConfig
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.loadVoiceProcessingSettings
+import app.linkpoint.viewer.data.saveVoiceProcessingSettings
+import app.linkpoint.viewer.data.voiceAutomaticGainControl
+import app.linkpoint.viewer.data.voiceEchoCancellation
+import app.linkpoint.viewer.data.voiceNoiseSuppressionLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

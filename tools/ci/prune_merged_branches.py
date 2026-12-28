@@ -69,10 +69,20 @@ DEFAULT_CLEAN_POST_MERGE_GRACE_DAYS = 2
 DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS = 1000
 DEFAULT_CLEAN_POST_MERGE_MAX_AGE_DAYS = 14
 DEFAULT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS = 14
-DEFAULT_DRAFT_EXPIRY_PREFIXES: tuple[str, ...] = ("dot/", "stitch/")
+DEFAULT_DRAFT_EXPIRY_PREFIXES: tuple[str, ...] = ("dot/", "codex/", "stitch/")
 DEFAULT_DRAFT_EXPIRY_TTL_DAYS = 7
 DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES = 20
+DEFAULT_AUTOMATED_PR_EXPIRY_PREFIXES: tuple[str, ...] = DEFAULT_DRAFT_EXPIRY_PREFIXES
+DEFAULT_AUTOMATED_PR_EXPIRY_TTL_DAYS = 7
+DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS = 48.0
+DEFAULT_AUTOMATED_PR_EXPIRY_MAX_CLOSURES = 50
+DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS = DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS
+DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS = 1.0
+DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS = 12.0
 KEEP_DRAFT_LABEL = "keep-draft"
+KEEP_OPEN_LABEL = "keep-open"
+AUTOMATED_PR_EXPIRY_WARNING_MARKER_PREFIX = "automated-pr-expiry-warning"
+AUTOMATED_PR_EXPIRY_CLOSED_MARKER_PREFIX = "automated-pr-expiry-closed"
 MAX_OPEN_PR_PAGES = 100
 GITHUB_API_URL = "https://api.github.com"
 ZERO_SHA = "0" * 40
@@ -116,6 +126,7 @@ class PullRequestInfo:
     is_draft: bool = False
     labels: tuple[str, ...] = ()
     base_ref: str = ""
+    in_merge_queue: bool = False
 
 
 @dataclass(frozen=True)
@@ -185,6 +196,33 @@ class DraftExpiryDecision:
     tree_eval: TreeMergeEvaluation | None = None
     commits_behind: int | None = None
     inactivity_days: float | None = None
+
+
+@dataclass(frozen=True)
+class AutomatedPrExpiryWarningInfo:
+    """Metadata about an existing automated-PR expiry warning comment keyed to branch + SHA."""
+
+    exists: bool
+    created_at: str | None = None
+    age_hours: float | None = None
+    body: str = ""
+
+
+@dataclass(frozen=True)
+class AutomatedPrExpiryDecision:
+    """Classification decision for an open non-draft automated PR during expiry."""
+
+    action: str  # "warn" | "wait_grace" | "close" | "skip_*" | "error_merge_tree"
+    reason: str
+    pr: PullRequestInfo
+    branch: str
+    sha: str
+    tree_eval: TreeMergeEvaluation | None = None
+    commits_behind: int | None = None
+    commit_age_days: float | None = None
+    warning_comment_age_hours: float | None = None
+    effective_grace_hours: float | None = None
+    expiry_path: str | None = None  # "standard" | "severe_drift" | None
 
 
 class PruneError(RuntimeError):
@@ -453,6 +491,11 @@ def _parse_pr_info(pr: Any) -> PullRequestInfo | None:
     closed_at = pr.get("closed_at") if isinstance(pr.get("closed_at"), str) else None
     updated_at = pr.get("updated_at") if isinstance(pr.get("updated_at"), str) else None
     is_draft = bool(pr.get("draft"))
+    in_merge_queue = bool(
+        pr.get("in_merge_queue")
+        or pr.get("merge_queue_entry") is not None
+        or pr.get("mergeQueueEntry") is not None
+    )
     raw_labels = pr.get("labels")
     labels_list: list[str] = []
     if isinstance(raw_labels, list):
@@ -475,6 +518,7 @@ def _parse_pr_info(pr: Any) -> PullRequestInfo | None:
         is_draft=is_draft,
         labels=tuple(labels_list),
         base_ref=base_ref,
+        in_merge_queue=in_merge_queue,
     )
 
 
@@ -1321,6 +1365,961 @@ def run_draft_expiry(
             "warned": 0,
             "closed": 0,
             "deleted_branches": 0,
+        }
+        report_json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    return 0
+
+
+def has_keep_open_or_draft_label(labels: Sequence[str]) -> bool:
+    """Return True if the PR carries an opt-out ``keep-open`` or ``keep-draft`` label (case-insensitive)."""
+    return any(lbl.strip().lower() in (KEEP_OPEN_LABEL, KEEP_DRAFT_LABEL) for lbl in labels)
+
+
+def validate_automated_pr_prefixes(prefixes: Sequence[str]) -> tuple[str, ...]:
+    """Validate and normalize automated branch prefixes for non-draft PR expiry (fail closed on empty/wildcard)."""
+    cleaned: list[str] = []
+    for raw in prefixes:
+        value = raw.strip()
+        if not value:
+            raise PruneError(
+                "automated PR expiry requires explicit non-empty branch prefixes "
+                "(e.g. --automated-pr-prefix dot/ --automated-pr-prefix codex/ --automated-pr-prefix stitch/); "
+                "empty prefix is disallowed."
+            )
+        if value not in cleaned:
+            cleaned.append(value)
+    if not cleaned:
+        raise PruneError(
+            "automated PR expiry requires at least one configured automated branch prefix."
+        )
+    return tuple(cleaned)
+
+
+def classify_automated_pr_expiry(
+    *,
+    pr: PullRequestInfo,
+    current_sha: str,
+    automated_prefixes: Sequence[str],
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    extra_protected: frozenset[str] = frozenset(),
+    tree_eval: TreeMergeEvaluation | None = None,
+    commits_behind: int | None = None,
+    min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
+    commit_age_days: float | None = None,
+    ttl_days: float = DEFAULT_AUTOMATED_PR_EXPIRY_TTL_DAYS,
+    warning_comment: AutomatedPrExpiryWarningInfo | None = None,
+    grace_hours: float = DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+    severe_drift_commits: int = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS,
+    severe_drift_ttl_days: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS,
+    severe_drift_grace_hours: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS,
+) -> AutomatedPrExpiryDecision:
+    """Classify an open non-draft automated PR for two-step stale expiry (warn -> wait_grace -> close)."""
+    branch = pr.head_ref.strip()
+    if pr.state.lower() != "open":
+        return AutomatedPrExpiryDecision(
+            action="skip_not_open",
+            reason=f"PR #{pr.number} is not open",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if pr.is_draft:
+        return AutomatedPrExpiryDecision(
+            action="skip_draft",
+            reason=f"PR #{pr.number} is a draft pull request",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if pr.in_merge_queue:
+        return AutomatedPrExpiryDecision(
+            action="skip_in_merge_queue",
+            reason=f"PR #{pr.number} is currently in the GitHub Merge Queue",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if is_protected_branch(branch, base_branch, extra_protected):
+        return AutomatedPrExpiryDecision(
+            action="skip_protected",
+            reason=f"branch '{branch}' is protected",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if not _is_same_repository(pr.head_repo_full_name, pr.base_repo_full_name):
+        return AutomatedPrExpiryDecision(
+            action="skip_fork",
+            reason=f"PR #{pr.number} originates from a fork or unverified head repository",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if pr.base_ref != base_branch:
+        return AutomatedPrExpiryDecision(
+            action="skip_other_base",
+            reason=f"PR #{pr.number} targets '{pr.base_ref}' instead of '{base_branch}'",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    normalized_prefixes = validate_automated_pr_prefixes(automated_prefixes)
+    if not any(branch.startswith(prefix) for prefix in normalized_prefixes):
+        return AutomatedPrExpiryDecision(
+            action="skip_non_automated_prefix",
+            reason=f"branch '{branch}' is outside automated PR prefix allowlist {list(normalized_prefixes)}",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if has_keep_open_or_draft_label(pr.labels):
+        return AutomatedPrExpiryDecision(
+            action="skip_keep_label",
+            reason=f"PR #{pr.number} carries opt-out label ('{KEEP_OPEN_LABEL}' or '{KEEP_DRAFT_LABEL}')",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if not current_sha or not pr.head_sha or current_sha != pr.head_sha:
+        return AutomatedPrExpiryDecision(
+            action="skip_sha_mismatch",
+            reason=(
+                f"remote branch '{branch}' SHA ({current_sha or 'missing'}) does not match "
+                f"PR #{pr.number} head SHA ({pr.head_sha or 'missing'})"
+            ),
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if tree_eval is None or tree_eval.status == "error":
+        detail = tree_eval.detail if tree_eval is not None else "missing merge-tree evaluation"
+        return AutomatedPrExpiryDecision(
+            action="error_merge_tree",
+            reason=f"git merge-tree error for PR #{pr.number} ({branch}): {detail}",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            commit_age_days=commit_age_days,
+        )
+    has_conflict = tree_eval.is_conflict
+    has_drift = commits_behind is not None and commits_behind >= min_commits_behind
+    has_severe_drift = commits_behind is not None and commits_behind >= severe_drift_commits
+    if not (has_conflict or has_drift or has_severe_drift):
+        return AutomatedPrExpiryDecision(
+            action="skip_not_conflicting_or_stale",
+            reason=(
+                f"PR #{pr.number} has neither merge conflict (status={tree_eval.status}) "
+                f"nor drift >= {min_commits_behind} (behind={commits_behind})"
+            ),
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            commit_age_days=commit_age_days,
+        )
+    qualifies_standard = (
+        (has_conflict or has_drift)
+        and commit_age_days is not None
+        and commit_age_days >= ttl_days
+    )
+    qualifies_severe_drift = (
+        has_severe_drift
+        and commit_age_days is not None
+        and commit_age_days >= severe_drift_ttl_days
+    )
+    if not (qualifies_standard or qualifies_severe_drift):
+        age_desc = f"{commit_age_days:.1f}d" if commit_age_days is not None else "unknown"
+        if has_severe_drift and severe_drift_ttl_days < ttl_days:
+            skip_reason = (
+                f"PR #{pr.number} head-commit age ({age_desc}) is below severe-drift TTL "
+                f"({severe_drift_ttl_days:g}d) and standard TTL ({ttl_days:g}d)"
+            )
+        else:
+            skip_reason = f"PR #{pr.number} head-commit age ({age_desc}) is below TTL ({ttl_days:g}d)"
+        return AutomatedPrExpiryDecision(
+            action="skip_within_ttl",
+            reason=skip_reason,
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            commit_age_days=commit_age_days,
+        )
+
+    assert commit_age_days is not None
+    if qualifies_severe_drift and (not qualifies_standard or severe_drift_grace_hours <= grace_hours):
+        expiry_path = "severe_drift"
+        effective_ttl_days = severe_drift_ttl_days
+        effective_grace_hours = severe_drift_grace_hours
+    else:
+        expiry_path = "standard"
+        effective_ttl_days = ttl_days
+        effective_grace_hours = grace_hours
+
+    trigger_bits: list[str] = []
+    if has_conflict:
+        trigger_bits.append("git merge-tree conflict")
+    if expiry_path == "severe_drift":
+        trigger_bits.append(
+            f"{commits_behind} commits behind '{base_branch}' (>= {severe_drift_commits} severe-drift threshold)"
+        )
+        trigger_bits.append(
+            f"head commit {commit_age_days:.1f}d old (>= {effective_ttl_days:g}d severe-drift TTL)"
+        )
+    else:
+        if has_drift:
+            trigger_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
+        trigger_bits.append(f"head commit {commit_age_days:.1f}d old (>= {effective_ttl_days:g}d TTL)")
+    trigger_summary = ", ".join(trigger_bits)
+
+    if warning_comment is None or not warning_comment.exists:
+        return AutomatedPrExpiryDecision(
+            action="warn",
+            reason=f"post expiry warning ({trigger_summary}; grace={effective_grace_hours:g}h)",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            commit_age_days=commit_age_days,
+            effective_grace_hours=effective_grace_hours,
+            expiry_path=expiry_path,
+        )
+    if warning_comment.age_hours is None or warning_comment.age_hours < effective_grace_hours:
+        warn_age = f"{warning_comment.age_hours:.1f}h" if warning_comment.age_hours is not None else "unknown"
+        return AutomatedPrExpiryDecision(
+            action="wait_grace",
+            reason=f"waiting for grace period ({warn_age} < {effective_grace_hours:g}h; {trigger_summary})",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            commit_age_days=commit_age_days,
+            warning_comment_age_hours=warning_comment.age_hours,
+            effective_grace_hours=effective_grace_hours,
+            expiry_path=expiry_path,
+        )
+    return AutomatedPrExpiryDecision(
+        action="close",
+        reason=(
+            f"grace period elapsed ({warning_comment.age_hours:.1f}h >= {effective_grace_hours:g}h; "
+            f"{trigger_summary})"
+        ),
+        pr=pr,
+        branch=branch,
+        sha=current_sha,
+        tree_eval=tree_eval,
+        commits_behind=commits_behind,
+        commit_age_days=commit_age_days,
+        warning_comment_age_hours=warning_comment.age_hours,
+        effective_grace_hours=effective_grace_hours,
+        expiry_path=expiry_path,
+    )
+
+
+def _find_pr_comment_by_marker(
+    repo: str,
+    pr_number: int,
+    marker: str,
+    *,
+    now: float | None = None,
+    token: str | None = None,
+    api_url: str = GITHUB_API_URL,
+) -> AutomatedPrExpiryWarningInfo:
+    """Paginated fail-closed lookup for a PR comment containing ``marker``."""
+    url_template = (
+        f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments"
+        f"?per_page={{per_page}}&page={{page}}"
+    )
+    comments = _github_api_get_paginated(
+        url_template,
+        token=token,
+        max_pages=MAX_OPEN_PR_PAGES,
+        per_page=100,
+        context=f"checking existing comments on '{repo}' PR #{pr_number}",
+    )
+    current_ts = time.time() if now is None else now
+    for comment in comments:
+        if not isinstance(comment, dict):
+            continue
+        body = comment.get("body")
+        if not isinstance(body, str) or marker not in body:
+            continue
+        created_at = comment.get("created_at") if isinstance(comment.get("created_at"), str) else None
+        if created_at is None and isinstance(comment.get("updated_at"), str):
+            created_at = comment.get("updated_at")
+        created_ts = _parse_iso8601_timestamp(created_at)
+        age_hours = max(0.0, (current_ts - created_ts) / 3600.0) if created_ts is not None else None
+        return AutomatedPrExpiryWarningInfo(
+            exists=True,
+            created_at=created_at,
+            age_hours=age_hours,
+            body=body,
+        )
+    return AutomatedPrExpiryWarningInfo(exists=False)
+
+
+def find_automated_pr_expiry_warning_comment(
+    repo: str,
+    pr_number: int,
+    branch: str,
+    sha: str,
+    *,
+    now: float | None = None,
+    token: str | None = None,
+    api_url: str = GITHUB_API_URL,
+) -> AutomatedPrExpiryWarningInfo:
+    """Return metadata for an existing automated-PR expiry warning keyed to ``branch`` and ``sha``."""
+    marker = f"<!-- {AUTOMATED_PR_EXPIRY_WARNING_MARKER_PREFIX}:{branch}:{sha} -->"
+    return _find_pr_comment_by_marker(
+        repo,
+        pr_number,
+        marker,
+        now=now,
+        token=token,
+        api_url=api_url,
+    )
+
+
+def build_automated_pr_expiry_warning_comment(
+    *,
+    pr_number: int,
+    branch: str,
+    sha: str,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    commits_behind: int | None = None,
+    commit_age_days: float | None = None,
+    tree_eval: TreeMergeEvaluation | None = None,
+    grace_hours: float = DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+    expiry_path: str | None = None,
+) -> str:
+    marker = f"<!-- {AUTOMATED_PR_EXPIRY_WARNING_MARKER_PREFIX}:{branch}:{sha} -->"
+    details: list[str] = []
+    if tree_eval is not None and tree_eval.is_conflict:
+        details.append(f"conflicts with `origin/{base_branch}` (`git merge-tree`)")
+    if commits_behind is not None:
+        details.append(f"{commits_behind} commit(s) behind `origin/{base_branch}`")
+    if commit_age_days is not None:
+        details.append(f"head commit is {commit_age_days:.1f} days old")
+    trigger_line = f"- **Staleness trigger:** {'; '.join(details)}\n" if details else ""
+    path_line = f"- **Expiry path:** `{expiry_path}`\n" if expiry_path else ""
+    return (
+        f"{marker}\n"
+        f"### Stale automated PR scheduled for expiry in {grace_hours:g} hours\n\n"
+        f"Pull request #{pr_number} (`{branch}`) has no recent head commits and is stale against `{base_branch}`.\n\n"
+        f"- **Branch:** `{branch}`\n"
+        f"- **Head SHA:** `{sha}`\n"
+        f"{path_line}"
+        f"{trigger_line}"
+        f"- **Grace window:** `{grace_hours:g}` hours before automated archival, closure, and branch deletion.\n\n"
+        f"To keep this pull request open, add the `{KEEP_OPEN_LABEL}` or `{KEEP_DRAFT_LABEL}` label, "
+        "or push a new commit to the branch before the grace window expires.\n"
+    )
+
+
+def post_automated_pr_expiry_warning_comment(
+    repo: str,
+    pr_number: int,
+    branch: str,
+    sha: str,
+    *,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    commits_behind: int | None = None,
+    commit_age_days: float | None = None,
+    tree_eval: TreeMergeEvaluation | None = None,
+    grace_hours: float = DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+    expiry_path: str | None = None,
+    token: str | None = None,
+    api_url: str = GITHUB_API_URL,
+) -> bool:
+    """Post an idempotent expiry warning comment keyed to ``branch`` and ``sha``. Returns True if posted."""
+    existing = find_automated_pr_expiry_warning_comment(
+        repo,
+        pr_number,
+        branch,
+        sha,
+        token=token,
+        api_url=api_url,
+    )
+    if existing.exists:
+        return False
+    body = build_automated_pr_expiry_warning_comment(
+        pr_number=pr_number,
+        branch=branch,
+        sha=sha,
+        base_branch=base_branch,
+        commits_behind=commits_behind,
+        commit_age_days=commit_age_days,
+        tree_eval=tree_eval,
+        grace_hours=grace_hours,
+        expiry_path=expiry_path,
+    )
+    post_url = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments"
+    _github_api_request(
+        "POST",
+        post_url,
+        token=token,
+        payload={"body": body},
+        context=f"posting automated PR expiry warning comment on '{repo}' PR #{pr_number}",
+    )
+    return True
+
+
+def build_automated_pr_expiry_closed_comment(
+    *,
+    pr_number: int,
+    branch: str,
+    sha: str,
+    remote: str = DEFAULT_REMOTE,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    archive_ref: str | None = None,
+    commits_behind: int | None = None,
+    commit_age_days: float | None = None,
+    tree_eval: TreeMergeEvaluation | None = None,
+) -> str:
+    marker = f"<!-- {AUTOMATED_PR_EXPIRY_CLOSED_MARKER_PREFIX}:{branch}:{sha} -->"
+    details: list[str] = []
+    if tree_eval is not None and tree_eval.is_conflict:
+        details.append(f"conflicts with `{remote}/{base_branch}`")
+    if commits_behind is not None:
+        details.append(f"{commits_behind} commit(s) behind `{remote}/{base_branch}`")
+    if commit_age_days is not None:
+        details.append(f"head commit was {commit_age_days:.1f} days old")
+    trigger_line = f"- **Expiry trigger:** {'; '.join(details)}\n" if details else ""
+    archive_line = f"- **Archive ref:** `{archive_ref}`\n" if archive_ref else ""
+    return (
+        f"{marker}\n"
+        f"### Stale automated PR #{pr_number} closed for branch hygiene\n\n"
+        f"The expiry grace period elapsed with no new commits or `{KEEP_OPEN_LABEL}`/`{KEEP_DRAFT_LABEL}` opt-out label.\n\n"
+        f"- **Branch:** `{branch}`\n"
+        f"- **Commit SHA:** `{sha}`\n"
+        f"{archive_line}"
+        f"{trigger_line}"
+        "- **Action taken:** Archived the head commit, closed this pull request, and pruned the remote head branch.\n\n"
+        "To restore the branch from its 40-character commit SHA:\n\n"
+        "```sh\n"
+        f"git push {remote} {sha}:refs/heads/{branch}\n"
+        "```\n"
+    )
+
+
+def post_automated_pr_expiry_closed_comment(
+    repo: str,
+    pr_number: int,
+    branch: str,
+    sha: str,
+    *,
+    remote: str = DEFAULT_REMOTE,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    archive_ref: str | None = None,
+    commits_behind: int | None = None,
+    commit_age_days: float | None = None,
+    tree_eval: TreeMergeEvaluation | None = None,
+    token: str | None = None,
+    api_url: str = GITHUB_API_URL,
+) -> bool:
+    """Post an idempotent closure recovery comment keyed to ``branch`` and ``sha``. Returns True if posted."""
+    marker = f"<!-- {AUTOMATED_PR_EXPIRY_CLOSED_MARKER_PREFIX}:{branch}:{sha} -->"
+    existing = _find_pr_comment_by_marker(
+        repo,
+        pr_number,
+        marker,
+        token=token,
+        api_url=api_url,
+    )
+    if existing.exists:
+        return False
+    body = build_automated_pr_expiry_closed_comment(
+        pr_number=pr_number,
+        branch=branch,
+        sha=sha,
+        remote=remote,
+        base_branch=base_branch,
+        archive_ref=archive_ref,
+        commits_behind=commits_behind,
+        commit_age_days=commit_age_days,
+        tree_eval=tree_eval,
+    )
+    post_url = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments"
+    _github_api_request(
+        "POST",
+        post_url,
+        token=token,
+        payload={"body": body},
+        context=f"posting automated PR expiry closure comment on '{repo}' PR #{pr_number}",
+    )
+    return True
+
+
+def close_pull_request_via_rest(
+    repo: str,
+    pr_number: int,
+    *,
+    token: str | None = None,
+    api_url: str = GITHUB_API_URL,
+) -> None:
+    """Close pull request ``pr_number`` via GitHub REST API."""
+    url = f"{api_url.rstrip('/')}/repos/{repo}/pulls/{pr_number}"
+    _github_api_request(
+        "PATCH",
+        url,
+        token=token,
+        payload={"state": "closed"},
+        context=f"closing expired automated PR #{pr_number} on '{repo}'",
+    )
+
+
+def collect_automated_pr_expiry_decisions(
+    *,
+    open_prs: Sequence[PullRequestInfo],
+    repo: str | None = None,
+    remote: str = DEFAULT_REMOTE,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    automated_prefixes: Sequence[str] = DEFAULT_AUTOMATED_PR_EXPIRY_PREFIXES,
+    extra_protected: frozenset[str] = frozenset(),
+    min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
+    ttl_days: float = DEFAULT_AUTOMATED_PR_EXPIRY_TTL_DAYS,
+    grace_hours: float = DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+    severe_drift_commits: int = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS,
+    severe_drift_ttl_days: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS,
+    severe_drift_grace_hours: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS,
+    check_comments: bool = True,
+    token: str | None = None,
+    now: float | None = None,
+    api_url: str = GITHUB_API_URL,
+    cwd: Path | None = None,
+) -> list[AutomatedPrExpiryDecision]:
+    """Evaluate open non-draft automated PRs for two-step expiry, failing closed on git/API errors."""
+    normalized_prefixes = validate_automated_pr_prefixes(automated_prefixes)
+    base_ref = f"{remote}/{base_branch}"
+    current_ts = time.time() if now is None else now
+    decisions: list[AutomatedPrExpiryDecision] = []
+
+    for pr in sorted(open_prs, key=lambda item: item.number):
+        branch = pr.head_ref.strip()
+        if (
+            pr.state.lower() != "open"
+            or pr.is_draft
+            or pr.in_merge_queue
+            or is_protected_branch(branch, base_branch, extra_protected)
+            or not _is_same_repository(pr.head_repo_full_name, pr.base_repo_full_name)
+            or pr.base_ref != base_branch
+            or not any(branch.startswith(prefix) for prefix in normalized_prefixes)
+            or has_keep_open_or_draft_label(pr.labels)
+        ):
+            decisions.append(
+                classify_automated_pr_expiry(
+                    pr=pr,
+                    current_sha="",
+                    automated_prefixes=normalized_prefixes,
+                    base_branch=base_branch,
+                    extra_protected=extra_protected,
+                    min_commits_behind=min_commits_behind,
+                    ttl_days=ttl_days,
+                    grace_hours=grace_hours,
+                )
+            )
+            continue
+
+        branch_ref = f"{remote}/{branch}"
+        ref_proc = run_git(["rev-parse", "--verify", branch_ref], cwd=cwd)
+        if ref_proc.returncode != 0:
+            decisions.append(
+                AutomatedPrExpiryDecision(
+                    action="skip_missing_remote_ref",
+                    reason=f"remote ref '{branch_ref}' not found locally",
+                    pr=pr,
+                    branch=branch,
+                    sha="",
+                )
+            )
+            continue
+        current_sha = ref_proc.stdout.strip()
+        if not current_sha or not pr.head_sha or current_sha != pr.head_sha:
+            decisions.append(
+                classify_automated_pr_expiry(
+                    pr=pr,
+                    current_sha=current_sha,
+                    automated_prefixes=normalized_prefixes,
+                    base_branch=base_branch,
+                    extra_protected=extra_protected,
+                    min_commits_behind=min_commits_behind,
+                    ttl_days=ttl_days,
+                    grace_hours=grace_hours,
+                )
+            )
+            continue
+
+        tree_eval = evaluate_tree_equivalence(base_ref, branch_ref, cwd=cwd)
+        if tree_eval.status == "error":
+            raise PruneError(
+                f"git merge-tree failed for automated PR #{pr.number} ({branch_ref}); "
+                f"failing closed for run: {tree_eval.detail}"
+            )
+        commits_behind = count_commits_behind(base_ref, branch_ref, cwd=cwd)
+        # Use head-commit age rather than pr.updated_at (pr-audit refreshes updated_at every 15m).
+        commit_age_days = get_ref_age_days(branch_ref, now=current_ts, cwd=cwd)
+
+        has_conflict = tree_eval.is_conflict
+        has_drift = commits_behind >= min_commits_behind
+        has_severe_drift = commits_behind >= severe_drift_commits
+        qualifies_standard = (has_conflict or has_drift) and commit_age_days >= ttl_days
+        qualifies_severe_drift = has_severe_drift and commit_age_days >= severe_drift_ttl_days
+        warning_comment: AutomatedPrExpiryWarningInfo | None = None
+        if (qualifies_standard or qualifies_severe_drift) and check_comments:
+            if not repo:
+                raise PruneError(
+                    "automated PR expiry requires --repo owner/repo to inspect expiry warning comments."
+                )
+            warning_comment = find_automated_pr_expiry_warning_comment(
+                repo,
+                pr.number,
+                branch,
+                current_sha,
+                now=current_ts,
+                token=token,
+                api_url=api_url,
+            )
+
+        decisions.append(
+            classify_automated_pr_expiry(
+                pr=pr,
+                current_sha=current_sha,
+                automated_prefixes=normalized_prefixes,
+                base_branch=base_branch,
+                extra_protected=extra_protected,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+                min_commits_behind=min_commits_behind,
+                commit_age_days=commit_age_days,
+                ttl_days=ttl_days,
+                warning_comment=warning_comment,
+                grace_hours=grace_hours,
+                severe_drift_commits=severe_drift_commits,
+                severe_drift_ttl_days=severe_drift_ttl_days,
+                severe_drift_grace_hours=severe_drift_grace_hours,
+            )
+        )
+
+    return decisions
+
+
+def run_automated_pr_expiry(
+    *,
+    repo: str | None,
+    remote: str = DEFAULT_REMOTE,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    automated_prefixes: Sequence[str] = DEFAULT_AUTOMATED_PR_EXPIRY_PREFIXES,
+    extra_protected: frozenset[str] = frozenset(),
+    min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
+    ttl_days: float = DEFAULT_AUTOMATED_PR_EXPIRY_TTL_DAYS,
+    grace_hours: float = DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+    severe_drift_commits: int = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS,
+    severe_drift_ttl_days: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS,
+    severe_drift_grace_hours: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS,
+    max_closures: int = DEFAULT_AUTOMATED_PR_EXPIRY_MAX_CLOSURES,
+    archive_ref_prefix: str = "",
+    open_prs_file: Path | None = None,
+    report_json: Path | None = None,
+    token: str | None = None,
+    dry_run: bool = False,
+    now: float | None = None,
+    api_url: str = GITHUB_API_URL,
+    cwd: Path | None = None,
+) -> int:
+    """Run opt-in, fail-closed, two-step expiry for stale conflicting/drifted non-draft automated PRs."""
+    normalized_prefixes = validate_automated_pr_prefixes(automated_prefixes)
+    if (
+        max_closures < 0
+        or min_commits_behind < 0
+        or not math.isfinite(ttl_days)
+        or ttl_days < 0
+        or not math.isfinite(grace_hours)
+        or grace_hours < 0
+        or severe_drift_commits < 0
+        or not math.isfinite(severe_drift_ttl_days)
+        or severe_drift_ttl_days < 0
+        or not math.isfinite(severe_drift_grace_hours)
+        or severe_drift_grace_hours < 0
+    ):
+        raise PruneError(
+            "automated PR expiry cap, drift thresholds, finite TTLs, and finite grace hours must be non-negative"
+        )
+    cleaned_archive_prefix = archive_ref_prefix.strip()
+    if cleaned_archive_prefix:
+        normalize_archive_ref("probe", cleaned_archive_prefix)
+
+    resolved_repo = repo or infer_github_repo(remote, cwd=cwd)
+    if open_prs_file is not None:
+        open_prs = load_open_prs_from_file(open_prs_file)
+    else:
+        if not resolved_repo:
+            raise PruneError(
+                f"cannot determine GitHub owner/repo from remote '{remote}'; "
+                "pass --repo owner/repo or --open-prs-file PATH for automated PR expiry."
+            )
+        open_prs = fetch_open_prs_via_rest(resolved_repo, token=token, api_url=api_url)
+
+    if not dry_run and not resolved_repo:
+        raise PruneError(
+            f"cannot determine GitHub owner/repo from remote '{remote}'; "
+            "live automated PR expiry requires --repo owner/repo."
+        )
+
+    check_comments = not (open_prs_file is not None and dry_run and not token and api_url == GITHUB_API_URL)
+    decisions = collect_automated_pr_expiry_decisions(
+        open_prs=open_prs,
+        repo=resolved_repo,
+        remote=remote,
+        base_branch=base_branch,
+        automated_prefixes=normalized_prefixes,
+        extra_protected=extra_protected,
+        min_commits_behind=min_commits_behind,
+        ttl_days=ttl_days,
+        grace_hours=grace_hours,
+        severe_drift_commits=severe_drift_commits,
+        severe_drift_ttl_days=severe_drift_ttl_days,
+        severe_drift_grace_hours=severe_drift_grace_hours,
+        check_comments=check_comments,
+        token=token,
+        now=now,
+        api_url=api_url,
+        cwd=cwd,
+    )
+
+    warn_candidates = sorted(
+        (d for d in decisions if d.action == "warn"),
+        key=lambda d: (-(d.commit_age_days or 0.0), d.pr.number),
+    )
+    wait_grace_candidates = sorted(
+        (d for d in decisions if d.action == "wait_grace"),
+        key=lambda d: (-(d.commit_age_days or 0.0), d.pr.number),
+    )
+    close_candidates = sorted(
+        (d for d in decisions if d.action == "close"),
+        key=lambda d: (-(d.commit_age_days or 0.0), d.pr.number),
+    )
+    to_warn = warn_candidates[:max_closures]
+    deferred_warnings = len(warn_candidates) - len(to_warn)
+    to_close = close_candidates[:max_closures]
+    deferred_closures = len(close_candidates) - len(to_close)
+
+    skipped_counts: dict[str, int] = {}
+    for decision in decisions:
+        if decision.action not in ("warn", "wait_grace", "close"):
+            skipped_counts[decision.action] = skipped_counts.get(decision.action, 0) + 1
+
+    warned_prs: list[dict[str, Any]] = []
+    closed_prs: list[dict[str, Any]] = []
+    deleted_branches = 0
+    sha_mismatch_skipped_live = 0
+
+    if dry_run:
+        print(
+            f"[prune_merged_branches] Dry-run automated PR expiry: "
+            f"{len(warn_candidates)} to warn ({len(to_warn)} within cap, {deferred_warnings} deferred), "
+            f"{len(wait_grace_candidates)} waiting grace, "
+            f"{len(close_candidates)} eligible to close ({len(to_close)} within cap, {deferred_closures} deferred)."
+        )
+        for item in to_warn:
+            print(
+                f"  [dry-run warn] PR #{item.pr.number} {remote}/{item.branch} "
+                f"(sha={item.sha}, behind={item.commits_behind}, "
+                f"commit_age_days={item.commit_age_days:.1f}, reason={item.reason})"
+            )
+        for item in wait_grace_candidates:
+            print(
+                f"  [dry-run wait_grace] PR #{item.pr.number} {remote}/{item.branch} "
+                f"(sha={item.sha}, warning_age_hours={item.warning_comment_age_hours})"
+            )
+        for item in to_close:
+            print(
+                f"  [dry-run close] PR #{item.pr.number} {remote}/{item.branch} "
+                f"(sha={item.sha}, behind={item.commits_behind}, "
+                f"commit_age_days={item.commit_age_days:.1f}, reason={item.reason})"
+            )
+    else:
+        assert resolved_repo is not None
+        for item in to_warn:
+            effective_grace_hours = (
+                item.effective_grace_hours if item.effective_grace_hours is not None else grace_hours
+            )
+            posted = post_automated_pr_expiry_warning_comment(
+                resolved_repo,
+                item.pr.number,
+                item.branch,
+                item.sha,
+                base_branch=base_branch,
+                commits_behind=item.commits_behind,
+                commit_age_days=item.commit_age_days,
+                tree_eval=item.tree_eval,
+                grace_hours=effective_grace_hours,
+                expiry_path=item.expiry_path,
+                token=token,
+                api_url=api_url,
+            )
+            if posted:
+                warned_prs.append(
+                    {
+                        "pr_number": item.pr.number,
+                        "branch": item.branch,
+                        "sha": item.sha,
+                        "expiry_path": item.expiry_path,
+                        "effective_grace_hours": effective_grace_hours,
+                    }
+                )
+                print(
+                    f"[prune_merged_branches] Warned stale automated PR #{item.pr.number} "
+                    f"{remote}/{item.branch} (sha={item.sha}, path={item.expiry_path}, "
+                    f"grace={effective_grace_hours:g}h)."
+                )
+
+        for item in to_close:
+            live_sha = fetch_ref_sha_via_rest(
+                resolved_repo,
+                item.branch,
+                token=token,
+                api_url=api_url,
+            )
+            if not live_sha or live_sha != item.sha:
+                sha_mismatch_skipped_live += 1
+                skipped_counts["skip_live_sha_mismatch"] = skipped_counts.get("skip_live_sha_mismatch", 0) + 1
+                print(
+                    f"[prune_merged_branches] Skipping PR #{item.pr.number} ({item.branch}): "
+                    f"live remote SHA ({live_sha or 'missing'}) != evaluated SHA ({item.sha})."
+                )
+                continue
+
+            archive_ref: str | None = None
+            if cleaned_archive_prefix:
+                archive_ref = create_archive_ref(
+                    remote,
+                    item.branch,
+                    item.sha,
+                    cleaned_archive_prefix,
+                    token=token,
+                    cwd=cwd,
+                )
+
+            post_automated_pr_expiry_closed_comment(
+                resolved_repo,
+                item.pr.number,
+                item.branch,
+                item.sha,
+                remote=remote,
+                base_branch=base_branch,
+                archive_ref=archive_ref,
+                commits_behind=item.commits_behind,
+                commit_age_days=item.commit_age_days,
+                tree_eval=item.tree_eval,
+                token=token,
+                api_url=api_url,
+            )
+            close_pull_request_via_rest(
+                resolved_repo,
+                item.pr.number,
+                token=token,
+                api_url=api_url,
+            )
+            deleted = delete_ref_via_rest(
+                resolved_repo,
+                item.branch,
+                token=token,
+                api_url=api_url,
+            )
+            if deleted:
+                deleted_branches += 1
+            closed_prs.append(
+                {
+                    "pr_number": item.pr.number,
+                    "branch": item.branch,
+                    "sha": item.sha,
+                    "expiry_path": item.expiry_path,
+                    "effective_grace_hours": item.effective_grace_hours,
+                    "archive_ref": archive_ref,
+                    "branch_deleted": deleted,
+                    "recovery_command": f"git push {remote} {item.sha}:refs/heads/{item.branch}",
+                }
+            )
+            print(
+                f"Deleted {remote}/{item.branch} (sha={item.sha}; "
+                f"recover with: git push {remote} {item.sha}:refs/heads/{item.branch})"
+            )
+
+        print(
+            f"[prune_merged_branches] Automated PR expiry complete: "
+            f"warned={len(warned_prs)}, waiting_grace={len(wait_grace_candidates)}, "
+            f"closed={len(closed_prs)}/{len(close_candidates)}, "
+            f"deleted_branches={deleted_branches}, deferred_closures={deferred_closures}."
+        )
+
+    if report_json is not None:
+        report_json.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "mode": "automated_pr_expiry",
+            "dry_run": dry_run,
+            "remote": remote,
+            "base_branch": base_branch,
+            "prefixes": list(normalized_prefixes),
+            "ttl_days": ttl_days,
+            "grace_hours": grace_hours,
+            "severe_drift_commits": severe_drift_commits,
+            "severe_drift_ttl_days": severe_drift_ttl_days,
+            "severe_drift_grace_hours": severe_drift_grace_hours,
+            "min_commits_behind": min_commits_behind,
+            "max_closures": max_closures,
+            "archive_ref_prefix": cleaned_archive_prefix or None,
+            "warn_eligible": len(warn_candidates),
+            "wait_grace_count": len(wait_grace_candidates),
+            "close_eligible": len(close_candidates),
+            "deferred_warnings": deferred_warnings,
+            "deferred_closures": deferred_closures,
+            "warned": len(warned_prs),
+            "closed": len(closed_prs),
+            "deleted_branches": deleted_branches,
+            "sha_mismatch_skipped_live": sha_mismatch_skipped_live,
+            "warn_candidates": [
+                {
+                    "pr_number": d.pr.number,
+                    "branch": d.branch,
+                    "sha": d.sha,
+                    "commits_behind": d.commits_behind,
+                    "commit_age_days": round(d.commit_age_days, 2) if d.commit_age_days is not None else None,
+                    "expiry_path": d.expiry_path,
+                    "effective_grace_hours": d.effective_grace_hours,
+                    "merge_status": d.tree_eval.status if d.tree_eval is not None else None,
+                    "reason": d.reason,
+                }
+                for d in to_warn
+            ],
+            "close_candidates": [
+                {
+                    "pr_number": d.pr.number,
+                    "branch": d.branch,
+                    "sha": d.sha,
+                    "commits_behind": d.commits_behind,
+                    "commit_age_days": round(d.commit_age_days, 2) if d.commit_age_days is not None else None,
+                    "expiry_path": d.expiry_path,
+                    "effective_grace_hours": d.effective_grace_hours,
+                    "warning_comment_age_hours": (
+                        round(d.warning_comment_age_hours, 2)
+                        if d.warning_comment_age_hours is not None
+                        else None
+                    ),
+                    "merge_status": d.tree_eval.status if d.tree_eval is not None else None,
+                    "reason": d.reason,
+                }
+                for d in to_close
+            ],
+            "warned_prs": warned_prs,
+            "closed_prs": closed_prs,
+            "skipped_counts": skipped_counts,
         }
         report_json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
@@ -3321,7 +4320,78 @@ def build_parser() -> argparse.ArgumentParser:
         "--open-prs-file",
         type=Path,
         default=None,
-        help="Optional path to a JSON array of open PR metadata (for offline --preview-stale-drafts runs/tests).",
+        help="Optional path to a JSON array of open PR metadata (for offline --preview-stale-drafts or --expire-stale-automated-prs runs/tests).",
+    )
+    parser.add_argument(
+        "--expire-stale-automated-prs",
+        action="store_true",
+        help=(
+            "Opt-in fail-closed two-step expiry pass for stale conflicting/drifted non-draft automated PRs "
+            f"(default prefixes: {', '.join(DEFAULT_AUTOMATED_PR_EXPIRY_PREFIXES)})."
+        ),
+    )
+    parser.add_argument(
+        "--automated-pr-prefix",
+        action="append",
+        default=None,
+        help=(
+            "Automated branch prefix allowlist for --expire-stale-automated-prs (may be repeated; "
+            f"default: {', '.join(DEFAULT_AUTOMATED_PR_EXPIRY_PREFIXES)}). Empty prefix is disallowed."
+        ),
+    )
+    parser.add_argument(
+        "--automated-pr-ttl-days",
+        type=float,
+        default=DEFAULT_AUTOMATED_PR_EXPIRY_TTL_DAYS,
+        help=(
+            "Minimum head-commit age in days before a stale non-draft automated PR is eligible for expiry "
+            f"(default: {DEFAULT_AUTOMATED_PR_EXPIRY_TTL_DAYS})."
+        ),
+    )
+    parser.add_argument(
+        "--automated-pr-grace-hours",
+        type=float,
+        default=DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+        help=(
+            "Minimum grace period in hours after warning comment before closing a stale non-draft automated PR "
+            f"(default: {DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS:g})."
+        ),
+    )
+    parser.add_argument(
+        "--automated-pr-max-closures",
+        type=int,
+        default=DEFAULT_AUTOMATED_PR_EXPIRY_MAX_CLOSURES,
+        help=(
+            "Maximum stale non-draft automated PRs to close (or warn) per run "
+            f"(default: {DEFAULT_AUTOMATED_PR_EXPIRY_MAX_CLOSURES})."
+        ),
+    )
+    parser.add_argument(
+        "--automated-pr-severe-drift-commits",
+        type=int,
+        default=DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS,
+        help=(
+            "Commits behind <remote>/<base> at which a non-draft automated PR qualifies for severe-drift fast-track expiry "
+            f"(default: {DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS})."
+        ),
+    )
+    parser.add_argument(
+        "--automated-pr-severe-drift-ttl-days",
+        type=float,
+        default=DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS,
+        help=(
+            "Minimum head-commit age in days before a severely drifted non-draft automated PR qualifies for fast-track expiry "
+            f"(default: {DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS:g})."
+        ),
+    )
+    parser.add_argument(
+        "--automated-pr-severe-drift-grace-hours",
+        type=float,
+        default=DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS,
+        help=(
+            "Minimum grace period in hours after warning comment before closing a severely drifted non-draft automated PR "
+            f"(default: {DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS:g})."
+        ),
     )
     return parser
 
@@ -3340,14 +4410,113 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.handle_post_merge_push,
             args.recover_from_report is not None,
             args.expire_stale_drafts,
+            args.expire_stale_automated_prs,
         )
     )
-    if active_modes > 1 or (args.expire_stale_drafts and args.prune_stale_without_pr):
+    if active_modes > 1 or (
+        (args.expire_stale_drafts or args.expire_stale_automated_prs) and args.prune_stale_without_pr
+    ):
         print(
-            "prune_merged_branches error: --handle-pr-close, --handle-post-merge-push, --recover-from-report, --expire-stale-drafts, and --prune-stale-without-pr are mutually exclusive.",
+            "prune_merged_branches error: --handle-pr-close, --handle-post-merge-push, --recover-from-report, --expire-stale-drafts, --expire-stale-automated-prs, and --prune-stale-without-pr are mutually exclusive.",
             file=sys.stderr,
         )
         return 2
+
+    if args.expire_stale_automated_prs:
+        if args.min_commits_behind < 0:
+            print(
+                "prune_merged_branches error: --min-commits-behind must be a non-negative integer.",
+                file=sys.stderr,
+            )
+            return 2
+        if not math.isfinite(args.automated_pr_ttl_days) or args.automated_pr_ttl_days < 0:
+            print(
+                "prune_merged_branches error: --automated-pr-ttl-days must be finite and non-negative.",
+                file=sys.stderr,
+            )
+            return 2
+        if not math.isfinite(args.automated_pr_grace_hours) or args.automated_pr_grace_hours < 0:
+            print(
+                "prune_merged_branches error: --automated-pr-grace-hours must be finite and non-negative.",
+                file=sys.stderr,
+            )
+            return 2
+        if args.automated_pr_max_closures < 0:
+            print(
+                "prune_merged_branches error: --automated-pr-max-closures must be a non-negative integer.",
+                file=sys.stderr,
+            )
+            return 2
+        if args.automated_pr_severe_drift_commits < 0:
+            print(
+                "prune_merged_branches error: --automated-pr-severe-drift-commits must be a non-negative integer.",
+                file=sys.stderr,
+            )
+            return 2
+        if (
+            not math.isfinite(args.automated_pr_severe_drift_ttl_days)
+            or args.automated_pr_severe_drift_ttl_days < 0
+        ):
+            print(
+                "prune_merged_branches error: --automated-pr-severe-drift-ttl-days must be finite and non-negative.",
+                file=sys.stderr,
+            )
+            return 2
+        if (
+            not math.isfinite(args.automated_pr_severe_drift_grace_hours)
+            or args.automated_pr_severe_drift_grace_hours < 0
+        ):
+            print(
+                "prune_merged_branches error: --automated-pr-severe-drift-grace-hours must be finite and non-negative.",
+                file=sys.stderr,
+            )
+            return 2
+        automated_prefixes = (
+            tuple(args.automated_pr_prefix)
+            if args.automated_pr_prefix is not None
+            else DEFAULT_AUTOMATED_PR_EXPIRY_PREFIXES
+        )
+        try:
+            validate_automated_pr_prefixes(automated_prefixes)
+        except PruneError as exc:
+            print(f"prune_merged_branches error: {exc}", file=sys.stderr)
+            return 2
+        if args.fetch:
+            fetch_proc = run_git(["fetch", "--prune", args.remote])
+            if fetch_proc.returncode != 0:
+                print(
+                    f"prune_merged_branches error: git fetch --prune '{args.remote}' failed: "
+                    f"{fetch_proc.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                return 1
+        base_ref = f"{args.remote}/{args.base}"
+        if run_git(["rev-parse", "--verify", base_ref]).returncode != 0:
+            print(f"prune_merged_branches error: base ref '{base_ref}' not found.", file=sys.stderr)
+            return 1
+        try:
+            return run_automated_pr_expiry(
+                repo=args.repo,
+                remote=args.remote,
+                base_branch=args.base,
+                automated_prefixes=automated_prefixes,
+                extra_protected=extra_protected,
+                min_commits_behind=args.min_commits_behind,
+                ttl_days=args.automated_pr_ttl_days,
+                grace_hours=args.automated_pr_grace_hours,
+                severe_drift_commits=args.automated_pr_severe_drift_commits,
+                severe_drift_ttl_days=args.automated_pr_severe_drift_ttl_days,
+                severe_drift_grace_hours=args.automated_pr_severe_drift_grace_hours,
+                max_closures=args.automated_pr_max_closures,
+                archive_ref_prefix=args.archive_ref_prefix,
+                open_prs_file=args.open_prs_file,
+                report_json=args.report_json,
+                token=token,
+                dry_run=args.dry_run,
+            )
+        except PruneError as exc:
+            print(f"prune_merged_branches error: {exc}", file=sys.stderr)
+            return 1
 
     if args.expire_stale_drafts:
         if args.min_commits_behind < 0:

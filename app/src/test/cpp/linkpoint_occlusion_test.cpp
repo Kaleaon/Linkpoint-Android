@@ -1,6 +1,5 @@
 #include "linkpoint_occlusion.h"
 
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -154,7 +153,7 @@ void test_inner_conservative_thin_sliver_never_over_occludes() {
     }
 }
 
-void test_benchmark_128_occluders_1000_boxes() {
+void test_dense_scene_128_occluders_1000_boxes_correctness() {
     const int32_t w = linkpoint::occlusion::kDefaultWidth;
     const int32_t h = linkpoint::occlusion::kDefaultHeight;
     const int32_t count = linkpoint::occlusion::hiz_pyramid_float_count(w, h);
@@ -176,26 +175,127 @@ void test_benchmark_128_occluders_1000_boxes() {
     std::vector<float> hiz(static_cast<size_t>(count), 1.0f);
     std::vector<uint8_t> out(1000, 0);
 
-    // Warmup
-    linkpoint::occlusion::rasterize_occluders_and_build_hiz(w, h, vp, occluders.data(), 128, hiz.data(), count);
-    linkpoint::occlusion::test_boxes_against_hiz(w, h, vp, hiz.data(), count, test_boxes.data(), 1000, out.data());
+    const int32_t rasterized = linkpoint::occlusion::rasterize_occluders_and_build_hiz(
+        w, h, vp, occluders.data(), 128, hiz.data(), count);
+    CHECK(rasterized > 0, "dense scene should rasterize occluders");
 
-    constexpr int kIters = 20;
-    const auto t0 = std::chrono::steady_clock::now();
-    int32_t total_occ = 0;
-    for (int it = 0; it < kIters; ++it) {
-        linkpoint::occlusion::rasterize_occluders_and_build_hiz(w, h, vp, occluders.data(), 128, hiz.data(), count);
-        total_occ += linkpoint::occlusion::test_boxes_against_hiz(
-            w, h, vp, hiz.data(), count, test_boxes.data(), 1000, out.data());
+    const int32_t occluded = linkpoint::occlusion::test_boxes_against_hiz(
+        w, h, vp, hiz.data(), count, test_boxes.data(), 1000, out.data());
+    CHECK(occluded > 0 && occluded <= 1000, "dense scene should occlude boxes behind walls");
+
+    int32_t flagged = 0;
+    for (uint8_t flag : out) {
+        CHECK(flag == 0 || flag == 1, "occlusion flag must be boolean 0 or 1");
+        flagged += flag;
     }
-    const auto t1 = std::chrono::steady_clock::now();
-    const double avg_ms =
-        std::chrono::duration<double, std::milli>(t1 - t0).count() / static_cast<double>(kIters);
-    std::printf(
-        "linkpoint_occlusion_test: 128 occluders + 1000 boxes avg=%.3f ms (occluded/frame=%d)\n",
-        avg_ms,
-        total_occ / kIters);
-    CHECK(total_occ > 0, "benchmark scene should occlude boxes behind walls");
+    CHECK(flagged == occluded, "returned occluded count must match flagged output entries");
+}
+
+void test_terrain_heightfield_occludes_behind_hill_and_keeps_crest_visible() {
+    const int32_t w = linkpoint::occlusion::kDefaultWidth;
+    const int32_t h = linkpoint::occlusion::kDefaultHeight;
+    const int32_t count = linkpoint::occlusion::hiz_pyramid_float_count(w, h);
+    float vp[16];
+    build_z_up_view_proj(128.0f, 80.0f, 25.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 60.0f, 16.0f / 9.0f, 0.1f, 256.0f, vp);
+
+    const int32_t grid_dim = 32;
+    const float cell_size = 8.0f;
+    const float skirt_depth = 64.0f;
+    std::vector<float> terrain(static_cast<size_t>(grid_dim * grid_dim), 19.5f);
+    // Ridge spanning y in [120..136], x in [96..160] at conservative height 44.5m.
+    for (int32_t gy = 15; gy <= 16; ++gy) {
+        for (int32_t gx = 12; gx <= 19; ++gx) {
+            terrain[static_cast<size_t>(gy * grid_dim + gx)] = 44.5f;
+        }
+    }
+
+    std::vector<float> hiz(static_cast<size_t>(count), 1.0f);
+    const int32_t rasterized = linkpoint::occlusion::rasterize_terrain_and_occluders_and_build_hiz(
+        w, h, vp, nullptr, 0, terrain.data(), grid_dim, cell_size, skirt_depth,
+        128.0f, 80.0f, 25.0f, 1.0f, hiz.data(), count);
+    CHECK(rasterized > 0, "terrain alone should rasterize into Hi-Z pyramid");
+
+    float boxes[2 * 12];
+    // 0: Hidden behind hill at y = 165, z = 23 -> OCCLUDED
+    write_aabb(boxes + 0 * 12, 128.0f, 165.0f, 23.0f, 1.0f, 1.0f, 1.0f);
+    // 1: Resting on hill crest at y = 128, z = 46.5 -> VISIBLE
+    write_aabb(boxes + 1 * 12, 128.0f, 128.0f, 46.5f, 1.0f, 1.0f, 1.0f);
+
+    uint8_t out[2] = {0, 0};
+    const int32_t occluded = linkpoint::occlusion::test_boxes_against_hiz(
+        w, h, vp, hiz.data(), count, boxes, 2, out);
+    CHECK(occluded == 1, "only box behind terrain hill should be occluded");
+    CHECK(out[0] == 1, "box behind terrain hill must be occluded");
+    CHECK(out[1] == 0, "box resting on terrain hill crest must stay visible");
+
+    // Unloaded terrain (all NaN) must not occlude anything.
+    std::vector<float> unloaded(static_cast<size_t>(grid_dim * grid_dim), NAN);
+    const int32_t rast_unloaded = linkpoint::occlusion::rasterize_terrain_and_occluders_and_build_hiz(
+        w, h, vp, nullptr, 0, unloaded.data(), grid_dim, cell_size, skirt_depth,
+        128.0f, 80.0f, 25.0f, 1.0f, hiz.data(), count);
+    CHECK(rast_unloaded == 0, "unloaded NaN terrain cells must not rasterize");
+}
+
+void test_terrain_altitude_gating_underground_grazing_and_out_of_bounds() {
+    const int32_t w = linkpoint::occlusion::kDefaultWidth;
+    const int32_t h = linkpoint::occlusion::kDefaultHeight;
+    const int32_t count = linkpoint::occlusion::hiz_pyramid_float_count(w, h);
+    const int32_t grid_dim = 32;
+    const float cell_size = 8.0f;
+    const float skirt_depth = 64.0f;
+    const float clearance = 1.0f;
+
+    std::vector<float> terrain(static_cast<size_t>(grid_dim * grid_dim), 19.5f);
+    for (int32_t gy = 15; gy <= 16; ++gy) {
+        for (int32_t gx = 12; gx <= 19; ++gx) {
+            terrain[static_cast<size_t>(gy * grid_dim + gx)] = 44.5f;
+        }
+    }
+
+    // 1. Underground camera at z = 10m: terrain skirts must be skipped, while solid indoor wall still occludes.
+    float vp_under[16];
+    build_z_up_view_proj(128.0f, 80.0f, 10.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 60.0f, 16.0f / 9.0f, 0.1f, 256.0f, vp_under);
+    std::vector<float> hiz(static_cast<size_t>(count), 1.0f);
+
+    const int32_t rast_under_terrain_only = linkpoint::occlusion::rasterize_terrain_and_occluders_and_build_hiz(
+        w, h, vp_under, nullptr, 0, terrain.data(), grid_dim, cell_size, skirt_depth,
+        128.0f, 80.0f, 10.0f, clearance, hiz.data(), count);
+    CHECK(rast_under_terrain_only == 0, "underground camera must skip terrain rasterization");
+
+    float wall[12];
+    write_aabb(wall, 138.0f, 98.0f, 10.0f, 6.0f, 0.25f, 5.0f);
+    const int32_t rast_under_with_wall = linkpoint::occlusion::rasterize_terrain_and_occluders_and_build_hiz(
+        w, h, vp_under, wall, 1, terrain.data(), grid_dim, cell_size, skirt_depth,
+        128.0f, 80.0f, 10.0f, clearance, hiz.data(), count);
+    CHECK(rast_under_with_wall == 1, "underground camera must still rasterize opaque box occluders");
+
+    float test_boxes[2 * 12];
+    // 0: Open underground object 25m away -> VISIBLE
+    write_aabb(test_boxes + 0 * 12, 112.0f, 105.0f, 10.0f, 1.0f, 1.0f, 1.0f);
+    // 1: Object behind indoor wall -> OCCLUDED
+    write_aabb(test_boxes + 1 * 12, 144.0f, 110.0f, 10.0f, 0.75f, 0.75f, 0.75f);
+    uint8_t out[2] = {0, 0};
+    const int32_t occluded = linkpoint::occlusion::test_boxes_against_hiz(
+        w, h, vp_under, hiz.data(), count, test_boxes, 2, out);
+    CHECK(occluded == 1, "underground scene should only occlude object behind indoor wall");
+    CHECK(out[0] == 0, "open underground object beyond 8m must stay visible");
+    CHECK(out[1] == 1, "object behind indoor wall must stay occluded underground");
+
+    // 2. Grazing camera at minH + clearance (19.5 + 1.0 = 20.5m) must also skip terrain.
+    float vp_grazing[16];
+    build_z_up_view_proj(128.0f, 80.0f, 20.5f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 60.0f, 16.0f / 9.0f, 0.1f, 256.0f, vp_grazing);
+    const int32_t rast_grazing = linkpoint::occlusion::rasterize_terrain_and_occluders_and_build_hiz(
+        w, h, vp_grazing, nullptr, 0, terrain.data(), grid_dim, cell_size, skirt_depth,
+        128.0f, 80.0f, 20.5f, clearance, hiz.data(), count);
+    CHECK(rast_grazing == 0, "grazing camera at minH + clearance must skip terrain rasterization");
+
+    // 3. Camera outside region bounds [0, 256) must NOT skip valid distant terrain occluders.
+    float vp_outside[16];
+    build_z_up_view_proj(128.0f, -10.0f, 25.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 60.0f, 16.0f / 9.0f, 0.1f, 256.0f, vp_outside);
+    const int32_t rast_outside = linkpoint::occlusion::rasterize_terrain_and_occluders_and_build_hiz(
+        w, h, vp_outside, nullptr, 0, terrain.data(), grid_dim, cell_size, skirt_depth,
+        128.0f, -10.0f, 25.0f, clearance, hiz.data(), count);
+    CHECK(rast_outside > 0, "camera outside region bounds must still rasterize distant terrain");
 }
 
 }  // namespace
@@ -204,7 +304,9 @@ int main() {
     test_pyramid_size_and_invariants();
     test_occluded_vs_visible_and_near_clip();
     test_inner_conservative_thin_sliver_never_over_occludes();
-    test_benchmark_128_occluders_1000_boxes();
+    test_dense_scene_128_occluders_1000_boxes_correctness();
+    test_terrain_heightfield_occludes_behind_hill_and_keeps_crest_visible();
+    test_terrain_altitude_gating_underground_grazing_and_out_of_bounds();
     std::printf("linkpoint_occlusion_test: ALL PASSED\n");
     return 0;
 }
