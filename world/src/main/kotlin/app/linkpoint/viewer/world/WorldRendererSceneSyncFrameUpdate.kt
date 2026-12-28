@@ -88,6 +88,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         } else {
             session.bodyYawRadians
         }
+        cameraRig.updateSeatedHeading(if (seatTransform != null) avatarHeadingRad else null)
         cameraRig.stepFollowCam(
             dtSeconds = dt,
             avatarPos = avatarPos,

@@ -1052,6 +1052,56 @@
     <string name="settings_chat_translation_title">Traduction du chat sur l\'appareil</string>
     <string name="settings_chat_translation_wifi_only_summary">Demander avant de télécharger les modèles hors ligne (~30 Mo) sur une connexion mobile ou limitée</string>
     <string name="settings_chat_translation_wifi_only_title">Téléchargement des packs en Wi-Fi uniquement</string>
+    <string name="settings_clear_history_button">Effacer l\'historique</string>
+    <string name="settings_clear_history_cancel">Annuler</string>
+    <string name="settings_clear_history_cat_chat_logs">Journaux de chat et MI</string>
+    <string name="settings_clear_history_cat_linden_tx">Historique des transactions Linden</string>
+    <string name="settings_clear_history_cat_saved_passwords">Mots de passe enregistrés</string>
+    <string name="settings_clear_history_cat_search_index">Index de recherche système</string>
+    <string name="settings_clear_history_cat_teleports">Historique de téléportation</string>
+    <string name="settings_clear_history_cat_web_cookies">Cookies Web et médias</string>
+    <string name="settings_clear_history_clearing">Suppression…</string>
+    <string name="settings_clear_history_close_cd">Fermer Effacer l\'historique</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">Effacer %1$d catégorie</item>
+        <item quantity="many">Effacer %1$d catégories</item>
+        <item quantity="other">Effacer %1$d catégories</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Effacer la sélection</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d compte</item>
+        <item quantity="many">%1$,d comptes</item>
+        <item quantity="other">%1$,d comptes</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d entrée</item>
+        <item quantity="many">%1$,d entrées</item>
+        <item quantity="other">%1$,d entrées</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d élément</item>
+        <item quantity="many">%1$,d éléments</item>
+        <item quantity="other">%1$,d éléments</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d lieu</item>
+        <item quantity="many">%1$,d lieux</item>
+        <item quantity="other">%1$,d lieux</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d ligne</item>
+        <item quantity="many">%1$,d lignes</item>
+        <item quantity="other">%1$,d lignes</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Grille active (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Toutes les grilles</string>
+    <string name="settings_clear_history_sheet_subtitle">Les caches de textures et maillages 3D restent intacts.</string>
+    <string name="settings_clear_history_sub_active_account">Compte actif</string>
+    <string name="settings_clear_history_sub_saved_passwords">Toutes les grilles · décoché par défaut</string>
+    <string name="settings_clear_history_sub_web_cookies">Navigateur et médias de parcelle</string>
+    <string name="settings_clear_history_summary">Effacez sélectivement les téléportations, l\'index de recherche, les journaux de chat, les cookies ou les mots de passe enregistrés sans vider les caches 3D.</string>
+    <string name="settings_clear_history_summary_done">Effacé : %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Effacer l\'historique</string>
     <string name="settings_compact_density_summary_off">Espacement par défaut de la mise en page — activer pour des marges et listes plus compactes sur toutes les mises en page</string>
     <string name="settings_compact_density_summary_on">Activé — marges et espacements de listes plus compacts sur toutes les mises en page tout en gardant des cibles tactiles de 48dp</string>
     <string name="settings_compact_density_title">Mode densité compacte</string>
@@ -2200,13 +2250,26 @@
     <string name="settings_music_beat_haptics_summary_off">Désactivée — la musique de parcelle ne déclenche pas de vibrations rythmiques</string>
     <string name="settings_music_beat_haptics_summary_on">Activée — les basses du flux musical de parcelle vibrent au premier plan sur téléphone ou manette</string>
     <string name="settings_music_beat_haptics_title">Haptique musicale réactive au rythme</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Barre compacte définie sur %1$d emplacement</item>
+        <item quantity="many">Barre compacte définie sur %1$d emplacements</item>
+        <item quantity="other">Barre compacte définie sur %1$d emplacements</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">%1$s masqué de la navigation</string>
     <string name="settings_nav_layout_announce_moved">%1$s déplacé à la position %2$d</string>
     <string name="settings_nav_layout_announce_preset">Préréglage de disposition de navigation %1$s appliqué</string>
+    <string name="settings_nav_layout_announce_reset_restored">Disposition de navigation précédente restaurée</string>
     <string name="settings_nav_layout_announce_shown">%1$s affiché dans la navigation</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Échange annulé pour %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Sélectionnez une autre destination à échanger avec %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s et %2$s échangés</string>
+    <string name="settings_nav_layout_compact_preview_title">Aperçu de la barre compacte</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d emplacement</item>
+        <item quantity="many">%1$d emplacements</item>
+        <item quantity="other">%1$d emplacements</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Emplacements de la barre compacte</string>
     <string name="settings_nav_layout_description">Réorganisez, échangez ou masquez les destinations de navigation. Monde 3D et Plus (Paramètres) restent accessibles pour la récupération.</string>
     <string name="settings_nav_layout_destinations_title">Destinations</string>
     <string name="settings_nav_layout_hide_cd">Masquer %1$s</string>
@@ -2233,6 +2296,7 @@
     <string name="settings_nav_layout_status_hidden">Masqué</string>
     <string name="settings_nav_layout_status_protected">Requis · toujours accessible</string>
     <string name="settings_nav_layout_status_rail_only">Rail large et débordement</string>
+    <string name="settings_nav_layout_status_swap_source">Sélectionné pour échanger · choisissez une autre destination</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annuler l\'échange pour %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Échanger %1$s avec %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Échanger %1$s avec une autre destination</string>
@@ -2840,7 +2904,7 @@
     <string name="settings_search_keywords_maturity">maturité classification général modéré adulte compte téléportation âge</string>
     <string name="settings_search_keywords_navigation_layout">navigation onglets barre réorganiser échanger masquer disposition préréglage compact rail</string>
     <string name="settings_search_keywords_notifications">notifications alertes messages groupe voix bulles son radar canaux</string>
-    <string name="settings_search_keywords_security">sécurité biométrie empreinte paiement déverrouiller compte</string>
+    <string name="settings_search_keywords_security">sécurité biométrie empreinte paiement déverrouiller compte confidentialité effacer historique cookies journaux</string>
     <string name="settings_search_placeholder">Rechercher des paramètres (ex. Maturité, Notifications, RLVa)</string>
     <string name="settings_search_reset_action">Réinitialiser la recherche</string>
     <string name="settings_security_biometric_account_summary_off">Désactivé — les comptes enregistrés se préremplissent et basculent sans confirmation biométrique</string>

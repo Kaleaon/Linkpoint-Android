@@ -892,6 +892,7 @@ internal fun Main(
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
     // pose, flight state, HUD layout, and open tools survive backend switches.
+    val camHudBridge = remember(host) { DesktopCameraHudOverlayBridge() }
     val worldViewport =
         remember(host, worldViewportOverride) {
             movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
@@ -957,6 +958,7 @@ internal fun Main(
                         hasDesktopTaskbar = !isZen && desktopTaskbarActive,
                         onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
                         onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
+                        desktopCameraHudOverlayBridge = camHudBridge,
                     )
                 }
             }
@@ -1307,6 +1309,7 @@ internal fun Main(
                                     } else {
                                         null
                                     },
+                                    desktopCameraHudOverlay = { HoistedDesktopCameraHudOverlay(camHudBridge) },
                                     onDesktopFloaterFocusChanged = { focused ->
                                         desktopFloaterFocused = focused
                                     },

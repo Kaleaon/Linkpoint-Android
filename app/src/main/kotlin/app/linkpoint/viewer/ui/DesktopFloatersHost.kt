@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -222,6 +223,7 @@ internal fun DesktopFloatersHost(
     activeModalTitle: String? = null,
     onDismissModal: (() -> Unit)? = null,
     modalContent: (@Composable () -> Unit)? = null,
+    desktopCameraHudOverlay: (@Composable BoxScope.() -> Unit)? = null,
     panelContentOverride: (@Composable (String) -> Unit)? = null,
     onDesktopFloaterFocusChanged: ((Boolean) -> Unit)? = null,
     onDesktopModalOverlayOpenChanged: ((Boolean) -> Unit)? = null,
@@ -612,6 +614,20 @@ internal fun DesktopFloatersHost(
                             .onFailure { if (it is CancellationException) throw it }
                     }
                 }
+            }
+        }
+
+        if (!layoutState.zen && desktopCameraHudOverlay != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(remainingSafeAreaInsets)
+                    .padding(shellOverlayInsets)
+                    .consumeWindowInsets(shellOverlayWindowInsets)
+                    .consumeWindowInsets(safeAreaInsets)
+                    .testTag("desktop_camera_hud_overlay"),
+            ) {
+                desktopCameraHudOverlay()
             }
         }
 
