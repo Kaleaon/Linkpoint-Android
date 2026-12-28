@@ -17,6 +17,7 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
+import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
@@ -316,6 +317,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
                     animeshCullRadiusLookup = refreshAnimeshCullRadii(),
                     deviceTier = deviceTier,
+                    secondaryVisibility = secondaryPassVisibility,
                 )
             }
             ownerTransformCache.beginFrame()
@@ -397,6 +399,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                     maxSkinD2 = maxSkinD2,
                                     maxGpuSkinD2 = maxGpuSkinD2,
                                     cullRadius = drawnBoundRadius(d, isAvatarOrAnimesh = true).coerceAtLeast(1.0f),
+                                    isSelf = d.ownerAvatarLocalId == ownLocalId,
                                 )
                                 if (d.appliedPoseRevision != prevPoseRev) {
                                     markProjectorShadowDirtyIfInFrustum(
@@ -503,6 +506,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                             ) ?: continue
                             val owner = ownerEntry.avatar ?: continue
                             val prevPoseRev = d.appliedPoseRevision
+                            val avatarCullRadius = conservativeAvatarCullRadius(owner.scale.z)
                             if (d.isRiggedAttachment && d.riggedSkin != null) {
                                 reskinRiggedIfWithinDistance(
                                     ownerLocalId = owner.localId,
@@ -511,7 +515,8 @@ internal class WorldRendererAvatarEffectsDelegate(
                                     d = d,
                                     maxSkinD2 = maxSkinD2,
                                     maxGpuSkinD2 = maxGpuSkinD2,
-                                    cullRadius = conservativeAvatarCullRadius(owner.scale.z),
+                                    cullRadius = avatarCullRadius,
+                                    isSelf = owner.localId == ownLocalId,
                                 )
                             }
                             if (d.appliedPoseRevision != prevPoseRev) {
@@ -519,7 +524,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                     ownerEntry.worldPos.x,
                                     ownerEntry.worldPos.y,
                                     ownerEntry.worldPos.z,
-                                    2.5f,
+                                    maxOf(2.5f, avatarCullRadius),
                                     isAvatar = true,
                                 )
                             }
@@ -751,7 +756,7 @@ internal class WorldRendererAvatarEffectsDelegate(
         }
     }
 
-    /** Distance- and frustum-gated per-frame reskin dispatch shared by rigged attachments and Animesh objects. */
+    /** Distance- and visibility-gated per-frame reskin dispatch shared by rigged attachments and Animesh objects. */
     private fun reskinRiggedIfWithinDistance(
         ownerLocalId: Long,
         isAnimesh: Boolean,
@@ -760,6 +765,7 @@ internal class WorldRendererAvatarEffectsDelegate(
         maxSkinD2: Float,
         maxGpuSkinD2: Float,
         cullRadius: Float = 2.5f,
+        isSelf: Boolean = false,
     ) {
         with(host) {
             val skin = d.riggedSkin ?: return
@@ -768,7 +774,15 @@ internal class WorldRendererAvatarEffectsDelegate(
             val dz = worldPos.z - camPos[2]
             val limitD2 = avatarReskinMaxDistanceSq(d.isGpuSkinned, maxSkinD2, maxGpuSkinD2)
             if (dx * dx + dy * dy + dz * dz <= limitD2 &&
-                shouldReskinRiggedInFrustum(frustumCuller, worldPos.x, worldPos.y, worldPos.z, cullRadius)
+                shouldReskinRiggedInFrustum(
+                    frustumCuller = frustumCuller,
+                    cx = worldPos.x,
+                    cy = worldPos.y,
+                    cz = worldPos.z,
+                    radius = cullRadius,
+                    isSelf = isSelf,
+                    secondaryVisibility = secondaryPassVisibility,
+                )
             ) {
                 avatarRenderer.reskinRiggedIfNeeded(ownerLocalId, isAnimesh, skin, d.cpuSkinningFaces, d, rm)
             }
@@ -1837,9 +1851,11 @@ internal class WorldRendererAvatarEffectsDelegate(
 internal fun conservativeAvatarCullRadius(avatarScaleZ: Float): Float = (avatarScaleZ.coerceIn(0.8f, 4.0f) * 1.25f).coerceAtLeast(1.8f)
 
 /**
- * Frustum visibility gate for rigged attachment and Animesh reskinning. Applies uniformly to
- * both self and remote attachments (while [SharedAvatarPoseCoordinator] keeps the self avatar's
- * skeletal pose live for camera tracking and IK).
+ * Visibility gate for rigged attachment and Animesh reskinning.
+ *
+ * Self-avatar attachments are exempt from main-frustum culling so shadows and reflections stay
+ * synchronized with the live self pose. Remote attachments and Animesh are admitted when they
+ * intersect the main camera frustum or any active secondary-pass visibility volume.
  */
 internal fun shouldReskinRiggedInFrustum(
     frustumCuller: FrustumCuller?,
@@ -1847,7 +1863,13 @@ internal fun shouldReskinRiggedInFrustum(
     cy: Float,
     cz: Float,
     radius: Float,
-): Boolean = frustumCuller == null || frustumCuller.intersectsSphere(cx, cy, cz, radius)
+    isSelf: Boolean = false,
+    secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
+): Boolean {
+    if (isSelf) return true
+    if (frustumCuller == null || frustumCuller.intersectsSphere(cx, cy, cz, radius)) return true
+    return secondaryVisibility != null && secondaryVisibility.intersectsAny(cx, cy, cz, radius)
+}
 
 internal class ResolvedGpuRiggedMesh<F>(
     val faces: List<F>,
