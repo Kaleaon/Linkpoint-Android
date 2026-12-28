@@ -2698,6 +2698,23 @@
         <item quantity="one">Met in %1$s · %2$d time</item>
         <item quantity="other">Met in %1$s · %2$d times</item>
     </plurals>
+    <string name="social_voice_mic_agc_helper_note">AGC is enabled and may auto-adjust levels. Turn off AGC in Audio Processing for fixed manual gain.</string>
+    <string name="social_voice_mic_check_start">Start Mic Check</string>
+    <string name="social_voice_mic_check_stop">Stop Mic Check</string>
+    <string name="social_voice_mic_gain_helper_note">Manual gain applies immediately without dropping voice</string>
+    <string name="social_voice_mic_gain_label">Microphone Gain</string>
+    <string name="social_voice_mic_input_level_label">Input Level</string>
+    <string name="social_voice_mic_input_title">Microphone Input</string>
+    <string name="social_voice_mic_meter_caption_active">Active · Speak to test before unmuting</string>
+    <string name="social_voice_mic_meter_caption_clipping">Clipping · Lower Microphone Gain to avoid distortion</string>
+    <string name="social_voice_mic_meter_caption_live">Live · Monitoring active microphone input</string>
+    <string name="social_voice_mic_meter_caption_paused">Paused · Tap Start Mic Check to test input</string>
+    <string name="social_voice_mic_meter_caption_permission">Microphone permission required · Tap Start Mic Check to allow</string>
+    <string name="social_voice_mic_meter_cd">Microphone input level</string>
+    <string name="social_voice_mic_meter_state_active">Active, %1$d%%</string>
+    <string name="social_voice_mic_meter_state_clipping">Clipping, %1$d%%</string>
+    <string name="social_voice_mic_meter_state_idle">Idle</string>
+    <string name="social_voice_mic_meter_state_permission">Microphone permission required</string>
     <string name="sound_notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Radar Presence</string>
     <string name="sound_spoken_readout_channel_group_chat">Group &amp; Conference</string>
