@@ -8,6 +8,7 @@ import app.linkpoint.core.clearLocalMeshes
 import app.linkpoint.core.reloadLocalMesh
 import app.linkpoint.core.removeLocalMesh
 import app.linkpoint.core.rezLocalMeshPlaceholder
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.LocalMeshBudgetExceededException
 import app.linkpoint.core.scene.LocalMeshEntry
 import app.linkpoint.core.scene.LocalMeshObjectRestore
@@ -52,7 +53,12 @@ class ViewerHostLocalMeshController(
         MeshUploadEncoder.validateModelGeometry(parsed, label = displayName)
         val options = buildUploadOptions(parsed, customLodSources)
         val encoded = MeshUploadEncoder.encodeMultiLodPackage(parsed, options)
-        val decodedLods = MeshUploadEncoder.decodeAllLods(encoded.llMeshBytes)
+        val maxInflatedBytes = AssetStreamingTier.fromDeviceTier(host.deviceTier).meshMaxInflatedBytes
+        val decodedLods = MeshUploadEncoder.decodeAllLods(
+            llMeshBytes = encoded.llMeshBytes,
+            maxInflatedBytes = maxInflatedBytes,
+            maxTotalDecodedBytes = activeMaxBytes,
+        )
         val lodTriCounts = mapOf(
             MeshLodTier.HIGH to encoded.highTriangles,
             MeshLodTier.MEDIUM to encoded.mediumTriangles,

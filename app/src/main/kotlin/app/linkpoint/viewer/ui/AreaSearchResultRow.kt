@@ -48,6 +48,7 @@ import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
@@ -326,6 +327,8 @@ internal fun AreaSearchInlineInspectContent(
     onFocusTarget: (CameraFocusTarget) -> Unit,
     onBackToNearby: () -> Unit,
     onRequestBuy: (AreaSearchItem) -> Unit,
+    canShowNames: Boolean = true,
+    residentFallback: String = "",
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -400,11 +403,30 @@ internal fun AreaSearchInlineInspectContent(
         if (groupId != null) session.requestGroupNames(listOf(groupId))
     }
 
-    val ownerName = resolveObjectOwnerName(obj, props, knownNames)
-    val creatorName = creatorId?.let { id -> knownNames[id]?.takeIf { it.isNotBlank() } } ?: "—"
-    val groupName = groupId?.let { id -> knownGroupNames[id]?.takeIf { it.isNotBlank() } }
-    val inspectDisplayName = resolveObjectDisplayName(obj, props, knownNames)
+    val effectiveResidentFallback = residentFallback.ifBlank { stringResource(R.string.notif_fallback_resident) }
     val isInspectSelfAvatar = inspectHit.isAvatar && targetId == session.selfId
+    val isOwnerSelf = ownerId != null && ownerId == session.selfId
+    val isCreatorSelf = creatorId != null && creatorId == session.selfId
+    val rawOwnerName = resolveObjectOwnerName(obj, props, knownNames)
+    val ownerName = if (canShowNames || isOwnerSelf) {
+        rawOwnerName
+    } else {
+        effectiveResidentFallback
+    }
+    val rawCreatorName = creatorId?.let { id -> knownNames[id]?.takeIf { it.isNotBlank() } }
+    val creatorName = if (canShowNames || isCreatorSelf) {
+        rawCreatorName ?: "—"
+    } else if (creatorId != null) {
+        effectiveResidentFallback
+    } else {
+        "—"
+    }
+    val groupName = groupId?.let { id -> knownGroupNames[id]?.takeIf { it.isNotBlank() } }
+    val inspectDisplayName = if (inspectHit.isAvatar && !isInspectSelfAvatar && !canShowNames) {
+        effectiveResidentFallback
+    } else {
+        resolveObjectDisplayName(obj, props, knownNames)
+    }
     val primCount = remember(obj.localId, liveObj) {
         if (liveObj.isAvatar) 0 else session.scene.linksetMembers(liveObj).size.coerceAtLeast(1)
     }
@@ -644,9 +666,43 @@ internal fun AreaSearchResultRow(
     onInspect: (() -> Unit)? = null,
     onTake: (() -> Unit)? = null,
     onDerez: (() -> Unit)? = null,
+    canShowNames: Boolean = true,
+    canShowLocation: Boolean = true,
+    selfId: UUID? = null,
+    residentFallback: String = "",
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
+    val effectiveResidentFallback = residentFallback.ifBlank { stringResource(R.string.notif_fallback_resident) }
+    val isSelfAvatar = item.isAvatar && selfId != null && item.fullId == selfId
+    val isOwnerSelf = !item.isAvatar && selfId != null && item.ownerId == selfId
+    val displayName = if (item.isAvatar && !isSelfAvatar && !canShowNames) {
+        effectiveResidentFallback
+    } else {
+        item.name
+    }
+    val displayOwnerName = item.ownerName?.let { rawOwner ->
+        PrivacyShieldPolicy.redactName(
+            rawName = rawOwner,
+            hideNames = !canShowNames && !isOwnerSelf,
+            fallback = effectiveResidentFallback,
+        )
+    }
+    val displayCreatorName = item.creatorName?.let { rawCreator ->
+        PrivacyShieldPolicy.redactName(
+            rawName = rawCreator,
+            hideNames = !canShowNames,
+            fallback = effectiveResidentFallback,
+        )
+    }
+    val spatialSummary = PrivacyShieldPolicy.redactSpatialSummary(
+        rawSummary = formatAreaSearchSpatialSummary(
+            bearingDegrees = item.bearingDegrees,
+            altitudeDeltaMeters = item.altitudeDeltaMeters,
+            worldPos = item.worldPos,
+        ),
+        hideLocation = !canShowLocation,
+    )
     val inspectAction = if (!item.isAvatar) onInspect else null
     val hasOverflowActions = onOpenProfile != null || onPay != null
     val focusLabel = stringResource(R.string.world_area_search_action_focus)
@@ -685,7 +741,7 @@ internal fun AreaSearchResultRow(
         stringResource(R.string.world_area_search_land_impact_short, li)
     }
     val groupTagLabel = item.groupName?.let { stringResource(R.string.world_area_search_tag_group, it) }
-    val creatorTagLabel = item.creatorName?.let { stringResource(R.string.social_info_by_sender, it) }
+    val creatorTagLabel = displayCreatorName?.let { stringResource(R.string.social_info_by_sender, it) }
     val leadingIcon = when {
         item.isAvatar -> LinkpointIcons.Avatar.ResidentRound
         item.isLight -> Icons.Filled.Lightbulb
@@ -742,7 +798,7 @@ internal fun AreaSearchResultRow(
                                 .semantics {
                                     contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
                                         selectActionLabel,
-                                        item.name,
+                                        displayName,
                                     )
                                 }
                                 .testTag("area_search_select_checkbox_${item.localId}"),
@@ -774,25 +830,27 @@ internal fun AreaSearchResultRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
-                            text = item.name,
+                            text = displayName,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        ThemedStatusBadge(
-                            label = LocaleFormatters.formatMeters(item.distanceMeters),
-                            tone = if (isBeaconActive) StatusBadgeTone.PRIMARY else StatusBadgeTone.NEUTRAL,
-                            modifier = Modifier.testTag("area_search_distance_${item.localId}"),
-                        )
+                        if (canShowLocation) {
+                            ThemedStatusBadge(
+                                label = LocaleFormatters.formatMeters(item.distanceMeters),
+                                tone = if (isBeaconActive) StatusBadgeTone.PRIMARY else StatusBadgeTone.NEUTRAL,
+                                modifier = Modifier.testTag("area_search_distance_${item.localId}"),
+                            )
+                        }
                     }
 
                     val subtitleParts = buildList {
                         if (item.isAvatar) {
                             add(avatarTagLabel)
                         } else {
-                            item.ownerName?.let { add(it) }
+                            displayOwnerName?.let { add(it) }
                             primLabel?.let { add(it) }
                             landImpactLabel?.let { add(it) }
                             if (item.isAttachment) add(attachmentTagLabel)
@@ -815,15 +873,13 @@ internal fun AreaSearchResultRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        ThemedStatusBadge(
-                            label = formatAreaSearchSpatialSummary(
-                                bearingDegrees = item.bearingDegrees,
-                                altitudeDeltaMeters = item.altitudeDeltaMeters,
-                                worldPos = item.worldPos,
-                            ),
-                            tone = StatusBadgeTone.NEUTRAL,
-                            modifier = Modifier.testTag("area_search_spatial_${item.localId}"),
-                        )
+                        spatialSummary?.let { summary ->
+                            ThemedStatusBadge(
+                                label = summary,
+                                tone = StatusBadgeTone.NEUTRAL,
+                                modifier = Modifier.testTag("area_search_spatial_${item.localId}"),
+                            )
+                        }
                         if (item.isScripted) {
                             ThemedStatusBadge(
                                 label = scriptedTagLabel,
@@ -895,7 +951,7 @@ internal fun AreaSearchResultRow(
                         ThemedEntityIconButton(
                             icon = LinkpointIcons.Action.MoreVertical,
                             actionLabel = moreLabel,
-                            entityName = item.name,
+                            entityName = displayName,
                             tint = cs.onSurfaceVariant,
                             onClick = { menuExpanded = true },
                             modifier = Modifier.testTag("area_search_more_${item.localId}"),
@@ -952,7 +1008,7 @@ internal fun AreaSearchResultRow(
                     ThemedChip(
                         label = touchLabel,
                         icon = LinkpointIcons.Action.TouchInteract,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, item.name),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, displayName),
                         onClick = onTouch,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -965,7 +1021,7 @@ internal fun AreaSearchResultRow(
                         icon = LinkpointIcons.Avatar.SitTarget,
                         active = true,
                         accent = cs.tertiary,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(standLabel, item.name),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(standLabel, displayName),
                         onClick = onStand,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -975,7 +1031,7 @@ internal fun AreaSearchResultRow(
                     ThemedChip(
                         label = sitLabel,
                         icon = LinkpointIcons.Avatar.SitTarget,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(sitLabel, item.name),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(sitLabel, displayName),
                         onClick = onSit,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -987,7 +1043,7 @@ internal fun AreaSearchResultRow(
                         label = inspectLabel,
                         icon = LinkpointIcons.Action.Search,
                         accent = cs.primary,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(inspectLabel, item.name),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(inspectLabel, displayName),
                         onClick = inspectAction,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1000,7 +1056,7 @@ internal fun AreaSearchResultRow(
                     active = isBeaconActive,
                     checked = isBeaconActive,
                     accent = cs.primary,
-                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(trackLabel, item.name),
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(trackLabel, displayName),
                     onClick = onToggleBeacon,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1009,7 +1065,7 @@ internal fun AreaSearchResultRow(
                 ThemedChip(
                     label = focusLabel,
                     icon = LinkpointIcons.World.FocusCamera,
-                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(focusLabel, item.name),
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(focusLabel, displayName),
                     onClick = onFocus,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 )
@@ -1017,7 +1073,7 @@ internal fun AreaSearchResultRow(
                     ThemedChip(
                         label = teleportLabel,
                         icon = LinkpointIcons.World.LocationPlace,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(teleportLabel, item.name),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(teleportLabel, displayName),
                         onClick = onTeleport,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1036,7 +1092,7 @@ internal fun AreaSearchResultRow(
                         enabled = buyEnabled,
                         stateDescription = if (buyEnabled) null else buyUnavailableLabel,
                         accent = cs.tertiary,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(buyLabel, item.name),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(buyLabel, displayName),
                         onClick = { if (buyEnabled) onBuy() },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1047,7 +1103,7 @@ internal fun AreaSearchResultRow(
                     ThemedChip(
                         label = takeLabel,
                         icon = LinkpointIcons.Inventory.Object,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(takeLabel, item.name),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(takeLabel, displayName),
                         onClick = onTake,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1059,7 +1115,7 @@ internal fun AreaSearchResultRow(
                         label = derezLabel,
                         icon = LinkpointIcons.Action.Trash,
                         accent = cs.error,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(derezLabel, item.name),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(derezLabel, displayName),
                         onClick = onDerez,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)

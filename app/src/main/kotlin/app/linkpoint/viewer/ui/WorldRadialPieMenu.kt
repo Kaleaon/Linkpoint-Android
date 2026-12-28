@@ -1497,7 +1497,7 @@ internal fun WorldRadialPieMenuContent(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                        .padding(LocalLinkpointDensity.current.compactSpacing),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

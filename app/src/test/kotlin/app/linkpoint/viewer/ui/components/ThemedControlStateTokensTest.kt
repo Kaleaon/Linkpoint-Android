@@ -1497,7 +1497,7 @@ class ThemedControlStateTokensTest {
                         }
 
                         if (highContrast) {
-                            val borderColor = hudChipBorderColor(
+                            val borderColors = hudChipBorderColors(
                                 active = active,
                                 accent = cs.primary,
                                 navChrome = layout.navChrome,
@@ -1505,9 +1505,25 @@ class ThemedControlStateTokensTest {
                                 extra = lp,
                                 highContrast = true,
                             )
-                            val borderRatio = ColorContrast.contrastRatio(borderColor, baseBg)
-                            if (borderRatio < enabledBorderFloor) {
-                                failures += "$ctx active=$active hudChipBorderColor contrast ${"%.2f".format(borderRatio)}:1 < $enabledBorderFloor"
+                            val separator = borderColors.separatorColor
+                            if (separator != null) {
+                                val sepVsBg = ColorContrast.contrastRatio(separator, baseBg)
+                                val outerVsBackdrop = ColorContrast.contrastRatio(borderColors.borderColor, cs.background)
+                                val outerVsSep = ColorContrast.contrastRatio(borderColors.borderColor, separator)
+                                if (sepVsBg < enabledBorderFloor) {
+                                    failures += "$ctx active=$active hudChipBorderColors separator vs baseBg ${"%.2f".format(sepVsBg)}:1 < $enabledBorderFloor"
+                                }
+                                if (outerVsBackdrop < enabledBorderFloor) {
+                                    failures += "$ctx active=$active hudChipBorderColors outer vs backdrop ${"%.2f".format(outerVsBackdrop)}:1 < $enabledBorderFloor"
+                                }
+                                if (outerVsSep < enabledBorderFloor) {
+                                    failures += "$ctx active=$active hudChipBorderColors outer vs separator ${"%.2f".format(outerVsSep)}:1 < $enabledBorderFloor"
+                                }
+                            } else {
+                                val borderRatio = ColorContrast.contrastRatio(borderColors.borderColor, baseBg)
+                                if (borderRatio < enabledBorderFloor) {
+                                    failures += "$ctx active=$active hudChipBorderColor contrast ${"%.2f".format(borderRatio)}:1 < $enabledBorderFloor"
+                                }
                             }
                         }
 

@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +61,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -251,6 +249,29 @@ internal fun resolveParcelAudioBarCornerRadius(
     0.dp
 }
 
+/** Resolves the outer perimeter border for [ParcelAudioBar], omitting double borders when framed or frosted. */
+internal fun resolveParcelAudioBarSurfaceBorder(
+    look: ResolvedLook,
+    layout: LayoutPack,
+    floatingOverlay: Boolean,
+    frostedActive: Boolean,
+): BorderStroke? = when {
+    frostedActive ||
+        look.toolPanelChrome.frameOwnsOuterBorder ||
+        look.retroControlBevel.enabled ||
+        LookResolver.isSharpBevel(layout) -> null
+
+    floatingOverlay -> look.viewportOverlayBorder
+
+    else -> look.panelBorder
+}
+
+/** Omits the bottom divider when [ParcelAudioBar] floats as a rounded pill. */
+internal fun shouldShowParcelAudioBarBottomDivider(
+    floatingOverlay: Boolean,
+    barCornerRadius: Dp,
+): Boolean = !(floatingOverlay && barCornerRadius > 0.dp)
+
 /**
  * Persistent, pack-tokenized parcel music bar mounted in the authenticated shell chrome.
  *
@@ -341,16 +362,12 @@ fun ParcelAudioBarContent(
         surfaceTreatment = look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )
-    val barTonalElevation = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled) {
-        0.dp
-    } else {
-        resolveShellChromeElevation(
-            shadowPolicy = look.shadowPolicy,
-            cardElevation = look.cardTonalElevation,
-            surfaceTreatment = look.surfaceTreatment,
-            glassEnabled = glassEnabled,
-        )
-    }
+    val barTonalElevation = resolveShellChromeElevation(
+        shadowPolicy = look.shadowPolicy,
+        cardElevation = look.cardTonalElevation,
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val minTouchTarget = densityTokens.minTouchTarget
     val minRowHeight = packGeometry.toolbarHeightDp.dp.coerceAtLeast(minTouchTarget)
     val horizontalPadding = (densityTokens.controlHorizontalPadding * 0.5f).coerceIn(6.dp, 12.dp)
@@ -538,6 +555,13 @@ fun ParcelAudioBarContent(
         )
     }
 
+    val surfaceBorder = resolveParcelAudioBarSurfaceBorder(
+        look = look,
+        layout = layout,
+        floatingOverlay = floatingOverlay,
+        frostedActive = frostedBarSpec != null,
+    )
+
     ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
@@ -546,6 +570,7 @@ fun ParcelAudioBarContent(
             .testTag("parcel_audio_bar"),
         shape = barShape,
         containerColor = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
+        border = surfaceBorder,
         useDefaultBorder = false,
         tonalElevation = barTonalElevation,
         shadowElevation = barElevation,
@@ -569,7 +594,7 @@ fun ParcelAudioBarContent(
                 ) {
                     if (!compact) {
                         Icon(
-                            imageVector = Icons.Filled.MusicNote,
+                            imageVector = LinkpointIcons.Media.AudioStream,
                             contentDescription = null,
                             tint = if (badge == ParcelAudioBadge.LIVE) {
                                 frostedBarSpec?.liveIconColor ?: cs.primary
@@ -664,7 +689,11 @@ fun ParcelAudioBarContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = horizontalPadding, end = horizontalPadding + 4.dp, bottom = verticalPadding),
+                            .padding(
+                                start = horizontalPadding,
+                                end = horizontalPadding + LocalLinkpointDensity.current.microSpacing,
+                                bottom = verticalPadding,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                     ) {
@@ -747,7 +776,12 @@ fun ParcelAudioBarContent(
                     }
                 }
 
-                ThemedHorizontalDivider(thickness = ruleWidth)
+                if (shouldShowParcelAudioBarBottomDivider(floatingOverlay = floatingOverlay, barCornerRadius = barCornerRadius)) {
+                    ThemedHorizontalDivider(
+                        thickness = ruleWidth,
+                        modifier = Modifier.testTag("parcel_audio_bar_divider"),
+                    )
+                }
             }
         }
     }
@@ -891,7 +925,7 @@ private fun ParcelAudioBeatHapticsToggleButton(
     val cs = MaterialTheme.colorScheme
     ParcelAudioToggleButton(
         checked = enabled,
-        icon = Icons.Filled.Vibration,
+        icon = LinkpointIcons.Media.AudioEqualizer,
         containerColor = if (enabled) cs.primaryContainer else cs.surfaceContainerHigh,
         borderColor = if (enabled) cs.primary else cs.outlineVariant,
         iconTint = if (enabled) cs.onPrimaryContainer else cs.onSurfaceVariant,
