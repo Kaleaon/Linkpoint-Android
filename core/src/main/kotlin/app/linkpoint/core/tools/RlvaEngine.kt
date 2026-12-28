@@ -11,7 +11,6 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
-import kotlin.math.floor
 
 /**
  * Firestorm-compatible **RLVa (RestrainedLove Viewer API)** command parser and restriction
@@ -36,7 +35,7 @@ class RlvaEngine(
     private val resolvedThisFolderLocks = ConcurrentHashMap<ResolvedThisLockKey, MutableSet<String>>()
     private val objectNames = ConcurrentHashMap<UUID, String>()
     private val objectOwners = ConcurrentHashMap<UUID, UUID>()
-    private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaVisionSphereState>()
+    private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaObjectSphereState>()
     private val debugSettingObjects: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
     private val standOrigin = AtomicReference<RlvaStandOrigin?>(null)
     private val auditLogLock = Any()
@@ -192,17 +191,7 @@ class RlvaEngine(
                     } else {
                         val removedKeys = store.clearMatchingAndCollect(objectId) { it.contains(filter, ignoreCase = true) }
                         clearResolvedThisLocksMatching(objectId, filter, removedKeys)
-                        // Only clear sphere parameters when the filter matches the actual restriction key.
-                        if ("setsphere".contains(filter, ignoreCase = true)) {
-                            val _ = sphereParamsByObject.remove(objectId)
-                        } else if (removedKeys.isNotEmpty()) {
-                            for (key in removedKeys) {
-                                val removedBehaviour = key.substringBefore(':')
-                                if (isSphereParamBehaviour(removedBehaviour)) {
-                                    resetSphereParam(objectId, removedBehaviour)
-                                }
-                            }
-                        }
+                        handleFilteredSphereClear(store, sphereParamsByObject, objectId, removedKeys)
                         if (objectId in debugSettingObjects && (
                                 "setdebug".contains(filter, ignoreCase = true) ||
                                     RlvaDebugSettingAllowlist.ALLOWED_KEYS.any { "setdebug_$it".contains(filter, ignoreCase = true) }
@@ -264,27 +253,22 @@ class RlvaEngine(
                 }
 
                 "tpto" -> {
-                    if (param.equals("force", ignoreCase = true) && option.isNotEmpty()) {
-                        val coordPart = option.substringBefore(';').trim()
-                        val rawParts = coordPart.split('/')
-                        if (rawParts.size == 3) {
-                            val globalX = rawParts[0].trim().toDoubleOrNull()
-                            val globalY = rawParts[1].trim().toDoubleOrNull()
-                            val globalZ = rawParts[2].trim().toDoubleOrNull()
-                            if (
-                                globalX != null && globalY != null && globalZ != null &&
-                                globalX.isFinite() && globalY.isFinite() && globalZ.isFinite() &&
-                                globalX >= 0.0 && globalY >= 0.0 && globalZ >= 0.0
-                            ) {
-                                val regionX = floor(globalX / 256.0).toLong() * 256L
-                                val regionY = floor(globalY / 256.0).toLong() * 256L
-                                val regionHandle = (regionX shl 32) or (regionY and 0xFFFFFFFFL)
-                                val localX = (globalX % 256.0).toFloat().coerceIn(0f, 256f)
-                                val localY = (globalY % 256.0).toFloat().coerceIn(0f, 256f)
-                                val localZ = globalZ.toFloat().coerceIn(0f, 4096f)
-                                effects += RlvaEffect.ForceTeleport(regionHandle, localX, localY, localZ, sourceObjectId = objectId)
-                            }
-                        }
+                    val tpEffect = parseForceTeleportEffect(objectId, option, param)
+                    if (tpEffect != null) {
+                        effects += tpEffect
+                    } else {
+                        appendAuditEntry(
+                            RlvaAuditEntry(
+                                timestampMs = timestampMs,
+                                objectId = objectId,
+                                objectName = resolvedName,
+                                ownerId = resolvedOwner,
+                                rawCommand = "@$token",
+                                category = category,
+                                outcome = RlvaAuditOutcome.UNSUPPORTED,
+                            ),
+                        )
+                        continue
                     }
                 }
 
@@ -545,133 +529,12 @@ class RlvaEngine(
     }
 
     private fun handleSetSphereCommand(objectId: UUID, option: String, param: String) {
-        when (param.lowercase()) {
-            "n", "add" -> {
-                applyRestriction(objectId, "setsphere", "", "n")
-                val cur = sphereParamsByObject[objectId] ?: RlvaVisionSphereState(active = true)
-                var updated = cur.copy(active = true)
-                if (option.isNotEmpty()) {
-                    val rawParts = option.split('/')
-                    when {
-                        rawParts.size >= 2 -> {
-                            val dMin = rawParts[0].trim().toFloatOrNull()?.takeIf { it.isFinite() }
-                            val dMax = rawParts[1].trim().toFloatOrNull()?.takeIf { it.isFinite() }
-                            if (dMin != null && dMax != null) {
-                                val minVal = dMin.coerceAtLeast(0f)
-                                updated = updated.copy(distMinMeters = minVal, distMaxMeters = dMax.coerceAtLeast(minVal))
-                            } else if (dMin != null) {
-                                val minVal = dMin.coerceAtLeast(0f)
-                                updated = updated.copy(distMinMeters = minVal, distMaxMeters = updated.distMaxMeters.coerceAtLeast(minVal))
-                            } else if (dMax != null) {
-                                updated = updated.copy(distMaxMeters = dMax.coerceAtLeast(updated.distMinMeters))
-                            }
-                        }
-
-                        rawParts.size == 1 -> {
-                            val dMax = rawParts[0].trim().toFloatOrNull()?.takeIf { it.isFinite() }
-                            if (dMax != null) {
-                                updated = updated.copy(distMaxMeters = dMax.coerceAtLeast(0.1f))
-                            }
-                        }
-                    }
-                }
-                sphereParamsByObject[objectId] = updated
-            }
-
-            "y", "rem" -> {
-                store.clearRestrictionsMatching(objectId) { it == "setsphere" || it.startsWith("setsphere:") }
-                val _ = sphereParamsByObject.remove(objectId)
-            }
-        }
+        applySetSphereCommand(store, sphereParamsByObject, objectId, option, param)
     }
 
     private fun handleSetSphereParam(objectId: UUID, behaviour: String, option: String, param: String) {
-        when (param.lowercase()) {
-            "y", "rem" -> {
-                val normOption = normalizeOption(option)
-                if (normOption.isEmpty()) {
-                    store.clearMatching(objectId) { it == behaviour || it.startsWith("$behaviour:") }
-                } else {
-                    store.clearMatching(objectId) { it == "$behaviour:$normOption" }
-                }
-                resetSphereParam(objectId, behaviour)
-                return
-            }
-
-            "n", "add" -> {
-                applyRestriction(objectId, behaviour, option, "n")
-            }
-
-            "force" -> Unit
-
-            else -> return
-        }
-        val cur = sphereParamsByObject[objectId] ?: RlvaVisionSphereState(active = true)
-        val updated = when (behaviour) {
-            "setsphere_distmin", "camdrawmin" ->
-                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(distMinMeters = it.coerceAtLeast(0f)) } ?: cur
-
-            "setsphere_distmax", "camdrawmax" ->
-                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(distMaxMeters = it.coerceAtLeast(0f)) } ?: cur
-
-            "setsphere_valuemin", "camdrawalphamin" ->
-                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(valueMin = it.coerceIn(0f, 1f)) } ?: cur
-
-            "setsphere_valuemax", "camdrawalphamax" ->
-                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(valueMax = it.coerceIn(0f, 1f)) } ?: cur
-
-            "setsphere_mode" -> option.toIntOrNull()?.let { cur.copy(mode = it.coerceIn(0, 2)) } ?: cur
-
-            "setsphere_tint", "camdrawcolor" -> {
-                val rgb = option.split('/', ';').mapNotNull { it.trim().toFloatOrNull()?.takeIf { v -> v.isFinite() } }
-                if (rgb.size >= 3) {
-                    cur.copy(
-                        tintRed = rgb[0].coerceIn(0f, 1f),
-                        tintGreen = rgb[1].coerceIn(0f, 1f),
-                        tintBlue = rgb[2].coerceIn(0f, 1f),
-                    )
-                } else {
-                    cur
-                }
-            }
-
-            else -> cur
-        }
-        sphereParamsByObject[objectId] = updated
+        applySetSphereParam(store, sphereParamsByObject, objectId, behaviour, option, param)
     }
-
-    private fun resetSphereParam(objectId: UUID, behaviour: String) {
-        val cur = sphereParamsByObject[objectId] ?: return
-        val defaults = RlvaVisionSphereState(active = cur.active)
-        sphereParamsByObject[objectId] = when (behaviour) {
-            "setsphere_distmin", "camdrawmin" -> cur.copy(distMinMeters = defaults.distMinMeters)
-
-            "setsphere_distmax", "camdrawmax" -> cur.copy(distMaxMeters = defaults.distMaxMeters)
-
-            "setsphere_valuemin", "camdrawalphamin" -> cur.copy(valueMin = defaults.valueMin)
-
-            "setsphere_valuemax", "camdrawalphamax" -> cur.copy(valueMax = defaults.valueMax)
-
-            "setsphere_mode" -> cur.copy(mode = defaults.mode)
-
-            "setsphere_tint", "camdrawcolor" -> cur.copy(
-                tintRed = defaults.tintRed,
-                tintGreen = defaults.tintGreen,
-                tintBlue = defaults.tintBlue,
-            )
-
-            else -> cur
-        }
-    }
-
-    private fun isSphereParamBehaviour(behaviour: String): Boolean = behaviour in RLVA_SPHERE_PARAM_BEHAVIOURS
-
-    private fun isVisionSphereActivationKey(key: String): Boolean = key == "setsphere" ||
-        key.startsWith("camdrawmin:") ||
-        key.startsWith("camdrawmax:") ||
-        key.startsWith("camdrawalphamin:") ||
-        key.startsWith("camdrawalphamax:") ||
-        key.startsWith("camdrawcolor:")
 
     private fun emitThisFolderLockEffect(
         effects: MutableList<RlvaEffect>,
@@ -1498,10 +1361,7 @@ class RlvaEngine(
     /** Current aggregated `@setsphere` / `@camdraw*` vision-sphere state, or [RlvaVisionSphereState.INACTIVE] when disabled/clear. */
     fun visionSphereState(): RlvaVisionSphereState {
         if (!enabled) return RlvaVisionSphereState.INACTIVE
-        val activeConfigs = store.objectIdsHoldingRestrictionMatching { isVisionSphereActivationKey(it) }
-            .sortedBy { it.toString() }
-            .map { objId -> sphereParamsByObject[objId] ?: RlvaVisionSphereState(active = true) }
-        return resolveRlvaVisionSphereState(activeConfigs)
+        return mergeVisionSphereStates(store, sphereParamsByObject)
     }
 
     /** Maximum touch distance in meters (`@fartouch` / `@fartouch:<dist>`), or null if unrestricted. */

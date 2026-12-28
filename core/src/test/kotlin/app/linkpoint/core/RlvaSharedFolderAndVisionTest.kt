@@ -3114,4 +3114,121 @@ class RlvaSharedFolderAndVisionTest {
             }
         }
     }
+
+    @Test
+    fun `filtered clear multi-value sphere releases and multi-object tint mode merges preserve expected state`() {
+        val rlva = RlvaEngine(enabled = true)
+
+        // 1. Filtered @clear matching a substring of "setsphere" must not wipe unrelated @camdraw* sphere params.
+        val camObj = UUID.fromString("00000000-0000-0000-0000-000000000010")
+        val _ = rlva.processCommand(
+            camObj,
+            "CamHud",
+            "@camdrawmin:2.0=n,camdrawmax:8.0=n,camdrawcolor:0.2/0.4/0.6=n",
+        )
+        val _ = rlva.processCommand(camObj, "CamHud", "@clear=s")
+        val afterUnrelatedClear = rlva.visionSphereState()
+        assertTrue(afterUnrelatedClear.active)
+        assertEquals(2.0f, afterUnrelatedClear.distMinMeters, 1e-4f)
+        assertEquals(8.0f, afterUnrelatedClear.distMaxMeters, 1e-4f)
+        assertEquals(0.2f, afterUnrelatedClear.tintRed, 1e-4f)
+        assertEquals(0.4f, afterUnrelatedClear.tintGreen, 1e-4f)
+        assertEquals(0.6f, afterUnrelatedClear.tintBlue, 1e-4f)
+        val _ = rlva.processCommand(camObj, "CamHud", "@clear")
+        assertFalse(rlva.visionSphereState().active)
+
+        // 2. Multi-value sphere param releases recompute remaining values before falling back to defaults.
+        val multiObj = UUID.fromString("00000000-0000-0000-0000-000000000020")
+        val _ = rlva.processCommand(
+            multiObj,
+            "Blindfold",
+            "@setsphere=n,setsphere_distmax:7.0=n,setsphere_distmax:3.0=n,setsphere_distmin:2.0=n,setsphere_distmin:0.5=n,setsphere_valuemin:0.2=n,setsphere_valuemin:0.5=n,setsphere_tint:1/0/0=n,setsphere_tint:0/1/0=n,setsphere_mode:1=n,setsphere_mode:2=n",
+        )
+        val _ = rlva.processCommand(
+            multiObj,
+            "Blindfold",
+            "@setsphere_distmax:3.0=y,setsphere_distmin:0.5=y,setsphere_valuemin:0.5=y,setsphere_tint:0/1/0=y,setsphere_mode:2=y",
+        )
+        val afterSingleRelease = rlva.visionSphereState()
+        assertTrue(afterSingleRelease.active)
+        assertEquals(7.0f, afterSingleRelease.distMaxMeters, 1e-4f)
+        assertEquals(2.0f, afterSingleRelease.distMinMeters, 1e-4f)
+        assertEquals(0.2f, afterSingleRelease.valueMin, 1e-4f)
+        assertEquals(1.0f, afterSingleRelease.tintRed, 1e-4f)
+        assertEquals(0.0f, afterSingleRelease.tintGreen, 1e-4f)
+        assertEquals(0.0f, afterSingleRelease.tintBlue, 1e-4f)
+        assertEquals(1, afterSingleRelease.mode)
+
+        // Filtered @clear targeting one remaining value still preserves the rest of the object's sphere params.
+        val _ = rlva.processCommand(multiObj, "Blindfold", "@clear=distmax")
+        val afterDistMaxClear = rlva.visionSphereState()
+        assertTrue(afterDistMaxClear.active)
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MAX, afterDistMaxClear.distMaxMeters, 1e-4f)
+        assertEquals(2.0f, afterDistMaxClear.distMinMeters, 1e-4f)
+        assertEquals(1.0f, afterDistMaxClear.tintRed, 1e-4f)
+        assertEquals(1, afterDistMaxClear.mode)
+
+        val _ = rlva.processCommand(multiObj, "Blindfold", "@clear=setsphere")
+        assertFalse(rlva.visionSphereState().active)
+
+        // 3. Multi-object merge must not overwrite explicit tint/mode from an earlier object with defaults from a later object.
+        val objLow = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val objHigh = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff")
+        val _ = rlva.processCommand(objLow, "TintedHood", "@setsphere=n,setsphere_tint:0.8/0.2/0.1=n,setsphere_mode:2=n")
+        val _ = rlva.processCommand(objHigh, "DistanceLimiter", "@setsphere=n,setsphere_distmax:4.0=n")
+        val merged = rlva.visionSphereState()
+        assertTrue(merged.active)
+        assertEquals(4.0f, merged.distMaxMeters, 1e-4f)
+        assertEquals(0.8f, merged.tintRed, 1e-4f)
+        assertEquals(0.2f, merged.tintGreen, 1e-4f)
+        assertEquals(0.1f, merged.tintBlue, 1e-4f)
+        assertEquals(2, merged.mode)
+
+        // Explicit tint/mode on the later object overrides the earlier object deterministically.
+        val _ = rlva.processCommand(objHigh, "DistanceLimiter", "@setsphere_tint:0/0/0=n,setsphere_mode:0=n")
+        val overridden = rlva.visionSphereState()
+        assertEquals(0.0f, overridden.tintRed, 1e-4f)
+        assertEquals(0.0f, overridden.tintGreen, 1e-4f)
+        assertEquals(0.0f, overridden.tintBlue, 1e-4f)
+        assertEquals(0, overridden.mode)
+    }
+
+    @Test
+    fun `tpto parses 4-part region coordinates and audits malformed commands as unsupported`() {
+        val rlva = RlvaEngine(enabled = true)
+        val relayId = UUID.randomUUID()
+
+        val validEffects = rlva.processCommand(
+            relayId,
+            "Relay",
+            "@tpto:Sandbox Cordova/128/64/25=force,tpto:Sandbox/10/20/30;1.5=force",
+        )
+        assertEquals(
+            listOf(
+                RlvaEffect.ForceTeleportByName("Sandbox Cordova", 128f, 64f, 25f, sourceObjectId = relayId),
+                RlvaEffect.ForceTeleportByName("Sandbox", 10f, 20f, 30f, sourceObjectId = relayId),
+            ),
+            validEffects,
+        )
+        assertTrue(rlva.auditLog().take(2).all { it.outcome == RlvaAuditOutcome.APPLIED })
+
+        rlva.clearAuditLog()
+        val malformedCommands = listOf(
+            "@tpto:bad/coords=force",
+            "@tpto:/128/128/25=force",
+            "@tpto:Sandbox/abc/128/25=force",
+            "@tpto:Sandbox/-1/128/25=force",
+            "@tpto:Sandbox/128/128/25=n",
+        )
+        for (cmd in malformedCommands) {
+            val effects = rlva.processCommand(relayId, "Relay", cmd)
+            assertTrue("Malformed $cmd must not emit effects", effects.isEmpty())
+        }
+        val audit = rlva.auditLog()
+        assertEquals(malformedCommands.size, audit.size)
+        assertTrue(
+            "All malformed @tpto commands must be audited as UNSUPPORTED, got ${audit.map { it.outcome }}",
+            audit.all { it.outcome == RlvaAuditOutcome.UNSUPPORTED },
+        )
+    }
 }

@@ -544,6 +544,18 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
                 setLocalHoverHeightImpl(eff.hoverHeightMeters, syncToGrid = true)
             }
 
+            is RlvaEffect.ForceTeleportByName -> {
+                scope.launch {
+                    val _ = forceTeleportByName(
+                        regionName = eff.regionName,
+                        localX = eff.localX,
+                        localY = eff.localY,
+                        localZ = eff.localZ,
+                        sourceObjectId = eff.sourceObjectId,
+                    )
+                }
+            }
+
             is RlvaEffect.QuerySharedFolder,
             is RlvaEffect.FindSharedFolder,
             is RlvaEffect.FindSharedFolders,

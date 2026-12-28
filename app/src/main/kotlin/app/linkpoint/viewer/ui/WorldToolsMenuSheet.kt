@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -315,6 +317,11 @@ internal fun WorldToolsMenuSheetContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val fontScale = currentEffectiveFontScale()
+    var cameraPhotoExpanded by rememberSaveable { mutableStateOf(false) }
+    var avatarAppearanceExpanded by rememberSaveable { mutableStateOf(false) }
+    var navigationWorldExpanded by rememberSaveable { mutableStateOf(false) }
+    var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
+    var moreExpanded by rememberSaveable { mutableStateOf(false) }
     val hasSafetyIntegrations = true
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val gridColumns = resolveWorldToolsGridColumns(maxWidth, fontScale)
@@ -627,77 +634,78 @@ internal fun WorldToolsMenuSheetContent(
                 ),
             )
         }
+        val quickToolsChips = listOf(
+            WorldToolChipSpec(
+                label = stringResource(R.string.world_tools_photo),
+                icon = LinkpointIcons.Media.CameraSnapshot,
+                selected = activeTool == ActiveWorldTool.PHOTOTOOLS,
+                onClick = { onSelectTool(ActiveWorldTool.PHOTOTOOLS) },
+                modifier = Modifier.testTag("world_quick_phototools_chip"),
+            ),
+            WorldToolChipSpec(
+                label = stringResource(R.string.world_tools_snapshot),
+                icon = LinkpointIcons.Media.Camera,
+                selected = false,
+                onClick = onCaptureSnapshot,
+                modifier = Modifier.testTag("world_quick_snapshot_chip"),
+            ),
+            WorldToolChipSpec(
+                label = stringResource(R.string.world_tools_places),
+                icon = LinkpointIcons.World.LocationPlace,
+                selected = activeTool == ActiveWorldTool.PLACES,
+                onClick = { onSelectTool(ActiveWorldTool.PLACES) },
+                modifier = Modifier.testTag("world_quick_places_chip"),
+            ),
+            WorldToolChipSpec(
+                label = stringResource(R.string.world_hud_targets_chip),
+                icon = LinkpointIcons.World.TargetCrosshair,
+                selected = activeTool == ActiveWorldTool.TARGET_PICKER,
+                onClick = { onSelectTool(ActiveWorldTool.TARGET_PICKER) },
+                modifier = Modifier.testTag("world_quick_target_picker_chip"),
+            ),
+            WorldToolChipSpec(
+                label = stringResource(R.string.world_tools_world_map),
+                icon = LinkpointIcons.World.PublicGlobe,
+                selected = false,
+                onClick = onOpenWorldMap,
+                modifier = Modifier.testTag("world_quick_map_chip"),
+            ),
+            WorldToolChipSpec(
+                label = stringResource(R.string.world_tools_quick_routines),
+                icon = LinkpointIcons.System.EffectsSparkle,
+                selected = activeTool == ActiveWorldTool.QUICK_PREFS,
+                onClick = { onSelectTool(ActiveWorldTool.QUICK_PREFS) },
+                modifier = Modifier.testTag("world_quick_routines_quick_chip"),
+            ),
+        ).take(MAX_PRIMARY_ACTIONS)
+        val moreLinksCount = 4
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("world_tools_bottom_sheet_content"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            // Category 1: Camera & Photo
+            // Primary Quick Tools (capped at MAX_PRIMARY_ACTIONS = 6)
             Column(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                modifier = Modifier.testTag("world_tools_category_camera_photo"),
+                modifier = Modifier.testTag("world_tools_quick_tools"),
             ) {
                 Text(
-                    text = stringResource(R.string.world_tools_category_camera_photo),
+                    text = stringResource(R.string.world_tools_section_quick_tools),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.semantics { heading() },
                 )
-                WorldToolChipGrid(chips = cameraPhotoChips, columns = gridColumns)
+                WorldToolChipGrid(chips = quickToolsChips, columns = gridColumns)
             }
 
-            // Category 2: Avatar & Appearance
-            Column(
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                modifier = Modifier.testTag("world_tools_category_avatar_appearance"),
-            ) {
-                Text(
-                    text = stringResource(R.string.world_tools_category_avatar_appearance),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.semantics { heading() },
-                )
-                WorldToolChipGrid(chips = avatarAppearanceChips, columns = gridColumns)
-            }
-
-            // Category 3: Navigation & World
-            Column(
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                modifier = Modifier.testTag("world_tools_category_navigation_world"),
-            ) {
-                Text(
-                    text = stringResource(R.string.world_tools_category_navigation_world),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.semantics { heading() },
-                )
-                WorldToolChipGrid(chips = navigationWorldChips, columns = gridColumns)
-            }
-
-            // Category 4: Diagnostics (gated behind developerMode per canonical navigation taxonomy)
-            if (developerMode) {
+            // Safety & Integrations (always visible; <= 2 taps from HUD)
+            if (hasSafetyIntegrations) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    modifier = Modifier.testTag("world_tools_category_diagnostics"),
+                    modifier = Modifier.testTag("world_tools_section_safety"),
                 ) {
-                    Text(
-                        text = stringResource(R.string.world_tools_category_diagnostics),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    WorldToolChipGrid(chips = diagnosticsChips, columns = gridColumns)
-                }
-            }
-
-            // Section 5: Safety & Integrations (shown only when enabled/active; <= 2 taps from HUD)
-            if (hasSafetyIntegrations) {
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(
                         text = stringResource(R.string.world_tools_section_safety),
                         style = MaterialTheme.typography.labelMedium,
@@ -819,15 +827,81 @@ internal fun WorldToolsMenuSheetContent(
                 }
             }
 
-            // Section 6: Open in More (canonical deep links with 1-tap Return to World)
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                Text(
-                    text = stringResource(R.string.world_tools_section_more),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.semantics { heading() },
-                )
+            // Category 1: Camera & Photo (collapsed by default)
+            ThemedAccordionSection(
+                title = stringResource(R.string.world_tools_category_camera_photo),
+                icon = LinkpointIcons.Media.Camera,
+                expanded = cameraPhotoExpanded,
+                onToggle = { cameraPhotoExpanded = !cameraPhotoExpanded },
+                count = cameraPhotoChips.size,
+                activeCount = cameraPhotoChips.count { it.selected },
+                activeBadgeTestTag = "world_tools_accordion_active_camera_photo",
+                countBadgeTestTag = "world_tools_accordion_count_camera_photo",
+                modifier = Modifier.testTag("world_tools_accordion_camera_photo"),
+                containerModifier = Modifier.testTag("world_tools_category_camera_photo"),
+            ) {
+                WorldToolChipGrid(chips = cameraPhotoChips, columns = gridColumns)
+            }
+
+            // Category 2: Avatar & Appearance (collapsed by default)
+            ThemedAccordionSection(
+                title = stringResource(R.string.world_tools_category_avatar_appearance),
+                icon = LinkpointIcons.Avatar.Profile,
+                expanded = avatarAppearanceExpanded,
+                onToggle = { avatarAppearanceExpanded = !avatarAppearanceExpanded },
+                count = avatarAppearanceChips.size,
+                activeCount = avatarAppearanceChips.count { it.selected },
+                activeBadgeTestTag = "world_tools_accordion_active_avatar_appearance",
+                countBadgeTestTag = "world_tools_accordion_count_avatar_appearance",
+                modifier = Modifier.testTag("world_tools_accordion_avatar_appearance"),
+                containerModifier = Modifier.testTag("world_tools_category_avatar_appearance"),
+            ) {
+                WorldToolChipGrid(chips = avatarAppearanceChips, columns = gridColumns)
+            }
+
+            // Category 3: Navigation & World (collapsed by default)
+            ThemedAccordionSection(
+                title = stringResource(R.string.world_tools_category_navigation_world),
+                icon = LinkpointIcons.World.Compass,
+                expanded = navigationWorldExpanded,
+                onToggle = { navigationWorldExpanded = !navigationWorldExpanded },
+                count = navigationWorldChips.size,
+                activeCount = navigationWorldChips.count { it.selected },
+                activeBadgeTestTag = "world_tools_accordion_active_navigation_world",
+                countBadgeTestTag = "world_tools_accordion_count_navigation_world",
+                modifier = Modifier.testTag("world_tools_accordion_navigation_world"),
+                containerModifier = Modifier.testTag("world_tools_category_navigation_world"),
+            ) {
+                WorldToolChipGrid(chips = navigationWorldChips, columns = gridColumns)
+            }
+
+            // Category 4: Diagnostics (collapsed by default)
+            ThemedAccordionSection(
+                title = stringResource(R.string.world_tools_category_diagnostics),
+                icon = LinkpointIcons.System.PerformanceFps,
+                expanded = diagnosticsExpanded,
+                onToggle = { diagnosticsExpanded = !diagnosticsExpanded },
+                count = diagnosticsChips.size,
+                activeCount = diagnosticsChips.count { it.selected },
+                activeBadgeTestTag = "world_tools_accordion_active_diagnostics",
+                countBadgeTestTag = "world_tools_accordion_count_diagnostics",
+                modifier = Modifier.testTag("world_tools_accordion_diagnostics"),
+                containerModifier = Modifier.testTag("world_tools_category_diagnostics"),
+            ) {
+                WorldToolChipGrid(chips = diagnosticsChips, columns = gridColumns)
+            }
+
+            // Category 5: Open in More (collapsed by default; canonical deep links)
+            ThemedAccordionSection(
+                title = stringResource(R.string.world_tools_section_more),
+                icon = LinkpointIcons.Nav.Forward,
+                expanded = moreExpanded,
+                onToggle = { moreExpanded = !moreExpanded },
+                count = moreLinksCount,
+                countBadgeTestTag = "world_tools_accordion_count_more",
+                modifier = Modifier.testTag("world_tools_accordion_more"),
+                containerModifier = Modifier.testTag("world_tools_category_more"),
+            ) {
                 FocusableHorizontalStrip(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
