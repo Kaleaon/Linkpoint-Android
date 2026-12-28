@@ -1982,6 +1982,7 @@
     <string name="world_build_studio_bulk_content_perms_scope_label">Scope</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Entire Linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Selected Prim</string>
+    <string name="world_build_studio_bulk_content_perms_select_asset_type_error">Select at least one asset type to apply permissions.</string>
     <string name="world_build_studio_bulk_content_perms_short">Bulk Perms</string>
     <string name="world_build_studio_bulk_content_perms_summary">Updated %1$d · Skipped %2$d · Failed %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Cancelled · Updated %1$d · Skipped %2$d · Failed %3$d</string>

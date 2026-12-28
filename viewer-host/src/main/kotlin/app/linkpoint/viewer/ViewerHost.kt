@@ -4525,7 +4525,7 @@ class ViewerHost(
     /** Manages up to two concurrent headless companion alt sessions alongside the primary 3D [session]. */
     val companionSessionManager: CompanionSessionManager = CompanionSessionManager(
         parentScope = scope,
-        activePrimaryAccountScope = ::activeAccountKey,
+        activePrimaryAccountScope = ::activePrimaryCompanionScope,
         endpointPolicyForGrid = ::endpointPolicyForGrid,
         sessionFactory = { grid, _, gridPolicy, sessionScope ->
             val (compCapHttp, compEqHttp) = companionHttpClientsFor(grid, gridPolicy)
@@ -6243,10 +6243,6 @@ class ViewerHost(
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
         val isLocalGrid = grid.key == Grid.LOCAL.key
-        val targetScope = prefs.canonicalAccountScope(grid.key, name)
-        if (companionSessionManager.isMonitoring(targetScope)) {
-            val _ = scope.launch { companionSessionManager.disconnectCompanion(targetScope) }
-        }
         // TPV compliance: never assert agree_to_tos on the user's behalf for external grids.
         // The login screen presents the grid's Terms of Service and collects explicit acceptance first.
         // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
@@ -6345,6 +6341,10 @@ class ViewerHost(
                     )
                     effectiveGrid = target.grid
                     effectivePassword = target.password
+                }
+                val targetCompanionScope = SavedAccountProfile.normalizedIdentity(grid.key, name)
+                if (companionSessionManager.isMonitoring(targetCompanionScope)) {
+                    companionSessionManager.disconnectCompanion(targetCompanionScope)
                 }
                 val handoff = _pendingHandoffSession.value
                 if (!isLocalGrid &&
@@ -7335,6 +7335,8 @@ class ViewerHost(
      */
     fun clearGridCache(gridKey: String) = clearGridCacheImpl(gridKey)
 
+    fun clearCachesAndRelog(clearAllGrids: Boolean, targetGridKey: String? = null) = clearCachesAndRelogImpl(clearAllGrids = clearAllGrids, targetGridKey = targetGridKey)
+
     /**
      * Resolve a human-readable display label for a per-grid cache directory key, matching built-in
      * presets and saved [customGrids] before falling back to [gridKey].
@@ -7654,35 +7656,7 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Triggers graceful [logout] for an authenticated local-network handoff release request and
-     * suspends until [ViewerSession.logout] finishes (awaiting `Incoming.LogoutReply`) or
-     * [timeoutMs] elapses.
-     */
-    suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean {
-        if (session.state.value == ConnectionState.DISCONNECTED) return true
-        bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
-        val existingJob = logoutJob
-        val job = when {
-            existingJob?.isActive == true -> existingJob
-
-            session.state.value == ConnectionState.LOGGING_OUT -> null
-
-            else -> {
-                logout()
-                logoutJob
-            }
-        }
-        val completed = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-            if (job != null) {
-                job.join()
-            } else {
-                val _ = session.state.first { it == ConnectionState.DISCONNECTED }
-            }
-            true
-        } ?: false
-        return completed && session.state.value == ConnectionState.DISCONNECTED
-    }
+    suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean = logoutForHandoffImpl(timeoutMs)
 
     fun openPaymentModal(target: PaymentTarget) {
         paymentTarget.value = target
@@ -14174,6 +14148,8 @@ class ViewerHost(
     fun activeGridAndResident(): Pair<String, String> = activeGridAndResidentImpl()
 
     fun activeAccountKey(): String = activeAccountKeyImpl()
+
+    internal fun activePrimaryCompanionScope(): String = activePrimaryCompanionScopeImpl()
 
     /** Load and apply the persisted custom Favorites order for the active avatar and grid. */
     fun syncFavoriteLandmarkOrderFromPrefs() = syncFavoriteLandmarkOrderFromPrefsImpl()

@@ -862,6 +862,7 @@ class SystemDialogAndCsubTest {
             "app/linkpoint/viewer/ui/Root.kt",
             "app/linkpoint/viewer/ui/RootHeaderActions.kt",
             "app/linkpoint/viewer/ui/RootLcarsShell.kt",
+            "app/linkpoint/viewer/ui/LcarsSplitFrameSections.kt",
         ).joinToString("\n", transform = ::readAppSource)
         assertTrue("Root must mount SystemDialogSheetHost", root.contains("SystemDialogSheetHost("))
         assertTrue("Root must mount AutoPilotFloatingChip overlay", root.contains("AutoPilotFloatingChip("))

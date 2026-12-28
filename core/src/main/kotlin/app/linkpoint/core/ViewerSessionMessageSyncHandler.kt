@@ -296,36 +296,42 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 receivedAt = now,
                 isFromWornHud = isWornHudObject(m.objectId),
             )
+            val isTextBox = queuedDialog.isTextBox
             _dialogs.update { queue ->
                 replacedDialogs.clear()
-                val existingIndex = queue.indexOfFirst { it.objectId == m.objectId }
-                if (existingIndex >= 0) {
-                    var maxExistingReceivedAt = Long.MIN_VALUE
-                    for (existing in queue) {
-                        if (existing.objectId == m.objectId) {
-                            replacedDialogs += existing
-                            if (existing.receivedAt > maxExistingReceivedAt) {
-                                maxExistingReceivedAt = existing.receivedAt
-                            }
+                var maxSameChannelReceivedAt = Long.MIN_VALUE
+                for (existing in queue) {
+                    if (existing.objectId == m.objectId && existing.channel == m.channel) {
+                        if (existing.receivedAt > maxSameChannelReceivedAt) {
+                            maxSameChannelReceivedAt = existing.receivedAt
                         }
                     }
-                    val nextReceivedAt = if (now <= maxExistingReceivedAt) {
-                        maxExistingReceivedAt + 1L
-                    } else {
-                        now
+                }
+                val nextReceivedAt = if (maxSameChannelReceivedAt != Long.MIN_VALUE && now <= maxSameChannelReceivedAt) {
+                    maxSameChannelReceivedAt + 1L
+                } else {
+                    now
+                }
+                queuedDialog = queuedDialog.copy(receivedAt = nextReceivedAt)
+                val existingIndex = queue.indexOfFirst {
+                    it.objectId == m.objectId && it.channel == m.channel && it.isTextBox == isTextBox
+                }
+                if (existingIndex >= 0) {
+                    for (existing in queue) {
+                        if (existing.objectId == m.objectId && existing.channel == m.channel && existing.isTextBox == isTextBox) {
+                            replacedDialogs += existing
+                        }
                     }
-                    queuedDialog = queuedDialog.copy(receivedAt = nextReceivedAt)
                     val updated = ArrayList<ScriptDialog>(queue.size)
                     queue.forEachIndexed { index, existing ->
                         if (index == existingIndex) {
                             updated += queuedDialog
-                        } else if (existing.objectId != m.objectId) {
+                        } else if (existing.objectId != m.objectId || existing.channel != m.channel || existing.isTextBox != isTextBox) {
                             updated += existing
                         }
                     }
                     updated
                 } else {
-                    queuedDialog = queuedDialog.copy(receivedAt = now)
                     (queue + queuedDialog).takeLast(MAX_PENDING_DIALOGS)
                 }
             }
