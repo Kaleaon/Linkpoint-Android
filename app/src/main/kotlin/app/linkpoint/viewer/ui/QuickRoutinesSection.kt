@@ -10,14 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatterySaver
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -49,7 +46,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -202,7 +199,7 @@ fun QuickRoutinesSection(
                 )
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                     borderColor = cs.primary,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -255,7 +252,7 @@ fun QuickRoutinesSection(
                 val showUndo = canUndoQuickRoutine && st.stepsExecuted > 0
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
                     borderColor = cs.secondary,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -274,7 +271,7 @@ fun QuickRoutinesSection(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.CheckCircle,
+                                imageVector = LinkpointIcons.Status.CheckCircle,
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(20.dp),
@@ -329,7 +326,7 @@ fun QuickRoutinesSection(
                 val showUndo = canUndoQuickRoutine && st.completedSteps > 0
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                     borderColor = cs.error,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -348,7 +345,7 @@ fun QuickRoutinesSection(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ErrorOutline,
+                                imageVector = LinkpointIcons.Status.ErrorOutline,
                                 contentDescription = null,
                                 tint = cs.error,
                                 modifier = Modifier.size(20.dp),
@@ -422,7 +419,7 @@ fun QuickRoutinesSection(
                 val showUndo = canUndoQuickRoutine && st.failedStepIndex > 1
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                     borderColor = cs.error,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -441,7 +438,7 @@ fun QuickRoutinesSection(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ErrorOutline,
+                                imageVector = LinkpointIcons.Status.ErrorOutline,
                                 contentDescription = null,
                                 tint = cs.error,
                                 modifier = Modifier.size(20.dp),
@@ -623,7 +620,7 @@ private fun QuickRoutineCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val containerColor = if (isRunning) {
-        cs.subtleContainerTint(ContainerTone.PRIMARY)
+        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
     } else {
         cs.surfaceContainerHigh
     }
@@ -645,7 +642,7 @@ private fun QuickRoutineCard(
         color = containerColor,
         border = LocalLinkpointLook.current.borderStroke(borderColor),
         modifier = modifier
-            .width(136.dp)
+            .widthIn(min = 136.dp, max = 240.dp)
             .defaultMinSize(minHeight = 48.dp)
             .testTag("quick_routine_card_${routine.id}"),
     ) {
@@ -688,7 +685,7 @@ internal fun QuickRoutineIcon.toMaterialIcon(): ImageVector = when (this) {
     QuickRoutineIcon.CHECKROOM -> LinkpointIcons.Avatar.Outfit
     QuickRoutineIcon.ACCESSIBILITY -> LinkpointIcons.System.Accessibility
     QuickRoutineIcon.WB_SUNNY -> LinkpointIcons.World.EnvironmentSun
-    QuickRoutineIcon.PLACE -> Icons.Filled.Place
+    QuickRoutineIcon.PLACE -> LinkpointIcons.World.LocationPlace
     QuickRoutineIcon.TUNE -> LinkpointIcons.System.Sliders
     QuickRoutineIcon.AUTO_AWESOME -> LinkpointIcons.System.EffectsSparkle
 }

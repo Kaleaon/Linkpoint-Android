@@ -172,4 +172,59 @@ class InWorldTouchGrabReachTest {
             }
         }
     }
+
+    @Test
+    fun touchAndBeginTouchEmitRlvaTouchRestrictedAndSendZeroUdpPacketsWhenBlockedByTouchWorld() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-touch-world-test"),
+                )
+                session.connect(login)
+                val pillar = session.scene.awaitObject(2L)
+                session.setAgentPositionForTest(pillar.position)
+                session.setRlvaEnabled(true)
+                val controllerId = UUID(0xBBBB_0005L, 1L)
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@touchworld=n")
+
+                assertFalse(
+                    session.touchObject(
+                        localId = pillar.localId,
+                        faceIndex = 0,
+                        position = pillar.position,
+                        uv = Vec3.ZERO,
+                        st = Vec3.ZERO,
+                    ),
+                )
+                assertFalse(
+                    session.beginTouchObject(
+                        localId = pillar.localId,
+                        faceIndex = 0,
+                        position = pillar.position,
+                        uv = Vec3.ZERO,
+                        st = Vec3.ZERO,
+                        nowMs = 1_000L,
+                    ),
+                )
+                assertFalse(session.isTouchGrabActive(pillar.localId))
+                yield()
+                assertTrue("Blocked touch must send zero touch UDP packets", grid.touchesReceived.isEmpty())
+
+                val restrictedNotices = notices.awaitStateValue(what = "RLVa touch restricted notices") { events ->
+                    events.filterIsInstance<ViewerNotice.Error>()
+                        .filter { it.typedReason == SessionNoticeReason.RlvaTouchRestricted }
+                        .takeIf { it.size >= 2 }
+                }
+                assertEquals(2, restrictedNotices.size)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

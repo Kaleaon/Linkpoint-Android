@@ -59,6 +59,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -568,6 +571,8 @@ internal fun InspectAvatarAttachmentsSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetTitle = stringResource(R.string.world_inspect_attachments_title)
+    val isOwnAvatar = target.avatarId == host.session.selfId
+    var localMeshAttachmentTargetId by remember(target.avatarId) { mutableStateOf<Long?>(null) }
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -575,6 +580,7 @@ internal fun InspectAvatarAttachmentsSheet(
         sheetState = sheetState,
         accentColor = MaterialTheme.colorScheme.primary,
         scrollableBody = false,
+        compactHeightScrollAdaptive = false,
         playTransitionSound = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("inspect_avatar_attachments_sheet"),
@@ -608,8 +614,22 @@ internal fun InspectAvatarAttachmentsSheet(
                     pendingBlacklistItem = item
                 }
             },
+            onOpenLocalMesh = if (isOwnAvatar) {
+                { item -> localMeshAttachmentTargetId = item.localId }
+            } else {
+                null
+            },
             onClose = onDismiss,
             lazyListState = lazyListState,
+        )
+    }
+
+    localMeshAttachmentTargetId?.let { attachmentLocalId ->
+        LocalMeshManagerSheet(
+            host = host,
+            onDismiss = { localMeshAttachmentTargetId = null },
+            initialTargetMode = LocalMeshTargetMode.WORN_ATTACHMENT,
+            initialTargetLocalId = attachmentLocalId,
         )
     }
 
@@ -649,6 +669,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
     onOpenProfile: (UUID, String) -> Unit,
     onDerenderTemp: (InspectedAttachmentItem) -> Unit,
     onRequestBlacklist: (InspectedAttachmentItem) -> Unit,
+    onOpenLocalMesh: ((InspectedAttachmentItem) -> Unit)? = null,
     onClose: () -> Unit,
     lazyListState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
@@ -782,6 +803,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
                     singleLine = true,
+                    accessibilityLabel = stringResource(R.string.world_inspect_attachments_search_placeholder),
                     placeholder = {
                         Text(
                             text = stringResource(R.string.world_inspect_attachments_search_placeholder),
@@ -876,19 +898,43 @@ internal fun InspectAvatarAttachmentsSheetContent(
             // Attachment cards or empty state
             if (items.isEmpty()) {
                 item(key = "empty") {
-                    Text(
-                        text = stringResource(
+                    val isFiltered = hasAnyAttachments && searchQuery.isNotBlank()
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        surface = StateBlockSurface.CARD,
+                        icon = if (hasAnyAttachments) {
+                            LinkpointIcons.Status.NoResults
+                        } else {
+                            LinkpointIcons.Avatar.Outfit
+                        },
+                        title = stringResource(
+                            if (hasAnyAttachments) {
+                                R.string.world_inspect_attachments_no_matches_title
+                            } else {
+                                R.string.world_inspect_attachments_empty_title
+                            },
+                        ),
+                        message = stringResource(
                             if (hasAnyAttachments) {
                                 R.string.world_inspect_attachments_no_matches
                             } else {
                                 R.string.world_avatar_health_complexity_empty
                             },
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        actionLabel = if (isFiltered) {
+                            stringResource(R.string.world_inspect_attachments_clear_search_cd)
+                        } else {
+                            null
+                        },
+                        onAction = if (isFiltered) {
+                            { onSearchQueryChange("") }
+                        } else {
+                            null
+                        },
+                        scrollable = false,
+                        primaryActionTestTag = "inspect_attachments_empty_clear_search",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = density.sectionSpacing)
                             .testTag("inspect_attachments_empty"),
                     )
                 }
@@ -905,6 +951,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                         onOpenProfile = onOpenProfile,
                         onDerenderTemp = { onDerenderTemp(item) },
                         onRequestBlacklist = { onRequestBlacklist(item) },
+                        onOpenLocalMesh = onOpenLocalMesh?.let { handler -> { handler(item) } },
                     )
                 }
             }
@@ -920,6 +967,7 @@ private fun InspectedAttachmentCard(
     onOpenProfile: (UUID, String) -> Unit,
     onDerenderTemp: () -> Unit,
     onRequestBlacklist: () -> Unit,
+    onOpenLocalMesh: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1052,8 +1100,8 @@ private fun InspectedAttachmentCard(
                     Modifier.defaultMinSize(minHeight = 48.dp)
                 }
                 ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = {
@@ -1103,6 +1151,20 @@ private fun InspectedAttachmentCard(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    if (onOpenLocalMesh != null) {
+                        ThemedButton(
+                            onClick = onOpenLocalMesh,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = actionButtonModifier
+                                .testTag("inspect_attachment_local_mesh_${item.localId}"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.world_local_mesh_open_action),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     ThemedButton(
                         onClick = onRequestBlacklist,

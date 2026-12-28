@@ -35,6 +35,7 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,6 +54,14 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -451,8 +460,9 @@ class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {
         val pendingFlow = MutableStateFlow(listOf(pending))
         val inForegroundFlow = MutableStateFlow(false)
         val inPipFlow = MutableStateFlow(false)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val controller = McpApprovalNotificationController(
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = scope,
             pendingApprovals = pendingFlow,
             appInForeground = inForegroundFlow,
             isInPictureInPictureMode = inPipFlow,

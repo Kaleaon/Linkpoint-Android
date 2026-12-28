@@ -19,6 +19,21 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.appUpdatesChannelRevision
+import app.linkpoint.viewer.data.appUpdatesToneUri
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
+import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
+import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
+import app.linkpoint.viewer.data.missedVoiceCallToneUri
+import app.linkpoint.viewer.data.notificationChannelRevision
+import app.linkpoint.viewer.data.notifyAppUpdates
+import app.linkpoint.viewer.data.notifyMissedVoiceCalls
+import app.linkpoint.viewer.data.notifyRadarImportanceMigrated
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.data.setNotificationChannelRevision
+import app.linkpoint.viewer.data.setNotificationToneUri
 import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.ChatDirectReplyReceiver
 import app.linkpoint.viewer.notifications.DirectReplyRequest
@@ -589,6 +604,48 @@ class NotificationChannelRotationRobolectricTest {
         runBlocking { host.awaitPendingToneRotations() }
         assertEquals(5, host.appUpdatesChannelRevision.value)
         assertNull(nm.getNotificationChannel("app_updates_v5")?.sound)
+    }
+
+    @Test
+    fun appUpdatesEnsureChannelMigratesLegacyChannelOsCustomizationsBeforeDeletingLegacy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        for (channel in nm.notificationChannels.orEmpty()) {
+            nm.deleteNotificationChannel(channel.id)
+        }
+        val customPattern = longArrayOf(0L, 110L, 75L, 220L)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                UpdateNotifications.CHANNEL_ID,
+                "App Updates",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                enableVibration(true)
+                vibrationPattern = customPattern
+                lightColor = Color.CYAN
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
+                setShowBadge(false)
+            },
+        )
+
+        UpdateNotifications.ensureChannel(
+            context = app,
+            revision = UpdateNotifications.DEFAULT_CHANNEL_REVISION,
+            toneUri = Prefs.NOTIFICATION_TONE_SILENT,
+        )
+
+        assertNull("Legacy app_updates channel should be deleted after migration", nm.getNotificationChannel(UpdateNotifications.CHANNEL_ID))
+        val v1 = nm.getNotificationChannel(UpdateNotifications.channelId(UpdateNotifications.DEFAULT_CHANNEL_REVISION))
+        assertNotNull(v1)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, v1!!.importance)
+        assertTrue(v1.shouldVibrate())
+        assertArrayEquals(customPattern, v1.vibrationPattern)
+        assertEquals(Color.CYAN, v1.lightColor)
+        assertTrue(v1.shouldShowLights())
+        assertEquals(Notification.VISIBILITY_SECRET, v1.lockscreenVisibility)
+        assertFalse(v1.canShowBadge())
+        assertNull(v1.sound)
     }
 
     @Test

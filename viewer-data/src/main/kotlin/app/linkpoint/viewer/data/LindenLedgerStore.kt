@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
@@ -123,26 +122,7 @@ class LindenLedgerStore(
 
     /** Per-grid ledger bytes across canonical `<rootDir>/<gridCacheKey>/<accountHash>/ledger.tsv` dirs. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val children = rootDir.listFiles() ?: return@synchronized emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        for (child in children) {
-            if (!child.isDirectory) continue
-            val grandChildren = child.listFiles() ?: continue
-            val gridKey = GridCacheKey.sanitize(child.name)
-            var gridBytes = 0L
-            for (grandChild in grandChildren) {
-                if (!grandChild.isDirectory) continue
-                val file = ledgerFile(grandChild)
-                if (file.isFile) {
-                    gridBytes += file.length().coerceAtLeast(0L)
-                }
-            }
-            if (gridBytes > 0L) {
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + gridBytes
-            }
-        }
-        byGrid
+        AccountGridStorageHelper.perCanonicalGridBytesOnDisk(rootDir, targetFileName = LEDGER_FILENAME)
     }
 
     /** Total bytes stored under non-canonical flat `<rootDir>/<accountDir>/ledger.tsv` directories. */
@@ -204,10 +184,7 @@ class LindenLedgerStore(
     fun clear(accountKey: String) {
         synchronized(lock) {
             val accountDir = dirForAccount(accountKey)
-            if (accountDir.exists()) {
-                val _ = accountDir.deleteRecursively()
-                pruneEmptyParents(accountDir.parentFile)
-            }
+            val _ = AccountGridStorageHelper.clearAccountDir(rootDir, accountDir, pruneEmptyParents = true)
         }
     }
 
@@ -216,12 +193,8 @@ class LindenLedgerStore(
         // resolves to DEFAULT, whose directory holds real accounts'
         // history. Mirrors ChatLogStore.clearGrid's blank guard.
         if (gridCacheKey.isBlank()) return
-        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         synchronized(lock) {
-            val gridDir = File(rootDir, safeGrid)
-            if (gridDir.exists()) {
-                val _ = gridDir.deleteRecursively()
-            }
+            val _ = AccountGridStorageHelper.clearCanonicalGridDir(rootDir, gridCacheKey, rejectBlank = true)
         }
     }
 
@@ -352,7 +325,7 @@ class LindenLedgerStore(
             val target = ledgerFile(dir)
             if (remaining.isEmpty()) {
                 val _ = runCatching { target.delete() }
-                pruneEmptyParents(dir)
+                AccountGridStorageHelper.pruneEmptyParents(rootDir, dir)
             } else {
                 writeAllLocked(dir, remaining)
             }
@@ -364,16 +337,6 @@ class LindenLedgerStore(
             }
         }
         return PurgeResult(filesRemoved = filesRemoved, bytesFreed = actualBytesFreed)
-    }
-
-    private fun pruneEmptyParents(dir: File?) {
-        var current = dir
-        while (current != null && current != rootDir) {
-            val children = current.listFiles()
-            if (children == null || children.isNotEmpty()) break
-            if (!current.delete()) break
-            current = current.parentFile
-        }
     }
 
     companion object {

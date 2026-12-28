@@ -448,7 +448,7 @@ class PostUnpackTriageLogicTest {
         assertEquals(0, result.movedFolderCount)
         assertEquals(2, result.trashedCount)
         assertEquals(1, result.failedCount)
-        assertEquals(listOf("Region rejected folder move"), result.failureDetails)
+        assertEquals(emptyList<String>(), result.failureDetails)
         assertTrue(result.recordedUndoCommand is InventoryUndoCommand.Trash)
         assertEquals(result.recordedUndoCommand, coordinator.state.value.peekUndo)
         assertEquals(trashId, executor.currentInventory().findItem(landmark.id)?.parentId)
@@ -511,6 +511,40 @@ class PostUnpackTriageLogicTest {
     }
 
     @Test
+    fun bulkFailureDetailsAreRedactedAndOnlySuccessfulTrashIsUndoable() = runTest {
+        val moved = item("Store LM", 3)
+        val failed = item("Private note", 7)
+        val inv = sampleInventory(unpackedItems = listOf(moved, failed))
+        val executor = object : StatefulUndoExecutor(inv) {
+            override suspend fun trashBulk(folderIds: List<UUID>, itemIds: List<UUID>): BulkInventoryResult {
+                trashItem(moved.id)
+                return BulkInventoryResult(
+                    succeeded = 1,
+                    failed = 1,
+                    failedIds = setOf(failed.id),
+                    errors = listOf("private-path-identifier"),
+                )
+            }
+        }
+        val coordinator = InventoryUndoCoordinator()
+        val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
+            inv = inv,
+            folderId = unpackedFolderId,
+            destinationFolderId = null,
+            trashItemIds = listOf(moved.id, failed.id),
+            executor = executor,
+            undoCoordinator = coordinator,
+        )
+        assertTrue(result.failureDetails.isEmpty())
+        assertEquals(1, result.trashedCount)
+        assertEquals(1, result.failedCount)
+        val command = result.recordedUndoCommand as InventoryUndoCommand.Trash
+        assertEquals(listOf(moved.id), command.entries.map { it.id })
+        assertEquals(trashId, executor.currentInventory().findItem(moved.id)?.parentId)
+        assertEquals(unpackedFolderId, executor.currentInventory().findItem(failed.id)?.parentId)
+    }
+
+    @Test
     fun executePostUnpackTriageBatchCatchesSingleItemTrashErrorAndStillMovesFolder() = runTest {
         val landmark = item("Store LM", 3, canCopy = true)
         val inv = sampleInventory(unpackedItems = listOf(landmark))
@@ -531,7 +565,7 @@ class PostUnpackTriageLogicTest {
         assertEquals(1, result.movedFolderCount)
         assertEquals(0, result.trashedCount)
         assertEquals(1, result.failedCount)
-        assertEquals(listOf("Trash service unavailable"), result.failureDetails)
+        assertEquals(emptyList<String>(), result.failureDetails)
         assertTrue(result.recordedUndoCommand is InventoryUndoCommand.Move)
     }
 
@@ -589,7 +623,7 @@ class PostUnpackTriageLogicTest {
         )
         assertEquals(0, moveFailed.movedFolderCount)
         assertEquals(1, moveFailed.failedCount)
-        assertEquals(listOf("Move failed on server"), moveFailed.failureDetails)
+        assertEquals(emptyList<String>(), moveFailed.failureDetails)
         assertNull(moveFailed.recordedUndoCommand)
 
         val trashFailed = PostUnpackTriageLogic.executeTryOnFolderTrashBatch(
@@ -600,7 +634,7 @@ class PostUnpackTriageLogicTest {
         )
         assertEquals(0, trashFailed.trashedCount)
         assertEquals(1, trashFailed.failedCount)
-        assertEquals(listOf("Trash failed on server"), trashFailed.failureDetails)
+        assertEquals(emptyList<String>(), trashFailed.failureDetails)
         assertNull(trashFailed.recordedUndoCommand)
     }
 
@@ -626,5 +660,37 @@ class PostUnpackTriageLogicTest {
             caughtCancellation = true
         }
         assertTrue("CancellationException must be rethrown", caughtCancellation)
+    }
+
+    @Test
+    fun buildTriagePlanResolvesReturnedNoCopyBoxInObjectsByNewUuidAndIgnoresStalePreRezId() {
+        val stalePreRezId = UUID.randomUUID()
+        val returnedNoCopyBox = item(
+            name = "Returned No-Copy Gacha Box",
+            assetType = 6,
+            parentId = objectsId,
+            canCopy = false,
+        )
+        val base = sampleInventory(unpackedItems = listOf(item("Gacha Prize", 6, canCopy = false)))
+        val inv = base.copy(items = base.items + (objectsId to listOf(returnedNoCopyBox)))
+
+        val stalePlan = PostUnpackTriageLogic.buildTriagePlan(
+            inv = inv,
+            folderId = unpackedFolderId,
+            sourceBoxItemId = stalePreRezId,
+        )
+        assertNotNull(stalePlan)
+        assertNull("Stale pre-rez UUID must not resolve a source box", stalePlan!!.sourceBox)
+        assertFalse(stalePlan.defaultTrashSourceBox)
+
+        val returnedPlan = PostUnpackTriageLogic.buildTriagePlan(
+            inv = inv,
+            folderId = unpackedFolderId,
+            sourceBoxItemId = returnedNoCopyBox.id,
+        )
+        assertNotNull(returnedPlan)
+        assertEquals(returnedNoCopyBox.id, returnedPlan!!.sourceBox?.id)
+        assertTrue("Returned no-copy box must be flagged as no-copy", returnedPlan.sourceBoxIsNoCopy)
+        assertFalse("Returned no-copy box must remain unchecked by default", returnedPlan.defaultTrashSourceBox)
     }
 }

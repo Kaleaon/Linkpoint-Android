@@ -1,19 +1,32 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.TryOnPostSessionHandoff
 import app.linkpoint.viewer.TryOnSandboxController
@@ -293,7 +306,7 @@ class PostUnpackTriageSheetComposeRobolectricTest {
 
         assertNotNull("Keep & File handoff must remain open when moveFolder throws", host.tryOnHandoff.value)
         val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("Move RPC timed out", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.core_error_timeout), substring = true).assertIsDisplayed()
 
         host.dismissTryOnHandoff()
     }
@@ -340,8 +353,70 @@ class PostUnpackTriageSheetComposeRobolectricTest {
 
         assertNotNull("Trash Demo handoff must remain open when trashFolder throws", host.tryOnHandoff.value)
         val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("Trash RPC timed out", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.core_error_timeout), substring = true).assertIsDisplayed()
 
         host.dismissTryOnHandoff()
+    }
+
+    @Test
+    fun footerActionsStackVerticallyAt360dpAndLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val jacketId = UUID.fromString("10000000-0000-4000-8000-000000000501")
+        val noteId = UUID.fromString("10000000-0000-4000-8000-000000000502")
+        setInventory(
+            host.session,
+            baseInventory(
+                unpackedItems = listOf(
+                    item(jacketId, "Cyber Jacket", assetType = 5),
+                    item(noteId, "README Notecard", assetType = 7),
+                ),
+            ),
+        )
+        val windowInfo = object : WindowInfo {
+            override val containerSize: IntSize = IntSize(360, 800)
+            override val isWindowFocused: Boolean = true
+        }
+
+        org.robolectric.RuntimeEnvironment.setFontScale(1.5f)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 1f, fontScale = 1.5f),
+                    LocalWindowInfo provides windowInfo,
+                ) {
+                    LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                        Box(modifier = Modifier.width(360.dp)) {
+                            PostUnpackTriageSheet(
+                                host = host,
+                                folderId = unpackedFolderId,
+                                sourceBoxItemId = null,
+                                onDismiss = {},
+                                onCompleted = {},
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm").performScrollTo()
+            composeRule.waitForIdle()
+            val cancelBounds = composeRule.onNodeWithTag("post_unpack_triage_cancel")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val confirmBounds = composeRule.onNodeWithTag("post_unpack_triage_confirm")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Expected confirm button to stack below cancel button at 360dp 1.5x font scale",
+                confirmBounds.top >= cancelBounds.bottom - 1.dp,
+            )
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 }

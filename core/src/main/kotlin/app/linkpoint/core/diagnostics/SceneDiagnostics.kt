@@ -2,6 +2,7 @@ package app.linkpoint.core.diagnostics
 
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -25,25 +26,6 @@ import kotlin.math.asin
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** Controls which parts of the self avatar and self attachments remain visible in Mouselook. */
-enum class MouselookSelfVisibility(val storageKey: String) {
-    /** Hide the self avatar and all self body attachments in Mouselook. */
-    HIDE_ALL("hide_all"),
-
-    /** Hide the classic head/eyes and the 14 head-region attachment slots while keeping body and held attachments visible. */
-    HIDE_HEAD_ONLY("hide_head_only"),
-
-    /** Render the entire self avatar and all self body attachments in Mouselook. */
-    SHOW_ALL("show_all"),
-    ;
-
-    companion object {
-        fun fromKey(key: String?): MouselookSelfVisibility = entries.firstOrNull {
-            it.storageKey.equals(key, ignoreCase = true) || it.name.equals(key, ignoreCase = true)
-        } ?: HIDE_ALL
-    }
-}
-
 /** Live non-destructive layer and per-object visibility filter controlled by the 3D Diagnostics Inspector. */
 data class RenderDebugFilter(
     val showSelfAvatar: Boolean = true,
@@ -51,6 +33,8 @@ data class RenderDebugFilter(
     val showSelfAttachments: Boolean = true,
     val showOtherAvatars: Boolean = true,
     val showOtherAttachments: Boolean = true,
+    /** Hide all non-self, non-friend avatars and their non-HUD body attachments locally. */
+    val renderFriendsOnly: Boolean = false,
     val showMeshes: Boolean = true,
     val showSculpts: Boolean = true,
     val showPrims: Boolean = true,
@@ -67,6 +51,8 @@ data class RenderDebugFilter(
     /** Filament built-in View.FogOptions configured for Z-up-safe flat distance fog (enabled by default). */
     val showFilamentViewFog: Boolean = true,
     val enableDynamicResolution: Boolean = true,
+    /** CPU software Hi-Z occlusion culling (disabled automatically on DeviceTier.CONSTRAINED). */
+    val enableOcclusionCulling: Boolean = true,
     val hiddenLocalIds: Set<Long> = emptySet(),
     val isolatedLocalId: Long? = null,
     val showScriptedBeacons: Boolean = false,
@@ -76,11 +62,15 @@ data class RenderDebugFilter(
     val showParticleBeacons: Boolean = false,
     val showMediaBeacons: Boolean = false,
     val highlightTransparent: Boolean = false,
+    val showWireframe: Boolean = false,
+    val showPhysicsShapes: Boolean = false,
     val showPropertyLines: Boolean = false,
     val showLandOwners: Boolean = false,
     val banLineMode: BanLineMode = BanLineMode.HIDE,
     val beaconWidthMeters: Float = DEFAULT_BEACON_WIDTH_METERS,
     val beaconRangeMeters: Float = DEFAULT_BEACON_RANGE_METERS,
+    val physicsOverlayRangeMeters: Float = DEFAULT_PHYSICS_OVERLAY_RANGE_METERS,
+    val physicsOverlayOpacity: Float = DEFAULT_PHYSICS_OVERLAY_OPACITY,
 ) {
     /** Backward-compatible boolean accessor: true when Mouselook hides all or head-only self geometry. */
     val hideSelfInMouselook: Boolean
@@ -103,7 +93,7 @@ data class RenderDebugFilter(
         get() = enabledBeaconCategoryMask != 0
 
     val hasActiveDiagnosticOverlays: Boolean
-        get() = hasActiveCategoryBeacons || highlightTransparent
+        get() = hasActiveCategoryBeacons || highlightTransparent || showWireframe || showPhysicsShapes
 
     fun isBeaconCategoryEnabled(category: BeaconCategory): Boolean = when (category) {
         BeaconCategory.SCRIPTED -> showScriptedBeacons
@@ -131,6 +121,8 @@ data class RenderDebugFilter(
         showParticleBeacons = false,
         showMediaBeacons = false,
         highlightTransparent = false,
+        showWireframe = false,
+        showPhysicsShapes = false,
     )
 
     val hasActiveOverrides: Boolean
@@ -138,6 +130,7 @@ data class RenderDebugFilter(
             !showSelfAttachments ||
             !showOtherAvatars ||
             !showOtherAttachments ||
+            renderFriendsOnly ||
             !showMeshes ||
             !showSculpts ||
             !showPrims ||
@@ -152,10 +145,13 @@ data class RenderDebugFilter(
             !showFilamentBloom ||
             !showFilamentViewFog ||
             !enableDynamicResolution ||
+            !enableOcclusionCulling ||
             hiddenLocalIds.isNotEmpty() ||
             isolatedLocalId != null ||
             hasActiveCategoryBeacons ||
-            highlightTransparent
+            highlightTransparent ||
+            showWireframe ||
+            showPhysicsShapes
 
     companion object {
         const val DEFAULT_BEACON_WIDTH_METERS: Float = 0.22f
@@ -164,6 +160,12 @@ data class RenderDebugFilter(
         const val DEFAULT_BEACON_RANGE_METERS: Float = 128f
         const val MIN_BEACON_RANGE_METERS: Float = 16f
         const val MAX_BEACON_RANGE_METERS: Float = 256f
+        const val DEFAULT_PHYSICS_OVERLAY_RANGE_METERS: Float = 64f
+        const val MIN_PHYSICS_OVERLAY_RANGE_METERS: Float = 8f
+        const val MAX_PHYSICS_OVERLAY_RANGE_METERS: Float = 128f
+        const val DEFAULT_PHYSICS_OVERLAY_OPACITY: Float = 0.35f
+        const val MIN_PHYSICS_OVERLAY_OPACITY: Float = 0.10f
+        const val MAX_PHYSICS_OVERLAY_OPACITY: Float = 0.85f
     }
 
     /**
@@ -194,6 +196,7 @@ data class RenderDebugFilter(
         isReflectionProbe: Boolean = false,
         attachmentPoint: Int = 0,
         isRiggedHeadAttachment: Boolean = false,
+        isFriendAvatar: Boolean = false,
     ): Boolean {
         val isolated = isolatedLocalId
         if (isolated != null) return localId == isolated
@@ -205,7 +208,7 @@ data class RenderDebugFilter(
                 if (MouselookSelfVisibilitySnapshot.shouldHideSelfAvatarForRender(isMouselook, mouselookSelfVisibility)) {
                     return false
                 }
-            } else if (!showOtherAvatars) {
+            } else if (!showOtherAvatars || (renderFriendsOnly && !isFriendAvatar)) {
                 return false
             }
             return true
@@ -222,7 +225,7 @@ data class RenderDebugFilter(
                 ) {
                     return false
                 }
-            } else if (!showOtherAttachments) {
+            } else if (!showOtherAttachments || (renderFriendsOnly && !isFriendAvatar && !AttachmentPoint.isHud(attachmentPoint))) {
                 return false
             }
         }
