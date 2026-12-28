@@ -940,6 +940,7 @@ private fun ViewerSession.resetMediaWaterAndCollisionState() {
     _parcelMedia.value = null
     _mediaPlayback.value = MediaPlayback()
     mediaImpls.clear()
+    bumpMediaImplRevision()
     clearMediaFrameQueue()
     waterPrimTracker.clear()
     _waterPrims.value = emptyMap()
@@ -1525,16 +1526,20 @@ internal fun ViewerSession.submitMediaFrameImpl(objectId: UUID, faceIndex: Int, 
     if (frameBytes > effectiveMaxMediaFrameQueueBytes) return false
     val key = objectId to faceIndex
     var accepted = false
+    var changed = false
     val _ = mediaImpls.computeIfPresent(key) { _, impl ->
         if (impl.state == ObjectMediaPlayback.MediaPlaybackState.LOADING ||
             impl.state == ObjectMediaPlayback.MediaPlaybackState.PLAYING
         ) {
             accepted = true
-            ObjectMediaPlayback.onFrameArrived(impl)
+            val next = ObjectMediaPlayback.onFrameArrived(impl)
+            if (next != impl) changed = true
+            next
         } else {
             impl
         }
     }
+    if (changed) bumpMediaImplRevision()
     if (!accepted) return false
     synchronized(mediaFrameQueueLock) {
         val currentBudget = effectiveMaxMediaFrameQueueBytes
@@ -1567,12 +1572,16 @@ internal fun ViewerSession.drainMediaFramesImpl(): List<MediaFrameEvent> = run {
 /** The world reports a media texture (re)created, so the impl stops asking for one. */
 internal fun ViewerSession.markMediaTextureCreatedImpl(objectId: UUID, faceIndex: Int) {
     val key = objectId to faceIndex
-    mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.onTextureCreated(impl) }
+    if (mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.onTextureCreated(impl) } != null) {
+        bumpMediaImplRevision()
+    }
 }
 
 internal fun ViewerSession.seekObjectMediaImpl(objectId: UUID, faceIndex: Int, time: Float) {
     val key = objectId to faceIndex
-    val _ = mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
+    if (mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) } != null) {
+        bumpMediaImplRevision()
+    }
 }
 
 /**
@@ -1614,7 +1623,39 @@ internal fun ViewerSession.focusObjectMediaImpl(objectId: UUID, faceIndex: Int) 
             )
         }
     }
+    bumpMediaImplRevision()
 }
+
+internal fun ViewerSession.observeObjectMediaStateImpl(
+    objectId: UUID,
+    faceIndex: Int,
+    fallbackObj: SimObject? = null,
+    assumeWornHudOwner: Boolean = false,
+): Flow<ObservedObjectMediaState> = combine(
+    scene.observeObjectMedia(objectId),
+    mediaState.mediaImplRevision.map { mediaImpls[objectId to faceIndex] }.distinctUntilChanged(),
+    objectProperties.map { it[objectId] }.distinctUntilChanged(),
+    groups,
+) { liveObj, impl, propsByFullId, _ ->
+    val effectiveObj = liveObj ?: fallbackObj
+    val props = propsByFullId ?: effectiveObj?.let { objectPropertiesFor(it.localId, objectId) }
+    val (isOwner, isGroupMember) = if (effectiveObj != null) {
+        mediaActorRelationForImpl(
+            obj = effectiveObj,
+            fullId = objectId,
+            assumeWornHudOwner = assumeWornHudOwner,
+        )
+    } else {
+        assumeWornHudOwner to false
+    }
+    ObservedObjectMediaState(
+        obj = liveObj,
+        impl = impl,
+        properties = props,
+        isOwner = isOwner,
+        isGroupMember = isGroupMember,
+    )
+}.distinctUntilChanged()
 
 /**
  * Resolve `(isOwner, isGroupMember)` for [obj] relative to the local resident.
@@ -1627,7 +1668,7 @@ internal fun ViewerSession.mediaActorRelationForImpl(
     fullId: UUID? = obj.fullId,
     assumeWornHudOwner: Boolean = false,
 ): Pair<Boolean, Boolean> {
-    val props = objectPropertiesFor(obj.localId, fullId)
+    val props = objectPropertiesFor(obj.localId, fullId) ?: fullId?.let { _objectProperties.value[it] }
     val selfId = this.selfId
     val ownerId = (props?.ownerId ?: obj.ownerId)?.takeIf { it != ObjectMedia.NULL_ID }
     val isOwner = when {
@@ -1642,16 +1683,25 @@ internal fun ViewerSession.mediaActorRelationForImpl(
 
 /** Clear first-click focus on all active object media impls. */
 internal fun ViewerSession.clearObjectMediaFocusImpl() {
+    var changed = false
     for (key in mediaImpls.keys) {
         val _ = mediaImpls.computeIfPresent(key) { _, impl ->
-            if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
+            if (impl.focused) {
+                changed = true
+                ObjectMediaPlayback.unfocus(impl)
+            } else {
+                impl
+            }
         }
     }
+    if (changed) bumpMediaImplRevision()
 }
 
 internal fun ViewerSession.updateMediaImpl(objectId: UUID, faceIndex: Int, f: (MediaImplState) -> MediaImplState) {
     val key = objectId to faceIndex
-    val _ = mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
+    if (mediaImpls.computeIfPresent(key) { _, impl -> f(impl) } != null) {
+        bumpMediaImplRevision()
+    }
 }
 
 /**
@@ -1664,7 +1714,9 @@ internal fun ViewerSession.updateMediaImpl(objectId: UUID, faceIndex: Int, f: (M
 internal fun ViewerSession.navigateObjectMediaImpl(objectId: UUID, faceIndex: Int, url: String, contentType: String? = null) {
     val key = objectId to faceIndex
     val plugin = ObjectMediaPlayback.resolvePlugin(url, contentType)
-    mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.navigateTo(impl, url, plugin) }
+    if (mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.navigateTo(impl, url, plugin) } != null) {
+        bumpMediaImplRevision()
+    }
 }
 
 /**
@@ -1683,15 +1735,18 @@ internal fun ViewerSession.onMediaLocationChangedImpl(objectId: UUID, faceIndex:
     val entry = scene.findByFullId(objectId)?.mediaEntries?.getOrNull(faceIndex) ?: return MediaNavigateResult.Failed
     val allowed = ObjectMediaPlayback.isNavigationAllowed(entry, newUrl, isOwner, isGroupMember)
     var result: MediaNavigateResult = MediaNavigateResult.Failed
-    mediaImpls.computeIfPresent(key) { _, impl ->
-        if (!allowed) {
-            val (next, back) = ObjectMediaPlayback.bounceBack(impl)
-            result = if (back == null) MediaNavigateResult.Failed else MediaNavigateResult.BounceBack(back)
-            next
-        } else {
-            result = MediaNavigateResult.Allowed
-            impl.copy(currentUrl = newUrl)
-        }
+    if (mediaImpls.computeIfPresent(key) { _, impl ->
+            if (!allowed) {
+                val (next, back) = ObjectMediaPlayback.bounceBack(impl)
+                result = if (back == null) MediaNavigateResult.Failed else MediaNavigateResult.BounceBack(back)
+                next
+            } else {
+                result = MediaNavigateResult.Allowed
+                impl.copy(currentUrl = newUrl)
+            }
+        } != null
+    ) {
+        bumpMediaImplRevision()
     }
     if (result == MediaNavigateResult.Allowed) {
         val cap = _capabilities.value["ObjectMediaNavigate"]
@@ -1772,6 +1827,7 @@ internal fun ViewerSession.startObjectMedia(fullId: UUID, entries: List<MediaEnt
         }
     }
     pruneMediaImpls()
+    bumpMediaImplRevision()
 }
 
 /**
@@ -1889,11 +1945,15 @@ internal suspend fun ViewerSession.updateObjectMediaImpl(
 /** Drop impls for objects that left the region (the viewer's cleanUpMediaImpls). */
 private fun ViewerSession.pruneMediaImpls() {
     if (mediaImpls.isEmpty()) return
-    mediaImpls.keys.removeAll { (id, _) -> scene.findByFullId(id) == null }
+    if (mediaImpls.keys.removeAll { (id, _) -> scene.findByFullId(id) == null }) {
+        bumpMediaImplRevision()
+    }
 }
 
 /** Drop impls for specific killed objects in O(k) without scanning the scene. */
 private fun ViewerSession.pruneKilledMediaImpls(killed: Set<UUID>) {
     if (mediaImpls.isEmpty() || killed.isEmpty()) return
-    mediaImpls.keys.removeAll { (id, _) -> id in killed }
+    if (mediaImpls.keys.removeAll { (id, _) -> id in killed }) {
+        bumpMediaImplRevision()
+    }
 }
