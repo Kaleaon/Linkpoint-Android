@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
-import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.LoginResult
@@ -45,98 +44,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Verifies that UI screens, renderers, and drawers wire RLVa enforcement gates
- * (`@showinv`, `@showworldmap`, `@tplure`, `@fartouch`, `@shownames`, `@showloc`,
- * `@setenv`, `@camdistmin`/`@camdistmax`, `@setsphere`) while keeping emergency
- * release controls in [RlvaAuditSheet] unobstructed.
+ * Verifies pure-Kotlin behavioral RLVa gates (`@fartouch`, `@sittp`, `@camdistmin`/`@camdistmax`,
+ * `@setsphere`, owner verification persistence, and offer redaction). Live Compose UI gates are
+ * covered by [RlvaUiGatesComposeRobolectricTest].
  */
 class RlvaUiGatesTest {
-
-    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
-
-    @Test
-    fun `screens and drawers enforce rlva gates without hiding emergency release controls`() {
-        val infoScreens = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("InventoryScreen must check canOpenInventory()", infoScreens.contains("canOpenInventory()"))
-        assertTrue("InventoryScreen must render RlvaLockedScreenPlaceholder", infoScreens.contains("RlvaLockedScreenPlaceholder"))
-        assertTrue("InventoryScreen must expose inventory_rlva_locked tag", infoScreens.contains("inventory_rlva_locked"))
-        for ((surface, tag) in listOf(
-            "GesturesScreen" to "gestures_rlva_locked",
-            "GestureEditorLoaderDialog" to "gesture_editor_loader_rlva_locked",
-            "GestureEditorDialog" to "gesture_editor_rlva_locked",
-            "WorldGesturesSheet" to "world_gestures_rlva_locked",
-            "Shared RLVa inventory guard" to "rememberRlvaInventoryLocked(",
-        )) {
-            assertTrue("$surface must enforce RLVa inventory lock ($tag)", infoScreens.contains(tag))
-        }
-
-        val systemDialogHost = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("OfferSheetContent must check canAcceptTeleportLure", systemDialogHost.contains("canAcceptTeleportLure("))
-        assertTrue("OfferSheetContent must respect canShowNames()", systemDialogHost.contains("canShowNames()"))
-
-        val mapScreen = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("MapScreen must check canOpenWorldMap()", mapScreen.contains("canOpenWorldMap()"))
-        assertTrue("MapScreen must render RlvaLockedScreenPlaceholder", mapScreen.contains("RlvaLockedScreenPlaceholder"))
-        assertTrue("MapScreen must check canShowLocation()", mapScreen.contains("canShowLocation()"))
-
-        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("WorldScreen quick-touch must check queryRlvaTouchReach(", worldScreen.contains("queryRlvaTouchReach("))
-        assertTrue("WorldScreen quick-touch must check queryRlvaSitReach(", "queryRlvaSitReach(" in worldScreen)
-        assertTrue("WorldScreen must check canAlwaysRun()", worldScreen.contains("canAlwaysRun()"))
-        assertTrue("WorldScreen must check canTempRun()", worldScreen.contains("canTempRun()"))
-        assertTrue("WorldScreen must check canSitGround()", worldScreen.contains("canSitGround()"))
-        assertTrue("WorldScreen must render rlva_vision_sphere_overlay", worldScreen.contains("rlva_vision_sphere_overlay"))
-        assertTrue("WorldScreen must observe rlvaVisionSphere", worldScreen.contains("rlvaVisionSphere"))
-
-        val actionSheet = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("WorldActionSheet must check queryRlvaTouchReach(", actionSheet.contains("queryRlvaTouchReach("))
-        assertTrue("WorldActionSheet must check queryRlvaSitReach(", actionSheet.contains("queryRlvaSitReach("))
-        assertTrue("WorldActionSheet must check canShowNames()", actionSheet.contains("canShowNames()"))
-
-        val phototools = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
-            loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("PhototoolsDrawer must check canSetEnvironment()", phototools.contains("canSetEnvironment()"))
-        assertTrue("PhototoolsDrawer must expose phototools_rlva_env_locked tag", phototools.contains("phototools_rlva_env_locked"))
-
-        val peopleScreens = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("PeopleScreens must check canShowNames()", peopleScreens.contains("canShowNames()"))
-        assertTrue("PeopleScreens must check canShowLocation()", peopleScreens.contains("canShowLocation()"))
-
-        val root = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("Root must check canShowLocation()", root.contains("canShowLocation()"))
-
-        val socialRlva = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("RlvaAuditSheet must surface canAlwaysRun()", socialRlva.contains("canAlwaysRun()"))
-        assertTrue("RlvaAuditSheet must surface canTempRun()", socialRlva.contains("canTempRun()"))
-        assertTrue("RlvaAuditSheet must surface canSitGround()", socialRlva.contains("canSitGround()"))
-        assertTrue("RlvaAuditSheet must surface maxSitDistanceMeters()", socialRlva.contains("maxSitDistanceMeters()"))
-        assertTrue("RlvaAuditSheet must surface canUnlockCamera()", "canUnlockCamera()" in socialRlva)
-        assertTrue("RlvaAuditSheet must display Camera locked summary", "social_rlva_flag_camera_locked" in socialRlva)
-        assertTrue("RlvaAuditSheet must always retain emergency clear chip", socialRlva.contains("rlva_emergency_clear"))
-        assertTrue("RlvaAuditSheet must always retain disable RLVa chip", socialRlva.contains("rlva_disable_button"))
-
-        val filamentRenderer = loadPackage("world", "app.linkpoint.viewer.world")
-        assertTrue("WorldRenderer must apply RLVa min/max distance limits", filamentRenderer.contains("applyDistanceLimits("))
-        assertTrue("WorldRenderer must propagate RLVa canUnlockCamera()", "canUnlockCamera()" in filamentRenderer)
-
-        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
-        assertTrue("GlesWorldRenderer must apply RLVa min/max distance limits", glesRenderer.contains("applyDistanceLimits("))
-        assertTrue("GlesWorldRenderer must propagate RLVa canUnlockCamera()", "canUnlockCamera()" in glesRenderer)
-    }
-
-    @Test
-    fun `more screens exposes rlva owner verification mode and trusted owners controls`() {
-        val moreScreens = loadPackage("app", "app.linkpoint.viewer.ui")
-        for ((label, tag) in listOf(
-            "OWNER_ONLY selector chip" to "settings_rlva_mode_owner_only",
-            "TRUSTED_OWNERS selector chip" to "settings_rlva_mode_trusted_owners",
-            "ALLOW_ALL selector chip" to "settings_rlva_mode_allow_all",
-            "trusted owner UUID input" to "settings_rlva_trusted_owner_input",
-            "trusted owner add button" to "settings_rlva_trusted_owner_add",
-        )) {
-            assertTrue("MoreScreens must expose $label", moreScreens.contains(tag))
-        }
-    }
 
     @Test
     fun `prefs defaults rlva owner verification to owner only and persists mode and trusted owners`() {

@@ -251,6 +251,79 @@ class GlobAndClassificationTest(unittest.TestCase):
                 self.assertEqual(result["sensitive_categories"], ["security"])
                 self.assertFalse(result["automerge_eligible"])
 
+    def test_rlva_engine_session_gates_and_ui_guards_are_classified_as_sensitive(self) -> None:
+        policy = sp.load_sensitive_path_policy(repo_root=REPO_ROOT)
+
+        core_rlva_paths = (
+            "core/src/main/kotlin/app/linkpoint/core/tools/RlvaEngine.kt",
+            "core/src/main/kotlin/app/linkpoint/core/tools/RlvaRestrictionStore.kt",
+            "core/src/main/kotlin/app/linkpoint/core/tools/RlvaCommandRegistry.kt",
+            "core/src/main/kotlin/app/linkpoint/core/tools/RlvaChatFilter.kt",
+            "core/src/main/kotlin/app/linkpoint/core/RlvaImGate.kt",
+            "core/src/main/kotlin/app/linkpoint/core/AttachmentRlvaGate.kt",
+            "core/src/main/kotlin/app/linkpoint/core/InventoryRlvaGuard.kt",
+            "core/src/main/kotlin/app/linkpoint/core/WorldInteractionRlvaGate.kt",
+            "core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryRlvaHandler.kt",
+            "core/src/main/kotlin/app/linkpoint/core/scene/CameraRlvaFovLimits.kt",
+        )
+        for path in core_rlva_paths:
+            with self.subTest(core_rlva=path):
+                result = sp.classify_sensitive_paths([path], policy=policy)
+                self.assertTrue(result["sensitive"])
+                self.assertEqual(result["sensitive_categories"], ["core_protocol", "security"])
+                self.assertFalse(result["automerge_eligible"])
+
+        ui_and_host_rlva_paths = (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RlvaInventoryGuard.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RlvaImComposerGuard.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RlvaOfferNameRedaction.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsRlvaGuard.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldEditRlvaUiState.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/McpTeleportRlvaGate.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationRlvaPolicy.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostRlvaDebugSettingBridge.kt",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/data/PrefsGridsRlva.kt",
+            "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionRlvaNotices.kt",
+        )
+        for path in ui_and_host_rlva_paths:
+            with self.subTest(ui_or_host_rlva=path):
+                result = sp.classify_sensitive_paths([path], policy=policy)
+                self.assertTrue(result["sensitive"])
+                self.assertEqual(result["sensitive_categories"], ["security"])
+                self.assertFalse(result["automerge_eligible"])
+
+        world_rlva = sp.classify_sensitive_paths(
+            ["world/src/main/kotlin/app/linkpoint/viewer/world/RlvaWorldTexturePolicy.kt"],
+            policy=policy,
+        )
+        self.assertTrue(world_rlva["sensitive"])
+        self.assertEqual(world_rlva["sensitive_categories"], ["filament_rendering", "security"])
+        self.assertFalse(world_rlva["automerge_eligible"])
+
+    def test_all_tracked_rlva_kotlin_files_are_classified_as_sensitive(self) -> None:
+        tracked_raw = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", "*Rlva*.kt"],
+            cwd=REPO_ROOT,
+            text=True,
+        )
+        tracked_rlva = sorted(
+            {
+                sp.normalize_repo_path(entry)
+                for entry in tracked_raw.split("\0")
+                if entry.strip() and sp.normalize_repo_path(entry).endswith(".kt")
+            }
+        )
+        self.assertIn("core/src/main/kotlin/app/linkpoint/core/tools/RlvaEngine.kt", tracked_rlva)
+
+        policy = sp.load_sensitive_path_policy(repo_root=REPO_ROOT)
+        for path in tracked_rlva:
+            with self.subTest(rlva_file=path):
+                result = sp.classify_sensitive_paths([path], policy=policy)
+                self.assertTrue(result["sensitive"])
+                self.assertIn("security", result["sensitive_categories"])
+                self.assertFalse(result["automerge_eligible"])
+
 
 if __name__ == "__main__":
     unittest.main()
