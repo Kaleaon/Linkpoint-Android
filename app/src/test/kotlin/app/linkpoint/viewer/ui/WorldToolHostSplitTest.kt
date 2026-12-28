@@ -78,6 +78,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.AVATAR_HEALTH,
             ActiveWorldTool.COMBAT_STATUS,
             ActiveWorldTool.PARCEL_BUDGET,
+            ActiveWorldTool.VENUE_PROFILE,
             ActiveWorldTool.GRIEF_GUARD_TRAY,
             ActiveWorldTool.GESTURES,
             ActiveWorldTool.TARGET_PICKER,

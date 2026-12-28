@@ -633,6 +633,7 @@ class Prefs(
         internal const val KEY_AUTOMATION_RULES_LEGACY = "automation_rules_v1"
         const val KEY_AUTOMATION_RULES = KEY_AUTOMATION_RULES_LEGACY
         const val KEY_AUTOMATION_RULES_V2_PREFIX = "automation_rules_v2_"
+        const val KEY_PARCEL_VENUE_PROFILES_V1_PREFIX = "parcel_venue_profiles_v1_"
         const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED = "notify_radar_importance_migrated"
@@ -641,7 +642,9 @@ class Prefs(
         const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT = "script_debug_mirror_local_chat"
+        internal const val KEY_SCRIPT_DEBUG_MIRROR_OBJECT_CHAT = "script_debug_mirror_object_chat"
         internal const val KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE = "script_debug_clear_on_close"
+        internal const val KEY_SCRIPT_DEBUG_LSL_MACROS = "script_debug_lsl_macros"
         internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
         internal const val KEY_ANTI_SPAM_ENABLED = "anti_spam_enabled"
         internal const val KEY_ANTI_SPAM_EVENT_THRESHOLD = "anti_spam_event_threshold"

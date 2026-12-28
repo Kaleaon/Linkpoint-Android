@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -73,6 +74,7 @@ import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossWeights
 import app.linkpoint.viewer.ui.components.resolveRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.retroBevelChrome
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.Locale
@@ -1007,6 +1009,13 @@ internal fun FrutigerAeroStartOrb(
                 this.selected = selected
             }
             .shellTabFocusRing(interactionSource, orbShape)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = orbShape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = false,
+            )
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = false),

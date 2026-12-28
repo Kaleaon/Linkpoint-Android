@@ -1254,14 +1254,7 @@ object LpLayoutModel {
                         viewport,
                     )
                 } else {
-                    val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(1)
-                    val defaultH = geometry.floatingDefaultHeightDp.coerceAtLeast(1)
-                    LpRect(
-                        xDp = ((viewport.width - defaultW) / 2).coerceAtLeast(0),
-                        yDp = ((viewport.height - defaultH) / 2).coerceAtLeast(0),
-                        widthDp = defaultW,
-                        heightDp = defaultH,
-                    )
+                    null
                 }
             } else {
                 null

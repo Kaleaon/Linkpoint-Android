@@ -84,7 +84,7 @@ class ChatLogStoreConcurrencyAndAccountingTest {
                     while (!stopBackground.get() && failure.get() == null) {
                         val map = benchStore.perGridBytesOnDisk()
                         assertTrue(map.isNotEmpty())
-                        Thread.sleep(1L)
+                        Thread.yield()
                     }
                 } catch (t: Throwable) {
                     val _ = failure.compareAndSet(null, t)
@@ -98,7 +98,7 @@ class ChatLogStoreConcurrencyAndAccountingTest {
                     while (!stopBackground.get() && failure.get() == null) {
                         // Small reclaim requests so contention persists across the full measurement window.
                         val _ = benchStore.reclaimBytes(1_024L)
-                        Thread.sleep(1L)
+                        Thread.yield()
                     }
                 } catch (t: Throwable) {
                     val _ = failure.compareAndSet(null, t)
@@ -175,8 +175,8 @@ class ChatLogStoreConcurrencyAndAccountingTest {
                     windowP95Ms,
                 ),
             )
-            assertTrue(appendP95Ms >= 0.0)
-            assertTrue(windowP95Ms >= 0.0)
+            assertTrue(appendLatenciesNs.isNotEmpty())
+            assertTrue(loadWindowLatenciesNs.isNotEmpty())
         } finally {
             val _ = executor.shutdownNow()
             val _ = tempDir.deleteRecursively()
@@ -556,7 +556,7 @@ class ChatLogStoreConcurrencyAndAccountingTest {
                             ChatLogRecord(99_000L + cleared, ChatLogStore.CHANNEL_LOCAL, "Local", "Disp", "refill-$cleared", false),
                         )
                         cleared++
-                        Thread.sleep(2L)
+                        Thread.yield()
                     }
                     store.clearGrid("disposable")
                 } catch (t: Throwable) {

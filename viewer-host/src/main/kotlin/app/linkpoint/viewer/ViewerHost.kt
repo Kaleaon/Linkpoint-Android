@@ -234,6 +234,7 @@ import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -1455,6 +1456,7 @@ class ViewerHost(
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
+        mirrorObjectChatToLocalChat = { prefs.scriptDebugMirrorObjectChat },
         gesturesEnabled = { prefs.gesturesEnabled },
         defaultCreationPermissions = { defaultCreationPermissions.value },
         muteCacheStore = prefs.muteCacheStore,
@@ -2403,6 +2405,7 @@ class ViewerHost(
 
     /** Bumps even when two consecutive logins reach the same named region/grid. */
     val spatialPinAccountEpoch = MutableStateFlow(0L)
+
     @Volatile internal var spatialPinLoginResidentId: UUID? = null
 
     internal val sessionPersistenceScopeTracker = SessionPersistenceScopeTracker()
@@ -5360,6 +5363,16 @@ class ViewerHost(
     val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
     val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
     val automationBannerState: StateFlow<AutomationBannerState?> = automationBannerStateFlow.asStateFlow()
+    val parcelVenueProfileStore = ParcelVenueProfileStore(prefs)
+    val parcelVenueProfileController = ParcelVenueProfileController(
+        store = parcelVenueProfileStore,
+        captureBaseline = { ParcelVenueProfileController.captureViewerBaseline(this) },
+        captureRuntimeCaps = { ParcelVenueProfileController.captureViewerRuntimeCaps(this) },
+        applyProfileSnapshot = { resolved -> ParcelVenueProfileController.applyResolvedToViewer(this, resolved) },
+        restoreBaseline = { baseline, caps -> ParcelVenueProfileController.restoreBaselineToViewer(this, baseline, caps) },
+        emitBanner = { banner -> automationBannerStateFlow.value = banner },
+    )
+    val parcelVenueProfileState: StateFlow<ParcelVenueUiState> = parcelVenueProfileController.uiState
     val automationRuleEngine = AutomationRuleEngine(
         runner = quickRoutineRunner,
         policy = mcpPolicy,
@@ -5979,7 +5992,16 @@ class ViewerHost(
         val reloadedRules = (prefs.loadAutomationRules(canonicalScope) ?: DefaultAutomationRules.STARTER_RULES)
             .map { rule -> if (rule.gridScope.isBlank()) rule.copy(gridScope = canonicalScope) else rule }
         automationRulesState.value = reloadedRules
+        parcelVenueProfileController.reloadForGrid(canonicalScope)
     }
+
+    fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean? = null) = parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
+
+    fun setCurrentParcelVenueProfilePaused(paused: Boolean) = parcelVenueProfileController.setCurrentParcelPaused(paused)
+
+    fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) = parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
+
+    fun deleteCurrentParcelVenueProfile() = parcelVenueProfileController.deleteCurrentParcelProfile()
 
     internal fun reloadGridScopedPrefs(
         targetKey: String,
@@ -7507,6 +7529,10 @@ class ViewerHost(
             persist = persist,
             headerHeightDp = headerHeightDp,
         )
+    }
+
+    fun resetLayoutPanelFloatRect(panelId: String) {
+        layoutPackController.resetPanelFloatRect(panelId)
     }
 
     /** Flushes any pending transient layout edits (such as floater drag/resize) to [Prefs]. */
@@ -10981,11 +11007,9 @@ class ViewerHost(
         endTimestampMs: Long? = null,
     ): Int = exportChatLogsToStreamImpl(output, query, channelKey, channelLabel, icOnly, startTimestampMs, endTimestampMs)
 
-    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int =
-        exportChatLogsToStreamImpl(output, request)
+    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int = exportChatLogsToStreamImpl(output, request)
 
-    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) =
-        clearChatLogsImpl(accountScope)
+    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) = clearChatLogsImpl(accountScope)
 
     fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) = updateLindenSpendGuardrailsImpl(config)
 

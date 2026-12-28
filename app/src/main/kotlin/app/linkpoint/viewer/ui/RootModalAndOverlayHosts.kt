@@ -157,6 +157,7 @@ internal fun BoxScope.RootModalAndStatusOverlays(
             },
         )
     }
+    ReaderModelDownloadConfirmationHost(controller = host.chatTranslationController)
 }
 
 @Composable
