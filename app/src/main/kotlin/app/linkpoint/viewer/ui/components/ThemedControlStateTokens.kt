@@ -54,6 +54,7 @@ fun rememberThemedControlStateTokens(): ThemedControlStateTokens {
         frostedBackdrop,
         lp.isLight,
         lp.specularHighlight,
+        glassEnabled,
     ) {
         ThemedControlStateTokens.resolve(
             look = look,
@@ -63,6 +64,7 @@ fun rememberThemedControlStateTokens(): ThemedControlStateTokens {
             frostedBackdrop = frostedBackdrop,
             isLight = lp.isLight,
             specularHighlight = lp.specularHighlight,
+            glassEnabled = glassEnabled,
         )
     }
 }
