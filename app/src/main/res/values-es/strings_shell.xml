@@ -890,7 +890,7 @@
     <string name="parcel_audio_bar_play_cd">Reproducir música de parcela</string>
     <string name="parcel_audio_bar_retry_cd">Reintentar transmisión de música de parcela</string>
     <string name="parcel_audio_bar_unmuted_state">Con sonido</string>
-    <string name="parcel_audio_no_stream">No hay secuencia de música de paquete configurado</string>
+    <string name="parcel_audio_no_stream">No hay transmisión de música configurada para la parcela</string>
     <string name="parcel_audio_play">Jugar</string>
     <string name="parcel_audio_status_stopped">DETENIDO</string>
     <string name="parcel_audio_status_streaming_live">EN DIRECTO</string>

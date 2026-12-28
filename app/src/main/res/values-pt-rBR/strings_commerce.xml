@@ -41,7 +41,7 @@
     <string name="commerce_buy_land_rejected">Compra de terreno bloqueada: %1$s</string>
     <string name="commerce_buy_land_sale_price">Preço de Venda</string>
     <string name="commerce_buy_land_select_group">Selecione grupo elegível</string>
-    <string name="commerce_buy_land_sent">Enviou pedido de compra de encomendas para L$ %1$s.</string>
+    <string name="commerce_buy_land_sent">Solicitação de compra de parcela enviada por L$ %1$s.</string>
     <string name="commerce_buy_land_shortfall">Saldo insuficiente: faltam L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_title">Compre a Terra</string>

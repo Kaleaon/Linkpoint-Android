@@ -41,7 +41,7 @@
     <string name="commerce_buy_land_rejected">Landkauf blockiert: %1$s</string>
     <string name="commerce_buy_land_sale_price">Verkaufspreis</string>
     <string name="commerce_buy_land_select_group">Wählen Sie berechtigte Gruppe</string>
-    <string name="commerce_buy_land_sent">Paketkaufanfrage für L$ %1$s gesendet.</string>
+    <string name="commerce_buy_land_sent">Parzellenkaufanfrage für L$ %1$s gesendet.</string>
     <string name="commerce_buy_land_shortfall">Unzureichender Saldo: kurz durch L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_title">Kaufland</string>

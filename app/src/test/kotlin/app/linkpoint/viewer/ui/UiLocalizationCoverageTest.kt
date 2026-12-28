@@ -134,6 +134,8 @@ import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
  */
 class UiLocalizationCoverageTest {
 
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+
     private fun resolveAppFile(relativePath: String): File {
         val candidates = listOf(
             File(relativePath),
@@ -736,7 +738,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = KotlinPackageSourceLookup.readPackageSource("viewer-contracts", "app.linkpoint.viewer.world")
+        val engineSrc = loadPackage("viewer-contracts", "app.linkpoint.viewer.world")
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -745,7 +747,7 @@ class UiLocalizationCoverageTest {
             engineSrc.contains("Physically based PBR materials"),
         )
 
-        val probeSrc = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
+        val probeSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("RenderBackendProbe must define sealed RenderFallbackReason", probeSrc.contains("sealed interface RenderFallbackReason"))
         assertTrue("RenderFallbackReason must include GlesVersionTooLow", probeSrc.contains("data class GlesVersionTooLow("))
         assertTrue("RenderFallbackReason must include FilamentInitFailed", probeSrc.contains("data class FilamentInitFailed("))
@@ -855,6 +857,8 @@ class UiLocalizationCoverageTest {
         for (surfacePath in listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/AnimationExplorerPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchFilterSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchResultRow.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
@@ -1567,6 +1571,8 @@ class UiLocalizationCoverageTest {
         """\b(?:white\s+balance|to\s+balance\b|dynamically\s+balances\b|balances?\s+(?:sharpness|frame\s+latency))""",
         RegexOption.IGNORE_CASE,
     )
+    private val parcelBaseRegex = Regex("""\bparcels?\b""", RegexOption.IGNORE_CASE)
+    private val parcelPackageBaseExcludeRegex = Regex("""\b(?:packets?|packages?)\b""", RegexOption.IGNORE_CASE)
     private val bakeDomainBaseRegex = Regex("""\b(?:re-?)?bak(?:e|ed|es|ing)\b""", RegexOption.IGNORE_CASE)
     private val saveDomainBaseRegex = Regex("""\bsav(?:e|ed|es|ing)\b""", RegexOption.IGNORE_CASE)
     private val wearDomainBaseRegex = Regex("""\b(?:wear(?:s|ing|ables?)?|worn)\b""", RegexOption.IGNORE_CASE)
@@ -1791,6 +1797,56 @@ class UiLocalizationCoverageTest {
             basePattern = financialBalanceBaseRegex,
             bannedPattern = Regex("""توازن"""),
             baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        // Postal-package mistranslations for Second Life land parcels across Tier-1 locales
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""paket|päckchen""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-ko",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""소포|택배|꾸러미"""),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""小包|宅配"""),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""包裹|邮包"""),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""\b(?:colis|paquets?)\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""\b(?:paquetes?|encomiendas?)\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""\b(?:encomendas?|pacotes?)\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
         ),
         // Second Life domain mistranslations: culinary bake (standard 3D terms 烘焙/запекание/굽기 remain allowed)
         GlossaryRule(
@@ -3337,6 +3393,66 @@ class UiLocalizationCoverageTest {
     }
 
     @Test
+    fun semanticQualityValidatorsRejectPostalPackageTermsInLandParcelStrings() {
+        val badCases = listOf(
+            Triple("values-de", "Loading parcel details…", "Angaben zum Ladepaket …"),
+            Triple("values-de", "Waiting for parcel data from the region…", "Warten auf Paketdaten aus der Region…"),
+            Triple("values-ko", "Loading parcel details…", "선적 소포 세부사항…"),
+            Triple("values-ja", "Loading parcel details…", "積み荷の小包の細部…"),
+            Triple("values-zh-rCN", "Loading parcel details…", "正在装入包裹细节…"),
+            Triple("values-fr", "Loading parcel details…", "Chargement des détails du colis…"),
+            Triple("values-es", "Loading parcel details…", "Cargando detalles del paquete…"),
+            Triple("values-pt-rBR", "Loading parcel details…", "Carregando detalhes de encomendas…"),
+            Triple("values-pt-rBR", "You do not have permission to edit this parcel.", "Você não tem permissão para editar este pacote."),
+        )
+        for ((localeDirName, baseText, badLocalizedText) in badCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("sample_parcel" to badLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_parcel" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Expected [glossary_parcel_mistranslation] for $localeDirName",
+                listOf("$localeDirName/strings_settings.xml:string:sample_parcel [glossary_parcel_mistranslation] (\"$badLocalizedText\")"),
+                violations,
+            )
+        }
+
+        val goodCases = listOf(
+            Triple("values-de", "Loading parcel details…", "Parzellendetails werden geladen…"),
+            Triple("values-ko", "Loading parcel details…", "구획 세부 정보 불러오는 중…"),
+            Triple("values-ja", "Loading parcel details…", "区画の詳細を読み込み中…"),
+            Triple("values-zh-rCN", "Loading parcel details…", "正在加载地块详情…"),
+            Triple("values-fr", "Loading parcel details…", "Chargement des détails de la parcelle…"),
+            Triple("values-es", "Loading parcel details…", "Cargando detalles de la parcela…"),
+            Triple("values-pt-rBR", "Loading parcel details…", "Carregando detalhes da parcela…"),
+            // Network packet/package strings mentioning parcels must not trigger false positives.
+            Triple("values-de", "UDP packet rate for parcel updates", "UDP-Paketrate für Parzellenaktualisierungen"),
+            Triple("values-es", "UDP packet rate for parcel updates", "Tasa de paquetes UDP para actualizaciones de la parcela"),
+        )
+        for ((localeDirName, baseText, goodLocalizedText) in goodCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("valid_parcel" to goodLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("valid_parcel" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Valid parcel or packet string should pass for $localeDirName",
+                emptyList<String>(),
+                violations,
+            )
+        }
+    }
+
+    @Test
     fun semanticQualityValidatorsEnforceSecondLifeDomainGlossaryAndArabicDiacriticStripping() {
         data class BadDomainCase(
             val localeDirName: String,
@@ -4597,7 +4713,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
             "viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
-            "viewer/ui/WorldScreenStateHost.kt" to setOf("locale_root"),
+            "viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
             "viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
         )
 
@@ -5751,7 +5867,7 @@ class UiLocalizationCoverageTest {
         assertFalse("BuildStudioSheet must not hardcode Transfer", "add(\"Transfer\")" in buildStudioSrc)
         assertFalse("BuildStudioSheet must not hardcode None", "listOf(\"None\")" in buildStudioSrc)
 
-        val appearanceSrc = readUtf8(File(uiDir, "AppearancePicker.kt"))
+        val appearanceSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "AppearancePicker should use settings_appearance_preview_chip_nearby",
             "R.string.settings_appearance_preview_chip_nearby" in appearanceSrc,

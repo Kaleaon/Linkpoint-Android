@@ -3045,7 +3045,7 @@
     <string name="uri_label_object_info">Objektinfo</string>
     <string name="uri_label_offer_teleport">Teleport anbieten</string>
     <string name="uri_label_offer_teleport_named">%1$s Teleport anbieten</string>
-    <string name="uri_label_parcel_info">Paketinformationen</string>
+    <string name="uri_label_parcel_info">Parzelleninformationen</string>
     <string name="uri_label_pay_resident">Bewohner bezahlen</string>
     <string name="uri_label_pay_resident_named">%1$s bezahlen</string>
     <string name="uri_label_place_info">Ortsinfo</string>
@@ -3061,10 +3061,10 @@
     <string name="uri_object_im_owner_label">Eigentümer</string>
     <string name="uri_object_im_teleport_cta">Teleportieren</string>
     <string name="uri_object_im_view_owner">Profil</string>
-    <string name="uri_parcel_inspector_loading">Angaben zum Ladepaket …</string>
+    <string name="uri_parcel_inspector_loading">Parzellendetails werden geladen…</string>
     <string name="uri_parcel_inspector_no_description">Keine Beschreibung.</string>
-    <string name="uri_parcel_inspector_title">Paketinformationen</string>
-    <string name="uri_parcel_inspector_unavailable">Paketdaten konnten nicht geladen werden.</string>
+    <string name="uri_parcel_inspector_title">Parzelleninformationen</string>
+    <string name="uri_parcel_inspector_unavailable">Parzellendetails konnten nicht geladen werden.</string>
     <string name="uri_routine_confirm_body">Vor dem Ausführen dieser über %1$s ausgelösten Routine bestätigen:</string>
     <string name="uri_routine_confirm_run">Routine ausführen</string>
     <string name="uri_routine_confirm_steps_header">Schritte (%1$d)</string>

@@ -442,7 +442,7 @@
     <string name="more_settings_label">设置外观( E)</string>
     <string name="more_settings_subtitle">主题、布局包和图形</string>
     <string name="more_sound_label">声音、声音和媒体</string>
-    <string name="more_sound_subtitle">音频组合、 包裹流和 WebRTC</string>
+    <string name="more_sound_subtitle">混音、地块音频流与 WebRTC</string>
     <string name="more_teleport_label">远程传送</string>
     <string name="more_teleport_subtitle">地标,近代历史 &amp; SLurl</string>
     <string name="more_transactions_label">交易 &amp; L$</string>
@@ -822,7 +822,7 @@
     <string name="parcel_audio_bar_play_cd">播放地块音乐</string>
     <string name="parcel_audio_bar_retry_cd">重试地块音乐流</string>
     <string name="parcel_audio_bar_unmuted_state">未静音</string>
-    <string name="parcel_audio_no_stream">未配置了 包裹音乐流</string>
+    <string name="parcel_audio_no_stream">未配置地块音乐流</string>
     <string name="parcel_audio_play">播放( L)</string>
     <string name="parcel_audio_status_stopped">已停止</string>
     <string name="parcel_audio_status_streaming_live">正在直播</string>

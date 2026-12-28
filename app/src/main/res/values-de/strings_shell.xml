@@ -442,8 +442,8 @@
     <string name="more_outfits_label">Outfits, Kleidung &amp; Form</string>
     <string name="more_outfits_short">Outfits</string>
     <string name="more_outfits_subtitle">Outfits, Anhänge &amp; Form</string>
-    <string name="more_parcel_label">Land- und Paketadministrator</string>
-    <string name="more_parcel_subtitle">Paket-Infos, Medien &amp; Access Tools</string>
+    <string name="more_parcel_label">Land- &amp; Parzellenverwaltung</string>
+    <string name="more_parcel_subtitle">Parzelleninfos, Medien &amp; Zugriffstools</string>
     <string name="more_performance_deck_label">Performance-Deck</string>
     <string name="more_performance_deck_subtitle">DJ-Ansager, Trinkgeldglas, Host-Cues &amp; Club-Stream</string>
     <string name="more_report_abuse_label">Missbrauch melden</string>
@@ -454,7 +454,7 @@
     <string name="more_settings_label">Einstellungen und Aussehen</string>
     <string name="more_settings_subtitle">Themen, Layout Packs &amp; Grafiken</string>
     <string name="more_sound_label">Ton, Stimme und Medien</string>
-    <string name="more_sound_subtitle">Audiomix, Paketstrom &amp; WebRTC</string>
+    <string name="more_sound_subtitle">Audiomix, Parzellenstream &amp; WebRTC</string>
     <string name="more_teleport_label">Teleport</string>
     <string name="more_teleport_subtitle">Sehenswürdigkeiten, jüngere Geschichte &amp; SLurl</string>
     <string name="more_transactions_label">Transaktionen &amp; L$</string>
@@ -856,14 +856,14 @@
     <string name="parcel_audio_bar_play_cd">Parzellenmusik abspielen</string>
     <string name="parcel_audio_bar_retry_cd">Parzellen-Musikstream erneut versuchen</string>
     <string name="parcel_audio_bar_unmuted_state">Ton an</string>
-    <string name="parcel_audio_no_stream">Kein Paketmusik-Stream konfiguriert</string>
+    <string name="parcel_audio_no_stream">Kein Parzellen-Musikstream konfiguriert</string>
     <string name="parcel_audio_play">Spiel</string>
     <string name="parcel_audio_status_stopped">GESTOPPT</string>
     <string name="parcel_audio_status_streaming_live">LIVE-STREAM</string>
     <string name="parcel_audio_stop">Stoppen</string>
     <string name="parcel_audio_stream_card_title">Parzellen-Audiostream</string>
     <string name="parcel_audio_url_hidden">Vom Parzellenbesitzer ausgeblendet</string>
-    <string name="parcel_audio_volume_label">Paketmusikvolumen</string>
+    <string name="parcel_audio_volume_label">Parzellen-Musiklautstärke</string>
     <string name="parcel_edit_details_title">Parzellendetails bearbeiten</string>
     <string name="parcel_flag_create_objects">Objekte erstellen</string>
     <string name="parcel_flag_edit_terrain">Gelände bearbeiten</string>

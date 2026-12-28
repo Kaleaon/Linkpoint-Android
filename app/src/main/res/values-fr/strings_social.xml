@@ -2092,7 +2092,7 @@
         <item quantity="many">Appel de groupe connecté · %1$d actif</item>
         <item quantity="other">Appel de groupe connecté · %1$d actif</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">Voix prête (canal de colis)</string>
+    <string name="social_voice_status_ready_spatial">Voix prête (canal spatial de la parcelle)</string>
     <string name="social_voice_status_ready_webrtc">La région prend en charge WebRTC Voice</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="one">Voix spatiale connectée · %1$d active</item>

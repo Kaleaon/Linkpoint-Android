@@ -971,6 +971,10 @@
     <string name="settings_chat_behavior_subtitle_typing">Tippanzeigen</string>
     <string name="settings_chat_display_preview_label">Live-Vorschau</string>
     <string name="settings_chat_display_preview_message">Willkommen in Linden Village! Wir treffen uns am Brunnen.</string>
+    <string name="settings_chat_display_preview_objects_message">Klicke auf die Bank, um dich zu setzen und zu entspannen.</string>
+    <string name="settings_chat_display_preview_owner_say_message">Radarscan abgeschlossen: 14 Bewohner in der Nähe.</string>
+    <string name="settings_chat_display_preview_system_message">Du hast Linden Village betreten.</string>
+    <string name="settings_chat_display_preview_system_sender">Systemmeldung</string>
     <string name="settings_chat_display_section_title">Chat-Anzeige</string>
     <string name="settings_chat_font_size_huge">Sehr groß</string>
     <string name="settings_chat_font_size_label">Chat-Schriftgröße</string>
@@ -986,6 +990,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Aus — Tippstatus im lokalen Chat nicht an nahe Bewohner senden</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Aktiviert — Tippstatus im lokalen Chat an nahe Bewohner senden</string>
     <string name="settings_chat_send_local_typing_indicators_title">Tippstatus im lokalen Chat senden</string>
+    <string name="settings_chat_text_colors_reset">Auf Design-Standards zurücksetzen</string>
+    <string name="settings_chat_text_colors_source_friends">Freunde</string>
+    <string name="settings_chat_text_colors_source_group">Gruppe</string>
+    <string name="settings_chat_text_colors_source_im">Direktnachrichten</string>
+    <string name="settings_chat_text_colors_source_objects">Objekte</string>
+    <string name="settings_chat_text_colors_source_others">Andere</string>
+    <string name="settings_chat_text_colors_source_own">Eigene</string>
+    <string name="settings_chat_text_colors_source_owner_say">Eigentümer-Nachricht</string>
+    <string name="settings_chat_text_colors_source_system">Systemmeldung</string>
+    <string name="settings_chat_text_colors_swatch_cd">Farbvorgabe %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">Design-Standard</string>
+    <string name="settings_chat_text_colors_title">Chat-Textfarben</string>
     <string name="settings_chat_translation_downloaded_packs_header">Heruntergeladene Offline-Pakete</string>
     <string name="settings_chat_translation_follow_app_language_summary">App-Sprache folgen (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Eingehende fremdsprachige Chatnachrichten in der Nähe automatisch direkt auf dem Gerät übersetzen</string>
@@ -1513,7 +1529,7 @@
     <string name="settings_estate_tools_buy_land">Kaufland</string>
     <string name="settings_estate_tools_buy_pass">Pass kaufen · L$ %1$s (%2$s)</string>
     <string name="settings_estate_tools_buy_pass_body">Kaufen Sie temporären Zugang zu \"%1$s\" für L$ %2$s (%3$s)? Aktuelle Bilanz: %4$s.</string>
-    <string name="settings_estate_tools_buy_pass_sent">Gekaufter Paketzugriffspass für L$ %1$s.</string>
+    <string name="settings_estate_tools_buy_pass_sent">Parzellenzugangspass für L$ %1$s gekauft.</string>
     <string name="settings_estate_tools_buy_pass_title">Kaufen Sie den Parcel Access Pass</string>
     <string name="settings_estate_tools_cancel_restart">Restart abbrechen</string>
     <string name="settings_estate_tools_choose_group">Gruppe wählen</string>
@@ -2463,7 +2479,7 @@
     <string name="settings_parcel_admin_allow_group_access_summary">Erlaubt Mitgliedern der Parzellengruppe den uneingeschränkten Zutritt.</string>
     <string name="settings_parcel_admin_allowed">Zulässig (%1$s)</string>
     <string name="settings_parcel_admin_allowed_requested_named">Hinzufügen von %1$s zur Erlaubnisliste angefordert.</string>
-    <string name="settings_parcel_admin_applies_a_second_life_modifyland">Wendet eine Second Life ModifyLand-Terrain-Bürste an, die auf den aktuellen Paketkoordinaten Ihres Avatars zentriert ist.</string>
+    <string name="settings_parcel_admin_applies_a_second_life_modifyland">Wendet einen Second Life ModifyLand-Geländepinsel an, der auf den aktuellen Parzellenkoordinaten Ihres Avatars zentriert ist.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s Brush hier anwenden</string>
     <string name="settings_parcel_admin_apply_permissions">Bewerben Sie Berechtigungen</string>
     <string name="settings_parcel_admin_audio_privacy_title">Audio- &amp; Stream-Datenschutz</string>
@@ -2542,7 +2558,7 @@
     <string name="settings_parcel_admin_media_width">Breite (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Noch keine Objekte auf dieser Parzelle gemeldet.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Keine Parzellenobjekte</string>
-    <string name="settings_parcel_admin_not_authorized">Sie haben keine Berechtigung, dieses Paket zu bearbeiten.</string>
+    <string name="settings_parcel_admin_not_authorized">Sie haben keine Berechtigung, diese Parzelle zu bearbeiten.</string>
     <string name="settings_parcel_admin_object_owners_title">Objekteigentümer</string>
     <string name="settings_parcel_admin_objects_section_title">Parzellenobjekte &amp; automatische Rückgabe</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">Diese Region unterstützt das Verbergen von Musik- oder Medienstream-URLs nicht.</string>
@@ -2556,7 +2572,7 @@
     <string name="settings_parcel_admin_parcel_fallback_with_id">Parzelle #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parzellen-Medien-URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parzellen-Musikstream-URL</string>
-    <string name="settings_parcel_admin_parcel_name">Name des Pakets</string>
+    <string name="settings_parcel_admin_parcel_name">Parzellenname</string>
     <string name="settings_parcel_admin_parcel_number">Parzelle #%1$d</string>
     <string name="settings_parcel_admin_parcel_switched_notice">Du bist auf eine andere Parzelle (%1$s) gewechselt, während ungespeicherte Änderungen vorliegen.</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Gib eine positive Dauer in Stunden ein (z. B. 1 oder 2.5).</string>
@@ -2565,8 +2581,8 @@
     <string name="settings_parcel_admin_pass_price_label">Pass-Preis (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Besuchern erlauben, eine Eintrittsgebühr für zeitlich begrenzten Zugang zu dieser Parzelle zu zahlen.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Eintrittspässe verkaufen</string>
-    <string name="settings_parcel_admin_permissions_confirmed">Angewandte Paketberechtigungen (bestätigt vom Simulator).</string>
-    <string name="settings_parcel_admin_readonly_notice">Read-only: Nur der Paketbesitzer oder autorisierte Gruppenoffiziere können Paketeinstellungen ändern oder Objekte zurückgeben.</string>
+    <string name="settings_parcel_admin_permissions_confirmed">Parzellenberechtigungen angewendet (vom Simulator bestätigt).</string>
+    <string name="settings_parcel_admin_readonly_notice">Schreibgeschützt: Nur der Parzellenbesitzer oder autorisierte Gruppenoffiziere können Parzelleneinstellungen ändern oder Objekte zurückgeben.</string>
     <string name="settings_parcel_admin_refresh_owners">Aktualisieren</string>
     <string name="settings_parcel_admin_reload_server_values">Serverwerte neu laden</string>
     <string name="settings_parcel_admin_remove_allowed">Erlaubten entfernen</string>
@@ -2578,9 +2594,9 @@
     <string name="settings_parcel_admin_return_others_requested">Rückgabe von Fremdobjekten angefordert.</string>
     <string name="settings_parcel_admin_return_selected">Auswahl zurückgeben (%1$d)</string>
     <string name="settings_parcel_admin_return_selected_requested">Rückgabe der Objekte ausgewählter Eigentümer angefordert.</string>
-    <string name="settings_parcel_admin_save_parcel_changes">Sparen Sie Paketänderungen</string>
+    <string name="settings_parcel_admin_save_parcel_changes">Parzellenänderungen speichern</string>
     <string name="settings_parcel_admin_save_timeout">Update gesendet, aber noch keine Simulatorbestätigung angekommen.</string>
-    <string name="settings_parcel_admin_saved_confirmed">Gespeicherte Paketeigenschaften (bestätigt durch Simulator).</string>
+    <string name="settings_parcel_admin_saved_confirmed">Parzelleneigenschaften gespeichert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_saving_changes">Warten auf Simulator-Bestätigung…</string>
     <string name="settings_parcel_admin_search_category">Suchkategorie</string>
     <string name="settings_parcel_admin_search_listing_title">Sucheintrag</string>
@@ -2601,7 +2617,7 @@
     <string name="settings_parcel_admin_undo_terrain_requested">Rückgängigmachen der letzten Geländebearbeitung angefordert.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Verwendet einen privaten Parzellen-Sprachkanal statt des Estate-Sprachchats</string>
     <string name="settings_parcel_admin_voice_restrict_title">Sprachchat auf diese Parzelle beschränken</string>
-    <string name="settings_parcel_admin_waiting_for_parcel_data_from">Warten auf Paketdaten aus der Region…</string>
+    <string name="settings_parcel_admin_waiting_for_parcel_data_from">Warten auf Parzellendaten aus der Region…</string>
     <string name="settings_parcel_bounds_area">Ausgewählte Fläche: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Ausgewählte Fläche: —</string>
     <string name="settings_parcel_bounds_confirm_join_message">Alle angrenzenden Parzellen desselben Eigentümers, die den ausgewählten Bereich von %1$s m² (W %2$dm, S %3$dm, O %4$dm, N %5$dm) überlappen, zu einer einzigen Parzelle zusammenführen?</string>

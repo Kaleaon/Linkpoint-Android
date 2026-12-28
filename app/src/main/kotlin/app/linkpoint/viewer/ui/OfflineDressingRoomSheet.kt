@@ -303,6 +303,18 @@ internal fun OfflineDressingRoomSheet(
         activeRenderer?.updateSettings(renderSettings)
     }
 
+    LaunchedEffect(activeRenderer, cameraState) {
+        activeRenderer?.updateCamera(cameraState)
+    }
+
+    LaunchedEffect(activeRenderer, posePreset) {
+        activeRenderer?.setPosePreset(posePreset)
+    }
+
+    LaunchedEffect(activeRenderer, lightingPreset) {
+        activeRenderer?.setLightingPreset(lightingPreset)
+    }
+
     DisposableEffect(host, activeRenderer) {
         activeRenderer?.let(host::registerActiveRenderEngine)
         onDispose {
