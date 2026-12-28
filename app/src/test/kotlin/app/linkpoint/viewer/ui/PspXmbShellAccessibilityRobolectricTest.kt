@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.XmbSilkWaveRibbonColors
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
@@ -938,6 +939,22 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
     }
 
+    private fun xmbSilkWaveCumulativeSurfaces(
+        backdropBases: List<Color>,
+        ribbons: List<XmbSilkWaveRibbonColors>,
+    ): List<Color> {
+        var surfaces = backdropBases
+        for (ribbon in ribbons) {
+            surfaces = surfaces.flatMap { surface ->
+                val fillOnly = ribbon.fillColor.compositeOver(surface)
+                val crestOnly = ribbon.crestColor.compositeOver(surface)
+                val crestOverFill = ribbon.crestColor.compositeOver(fillOnly)
+                listOf(surface, fillOnly, crestOnly, crestOverFill)
+            }
+        }
+        return surfaces
+    }
+
     @Test
     fun allCanonicalPalettesPassDirectWcagContrastOverClampedXmbSilkWaveCrests() {
         assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
@@ -957,32 +974,27 @@ class PspXmbShellAccessibilityRobolectricTest {
                 palettesWithVisibleCrests++
             }
 
-            for (base in backdropBases) {
-                for (ribbon in ribbons) {
-                    val waveRibbon = ribbon.fillColor.compositeOver(base)
-                    val waveCrestOverRibbon = ribbon.crestColor.compositeOver(waveRibbon)
-                    val waveCrestOverBase = ribbon.crestColor.compositeOver(base)
+            val cumulativeSurfaces = xmbSilkWaveCumulativeSurfaces(backdropBases, ribbons)
+            assertEquals("Expected 192 cumulative silk wave composite states", 192, cumulativeSurfaces.size)
 
-                    for (surface in listOf(waveRibbon, waveCrestOverRibbon, waveCrestOverBase)) {
-                        val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, surface)
-                        assertTrue(
-                            "Palette ${palette.key}: direct onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
-                            onSurfaceRatio >= ColorContrast.WCAG_AA_TEXT,
-                        )
+            for (surface in cumulativeSurfaces) {
+                val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, surface)
+                assertTrue(
+                    "Palette ${palette.key}: cumulative onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                    onSurfaceRatio >= ColorContrast.WCAG_AA_TEXT,
+                )
 
-                        val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, surface)
-                        assertTrue(
-                            "Palette ${palette.key}: direct onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
-                            onSurfaceVariantRatio >= ColorContrast.WCAG_AA_TEXT,
-                        )
+                val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, surface)
+                assertTrue(
+                    "Palette ${palette.key}: cumulative onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                    onSurfaceVariantRatio >= ColorContrast.WCAG_AA_TEXT,
+                )
 
-                        val primaryRatio = ColorContrast.contrastRatio(cs.primary, surface)
-                        assertTrue(
-                            "Palette ${palette.key}: direct primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
-                            primaryRatio >= ColorContrast.WCAG_AA_CHROME,
-                        )
-                    }
-                }
+                val primaryRatio = ColorContrast.contrastRatio(cs.primary, surface)
+                assertTrue(
+                    "Palette ${palette.key}: cumulative primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                    primaryRatio >= ColorContrast.WCAG_AA_CHROME,
+                )
             }
         }
 
@@ -1010,33 +1022,131 @@ class PspXmbShellAccessibilityRobolectricTest {
             val ribbons = ColorContrast.resolveXmbSilkWaveRibbons(cs, highContrast = true)
             assertEquals("Expected 3 silk wave ribbons", 3, ribbons.size)
 
+            val cumulativeSurfaces = xmbSilkWaveCumulativeSurfaces(backdropBases, ribbons)
+            assertEquals("Expected 192 cumulative silk wave composite states", 192, cumulativeSurfaces.size)
+
+            for (surface in cumulativeSurfaces) {
+                val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, surface)
+                assertTrue(
+                    "Palette ${palette.key} (HC): cumulative onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
+                    onSurfaceRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+
+                val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, surface)
+                assertTrue(
+                    "Palette ${palette.key} (HC): cumulative onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
+                    onSurfaceVariantRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+
+                val primaryRatio = ColorContrast.contrastRatio(cs.primary, surface)
+                assertTrue(
+                    "Palette ${palette.key} (HC): cumulative primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}",
+                    primaryRatio >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun resolveXmbSilkWaveRibbonsClampsCumulativeOverlapWhenSingleRibbonsPassAlone() {
+        val baseScheme = buildLinkpointColorScheme(
+            palette = Palettes.ALL.first(),
+            layout = LayoutPacks.PSP_XMB,
+        )
+        val ribbonTint = Color(0xFFB8B8B8)
+        val tightScheme = baseScheme.copy(
+            background = Color.Black,
+            surfaceContainerLow = Color.Black,
+            onSurface = Color.White,
+            onSurfaceVariant = Color.White,
+            primary = ribbonTint,
+            secondary = ribbonTint,
+            tertiary = ribbonTint,
+        )
+        val backdropBases = listOf(
+            tightScheme.background,
+            tightScheme.surfaceContainerLow,
+            tightScheme.surfaceContainerLow.copy(alpha = ColorContrast.XMB_WAVE_BACKDROP_MID_ALPHA)
+                .compositeOver(tightScheme.background),
+        )
+        val requestedFillAlphas = listOf(
+            ColorContrast.XMB_WAVE_PRIMARY_FILL_ALPHA,
+            ColorContrast.XMB_WAVE_SECONDARY_FILL_ALPHA,
+            ColorContrast.XMB_WAVE_TERTIARY_FILL_ALPHA,
+        )
+        val unclampedRibbons = requestedFillAlphas.map { fillAlpha ->
+            val crestAlpha = (fillAlpha * ColorContrast.XMB_WAVE_CREST_ALPHA_MULTIPLIER)
+                .coerceAtMost(ColorContrast.XMB_WAVE_CREST_ALPHA_MAX)
+            XmbSilkWaveRibbonColors(
+                fillColor = ribbonTint.copy(alpha = fillAlpha),
+                crestColor = ribbonTint.copy(alpha = crestAlpha),
+            )
+        }
+
+        // Precondition: each ribbon passes WCAG AA on its own at full alpha (so naive per-ribbon clamping would not clamp).
+        for (ribbon in unclampedRibbons) {
             for (base in backdropBases) {
-                for (ribbon in ribbons) {
-                    val waveRibbon = ribbon.fillColor.compositeOver(base)
-                    val waveCrestOverRibbon = ribbon.crestColor.compositeOver(waveRibbon)
-                    val waveCrestOverBase = ribbon.crestColor.compositeOver(base)
-
-                    for (surface in listOf(waveRibbon, waveCrestOverRibbon, waveCrestOverBase)) {
-                        val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, surface)
-                        assertTrue(
-                            "Palette ${palette.key} (HC): onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
-                            onSurfaceRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
-                        )
-
-                        val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, surface)
-                        assertTrue(
-                            "Palette ${palette.key} (HC): onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
-                            onSurfaceVariantRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
-                        )
-
-                        val primaryRatio = ColorContrast.contrastRatio(cs.primary, surface)
-                        assertTrue(
-                            "Palette ${palette.key} (HC): primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}",
-                            primaryRatio >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
-                        )
-                    }
+                val fillOnly = ribbon.fillColor.compositeOver(base)
+                val crestOnly = ribbon.crestColor.compositeOver(base)
+                val crestOverFill = ribbon.crestColor.compositeOver(fillOnly)
+                for (surface in listOf(fillOnly, crestOnly, crestOverFill)) {
+                    assertTrue(
+                        "Expected single unclamped ribbon to pass onSurface floor",
+                        ColorContrast.contrastRatio(tightScheme.onSurface, surface) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "Expected single unclamped ribbon to pass onSurfaceVariant floor",
+                        ColorContrast.contrastRatio(tightScheme.onSurfaceVariant, surface) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "Expected single unclamped ribbon to pass primary floor",
+                        ColorContrast.contrastRatio(tightScheme.primary, surface) >= ColorContrast.WCAG_AA_CHROME,
+                    )
                 }
             }
+        }
+
+        // Precondition: stacking all three unclamped ribbons in draw order fails WCAG AA.
+        val unclampedCumulative = xmbSilkWaveCumulativeSurfaces(backdropBases, unclampedRibbons)
+        assertTrue(
+            "Expected overlapping unclamped ribbons to violate WCAG AA floors",
+            unclampedCumulative.any { surface ->
+                ColorContrast.contrastRatio(tightScheme.onSurface, surface) < ColorContrast.WCAG_AA_TEXT ||
+                    ColorContrast.contrastRatio(tightScheme.onSurfaceVariant, surface) < ColorContrast.WCAG_AA_TEXT ||
+                    ColorContrast.contrastRatio(tightScheme.primary, surface) < ColorContrast.WCAG_AA_CHROME
+            },
+        )
+
+        val resolved = ColorContrast.resolveXmbSilkWaveRibbons(tightScheme)
+        assertEquals("Expected 3 silk wave ribbons", 3, resolved.size)
+        resolved.forEachIndexed { idx, ribbon ->
+            assertTrue(
+                "Expected ribbon[$idx] to retain positive alpha when base scheme has headroom",
+                ribbon.fillColor.alpha > 0f,
+            )
+            assertTrue(
+                "Expected ribbon[$idx] fill alpha ${ribbon.fillColor.alpha} to be clamped below ${requestedFillAlphas[idx]}",
+                ribbon.fillColor.alpha < requestedFillAlphas[idx],
+            )
+        }
+
+        val resolvedCumulative = xmbSilkWaveCumulativeSurfaces(backdropBases, resolved)
+        for (surface in resolvedCumulative) {
+            val onSurfaceRatio = ColorContrast.contrastRatio(tightScheme.onSurface, surface)
+            assertTrue(
+                "Tight scheme: cumulative onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                onSurfaceRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+            val onSurfaceVariantRatio = ColorContrast.contrastRatio(tightScheme.onSurfaceVariant, surface)
+            assertTrue(
+                "Tight scheme: cumulative onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                onSurfaceVariantRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+            val primaryRatio = ColorContrast.contrastRatio(tightScheme.primary, surface)
+            assertTrue(
+                "Tight scheme: cumulative primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                primaryRatio >= ColorContrast.WCAG_AA_CHROME,
+            )
         }
     }
 

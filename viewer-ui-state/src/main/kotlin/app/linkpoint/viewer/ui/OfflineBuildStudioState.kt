@@ -281,6 +281,8 @@ class OfflineBuildStudioState(
             historyRevision++
             editLinkedEnabled = false
             multiSelectEnabled = false
+            boxSelectEnabled = false
+            copySelectionEnabled = false
         }
         sceneGeometryVersion++
         if (notifyMutation) {
@@ -326,6 +328,21 @@ class OfflineBuildStudioState(
         private set
 
     var multiSelectEnabled: Boolean by mutableStateOf(false)
+        private set
+
+    var boxSelectEnabled: Boolean by mutableStateOf(false)
+        private set
+
+    var copySelectionEnabled: Boolean by mutableStateOf(false)
+        private set
+
+    var copySelectionKeepTool: Boolean by mutableStateOf(false)
+        private set
+
+    var copySelectionCenterCopy: Boolean by mutableStateOf(true)
+        private set
+
+    var copySelectionRotateCopy: Boolean by mutableStateOf(true)
         private set
 
     var gridSettings: BuildGridSettings by mutableStateOf(BuildGridSettings())
@@ -870,6 +887,8 @@ class OfflineBuildStudioState(
         editLinkedEnabled = enabled
         if (enabled) {
             multiSelectEnabled = false
+            boxSelectEnabled = false
+            copySelectionEnabled = false
             if (selectedLocalIds.size > 1) {
                 primarySelectedId?.let { primaryId ->
                     selectedLocalIds = listOf(primaryId)
@@ -891,6 +910,74 @@ class OfflineBuildStudioState(
             editLinkedEnabled = false
             promoteSelectedChildrenToRoots()
         }
+    }
+
+    /**
+     * Toggles Box Select marquee mode. Mutually exclusive with [editLinkedEnabled] and
+     * [copySelectionEnabled]. Enabling Box Select promotes any selected child prims to roots.
+     */
+    fun toggleBoxSelect(enabled: Boolean) {
+        boxSelectEnabled = enabled
+        if (enabled) {
+            editLinkedEnabled = false
+            copySelectionEnabled = false
+            promoteSelectedChildrenToRoots()
+        }
+    }
+
+    /**
+     * Toggles tap-to-rez Copy Selection mode. Mutually exclusive with [editLinkedEnabled] and
+     * [boxSelectEnabled]. Enabling Copy Selection promotes any selected child prims to roots.
+     */
+    fun toggleCopySelection(enabled: Boolean) {
+        copySelectionEnabled = enabled
+        if (enabled) {
+            editLinkedEnabled = false
+            boxSelectEnabled = false
+            promoteSelectedChildrenToRoots()
+        }
+    }
+
+    fun toggleCopySelectionKeepTool(enabled: Boolean) {
+        copySelectionKeepTool = enabled
+    }
+
+    fun toggleCopySelectionCenterCopy(enabled: Boolean) {
+        copySelectionCenterCopy = enabled
+    }
+
+    fun toggleCopySelectionRotateCopy(enabled: Boolean) {
+        copySelectionRotateCopy = enabled
+    }
+
+    /**
+     * Applies a marquee drag selection batch of [candidateLocalIds], promoting children to
+     * linkset roots, skipping avatars/missing IDs, and capping at 255 objects.
+     */
+    fun applyMarqueeSelection(candidateLocalIds: List<Long>): List<Long> {
+        val resolved = LinkedHashSet<Long>()
+        if (multiSelectEnabled) {
+            for (existingId in selectedLocalIds) {
+                val obj = scene.get(existingId) ?: continue
+                if (obj.isAvatar) continue
+                val root = scene.linksetRoot(obj) ?: obj
+                val _ = resolved.add(root.localId)
+                if (resolved.size >= 255) break
+            }
+        }
+        for (rawId in candidateLocalIds) {
+            if (resolved.size >= 255) break
+            val obj = scene.get(rawId) ?: continue
+            if (obj.isAvatar) continue
+            val root = scene.linksetRoot(obj) ?: obj
+            val _ = resolved.add(root.localId)
+        }
+        val next = resolved.toList()
+        if (next.isNotEmpty()) {
+            selectedLocalIds = next
+            selectedFaceIndex = ALL_FACES_INDEX
+        }
+        return next
     }
 
     /**

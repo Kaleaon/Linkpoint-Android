@@ -8,9 +8,14 @@ internal class BuildStudioFramePacer(
     capTo30Fps: Boolean,
     private val scheduleFrame: () -> Unit,
     private val cancelFrame: () -> Unit,
+    initialVSyncDecision: VSyncDecision = defaultVSyncDecision(capTo30Fps),
 ) {
     @Volatile
     var capTo30Fps: Boolean = capTo30Fps
+        private set
+
+    @Volatile
+    var vsyncDecision: VSyncDecision = initialVSyncDecision
         private set
 
     @Volatile
@@ -34,6 +39,12 @@ internal class BuildStudioFramePacer(
 
     fun updateCapTo30Fps(capTo30Fps: Boolean) {
         this.capTo30Fps = capTo30Fps
+        this.vsyncDecision = defaultVSyncDecision(capTo30Fps)
+    }
+
+    fun updateVSyncDecision(decision: VSyncDecision) {
+        this.vsyncDecision = decision
+        this.capTo30Fps = decision.targetFps <= 30.5f
     }
 
     fun setPaused(paused: Boolean, started: Boolean, destroyed: Boolean) {
@@ -70,10 +81,10 @@ internal class BuildStudioFramePacer(
         if (destroyed || !started || isPaused || !isFrameDirty || !hasSurface) {
             return false
         }
-        if (!WorldRenderOptimization.shouldRenderFrame(
+        if (!AdaptiveVSyncController.shouldRenderFrame(
                 frameTimeNanos = frameTimeNanos,
                 lastRenderedFrameNanos = lastRenderedFrameNanos,
-                batterySaverEnabled = capTo30Fps,
+                decision = vsyncDecision,
             )
         ) {
             isFrameScheduled = true
@@ -104,5 +115,14 @@ internal class BuildStudioFramePacer(
     fun cancelAll() {
         isFrameScheduled = false
         cancelFrame()
+    }
+
+    companion object {
+        private fun defaultVSyncDecision(capTo30Fps: Boolean): VSyncDecision = AdaptiveVSyncController().resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
+            power = DevicePowerState(appBatterySaver = capTo30Fps),
+            userFrameRateCap = if (capTo30Fps) FrameRateCap.FPS_30 else FrameRateCap.AUTO,
+        )
     }
 }

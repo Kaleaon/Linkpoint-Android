@@ -201,7 +201,15 @@ object MeshUploadEncoder {
     }
 
     /** Decode all four LOD tiers from an encoded `LLMesh` binary package for Local Mesh rendering. */
-    fun decodeAllLods(llMeshBytes: ByteArray): Map<String, LlMesh.Decoded> = MeshUploadRiggingAndLocalCodec.decodeAllLods(llMeshBytes)
+    fun decodeAllLods(
+        llMeshBytes: ByteArray,
+        maxInflatedBytes: Int = LlMesh.DEFAULT_MAX_INFLATED_BYTES,
+        maxTotalDecodedBytes: Long? = null,
+    ): Map<String, LlMesh.Decoded> = MeshUploadRiggingAndLocalCodec.decodeAllLods(
+        llMeshBytes = llMeshBytes,
+        maxInflatedBytes = maxInflatedBytes,
+        maxTotalDecodedBytes = maxTotalDecodedBytes,
+    )
 
     /** Normalize a DCC / Collada / glTF joint name to a canonical Second Life avatar skeleton joint name. */
     fun normalizeAvatarJointName(rawName: String): String = MeshUploadRiggingAndLocalCodec.normalizeAvatarJointName(rawName)

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Application
+import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -9,12 +11,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TryOnAttachmentDiffEntry
 import app.linkpoint.core.TryOnAttachmentDiffKind
 import app.linkpoint.core.TryOnComplexitySummary
@@ -22,13 +26,23 @@ import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
 import app.linkpoint.core.TryOnWearableDiffEntry
 import app.linkpoint.core.TryOnWearableDiffKind
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.TryOnPostSessionHandoff
+import app.linkpoint.viewer.TryOnSandboxController
 import app.linkpoint.viewer.TryOnSessionState
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -301,5 +315,150 @@ class TryOnSandboxUiComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("42.100", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("56.300", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("+6.200 ARC").assertIsDisplayed()
+    }
+
+    private fun createHost(prefsName: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("${prefsName}_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        return ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun applyRlvaCommand(host: ViewerHost, command: String) {
+        val controllerId = UUID.fromString("dddd0000-0000-4000-8000-000000000010")
+        val _ = host.session.rlva.processCommand(controllerId, "Collar", command)
+        val field = ViewerSession::class.java.getDeclaredField("_rlvaRestrictions").apply {
+            isAccessible = true
+        }
+        val flow = field.get(host.session) as MutableStateFlow<List<RlvaRestriction>>
+        flow.value = host.session.rlva.activeRestrictions()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setTryOnSession(host: ViewerHost, state: TryOnSessionState?) {
+        val controllerField = ViewerHost::class.java.getDeclaredField("tryOnSandboxController").apply {
+            isAccessible = true
+        }
+        val controller = controllerField.get(host) as TryOnSandboxController
+        val sessionField = TryOnSandboxController::class.java.getDeclaredField("_session").apply {
+            isAccessible = true
+        }
+        val flow = sessionField.get(controller) as MutableStateFlow<TryOnSessionState?>
+        flow.value = state
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setTryOnHandoff(host: ViewerHost, handoff: TryOnPostSessionHandoff?) {
+        val controllerField = ViewerHost::class.java.getDeclaredField("tryOnSandboxController").apply {
+            isAccessible = true
+        }
+        val controller = controllerField.get(host) as TryOnSandboxController
+        val handoffField = TryOnSandboxController::class.java.getDeclaredField("_handoff").apply {
+            isAccessible = true
+        }
+        val flow = handoffField.get(controller) as MutableStateFlow<TryOnPostSessionHandoff?>
+        flow.value = handoff
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setInventory(host: ViewerHost, state: InventoryState) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory").apply {
+            isAccessible = true
+        }
+        val flow = field.get(host.session) as MutableStateFlow<InventoryState>
+        flow.value = state
+    }
+
+    @Test
+    fun tryOnSandboxBannerHostHidesBarAndDismissesDiffSheetUnderShowInvWithoutLosingSession() {
+        val host = createHost("try_on_rlva_sheet")
+        try {
+            host.setRlvaEnabled(true)
+            setTryOnSession(host, sampleState())
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                    TryOnSandboxBannerHost(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Floating bar renders and opens the diff sheet when unlocked.
+            val _ = composeRule.onNodeWithTag("try_on_floating_bar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("try_on_bar_title", useUnmergedTree = true).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("try_on_diff_sheet", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("try_on_diff_sheet").assertIsDisplayed()
+
+            // Activating @showinv=n hides both the bar and open diff sheet without clearing tryOnSession.
+            applyRlvaCommand(host, "@showinv=n")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("try_on_floating_bar").assertDoesNotExist()
+            composeRule.onNodeWithTag("try_on_diff_sheet").assertDoesNotExist()
+            assertNotNull("tryOnSession must be preserved while @showinv=n is active", host.tryOnSession.value)
+
+            // Clearing @showinv=y restores the floating bar while keeping the diff sheet dismissed.
+            applyRlvaCommand(host, "@showinv=y")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("try_on_floating_bar").assertIsDisplayed()
+            composeRule.onNodeWithTag("try_on_diff_sheet").assertDoesNotExist()
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun tryOnSandboxBannerHostHidesKeepAndFileFolderPickerUnderShowInv() {
+        val host = createHost("try_on_rlva_picker")
+        try {
+            host.setRlvaEnabled(true)
+            val rootId = UUID.fromString("50000000-0000-4000-8000-000000000001")
+            val clothingId = UUID.fromString("50000000-0000-4000-8000-000000000002")
+            val demoFolderId = UUID.fromString("50000000-0000-4000-8000-000000000003")
+            setInventory(
+                host,
+                InventoryState(
+                    rootId = rootId,
+                    folders = mapOf(
+                        rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                        clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                        demoFolderId to InventoryFolder(demoFolderId, rootId, "Demo Folder", -1, 1),
+                    ),
+                    items = emptyMap(),
+                    loaded = setOf(rootId),
+                ),
+            )
+            setTryOnHandoff(
+                host,
+                TryOnPostSessionHandoff.KeepAndFile(
+                    demoName = "Cyber Jacket Demo",
+                    folderIds = listOf(demoFolderId),
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                    TryOnSandboxBannerHost(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("try_on_keep_file_folder_picker").assertIsDisplayed()
+
+            // Activating @showinv=n immediately hides the folder picker without losing handoff state.
+            applyRlvaCommand(host, "@showinv=n")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("try_on_keep_file_folder_picker").assertDoesNotExist()
+            assertNotNull("tryOnHandoff must be preserved while @showinv=n is active", host.tryOnHandoff.value)
+
+            // Clearing @showinv=y restores the folder picker.
+            applyRlvaCommand(host, "@showinv=y")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("try_on_keep_file_folder_picker").assertIsDisplayed()
+        } finally {
+            host.close()
+        }
     }
 }

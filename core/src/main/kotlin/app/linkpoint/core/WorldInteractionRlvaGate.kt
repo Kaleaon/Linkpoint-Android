@@ -262,8 +262,7 @@ internal class WorldInteractionRlvaGate(
         if (rootId != null && rootId != childId && !rlva.canTouchThis(rootId)) return false
         val hasDistinctRoot = rootId != null && rootId != childId
         return when (kind) {
-            TargetKind.HUD ->
-                rlva.canTouchHud(childId) || (hasDistinctRoot && rlva.canTouchHud(rootId))
+            TargetKind.HUD -> rlva.canTouchHud(childId, rootId)
 
             TargetKind.SELF_ATTACHMENT ->
                 rlva.canTouchAttachSelf(childId) || (hasDistinctRoot && rlva.canTouchAttachSelf(rootId))

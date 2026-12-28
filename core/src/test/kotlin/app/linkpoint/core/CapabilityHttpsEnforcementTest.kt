@@ -19,8 +19,6 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ServerDmHistoryClient
 import app.linkpoint.core.tools.GestureAsset
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -207,7 +205,7 @@ class CapabilityHttpsEnforcementTest {
     fun viewerSessionSurfacesClearSecretFreeErrorOnCleartextSeedAndReturnedCaps() = runBlocking {
         // Case A: remote cleartext seed URL
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val httpCalls = AtomicInteger(0)
             val session = createTestViewerSession(
                 http = FakeHttp { _, _ ->
@@ -257,7 +255,7 @@ class CapabilityHttpsEnforcementTest {
 
         // Case B: HTTPS seed returns cleartext public capability URLs -> preserved verbatim without error
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeHttp { url, _ ->
                     if (url == "https://sim.example.org/cap/seed") {
@@ -467,7 +465,7 @@ class CapabilityHttpsEnforcementTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http = http, scope = scope, endpointPolicy = policy)
                 setConnectedSessionCaps(
@@ -627,7 +625,7 @@ class CapabilityHttpsEnforcementTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(http = fakeHttp, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             setConnectedSessionCaps(session, emptyMap(), scope)

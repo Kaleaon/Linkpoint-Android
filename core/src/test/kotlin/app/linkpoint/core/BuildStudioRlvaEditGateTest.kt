@@ -5,6 +5,8 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
@@ -18,14 +20,18 @@ import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -168,6 +174,276 @@ class BuildStudioRlvaEditGateTest {
                         .takeIf { it.isNotEmpty() }
                 }
                 assertTrue(clickActionAfterDisable.isNotEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedModifiableObjectProperties(session: ViewerSession, vararg objectIds: UUID) {
+        val propsField = ViewerSession::class.java.getDeclaredField("_objectProperties")
+        propsField.isAccessible = true
+        val flow = propsField.get(session) as MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>
+        val updated = flow.value.toMutableMap()
+        val selfId = session.selfId!!
+        for (id in objectIds) {
+            updated[id] = ObjectPropertiesInfo(
+                objectId = id,
+                name = "Modifiable Prim",
+                ownerId = selfId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            )
+        }
+        flow.value = updated
+    }
+
+    @Test
+    fun `blocked derez delete return duplicate and script control rpcs return false send zero packets and leave local state untouched`() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-edit-derez-script-block-test"),
+                )
+                session.connect(login)
+                val selfId = session.selfId!!
+                val rootId = UUID.fromString("aaaa1111-1111-4111-8111-111111111111")
+                val childId = UUID.fromString("aaaa2222-2222-4222-8222-222222222222")
+                val rootPrim = SimObject(localId = 9001L, fullId = rootId, ownerId = selfId)
+                val childPrim = SimObject(localId = 9002L, fullId = childId, parentId = 9001L, ownerId = selfId)
+                session.scene.putForTest(rootPrim)
+                session.scene.putForTest(childPrim)
+                seedModifiableObjectProperties(session, rootId, childId)
+
+                val scriptId = UUID.fromString("bbbb3333-3333-4333-8333-333333333333")
+                val controllerId = UUID(0xBBBB_009AL, 1L)
+                val blockedPackets = setOf(
+                    Msg.ObjectDelete,
+                    Msg.DeRezObject,
+                    Msg.ObjectDuplicate,
+                    Msg.SetScriptRunning,
+                    Msg.GetScriptRunning,
+                    Msg.ScriptReset,
+                )
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=n")
+
+                suspend fun assertAllEightBlocked(targetLocalId: Long, targetFullId: UUID, label: String) {
+                    yield()
+                    val noticesBefore = notices.value.count {
+                        it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaEditRestricted
+                    }
+                    val packetsBefore = grid.packetsReceived.size
+                    assertFalse("$label: deleteObject", session.deleteObject(targetLocalId))
+                    assertFalse("$label: takeObject", session.takeObject(targetLocalId))
+                    assertFalse("$label: takeCopyObject", session.takeCopyObject(targetLocalId))
+                    assertFalse("$label: trashObject", session.trashObject(targetLocalId))
+                    assertFalse("$label: returnObject", session.returnObject(targetLocalId))
+                    assertFalse("$label: duplicateObject", session.duplicateObject(targetLocalId))
+                    assertFalse("$label: setScriptRunning", session.setScriptRunning(targetFullId, scriptId, running = false))
+                    assertFalse("$label: resetScript", session.resetScript(targetFullId, scriptId))
+
+                    yield()
+                    assertTrue("$label: pendingDeRezFolders must remain empty", session.pendingDeRezFolders.isEmpty())
+                    assertTrue("$label: scriptRunningStates must remain empty", session.scriptRunningStates.value.isEmpty())
+                    val unexpected = grid.packetsReceived.drop(packetsBefore).filter { it in blockedPackets }
+                    assertTrue("$label: must send zero blocked packets, got $unexpected", unexpected.isEmpty())
+                    val emitted = notices.value.count {
+                        it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaEditRestricted
+                    } - noticesBefore
+                    assertEquals("$label: must emit RlvaEditRestricted for all 8 actions", 8, emitted)
+                }
+
+                // Global @edit=n blocks all 8 actions on root and child.
+                assertAllEightBlocked(rootPrim.localId, rootId, "@edit=n root")
+                assertAllEightBlocked(childPrim.localId, childId, "@edit=n child")
+
+                // Per-object @editobj:<rootId>=n blocks both root and its linked child prim.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=y,editobj:$rootId=n")
+                assertAllEightBlocked(rootPrim.localId, rootId, "@editobj:root root")
+                assertAllEightBlocked(childPrim.localId, childId, "@editobj:root child")
+
+                // Per-object @editobj:<childId>=n blocks the child prim directly.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear,editobj:$childId=n")
+                assertAllEightBlocked(childPrim.localId, childId, "@editobj:child child")
+
+                // Wait past setScriptRunning's 150ms follow-up window to ensure no delayed GetScriptRunning was scheduled.
+                delay(200L)
+                val lateGetScriptRunning = grid.packetsReceived.filter { it == Msg.GetScriptRunning }
+                assertTrue("No delayed GetScriptRunning should be dispatched when blocked", lateGetScriptRunning.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `derez delete return duplicate and script control rpcs succeed when rlva disabled or exempted on prim or linkset root`() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-edit-derez-script-allow-test"),
+                )
+                session.connect(login)
+                val selfId = session.selfId!!
+                val rootId = UUID.fromString("cccc1111-1111-4111-8111-111111111111")
+                val childId = UUID.fromString("cccc2222-2222-4222-8222-222222222222")
+                val rootPrim = SimObject(localId = 9101L, fullId = rootId, ownerId = selfId)
+                val childPrim = SimObject(localId = 9102L, fullId = childId, parentId = 9101L, ownerId = selfId)
+                session.scene.putForTest(rootPrim)
+                session.scene.putForTest(childPrim)
+                seedModifiableObjectProperties(session, rootId, childId)
+
+                val scriptId = UUID.fromString("dddd3333-3333-4333-8333-333333333333")
+                val controllerId = UUID(0xBBBB_009BL, 1L)
+
+                suspend fun assertAllEightSucceed(targetLocalId: Long, targetFullId: UUID, label: String) {
+                    val packetsBefore = grid.packetsReceived.size
+                    assertTrue("$label: deleteObject", session.deleteObject(targetLocalId))
+                    assertTrue("$label: takeObject", session.takeObject(targetLocalId))
+                    assertTrue("$label: takeCopyObject", session.takeCopyObject(targetLocalId))
+                    assertTrue("$label: trashObject", session.trashObject(targetLocalId))
+                    assertTrue("$label: returnObject", session.returnObject(targetLocalId))
+                    assertTrue("$label: duplicateObject", session.duplicateObject(targetLocalId))
+                    assertTrue("$label: setScriptRunning", session.setScriptRunning(targetFullId, scriptId, running = true))
+                    assertTrue("$label: resetScript", session.resetScript(targetFullId, scriptId))
+
+                    val sent = grid.awaitState(what = "$label expected packets") {
+                        val slice = grid.packetsReceived.drop(packetsBefore)
+                        val hasDelete = slice.any { it == Msg.ObjectDelete }
+                        val hasDeRez = slice.count { it == Msg.DeRezObject } >= 4
+                        val hasDuplicate = slice.any { it == Msg.ObjectDuplicate }
+                        val hasSetRunning = slice.any { it == Msg.SetScriptRunning }
+                        val hasReset = slice.any { it == Msg.ScriptReset }
+                        if (hasDelete && hasDeRez && hasDuplicate && hasSetRunning && hasReset) slice else null
+                    }
+                    assertTrue("$label: expected all 5 packet types", sent.isNotEmpty())
+                }
+
+                // 1. Exempting the linkset root via @edit:<rootId>=add allows all 8 actions on the child prim.
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=n,edit:$rootId=add")
+                assertAllEightSucceed(childPrim.localId, childId, "@edit:root=add")
+
+                // 2. Exempting the child prim itself via @edit:<childId>=add allows all 8 actions on the child prim.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear,edit=n,edit:$childId=add")
+                assertAllEightSucceed(childPrim.localId, childId, "@edit:child=add")
+
+                // 3. Disabling RLVa restores all 8 actions even while @edit=n is active.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear,edit=n")
+                session.setRlvaEnabled(false)
+                assertAllEightSucceed(rootPrim.localId, rootId, "RLVa disabled")
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `copyTaskInventoryToFolder enforces edit editobj showinv and edit exemption`() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-copy-task-gate-test"),
+                )
+                session.connect(login)
+                val pillar = session.scene.awaitObject(2L)
+                val pillarId = pillar.fullId!!
+                val validFolderId = session.receivedItemsOrObjectsFolderId()
+                val controllerId = UUID(0xBBBB_009AL, 1L)
+
+                session.setRlvaEnabled(true)
+
+                // 1. Global @edit=n blocks copyTaskInventoryToFolder with RlvaEditRestricted and zero MoveTaskInventory packets.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=n")
+                val packetsBeforeEditBlock = grid.packetsReceived.size
+                val noticesBeforeEditBlock = notices.value.size
+                session.copyTaskInventoryToFolder(pillar.localId, validFolderId, UUID.randomUUID())
+                yield()
+                assertTrue(
+                    "@edit=n must block MoveTaskInventory packets",
+                    grid.packetsReceived.drop(packetsBeforeEditBlock).none { it == Msg.MoveTaskInventory },
+                )
+                assertTrue(
+                    "@edit=n must emit RlvaEditRestricted notice",
+                    notices.value.drop(noticesBeforeEditBlock)
+                        .filterIsInstance<ViewerNotice.Error>()
+                        .any { it.typedReason == SessionNoticeReason.RlvaEditRestricted },
+                )
+
+                // 2. @edit:<uuid>=add exemption permits copyTaskInventoryToFolder.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit:$pillarId=add")
+                val packetsBeforeExempt = grid.packetsReceived.size
+                session.copyTaskInventoryToFolder(pillar.localId, validFolderId, UUID.randomUUID())
+                val exemptPackets = grid.awaitState(what = "MoveTaskInventory after @edit:<uuid>=add") {
+                    grid.packetsReceived.drop(packetsBeforeExempt)
+                        .filter { it == Msg.MoveTaskInventory }
+                        .takeIf { it.isNotEmpty() }
+                }
+                assertTrue("Exempted object copy must transmit MoveTaskInventory", exemptPackets.isNotEmpty())
+
+                // 3. Per-object @editobj:<uuid>=n blocks copyTaskInventoryToFolder even when global @edit=n is cleared.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=y,editobj:$pillarId=n")
+                val packetsBeforeEditObj = grid.packetsReceived.size
+                val noticesBeforeEditObj = notices.value.size
+                session.copyTaskInventoryToFolder(pillar.localId, validFolderId, UUID.randomUUID())
+                yield()
+                assertTrue(
+                    "@editobj:<uuid>=n must block MoveTaskInventory packets",
+                    grid.packetsReceived.drop(packetsBeforeEditObj).none { it == Msg.MoveTaskInventory },
+                )
+                assertTrue(
+                    "@editobj:<uuid>=n must emit RlvaEditRestricted notice",
+                    notices.value.drop(noticesBeforeEditObj)
+                        .filterIsInstance<ViewerNotice.Error>()
+                        .any { it.typedReason == SessionNoticeReason.RlvaEditRestricted },
+                )
+
+                // 4. @showinv=n blocks copyTaskInventoryToFolder with RlvaInventoryRestricted and zero MoveTaskInventory packets.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear,showinv=n")
+                val packetsBeforeShowInv = grid.packetsReceived.size
+                val noticesBeforeShowInv = notices.value.size
+                session.copyTaskInventoryToFolder(pillar.localId, validFolderId, UUID.randomUUID())
+                yield()
+                assertTrue(
+                    "@showinv=n must block MoveTaskInventory packets",
+                    grid.packetsReceived.drop(packetsBeforeShowInv).none { it == Msg.MoveTaskInventory },
+                )
+                assertTrue(
+                    "@showinv=n must emit RlvaInventoryRestricted notice",
+                    notices.value.drop(noticesBeforeShowInv)
+                        .filterIsInstance<ViewerNotice.Error>()
+                        .any { it.typedReason == SessionNoticeReason.RlvaInventoryRestricted },
+                )
+
+                // 5. Disabling RLVa restores unrestricted copyTaskInventoryToFolder.
+                session.setRlvaEnabled(false)
+                val packetsBeforeDisable = grid.packetsReceived.size
+                session.copyTaskInventoryToFolder(pillar.localId, validFolderId, UUID.randomUUID())
+                val packetsAfterDisable = grid.awaitState(what = "MoveTaskInventory after disabling RLVa") {
+                    grid.packetsReceived.drop(packetsBeforeDisable)
+                        .filter { it == Msg.MoveTaskInventory }
+                        .takeIf { it.isNotEmpty() }
+                }
+                assertTrue(packetsAfterDisable.isNotEmpty())
             } finally {
                 session.logout()
                 scope.cancel()

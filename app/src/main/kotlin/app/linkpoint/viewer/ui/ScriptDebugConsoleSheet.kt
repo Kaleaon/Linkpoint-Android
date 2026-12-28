@@ -48,6 +48,7 @@ import app.linkpoint.core.model.ScriptDebugState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -274,7 +275,7 @@ fun ScriptDebugConsoleSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.hudOverlaySurface(look))
+                    .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
                     .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
                     .testTag("script_debug_object_action_bar"),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -373,7 +374,7 @@ fun ScriptDebugConsoleSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.hudOverlaySurface(look))
+                    .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
@@ -654,7 +655,8 @@ fun ProjectedScriptErrorOverlay(
                     .audioClickable(role = Role.Button) { onSelectObject(badge.objectId) }
                     .testTag("world_script_error_badge_${badge.objectId}"),
             ) {
-                val badgeBgColor = cs.hudOverlaySurface(look)
+                val glassEnabled = LocalGlassEffectsEnabled.current
+                val badgeBgColor = cs.hudOverlaySurface(look, glassEnabled = glassEnabled)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -666,6 +668,7 @@ fun ProjectedScriptErrorOverlay(
                                 look = look,
                                 baseColor = lp.warn,
                                 surfaceBackground = badgeBgColor,
+                                glassEnabled = glassEnabled,
                             ),
                             width = look.emphasisBorderWidth(1.5.dp),
                             shape = look.badgeShape,

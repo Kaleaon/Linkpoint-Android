@@ -72,6 +72,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_INVALID_AMOUNT -> R.string.commerce_linden_payment_error_invalid_amount
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_OBJECT_NOT_PAYABLE -> R.string.commerce_linden_payment_error_object_not_payable
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_SELF_TRANSFER -> R.string.commerce_linden_payment_error_self_transfer
+        ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED -> R.string.core_notice_rlva_edit_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED -> R.string.core_notice_rlva_rez_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED -> R.string.core_notice_rlva_share_restricted
         ViewerHostStringKey.DEST_GRID_CONSOLE_TITLE -> R.string.dest_grid_console_title
@@ -445,6 +446,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_NFC -> R.string.quick_routine_trigger_source_nfc
         ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_URI -> R.string.quick_routine_trigger_source_uri
         ViewerHostStringKey.SERVICE_ACTION_DISCONNECT -> R.string.service_action_disconnect
+        ViewerHostStringKey.SERVICE_ACTION_DISCONNECT_ALL -> R.string.service_action_disconnect_all
         ViewerHostStringKey.SERVICE_ACTION_EVACUATE -> R.string.service_action_evacuate
         ViewerHostStringKey.SERVICE_ACTION_MUTE_AUDIO -> R.string.service_action_mute_audio
         ViewerHostStringKey.SERVICE_ACTION_MUTE_READOUT -> R.string.service_action_mute_readout

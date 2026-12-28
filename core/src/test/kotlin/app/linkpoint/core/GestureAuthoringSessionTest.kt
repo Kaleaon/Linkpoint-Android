@@ -20,7 +20,6 @@ import app.linkpoint.core.tools.GestureAuthoringValidationException
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -83,7 +82,7 @@ class GestureAuthoringSessionTest {
     @Test
     fun createGestureAsyncSendsCreateInventoryItemUploadsAndActivatesWithImmediateTriggerRefresh() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val cacheDir = File.createTempFile("gesture-cache", "").apply {
             val _ = delete()
             val _ = mkdirs()
@@ -311,7 +310,7 @@ class GestureAuthoringSessionTest {
     @Test
     fun saveGestureAssetBlocksLibraryAndNoModifyGestures() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
@@ -411,7 +410,7 @@ class GestureAuthoringSessionTest {
     @Test
     fun createGestureAsyncHonorsInjectableUdpTimeoutAndPollOverrides() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val fetchCount = AtomicInteger(0)
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)

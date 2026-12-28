@@ -200,6 +200,7 @@ internal fun SoundUiSoundsTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("sound_ui_sounds_search"),
+                accessibilityLabel = stringResource(R.string.sound_ui_filter_placeholder),
                 placeholder = { Text(stringResource(R.string.sound_ui_filter_placeholder)) },
                 leadingIcon = {
                     Icon(
@@ -670,6 +671,7 @@ internal fun UiSoundInventoryPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("sound_ui_picker_search"),
+                    accessibilityLabel = stringResource(R.string.sound_ui_picker_search_placeholder),
                     placeholder = { Text(stringResource(R.string.sound_ui_picker_search_placeholder)) },
                     leadingIcon = {
                         Icon(

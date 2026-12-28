@@ -296,8 +296,16 @@ internal fun ViewerSession.rezFoliageImpl(
     return rezTarget
 }
 
-internal fun ViewerSession.duplicateObjectImpl(localId: Long, offset: Vec3 = Vec3(0.5f, 0f, 0f)): Boolean {
+internal fun ViewerSession.duplicateObjectImpl(localId: Long, offset: Vec3 = Vec3(0.5f, 0f, 0f)): Boolean = duplicateObjects(listOf(localId), offset)
+
+fun ViewerSession.duplicateObjects(
+    localIds: List<Long>,
+    offset: Vec3 = Vec3(0.5f, 0f, 0f),
+    dupFlags: Long = 0L,
+): Boolean {
     requireConnected()
+    val ids = localIds.distinct().take(255)
+    if (ids.isEmpty()) return false
     if (!rlva.canRez()) {
         _notices.tryEmit(
             ViewerNotice.Error(
@@ -307,9 +315,55 @@ internal fun ViewerSession.duplicateObjectImpl(localId: Long, offset: Vec3 = Vec
         )
         return false
     }
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(ids)) return false
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
-    circuit!!.send(Messages.objectDuplicate(agentId, sessionId, listOf(localId), offset, groupId = activeGroup))
-    system("Duplicated object #$localId")
+    circuit!!.send(Messages.objectDuplicate(agentId, sessionId, ids, offset, dupFlags = dupFlags, groupId = activeGroup))
+    system(if (ids.size == 1) "Duplicated object #${ids.first()}" else "Duplicated ${ids.size} object(s)")
+    return true
+}
+
+fun ViewerSession.duplicateObjectsOnRay(
+    localIds: List<Long>,
+    rayStart: Vec3,
+    rayEnd: Vec3,
+    rayTargetId: UUID = UUID(0, 0),
+    bypassRaycast: Boolean = false,
+    rayEndIsIntersection: Boolean = false,
+    copyCenters: Boolean = false,
+    copyRotates: Boolean = false,
+    dupFlags: Long = 0L,
+): Boolean {
+    requireConnected()
+    val ids = localIds.distinct().take(255)
+    if (ids.isEmpty()) return false
+    if (!rlva.canRez()) {
+        _notices.tryEmit(
+            ViewerNotice.Error(
+                "Rezzing objects is blocked by RLVa restrictions.",
+                typedReason = SessionNoticeReason.RlvaRezRestricted,
+            ),
+        )
+        return false
+    }
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(ids)) return false
+    val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+    circuit!!.send(
+        Messages.objectDuplicateOnRay(
+            agentId = agentId,
+            sessionId = sessionId,
+            localIds = ids,
+            rayStart = rayStart,
+            rayEnd = rayEnd,
+            groupId = activeGroup,
+            bypassRaycast = bypassRaycast,
+            rayEndIsIntersection = rayEndIsIntersection,
+            copyCenters = copyCenters,
+            copyRotates = copyRotates,
+            rayTargetId = rayTargetId,
+            dupFlags = dupFlags,
+        ),
+    )
+    system(if (ids.size == 1) "Copied object #${ids.first()} onto surface" else "Copied ${ids.size} object(s) onto surface")
     return true
 }
 
@@ -1655,8 +1709,9 @@ internal fun ViewerSession.queryScriptRunningImpl(objectId: UUID, itemId: UUID) 
     activeCircuit.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
 }
 
-internal fun ViewerSession.setScriptRunningImpl(objectId: UUID, itemId: UUID, running: Boolean) {
+internal fun ViewerSession.setScriptRunningImpl(objectId: UUID, itemId: UUID, running: Boolean): Boolean {
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     requireCanModifyTaskObject(objectId = objectId)
     val expectedCircuit = circuit!!
     val reqAgentId = agentId
@@ -1675,13 +1730,16 @@ internal fun ViewerSession.setScriptRunningImpl(objectId: UUID, itemId: UUID, ru
             expectedCircuit.send(Messages.getScriptRunning(reqAgentId, reqSessionId, objectId, itemId))
         }
     }
+    return true
 }
 
-internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID) {
+internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID): Boolean {
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     requireCanModifyTaskObject(objectId = objectId)
     circuit!!.send(Messages.scriptReset(agentId, sessionId, objectId, itemId))
     system("Reset script")
+    return true
 }
 
 /**

@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.scene.composeTrsMatrix
@@ -656,6 +657,61 @@ class OfflineBuildStudioSession(
         )?.copy(screenX = xPx, screenY = yPx)
     }
 
+    fun selectInMarqueePixels(
+        rect: app.linkpoint.viewer.world.shared.MarqueeSelectionRect,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        cameraState: BuildStudioCameraState,
+        fovYDegrees: Float = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
+        candidateFilter: ((SimObject, Vec3) -> Boolean)? = null,
+    ): List<Long> {
+        if (viewportWidth <= 0 || viewportHeight <= 0) return emptyList()
+        val pose = app.linkpoint.core.scene.CameraPose(
+            eye = cameraState.eyePosition(),
+            center = cameraState.targetPosition(),
+            up = BuildStudioCameraState.WORLD_UP,
+        )
+        return app.linkpoint.viewer.world.shared.MarqueeSelectionProjector.selectRootsInMarquee(
+            rect = rect,
+            viewWidth = viewportWidth,
+            viewHeight = viewportHeight,
+            pose = pose,
+            fovDegrees = fovYDegrees,
+            scene = scene,
+            transformProvider = pickingSupport::pickTransformForObject,
+            candidateFilter = candidateFilter,
+        )
+    }
+
+    fun pickGroundPlaneAtPixels(
+        xPx: Float,
+        yPx: Float,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        cameraState: BuildStudioCameraState,
+        fovYDegrees: Float = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
+        groundZ: Float = 0f,
+    ): Vec3? {
+        if (viewportWidth <= 0 || viewportHeight <= 0) return null
+        val normX = (xPx / viewportWidth.toFloat()).coerceIn(0f, 1f)
+        val normY = (yPx / viewportHeight.toFloat()).coerceIn(0f, 1f)
+        val aspect = viewportWidth.toFloat() / viewportHeight.toFloat()
+        val ray = WorldPicker.screenToRay(
+            normX = normX,
+            normY = normY,
+            eye = cameraState.eyePosition(),
+            lookAt = cameraState.targetPosition(),
+            upHint = BuildStudioCameraState.WORLD_UP,
+            fovYDegrees = fovYDegrees,
+            aspect = aspect,
+        )
+        val dz = ray.dir.z
+        if (kotlin.math.abs(dz) < 1e-5f) return null
+        val t = (groundZ - ray.origin.z) / dz
+        if (!t.isFinite() || t <= 0f || t > MAX_STUDIO_PICK_DISTANCE_METERS) return null
+        return ray.pointAt(t)
+    }
+
     fun applyTransformUpdates(updates: List<GizmoBuildTransformUpdate>) {
         if (updates.isEmpty()) return
         for (update in updates) {
@@ -712,6 +768,8 @@ interface BuildStudioViewportRenderer :
 
     fun setPaused(paused: Boolean)
 
+    fun updateSettings(settings: StudioRenderSettings) {}
+
     fun updateCamera(next: BuildStudioCameraState)
 
     fun setLightingPreset(preset: DressingRoomLightingPreset)
@@ -737,6 +795,13 @@ interface BuildStudioViewportRenderer :
     fun onGizmoGrabCancel()
 
     fun pickAtPixels(xPx: Float, yPx: Float): PickHit?
+
+    fun selectInMarqueePixels(
+        rect: app.linkpoint.viewer.world.shared.MarqueeSelectionRect,
+        candidateFilter: ((SimObject, Vec3) -> Boolean)? = null,
+    ): List<Long> = emptyList()
+
+    fun pickGroundPlaneAtPixels(xPx: Float, yPx: Float): Vec3? = null
 
     fun destroy()
 }

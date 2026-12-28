@@ -283,6 +283,7 @@ internal fun GroupsNoticesDigestSubView(
                 ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                    accessibilityLabel = stringResource(R.string.group_notices_search_placeholder),
                     placeholder = { Text(stringResource(R.string.group_notices_search_placeholder)) },
                     leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                     trailingIcon = if (searchQuery.isNotEmpty()) {

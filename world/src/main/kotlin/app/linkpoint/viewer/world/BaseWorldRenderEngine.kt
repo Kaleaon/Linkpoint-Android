@@ -131,6 +131,14 @@ abstract class BaseWorldRenderEngine internal constructor(
     /** OpenXR-ready side-by-side stereo rendering preview (split viewport). */
     @Volatile
     override var stereoPreviewEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                onStereoPreviewEnabledChanged(value)
+            }
+        }
+
+    protected open fun onStereoPreviewEnabledChanged(enabled: Boolean) = Unit
 
     @Volatile
     override var stereoHeadTrackingPaused: Boolean = false
@@ -227,6 +235,18 @@ abstract class BaseWorldRenderEngine internal constructor(
         get() = projectedLabels.showHoverTextLabels
         set(value) {
             projectedLabels.showHoverTextLabels = value
+        }
+
+    override var showWorldHoverTextLabels: Boolean
+        get() = projectedLabels.showWorldHoverTextLabels
+        set(value) {
+            projectedLabels.showWorldHoverTextLabels = value
+        }
+
+    override var showHudHoverTextLabels: Boolean
+        get() = projectedLabels.showHudHoverTextLabels
+        set(value) {
+            projectedLabels.showHudHoverTextLabels = value
         }
 
     override var showAvatarNameplateLabels: Boolean
@@ -566,6 +586,21 @@ abstract class BaseWorldRenderEngine internal constructor(
 
     @Volatile
     override var hudLoupeModeEnabled: Boolean = false
+
+    @Volatile
+    override var boxSelectModeEnabled: Boolean = false
+
+    @Volatile
+    override var onMarqueeRectChanged: ((app.linkpoint.viewer.world.shared.MarqueeSelectionRect?) -> Unit)? = null
+
+    @Volatile
+    override var onMarqueeSelectionResult: ((List<Long>) -> Unit)? = null
+
+    @Volatile
+    internal var activeMarqueeStartX: Float = 0f
+
+    @Volatile
+    internal var activeMarqueeStartY: Float = 0f
 
     @Volatile
     override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null

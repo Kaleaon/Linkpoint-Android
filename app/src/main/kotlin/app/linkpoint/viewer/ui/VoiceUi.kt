@@ -74,6 +74,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -282,6 +283,7 @@ fun VoiceCockpitPill(
             val pack = LocalLinkpointLayout.current
             val lp = LocalLinkpoint.current
             val resolvedLook = LocalLinkpointLook.current
+            val highContrast = LocalHighContrastEnabled.current
             val holdIdleLabel = stringResource(R.string.social_voice_pill_ptt)
             val holdToTalkLabel = stringResource(R.string.social_voice_ptt_hold_to_talk)
             val holdTransmittingLabel = stringResource(R.string.social_voice_ptt_transmitting)
@@ -304,6 +306,7 @@ fun VoiceCockpitPill(
                 navChrome = pack.navChrome,
                 colorScheme = cs,
                 extra = lp,
+                highContrast = highContrast,
             )
             val containerColor = if (pttActive) {
                 baseBg
@@ -317,6 +320,7 @@ fun VoiceCockpitPill(
                         navChrome = pack.navChrome,
                         colorScheme = cs,
                         extra = lp,
+                        highContrast = highContrast,
                     ),
                     width = resolvedLook.hudChipActiveBorderWidth,
                 )
@@ -327,6 +331,8 @@ fun VoiceCockpitPill(
                         accent = cs.primary,
                         navChrome = pack.navChrome,
                         colorScheme = cs,
+                        extra = lp,
+                        highContrast = highContrast,
                     ),
                     width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
                 )
@@ -1664,6 +1670,9 @@ fun VoiceControlsSheet(
                 }
             }
         }
+
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        VoiceMicrophoneInputCard(host = host)
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSectionTitle(stringResource(R.string.social_voice_audio_processing_title))
