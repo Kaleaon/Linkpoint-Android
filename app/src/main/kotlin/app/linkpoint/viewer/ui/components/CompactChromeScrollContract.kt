@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -414,6 +415,41 @@ internal fun <T> CompactChromeAdaptiveGrid(
                 }
             }
         }
+    }
+}
+
+/**
+ * Shared compact-aware vertical scroll modifier for scrollable `Column` / `Box` bodies inside
+ * adaptive [ThemedBottomSheet], [ThemedToolPanel], or [ThemedDialog] hosts.
+ *
+ * When enclosing chrome is pinned (`LocalCompactChromeUnifiedScroll.current == false`), optionally
+ * applies `weight(1f, fill = fill)` within [columnScope] and attaches [verticalScroll] with
+ * [state] when [enabled] is `true`. When unified vertical scrolling is active
+ * (`LocalCompactChromeUnifiedScroll.current == true`), omits both `weight` and `verticalScroll`
+ * so the enclosing host owns the single vertical scroll pass and child bodies never throw
+ * `IllegalStateException` from infinite max-height constraints.
+ */
+@Composable
+internal fun Modifier.compactChromeAdaptiveVerticalScroll(
+    columnScope: ColumnScope? = null,
+    state: ScrollState = rememberScrollState(),
+    enabled: Boolean = true,
+    fill: Boolean = false,
+): Modifier {
+    if (LocalCompactChromeUnifiedScroll.current) {
+        return this
+    }
+    val weighted = if (columnScope != null) {
+        with(columnScope) {
+            this@compactChromeAdaptiveVerticalScroll.weight(1f, fill = fill)
+        }
+    } else {
+        this
+    }
+    return if (enabled) {
+        weighted.verticalScroll(state)
+    } else {
+        weighted
     }
 }
 
