@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -43,7 +44,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -54,6 +60,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
@@ -66,6 +73,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.hasSavedPassword
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.security.BiometricAuthResult
@@ -1290,6 +1298,54 @@ internal fun rememberResolvedSubViewState(
 }
 
 /**
+ * Tracks the distance in [Dp] from the logical leading edge of the root window (physical left in
+ * LTR, physical right in RTL) to this container's logical leading edge, reporting updates via
+ * [onOffsetChanged].
+ */
+@Composable
+internal fun Modifier.trackLeadingWindowOffset(
+    onOffsetChanged: (Dp) -> Unit,
+): Modifier {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    return this.onGloballyPositioned { coords ->
+        val originX = coords.positionInRoot().x
+        val leadingOffsetPx = if (layoutDirection == LayoutDirection.Rtl) {
+            val rootWidthPx = coords.findRootCoordinates().size.width.toFloat()
+            (rootWidthPx - (originX + coords.size.width)).coerceAtLeast(0f)
+        } else {
+            originX.coerceAtLeast(0f)
+        }
+        onOffsetChanged(with(density) { leadingOffsetPx.toDp() })
+    }
+}
+
+/**
+ * Resolves the maximum width in [Dp] for shell-hosted [SubViewBarHost] chrome in BOOK posture
+ * using [rememberBookLeadingPaneWidthDp] and [resolveBookLeadingPaneCanopyMaxWidth], subtracting
+ * any active start rail (or leading safe-area offset) so interactive tabs never cross the vertical
+ * hinge. Returns `null` on flat, tabletop, or non-separating viewports.
+ */
+@Composable
+internal fun rememberSubViewBarBookMaxWidthDp(
+    useStartRail: Boolean,
+    leadingOffsetDp: Dp? = null,
+): Dp? {
+    val windowWidthDp = rememberWindowWidthDp()
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
+        ?: return null
+    val fallbackRailWidthDp = rememberAdaptiveRailWidth(
+        resolvePackRailBaseWidth(LpLayoutModel.geometryFor(LocalLinkpointLayout.current.key)),
+    )
+    return resolveBookLeadingPaneCanopyMaxWidth(
+        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+        useStartRail = useStartRail,
+        startRailWidthDp = leadingOffsetDp ?: fallbackRailWidthDp,
+        horizontalPadding = if (!useStartRail) leadingOffsetDp ?: 0.dp else 0.dp,
+    )
+}
+
+/**
  * Shared segmented sub-view bar host used by both the main shell and [AdaptiveSplitCockpitPane].
  * Only renders when [screenKey] is in [ScreenSubViewRegistry.LIVE_SHELL_SCREENS] so screens with
  * local tabs or single-list layouts never display inert or duplicate bars.
@@ -1300,76 +1356,91 @@ internal fun SubViewBarHost(
     screenKey: String?,
     modifier: Modifier = Modifier,
     hideOnLcars: Boolean = true,
+    bookMaxWidthDp: Dp? = null,
 ) {
     if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current == screenKey
     if (hideOnLcars && isHostedByLcarsRail) return
     val resolved = rememberResolvedSubViewState(host = host, screenKey = screenKey) ?: return
 
-    ThemedSegmentedSubViewBar(
-        entries = resolved.entries,
-        selectedId = resolved.selectedId,
-        onSelect = resolved.onSelect,
-        modifier = modifier,
-        hideOnLcars = hideOnLcars && isHostedByLcarsRail,
-        labelProvider = { entry ->
-            entry.labelRes?.let { stringResource(it) } ?: entry.label
-        },
-        badgeCountProvider = resolved::badgeCount,
-        badgeTagProvider = { entry ->
-            when (screenKey) {
-                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                    "local" -> "chat_tab_local_badge"
-                    "im" -> "chat_tab_messages_badge"
-                    else -> "chat_tab_groups_badge"
+    val clampedModifier = if (bookMaxWidthDp != null) {
+        modifier.widthIn(max = bookMaxWidthDp)
+    } else {
+        modifier
+    }
+    val renderBar: @Composable () -> Unit = {
+        ThemedSegmentedSubViewBar(
+            entries = resolved.entries,
+            selectedId = resolved.selectedId,
+            onSelect = resolved.onSelect,
+            modifier = clampedModifier,
+            hideOnLcars = hideOnLcars && isHostedByLcarsRail,
+            labelProvider = { entry ->
+                entry.labelRes?.let { stringResource(it) } ?: entry.label
+            },
+            badgeCountProvider = resolved::badgeCount,
+            badgeTagProvider = { entry ->
+                when (screenKey) {
+                    ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                        "local" -> "chat_tab_local_badge"
+                        "im" -> "chat_tab_messages_badge"
+                        else -> "chat_tab_groups_badge"
+                    }
+
+                    ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
+                        "inventory_tab_inbox_badge"
+                    } else {
+                        null
+                    }
+
+                    else -> null
                 }
+            },
+            testTagProvider = { entry ->
+                when (screenKey) {
+                    ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                        "local" -> "chat_tab_local"
+                        "im" -> "chat_tab_messages"
+                        else -> "chat_tab_groups"
+                    }
 
-                ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
-                    "inventory_tab_inbox_badge"
-                } else {
-                    null
+                    ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
+
+                    ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_${entry.id}"
+
+                    ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
+
+                    ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
+
+                    ScreenSubViewRegistry.SCREEN_INVENTORY -> "inventory_tab_${entry.id}"
+
+                    ScreenSubViewRegistry.SCREEN_MUTE_LIST -> "blocked_filter_${entry.id}"
+
+                    ScreenSubViewRegistry.SCREEN_PARCEL -> "parcel_tab_${entry.id}"
+
+                    ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_${entry.id}"
+
+                    ScreenSubViewRegistry.SCREEN_PROFILE -> "profile_tab_${entry.id}"
+
+                    ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
+                        "outfits" -> "outfits_tab_outfits"
+                        "saved" -> "outfits_tab_saved"
+                        "starters" -> "outfits_tab_starters"
+                        else -> "outfits_tab_appearance"
+                    }
+
+                    else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                 }
-
-                else -> null
-            }
-        },
-        testTagProvider = { entry ->
-            when (screenKey) {
-                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                    "local" -> "chat_tab_local"
-                    "im" -> "chat_tab_messages"
-                    else -> "chat_tab_groups"
-                }
-
-                ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
-
-                ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_${entry.id}"
-
-                ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
-
-                ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
-
-                ScreenSubViewRegistry.SCREEN_INVENTORY -> "inventory_tab_${entry.id}"
-
-                ScreenSubViewRegistry.SCREEN_MUTE_LIST -> "blocked_filter_${entry.id}"
-
-                ScreenSubViewRegistry.SCREEN_PARCEL -> "parcel_tab_${entry.id}"
-
-                ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_${entry.id}"
-
-                ScreenSubViewRegistry.SCREEN_PROFILE -> "profile_tab_${entry.id}"
-
-                ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                    "outfits" -> "outfits_tab_outfits"
-                    "saved" -> "outfits_tab_saved"
-                    "starters" -> "outfits_tab_starters"
-                    else -> "outfits_tab_appearance"
-                }
-
-                else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
-            }
-        },
-    )
+            },
+        )
+    }
+    if (bookMaxWidthDp != null) {
+        CompositionLocalProvider(LocalCompactNavBarAvailableWidth provides bookMaxWidthDp) {
+            renderBar()
+        }
+    } else {
+        renderBar()
+    }
 }
 
 /**

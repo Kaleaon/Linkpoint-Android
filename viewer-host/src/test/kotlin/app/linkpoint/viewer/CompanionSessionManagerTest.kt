@@ -196,6 +196,9 @@ class CompanionSessionManagerTest {
         reconnectMaxDelayMs: Long = CompanionSessionManager.DEFAULT_RECONNECT_MAX_DELAY_MS,
         reconnectDelayCalculator: ((attempt: Int) -> Long)? = null,
         monotonicClock: () -> Long = android.os.SystemClock::elapsedRealtime,
+        logoutAction: suspend (ViewerSession) -> Unit = { session ->
+            session.logout()
+        },
         loginAction: suspend (
             grid: Grid,
             profile: SavedAccountProfile,
@@ -240,6 +243,7 @@ class CompanionSessionManagerTest {
         reconnectMaxDelayMs = reconnectMaxDelayMs,
         reconnectDelayCalculator = reconnectDelayCalculator,
         monotonicClock = monotonicClock,
+        logoutAction = logoutAction,
     )
 
     @Test
@@ -1707,6 +1711,84 @@ class CompanionSessionManagerTest {
         setSessionFlow(session, "_agentPaused", false)
         runCurrent()
         assertEquals(countAfterDisconnect, listener.activeCounts.size)
+    }
+
+    @Test
+    fun disconnectAllLogsOutCompanionsConcurrentlyAndCancelsAutoReconnect() = runTest(StandardTestDispatcher()) {
+        val listener = RecordingListener()
+        val createdSessions = LinkedHashMap<String, ViewerSession>()
+        val ariaLogoutStarted = CompletableDeferred<Unit>()
+        val kaiLogoutStarted = CompletableDeferred<Unit>()
+        val releaseLogouts = CompletableDeferred<Unit>()
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            createdSessions = createdSessions,
+            loginAction = { _, profile, _, _, _ ->
+                val parts = profile.residentName.split(".")
+                fakeLoginResult(firstName = parts[0], lastName = parts[1])
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            logoutAction = { session ->
+                when (session) {
+                    createdSessions.values.elementAt(0) -> {
+                        val _ = ariaLogoutStarted.complete(Unit)
+                    }
+
+                    createdSessions.values.elementAt(1) -> {
+                        val _ = kaiLogoutStarted.complete(Unit)
+                    }
+                }
+                releaseLogouts.await()
+                setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+            },
+        )
+
+        val first = manager.startCompanion(
+            profile = profileAria,
+            grid = Grid.AGNI,
+            password = "secret",
+            mfaHash = "",
+            tosAccepted = true,
+        )
+        val second = manager.startCompanion(
+            profile = profileKai,
+            grid = Grid.AGNI,
+            password = "secret",
+            mfaHash = "",
+            tosAccepted = true,
+        )
+        assertTrue(first is CompanionStartResult.Started)
+        assertTrue(second is CompanionStartResult.Started)
+        runCurrent()
+        assertEquals(2, manager.activeSessionCount())
+
+        val disconnectJob = launch {
+            manager.disconnectAll()
+        }
+        runCurrent()
+
+        // Both companions must be detached immediately and enter logoutAction concurrently
+        // before either logout completes.
+        assertFalse(manager.hasActiveCompanionSessions())
+        assertFalse(manager.hasActiveAutoReconnect())
+        assertEquals(0, manager.activeSessionCount())
+        assertEquals(
+            setOf(
+                (first as CompanionStartResult.Started).accountScope,
+                (second as CompanionStartResult.Started).accountScope,
+            ),
+            listener.detachedScopes.toSet(),
+        )
+        assertTrue("First companion logout must start concurrently", ariaLogoutStarted.isCompleted)
+        assertTrue("Second companion logout must start concurrently before first finishes", kaiLogoutStarted.isCompleted)
+        assertFalse("disconnectAll() must await concurrent companion logouts", disconnectJob.isCompleted)
+
+        val _ = releaseLogouts.complete(Unit)
+        runCurrent()
+        assertTrue("disconnectAll() must complete once concurrent logouts finish", disconnectJob.isCompleted)
     }
 
     @Test

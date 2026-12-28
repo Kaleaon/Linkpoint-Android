@@ -573,6 +573,9 @@ internal fun PipBoyConsoleShell(
                 },
                 content = {
                     if (isCompactWorldMode) {
+                        val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+                            viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
+                        )
                         val floatingTelemetryInsetDp = if (worldTelemetryExpanded) {
                             with(density) { floatingTelemetryHeightPx.toDp() }
                         } else {
@@ -595,7 +598,14 @@ internal fun PipBoyConsoleShell(
                             if (worldTelemetryExpanded) {
                                 Column(
                                     modifier = Modifier
-                                        .align(Alignment.TopCenter)
+                                        .align(if (bookLeadingPaneWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
+                                        .then(
+                                            if (bookLeadingPaneWidthDp != null) {
+                                                Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .fillMaxWidth()
                                         .onSizeChanged { floatingTelemetryHeightPx = it.height }
                                         .background(cs.hudOverlaySurface(state.look)),

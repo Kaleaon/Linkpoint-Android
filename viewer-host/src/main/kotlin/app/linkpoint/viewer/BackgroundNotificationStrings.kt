@@ -228,7 +228,11 @@ internal fun formatBackgroundOfferLine(
 
         is PendingOffer.ConferenceInvitation ->
             strings.offerConferenceInvite(
-                offer.sessionName.ifBlank { strings.fallbackConference },
+                PrivacyShieldPolicy.redactConferenceTitle(
+                    rawTitle = offer.sessionName,
+                    hideNames = !canShowNames,
+                    fallback = strings.fallbackConference,
+                ),
                 senderLabel(offer.fromName),
             )
     }

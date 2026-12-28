@@ -193,7 +193,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         RlvaVisionSphereOverlay(
             enabled = rlvaEnabled,
             state = rlvaVisionSphere,
-            cameraDistanceFlow = renderer.cameraRig.distanceFlow,
+            cameraDistanceFlow = renderer.cameraRig.resolvedEyeDistanceFlow,
         )
 
         // Non-destructive Phototools viewfinder composition guides and live aspect-frame mask

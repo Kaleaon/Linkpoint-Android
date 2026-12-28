@@ -40,6 +40,7 @@ import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -162,7 +163,7 @@ internal fun WorldChatMiniFeed(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(contentCs.hudOverlaySurface(look))
+                    .background(contentCs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
                     .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
