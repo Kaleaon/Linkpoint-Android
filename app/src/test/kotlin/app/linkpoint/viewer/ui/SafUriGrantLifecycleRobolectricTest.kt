@@ -22,15 +22,18 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
@@ -40,8 +43,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -392,5 +398,116 @@ class SafUriGrantLifecycleRobolectricTest {
             val _ = executor.shutdownNow()
             val _ = toneFile1.delete()
         }
+    }
+
+    @Test
+    fun backupRestoreResetSectionDisposalFinalizesPendingResetToneGrant() {
+        val host = createHost("saf_backup_section_dispose_test").apply {
+            toneRotationDispatcher = Dispatchers.Unconfined
+        }
+        val toneUri = "content://app.linkpoint.test.backup.dispose/im.ogg".toUri()
+        app.contentResolver.takePersistableUriPermission(toneUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runBlocking {
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, toneUri.toString())
+            host.awaitPendingToneRotations()
+        }
+        assertTrue(hasPersistedReadGrant(toneUri))
+
+        val snackbarHostState = SnackbarHostState()
+        var showSection by mutableStateOf(true)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showSection) {
+                        BackupRestoreResetSection(
+                            host = host,
+                            accentColor = Color.Cyan,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_backup_reset_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_backup_reset_continue_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_backup_reset_confirm_dialog").performClick()
+        composeRule.waitForIdle()
+        runBlocking { host.awaitPendingToneRotations() }
+
+        assertTrue("Tone grant must remain persisted while BackupRestoreResetSection Undo snackbar is open", hasPersistedReadGrant(toneUri))
+
+        composeRule.runOnUiThread { showSection = false }
+        composeRule.waitForIdle()
+        assertFalse("Disposing BackupRestoreResetSection must finalize rollback and release unreferenced tone grant", hasPersistedReadGrant(toneUri))
+    }
+
+    @Test
+    fun debugSettingsScreenUndoBannerRetainsOnUndoAndFinalizesOnReplaceOrDispose() {
+        val host = createHost("saf_debug_screen_lifecycle_test").apply {
+            toneRotationDispatcher = Dispatchers.Unconfined
+        }
+        val imUri = "content://app.linkpoint.test.debug.ui/im.ogg".toUri()
+        val missedUri = "content://app.linkpoint.test.debug.ui/missed.ogg".toUri()
+        app.contentResolver.takePersistableUriPermission(imUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        app.contentResolver.takePersistableUriPermission(missedUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runBlocking {
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, imUri.toString())
+            host.setMissedVoiceCallTone(missedUri.toString())
+            host.awaitPendingToneRotations()
+        }
+
+        val imKey = "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}"
+        val missedKey = "notify_tone_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}"
+
+        var showScreen by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showScreen) {
+                    DebugSettingsScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Filter down to notification tone keys and reset PRIVATE_IM.
+        composeRule.onNodeWithTag("debug_settings_search_input").performTextInput("notify_tone_")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("debug_setting_row_$imKey").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("debug_settings_editor_reset_button").performClick()
+        composeRule.waitForIdle()
+        runBlocking { host.awaitPendingToneRotations() }
+
+        assertTrue("IM tone grant must stay persisted while Debug Settings Undo banner is open", hasPersistedReadGrant(imUri))
+
+        // Tap Undo -> IM tone grant stays persisted.
+        val _ = composeRule.onNodeWithTag("debug_settings_undo_button").performClick()
+        composeRule.waitForIdle()
+        runBlocking { host.awaitPendingToneRotations() }
+        assertTrue("IM tone grant must stay persisted after tapping Undo", hasPersistedReadGrant(imUri))
+
+        // Reset IM again, then reset missed call (superseding IM's Undo banner -> releases IM grant, retains missed grant).
+        val _ = composeRule.onNodeWithTag("debug_setting_row_$imKey").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("debug_settings_editor_reset_button").performClick()
+        composeRule.waitForIdle()
+        runBlocking { host.awaitPendingToneRotations() }
+        assertTrue("IM tone grant must stay persisted while Undo banner is open", hasPersistedReadGrant(imUri))
+
+        val _ = composeRule.onNodeWithTag("debug_setting_row_$missedKey").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("debug_settings_editor_reset_button").performClick()
+        composeRule.waitForIdle()
+        runBlocking { host.awaitPendingToneRotations() }
+        assertFalse("Superseded IM tone rollback must be finalized when replaced by newer edit", hasPersistedReadGrant(imUri))
+        assertTrue("Active missed call tone rollback must stay persisted while Undo banner is open", hasPersistedReadGrant(missedUri))
+
+        // Dispose screen -> finalizes remaining missed call rollback and releases its grant.
+        composeRule.runOnUiThread { showScreen = false }
+        composeRule.waitForIdle()
+        assertFalse("Disposing DebugSettingsScreen must finalize active rollback and release grant", hasPersistedReadGrant(missedUri))
     }
 }

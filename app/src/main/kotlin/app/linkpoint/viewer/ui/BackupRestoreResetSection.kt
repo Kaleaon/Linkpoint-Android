@@ -24,6 +24,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsBackupError
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.captureSettingsSnapshot
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.resetSettingsCategories
@@ -70,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -115,6 +118,52 @@ internal fun BackupRestoreResetSection(
     var showResetSheet by remember { mutableStateOf(false) }
     var resetSelectedCategories by remember { mutableStateOf(SettingsCategory.entries.toSet()) }
     var confirmResetDialog by remember { mutableStateOf(false) }
+    var activeRollbackSnapshot by remember { mutableStateOf<SettingsRollbackSnapshot?>(null) }
+
+    DisposableEffect(host) {
+        onDispose {
+            val pending = activeRollbackSnapshot
+            activeRollbackSnapshot = null
+            if (pending != null) {
+                host.finalizeSettingsRollback(pending)
+            }
+        }
+    }
+
+    fun launchUndoSnackbar(
+        snapshot: SettingsRollbackSnapshot,
+        message: String,
+        undoLabel: String,
+    ) {
+        val previous = activeRollbackSnapshot
+        if (previous != null && previous !== snapshot) {
+            host.finalizeSettingsRollback(previous)
+        }
+        activeRollbackSnapshot = snapshot
+        scope.launch {
+            var undone = false
+            try {
+                undone = showUndoSnackbar(snack, message, undoLabel) {
+                    if (activeRollbackSnapshot === snapshot) {
+                        activeRollbackSnapshot = null
+                    }
+                    host.restoreSettingsRollback(snapshot)
+                }
+            } catch (e: CancellationException) {
+                if (activeRollbackSnapshot === snapshot) {
+                    activeRollbackSnapshot = null
+                }
+                host.finalizeSettingsRollback(snapshot)
+                throw e
+            }
+            if (!undone) {
+                if (activeRollbackSnapshot === snapshot) {
+                    activeRollbackSnapshot = null
+                }
+                host.finalizeSettingsRollback(snapshot)
+            }
+        }
+    }
 
     val createDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(SettingsBackupCodec.MIME_TYPE_JSON),
@@ -492,11 +541,11 @@ internal fun BackupRestoreResetSection(
                             )
                             statusBanner = msg
                             val undoLabel = ctx.getString(R.string.shell_undo_action)
-                            scope.launch {
-                                val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                                    host.restoreSettingsRollback(result.rollbackSnapshot)
-                                }
-                            }
+                            launchUndoSnackbar(
+                                snapshot = result.rollbackSnapshot,
+                                message = msg,
+                                undoLabel = undoLabel,
+                            )
                         },
                         enabled = doc.totalEntryCount > 0 && restoreSelectedCategories.isNotEmpty(),
                         shape = buttonShape,
@@ -618,11 +667,11 @@ internal fun BackupRestoreResetSection(
                 )
                 statusBanner = msg
                 val undoLabel = ctx.getString(R.string.shell_undo_action)
-                scope.launch {
-                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                        host.restoreSettingsRollback(rollback)
-                    }
-                }
+                launchUndoSnackbar(
+                    snapshot = rollback,
+                    message = msg,
+                    undoLabel = undoLabel,
+                )
             },
             onDismiss = { confirmResetDialog = false },
             confirmTestTag = "settings_backup_reset_confirm_dialog",
