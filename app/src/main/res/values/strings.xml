@@ -2052,14 +2052,20 @@
     <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
     <string name="outfits_expand_contents_cd">Show outfit contents</string>
     <string name="outfits_favorites_action_add">Add</string>
+    <string name="outfits_favorites_action_add_cd">Add %1$s</string>
     <string name="outfits_favorites_action_attach">Attach</string>
+    <string name="outfits_favorites_action_attach_cd">Attach %1$s</string>
     <string name="outfits_favorites_action_detach">Detach</string>
+    <string name="outfits_favorites_action_detach_cd">Detach %1$s</string>
     <string name="outfits_favorites_action_more_cd">More options for %1$s</string>
     <string name="outfits_favorites_action_new_folder">Folder</string>
     <string name="outfits_favorites_action_remove">Remove</string>
+    <string name="outfits_favorites_action_remove_cd">Remove %1$s from Favorites</string>
     <string name="outfits_favorites_action_remove_from_favorites">Remove from Favorites</string>
     <string name="outfits_favorites_action_take_off">Take Off</string>
+    <string name="outfits_favorites_action_take_off_cd">Take off %1$s</string>
     <string name="outfits_favorites_action_wear">Wear</string>
+    <string name="outfits_favorites_action_wear_cd">Wear %1$s</string>
     <string name="outfits_favorites_action_wear_replace">Wear (Replace)</string>
     <string name="outfits_favorites_badge_broken">Broken Link</string>
     <string name="outfits_favorites_badge_worn">Worn</string>
@@ -2074,6 +2080,7 @@
     <string name="outfits_favorites_empty_body">Star clothing, body parts, or attachments from Inventory to keep them one tap away here.</string>
     <string name="outfits_favorites_empty_filtered">No favorite wearables match your filter.</string>
     <string name="outfits_favorites_empty_title">No Favorite Wearables Yet</string>
+    <string name="outfits_favorites_filter_label">Filter favorite wearables</string>
     <string name="outfits_favorites_filter_placeholder">Filter favorite wearables…</string>
     <string name="outfits_favorites_loading">Loading favorite wearables…</string>
     <string name="outfits_favorites_remove_failed">Could not remove \"%1$s\" from Favorites.</string>
@@ -2082,6 +2089,7 @@
     <string name="outfits_favorites_sort_name">Name</string>
     <string name="outfits_favorites_sort_recent">Recent</string>
     <string name="outfits_favorites_sort_type">Type</string>
+    <string name="outfits_favorites_status_dismiss_cd">Dismiss status message</string>
     <string name="outfits_favorites_sync_footer">Synced with #Firestorm/#Wearable Favorites</string>
     <string name="outfits_favorites_type_attachment">Attachment</string>
     <string name="outfits_favorites_type_body_part">Body Part</string>

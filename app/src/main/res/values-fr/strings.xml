@@ -2093,6 +2093,14 @@
     <string name="outfits_diagnostics_section_title">Diagnostics d\'apparence</string>
     <string name="outfits_empty_contents">Aucun vêtement ni attachement dans cette tenue.</string>
     <string name="outfits_expand_contents_cd">Afficher le contenu de la tenue</string>
+    <string name="outfits_favorites_action_add_cd">Ajouter %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Attacher %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Détacher %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Retirer %1$s des favoris</string>
+    <string name="outfits_favorites_action_take_off_cd">Retirer %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Porter %1$s</string>
+    <string name="outfits_favorites_filter_label">Filtrer les tenues favorites</string>
+    <string name="outfits_favorites_status_dismiss_cd">Fermer le message d\'état</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="one">%1$d tenue</item>
         <item quantity="many">%1$d tenues</item>

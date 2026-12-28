@@ -2167,6 +2167,14 @@
     <string name="outfits_diagnostics_section_title">Диагностика внешности</string>
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
+    <string name="outfits_favorites_action_add_cd">Добавить %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Прикрепить %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Открепить %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Удалить %1$s из избранного</string>
+    <string name="outfits_favorites_action_take_off_cd">Снять %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Надеть %1$s</string>
+    <string name="outfits_favorites_filter_label">Фильтровать избранную одежду</string>
+    <string name="outfits_favorites_status_dismiss_cd">Закрыть сообщение о состоянии</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="one">%1$d наряд</item>
         <item quantity="few">%1$d наряда</item>
