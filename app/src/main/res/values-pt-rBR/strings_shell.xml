@@ -153,7 +153,7 @@
     <string name="dest_offline_grid_cache_key">Chave de cache de grade ativa: %1$s</string>
     <string name="dest_offline_grid_cache_location">Armazenamento de cache: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">Local de armazenamento e configurações de cache</string>
-    <string name="dest_offline_grid_cache_title">Cache da Grelha Local</string>
+    <string name="dest_offline_grid_cache_title">Cache local do grid</string>
     <string name="dest_offline_grid_iar_body">Explore pastas .iar offline e importe as selecionadas para o servidor local. Nenhum envio remoto é feito.</string>
     <string name="dest_offline_grid_iar_subtitle">Inspecione kits OpenSim e importe pastas para o sandbox local</string>
     <string name="dest_offline_grid_iar_title">Arquivo de inventário (.iar)</string>
@@ -1753,7 +1753,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_enter_a_valid_region_name">Digite um nome de região válido, Region/x/y/z, ou SLurl</string>
     <string name="shell_login_enter_an_opensim_login_uri">Digite um login do OpenSim URI. Verificações do Linkpoint /get_grid_info automaticamente e retorna para o URI de login se não estiver disponível.</string>
     <string name="shell_login_expressive_viewer">Expressivo espectador</string>
-    <string name="shell_login_grid">Grelha</string>
+    <string name="shell_login_grid">Rede</string>
     <string name="shell_login_grid_authentication_terminal">// TERMINAL DE AUTENTICAÇÃO GRID</string>
     <string name="shell_login_grid_label_optional">Rótulo da grade (opcional)</string>
     <string name="shell_login_handoff_banner_local">Transferência pronta — ao entrar, será solicitado primeiro que o outro dispositivo nesta rede Wi-Fi saia com segurança.</string>
@@ -1765,7 +1765,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_invalid_uri_error">Digite um URI de login http:// ou https:// válido</string>
     <string name="shell_login_language_cd">Idioma: %1$s</string>
     <string name="shell_login_last_location">Última localização.</string>
-    <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 - Grelha de entrada</string>
+    <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 — Entrada no grid</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua - Iniciar sessão</string>
     <string name="shell_login_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto. Ele não é feito, afiliado nem endossado pela Linden Lab. Second Life é uma marca registrada da Linden Lab.</string>
     <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // ENTRAR ]</string>
@@ -1824,7 +1824,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_settings">Configurações</string>
     <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE DISCAGEM SGC // LINK DE GRID</string>
     <string name="shell_login_show_password_cd">Mostrar senha</string>
-    <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grelha de entrada</string>
+    <string name="shell_login_skeuomorph_grid_access">Linkpoint · Entrada no grid</string>
     <string name="shell_login_sound">Som</string>
     <string name="shell_login_start_at">Começar em.</string>
     <string name="shell_login_start_custom_placeholder">Região personalizada ou SLurl</string>
@@ -2002,7 +2002,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Reconectando ao simulador. Aguarde até a conexão ser restabelecida.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectando ao simulador. As ações do simulador ficam pausadas até a conexão ser restabelecida.</string>
     <string name="shell_redo_action">Refazer</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu da conta (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Um link externo solicitou um teletransporte no mundo para esta região e coordenadas. Confirme para teletransportar agora.</string>
     <string name="shell_root_auto_reply">Resposta automática</string>
@@ -2027,7 +2026,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Somente por convite</string>
     <string name="shell_root_group_open_enrollment">Inscrição aberta</string>
     <string name="shell_root_ignore">Ignorar</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Localização Escondida</string>
     <string name="shell_root_log_out">Sair</string>

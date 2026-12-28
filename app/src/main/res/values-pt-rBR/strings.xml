@@ -924,6 +924,7 @@
         <item quantity="other">+%1$d mais</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpar busca de permissões</string>
+    <string name="group_role_abilities_search_label">Pesquisar habilidades do cargo</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Buscar em %1$d permissão…</item>
         <item quantity="many">Buscar em %1$d permissões…</item>
@@ -1448,6 +1449,8 @@
     <string name="inventory_multi_select_done">Modo de seleção de saída</string>
     <string name="inventory_multi_select_select_all">Selecionar tudo</string>
     <string name="inventory_multi_select_toggle">Selecione os itens</string>
+    <string name="inventory_mutation_busy_notice">Outra ação de inventário está em andamento. Aguarde a conclusão.</string>
+    <string name="inventory_mutation_offline_notice">Desconectado — reconecte-se para aplicar as alterações.</string>
     <string name="inventory_nav_back_cd">Voltar</string>
     <string name="inventory_nav_forward_cd">Avançar</string>
     <string name="inventory_nav_target_missing">A pasta anterior não está mais disponível.</string>
@@ -2094,6 +2097,24 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de aparência</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <string name="outfits_favorites_action_add_cd">Adicionar %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Anexar %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Desanexar %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Remover %1$s dos favoritos</string>
+    <string name="outfits_favorites_action_take_off_cd">Tirar %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Vestir %1$s</string>
+    <string name="outfits_favorites_filter_label">Filtrar itens favoritos</string>
+    <string name="outfits_favorites_status_dismiss_cd">Dispensar mensagem de status</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d look</item>
+        <item quantity="many">%1$d looks</item>
+        <item quantity="other">%1$d looks</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Todos</string>
+    <string name="outfits_folder_tree_back_cd">Voltar para %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Ainda não há looks nesta pasta.</string>
+    <string name="outfits_folder_tree_folders_section">Pastas (%1$d)</string>
+    <string name="outfits_folder_tree_root">Meus looks</string>
     <string name="outfits_hygiene_broken_links_row">Links quebrados (%1$d)</string>
     <string name="outfits_hygiene_button">Manutenção</string>
     <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>
@@ -2502,6 +2523,7 @@
     <string name="script_dialog_tab_history">Histórico (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Desafixar %1$s</string>
     <string name="service_action_disconnect">Desconectar</string>
+    <string name="service_action_disconnect_all">Desconectar tudo</string>
     <string name="service_action_mute_readout">Silenciar leitura</string>
     <string name="service_action_return">Voltar</string>
     <string name="service_action_skip_readout">Pular leitura</string>

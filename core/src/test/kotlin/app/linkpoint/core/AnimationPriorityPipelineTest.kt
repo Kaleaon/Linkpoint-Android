@@ -2023,4 +2023,200 @@ class AnimationPriorityPipelineTest {
         val actualAfterRetrigger = player.evaluate(nowSec = 0.8f, resolve = resolve).rotations["mHead"]!!
         assertEquals("Explicit re-trigger must reset preview to t=0", expectedAt01.z, actualAfterRetrigger.z, 1e-3f)
     }
+
+    @Test
+    fun sceneStoreAnimationEpochAdvancesOnAdvanceCallAndClear() {
+        val store = SceneStore()
+        assertEquals(0L, store.animationEpoch)
+        store.advanceAnimationEpoch()
+        assertEquals(1L, store.animationEpoch)
+        store.clear()
+        assertEquals(2L, store.animationEpoch)
+    }
+
+    @Test
+    fun sequenceEpochRebasesTiebreaksWithoutPoppingActiveLoopsAndPreservesIntraEpochRejection() {
+        val loopId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        val loopHeadRot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val peerHeadRot = Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (Math.PI / 2.0).toFloat())
+
+        // loopAnim drives mHead (for equal-priority tiebreak) and mTorso (ramping 0 -> +90Z over 1s
+        // so we can verify active loops keep their phase across an epoch rebase without popping).
+        val loopAnim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 4,
+            duration = 1.0f,
+            emoteName = "",
+            loopInPoint = 0f,
+            loopOutPoint = 1.0f,
+            loop = true,
+            easeInDuration = 0f,
+            easeOutDuration = 0f,
+            handPose = 0,
+            joints = listOf(
+                KeyframeAnim.JointTrack(
+                    name = "mHead",
+                    priority = 4,
+                    rotations = listOf(KeyframeAnim.RotKey(0f, loopHeadRot)),
+                    positions = emptyList(),
+                ),
+                KeyframeAnim.JointTrack(
+                    name = "mTorso",
+                    priority = 4,
+                    rotations = listOf(
+                        KeyframeAnim.RotKey(0f, Quat.IDENTITY),
+                        KeyframeAnim.RotKey(1.0f, loopHeadRot),
+                    ),
+                    positions = emptyList(),
+                ),
+            ),
+        )
+        val peerAnim = singleJointAnim(basePriority = 4, jointName = "mHead", rot = peerHeadRot)
+        val resolve: (UUID) -> KeyframeAnim? = { id ->
+            when (id) {
+                loopId -> loopAnim
+                peerId -> peerAnim
+                else -> null
+            }
+        }
+
+        val player = AnimationPlayer()
+        player.syncActiveSequenced(listOf(loopId to 50), nowSec = 0.0f, sequenceEpoch = 0L)
+        val poseAt04 = player.evaluate(nowSec = 0.4f, resolve = resolve)
+        assertEquals(loopHeadRot.z, poseAt04.rotations["mHead"]!!.z, 1e-4f)
+
+        // Within the same epoch, an out-of-order lower sequenceId for loopId must be ignored,
+        // so loopId keeps seqId = 50 and still beats peerId at seqId = 20.
+        player.syncActiveSequenced(listOf(loopId to 1, peerId to 20), nowSec = 0.5f, sequenceEpoch = 0L)
+        val intraEpochPose = player.evaluate(nowSec = 0.5f, resolve = resolve)
+        assertEquals(
+            "Out-of-order lower seqId within the same epoch must be ignored",
+            loopHeadRot.z,
+            intraEpochPose.rotations["mHead"]!!.z,
+            1e-4f,
+        )
+        assertEquals(0f, abs(intraEpochPose.rotations["mHead"]!!.x), 1e-4f)
+
+        // Advancing sequenceEpoch rebases loopId from 50 -> 1 so peerId (seqId = 2) wins the
+        // equal-priority mHead tiebreak while loopId continues smoothly on mTorso without popping.
+        player.syncActiveSequenced(listOf(loopId to 1, peerId to 2), nowSec = 0.6f, sequenceEpoch = 1L)
+        val rebasedPose = player.evaluate(nowSec = 0.7f, resolve = resolve)
+        assertEquals(
+            "Newer lower seqId must win equal-priority tiebreak after epoch rebase",
+            peerHeadRot.x,
+            rebasedPose.rotations["mHead"]!!.x,
+            1e-4f,
+        )
+        val expectedTorsoAt07 = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (0.7 * Math.PI / 2.0).toFloat())
+        assertEquals(
+            "Active looping track must not pop back to t=0 on epoch rebase",
+            expectedTorsoAt07.z,
+            rebasedPose.rotations["mTorso"]!!.z,
+            1e-3f,
+        )
+    }
+
+    @Test
+    fun sequenceEpochRestartsCompletedOneShotHandlesDuplicateUuidsAndEmptyTransitionFrame() {
+        val oneShotId = UUID.randomUUID()
+        val dupAId = UUID.randomUUID()
+        val dupBId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        val rotZ = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val rotX = Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (Math.PI / 2.0).toFloat())
+
+        val oneShotAnim = singleJointAnim(
+            basePriority = 4,
+            rot = rotZ,
+            duration = 0.5f,
+            loop = false,
+            easeIn = 0f,
+            easeOut = 0f,
+        )
+        val easingLoopAnim = singleJointAnim(
+            basePriority = 4,
+            rot = rotZ,
+            duration = 1.0f,
+            loop = true,
+            easeIn = 0f,
+            easeOut = 1.0f,
+        )
+        val peerAnim = singleJointAnim(basePriority = 4, rot = rotX)
+
+        // 1. Completed one-shot ignores lower seqId in the same epoch, then restarts on epoch advance.
+        val oneShotPlayer = AnimationPlayer()
+        oneShotPlayer.syncActiveSequenced(listOf(oneShotId to 50), nowSec = 0.0f, sequenceEpoch = 0L)
+        assertTrue(oneShotPlayer.evaluate(nowSec = 0.2f) { oneShotAnim }.hasActiveKeyframeTracks)
+        assertFalse(oneShotPlayer.evaluate(nowSec = 0.6f) { oneShotAnim }.hasActiveKeyframeTracks)
+
+        oneShotPlayer.syncActiveSequenced(listOf(oneShotId to 1), nowSec = 0.7f, sequenceEpoch = 0L)
+        assertFalse(
+            "Same-epoch lower seqId must not restart completed one-shot",
+            oneShotPlayer.evaluate(nowSec = 0.8f) { oneShotAnim }.hasActiveKeyframeTracks,
+        )
+
+        oneShotPlayer.syncActiveSequenced(listOf(oneShotId to 1), nowSec = 1.0f, sequenceEpoch = 1L)
+        assertTrue(
+            "Completed one-shot must restart cleanly on epoch advance even with lower seqId",
+            oneShotPlayer.evaluate(nowSec = 1.2f) { oneShotAnim }.hasActiveKeyframeTracks,
+        )
+
+        // 2. Intra-packet duplicate UUIDs during epoch rebase promote to the highest seqId in either order.
+        val dupPlayer = AnimationPlayer()
+        dupPlayer.syncActiveSequenced(listOf(dupAId to 50, dupBId to 50), nowSec = 0.0f, sequenceEpoch = 0L)
+        dupPlayer.syncActiveSequenced(
+            listOf(dupAId to 1, dupAId to 3, dupBId to 3, dupBId to 1, peerId to 2),
+            nowSec = 0.5f,
+            sequenceEpoch = 1L,
+        )
+        val dupAPose = dupPlayer.evaluate(nowSec = 0.6f) { id ->
+            when (id) {
+                dupAId -> easingLoopAnim
+                peerId -> peerAnim
+                else -> null
+            }
+        }
+        assertEquals(
+            "Ascending duplicate UUID (1 then 3) must promote to 3 and beat peer seqId 2",
+            rotZ.z,
+            dupAPose.rotations["mHead"]!!.z,
+            1e-4f,
+        )
+        val dupBPose = dupPlayer.evaluate(nowSec = 0.6f) { id ->
+            when (id) {
+                dupBId -> easingLoopAnim
+                peerId -> peerAnim
+                else -> null
+            }
+        }
+        assertEquals(
+            "Descending duplicate UUID (3 then 1) must retain 3 and beat peer seqId 2",
+            rotZ.z,
+            dupBPose.rotations["mHead"]!!.z,
+            1e-4f,
+        )
+
+        // 3. Empty sync frame at the start of a new epoch before the new simulator's packet still
+        //    rebases an easing-out track cleanly when the subsequent packet arrives.
+        val transitionPlayer = AnimationPlayer()
+        transitionPlayer.syncActiveSequenced(listOf(dupAId to 50), nowSec = 0.0f, sequenceEpoch = 0L)
+        assertTrue(transitionPlayer.evaluate(nowSec = 0.2f) { easingLoopAnim }.hasActiveKeyframeTracks)
+        transitionPlayer.syncActiveSequenced(emptyList(), nowSec = 0.3f, sequenceEpoch = 1L)
+        transitionPlayer.syncActiveSequenced(listOf(dupAId to 1, peerId to 2), nowSec = 0.35f, sequenceEpoch = 1L)
+        val postEmptyPose = transitionPlayer.evaluate(nowSec = 0.4f) { id ->
+            when (id) {
+                dupAId -> easingLoopAnim
+                peerId -> peerAnim
+                else -> null
+            }
+        }
+        assertEquals(
+            "Easing-out track must rebase to seqId 1 after an empty epoch-transition frame",
+            rotX.x,
+            postEmptyPose.rotations["mHead"]!!.x,
+            1e-4f,
+        )
+    }
 }

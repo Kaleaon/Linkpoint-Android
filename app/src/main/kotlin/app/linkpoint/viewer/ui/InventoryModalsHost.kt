@@ -38,11 +38,44 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+internal data class InventoryMutationGateState(
+    val isConnected: Boolean = true,
+    val isBusy: Boolean = false,
+) {
+    val canMutate: Boolean
+        get() = isConnected && !isBusy
+}
+
+@Composable
+internal fun InventoryMutationGateState.statusMessage(): String? = when {
+    !isConnected -> stringResource(R.string.inventory_mutation_offline_notice)
+    isBusy -> stringResource(R.string.inventory_mutation_busy_notice)
+    else -> null
+}
+
+@Composable
+internal fun InventoryMutationGateNotice(
+    gateState: InventoryMutationGateState,
+    modifier: Modifier = Modifier,
+) {
+    val message = gateState.statusMessage() ?: return
+    Text(
+        text = message,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+            .fillMaxWidth()
+            .linkpointPoliteStatus()
+            .testTag("inventory_mutation_gate_notice"),
+    )
+}
 
 @Composable
 internal fun InventoryScreenModalsHost(
@@ -93,6 +126,13 @@ internal fun InventoryScreenModalsHost(
     val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canViewNote()
     }
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val mutationGate = remember(connectionState, uiState.mutationBusy) {
+        InventoryMutationGateState(
+            isConnected = connectionState == ConnectionState.CONNECTED,
+            isBusy = uiState.mutationBusy,
+        )
+    }
     val canCreateMaterial = remember(sessionCapabilities) {
         InventoryActionLogic.hasUpdateMaterialCapability(sessionCapabilities)
     }
@@ -101,13 +141,16 @@ internal fun InventoryScreenModalsHost(
             menuState = createMenuStateHolder.value,
             inv = inv,
             canCreateMaterial = canCreateMaterial,
+            mutationGate = mutationGate,
             onDismiss = { createMenuStateHolder.value = null },
             onNewFolder = { folderId ->
+                if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 newFolderName = ""
                 createFolderParentId = folderId
             },
             onNewNotecard = { folderId ->
+                if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 if (!rlvaAllowsViewNote) {
                     outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
@@ -116,6 +159,7 @@ internal fun InventoryScreenModalsHost(
                 }
             },
             onNewScript = { folderId ->
+                if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 runMutation("create script") {
                     val created = host.session.createScriptAsync(folderId = folderId)
@@ -128,14 +172,17 @@ internal fun InventoryScreenModalsHost(
                 }
             },
             onNewGesture = { folderId ->
+                if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 creatingGestureFolderId = folderId
             },
             onNewMaterial = { folderId ->
+                if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 creatingMaterialFolderId = folderId
             },
             onCreateWearable = { folderId, wearableType ->
+                if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 runMutation("create ${wearableType.label}") {
                     val created = host.session.createWearableAsync(
@@ -146,6 +193,7 @@ internal fun InventoryScreenModalsHost(
                 }
             },
             onCreateSettings = { folderId, kind ->
+                if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 runMutation(kind.mutationLabel) {
                     val nowSeconds = System.currentTimeMillis() / 1000.0
@@ -166,12 +214,14 @@ internal fun InventoryScreenModalsHost(
                 }
             },
             onUploadLocalAsset = { folderId ->
+                if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 uploadTargetFolderId = folderId
                 launchBulkPickerOnOpen = false
                 showAssetUpload = true
             },
             onBulkUploadAssets = { folderId ->
+                if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 uploadTargetFolderId = folderId
                 launchBulkPickerOnOpen = true
@@ -274,7 +324,7 @@ internal fun InventoryScreenModalsHost(
             ctx = ctx,
             uiState = uiState,
             inv = inv,
-            uiScope = uiScope,
+            mutationGate = mutationGate,
             trashId = trashId,
             lostAndFoundId = lostAndFoundId,
             runMutation = runMutation,
@@ -286,6 +336,7 @@ internal fun InventoryScreenModalsHost(
             ctx = ctx,
             uiState = uiState,
             inv = inv,
+            isConnected = mutationGate.isConnected,
             isOutfitSwapBusy = isOutfitSwapBusy,
             items = items,
         )
@@ -298,6 +349,7 @@ internal fun InventoryScreenModalsHost(
             snack = snack,
             selectedTargets = selectedTargets,
             bulkCaps = bulkCaps,
+            mutationGate = mutationGate,
             runBulkOperation = runBulkOperation,
             runReversibleBulkOperation = runReversibleBulkOperation,
         )
@@ -310,7 +362,7 @@ private fun InventoryOrganizeDialogsHost(
     ctx: android.content.Context,
     uiState: InventoryUiState,
     inv: InventoryState,
-    uiScope: CoroutineScope,
+    mutationGate: InventoryMutationGateState,
     trashId: UUID?,
     lostAndFoundId: UUID?,
     runMutation: (String, suspend () -> Unit) -> Unit,
@@ -338,7 +390,9 @@ private fun InventoryOrganizeDialogsHost(
                 },
                 confirmButton = {
                     ThemedButton(
+                        enabled = mutationGate.canMutate,
                         onClick = {
+                            if (!mutationGate.canMutate) return@ThemedButton
                             val targetParcelId = parcel?.localId
                             confirmApplySettingsParcel = null
                             val resolved = inv.resolveItem(settingsItem)
@@ -348,7 +402,7 @@ private fun InventoryOrganizeDialogsHost(
                             } else if (assetId == null) {
                                 outfitNotice = ctx.getString(R.string.social_info_notice_invalid_settings_uuid)
                             } else {
-                                uiScope.launch {
+                                runMutation("apply parcel settings") {
                                     try {
                                         val _ = host.session.applySettingsAssetToGrid(assetId, parcelLocalId = targetParcelId)
                                         host.auroraWeather.setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
@@ -357,7 +411,7 @@ private fun InventoryOrganizeDialogsHost(
                                             settingsItem.name,
                                             parcelName,
                                         )
-                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                    } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
                                         outfitNotice = e.toUserFacingError(ctx, fallbackResId = R.string.social_info_notice_parcel_eep_failed)
@@ -374,13 +428,16 @@ private fun InventoryOrganizeDialogsHost(
                     }
                 },
             ) {
-                Text(
-                    stringResource(
-                        R.string.inventory_settings_confirm_parcel_body,
-                        LocaleFormatters.isolateBidi(settingsItem.name),
-                        LocaleFormatters.isolateBidi(parcelName),
-                    ),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    Text(
+                        stringResource(
+                            R.string.inventory_settings_confirm_parcel_body,
+                            LocaleFormatters.isolateBidi(settingsItem.name),
+                            LocaleFormatters.isolateBidi(parcelName),
+                        ),
+                    )
+                    InventoryMutationGateNotice(gateState = mutationGate)
+                }
             }
         }
 
@@ -457,16 +514,22 @@ private fun InventoryOrganizeDialogsHost(
                 shareBlockedMessage = shareBlockedMessage,
                 canSelectRecipient = canSelectRecipient,
                 recipientBlockedLabel = rlvaShareBlockedLabel,
+                mutationGate = mutationGate,
                 onDismiss = { sharingTarget = null },
                 onConfirmShare = { recipientId, recipientName ->
+                    if (!mutationGate.canMutate) return@ResidentPickerDialog
                     sharingTarget = null
                     when (target) {
                         is InventoryTarget.Item -> {
-                            try {
-                                val _ = host.session.shareInventoryItem(target.item.id, recipientId, recipientName)
-                                outfitNotice = shareSuccessTemplate.replace("%s", recipientName)
-                            } catch (e: Exception) {
-                                error = e.toUserFacingError(ctx, fallbackMessage = shareFailedMsg)
+                            runMutation("share item") {
+                                try {
+                                    val _ = host.session.shareInventoryItem(target.item.id, recipientId, recipientName)
+                                    outfitNotice = shareSuccessTemplate.replace("%s", recipientName)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    error = e.toUserFacingError(ctx, fallbackMessage = shareFailedMsg)
+                                }
                             }
                         }
 
@@ -509,6 +572,7 @@ private fun InventoryOrganizeDialogsHost(
                     propertiesFeedback = AsyncActionFeedback.Idle
                 },
                 onSave = { update ->
+                    if (!mutationGate.canMutate) return@InventoryPropertiesSheet
                     propertiesFeedback = AsyncActionFeedback.Idle
                     runMutation("save item properties") {
                         try {
@@ -529,6 +593,7 @@ private fun InventoryOrganizeDialogsHost(
                     outfitNotice = copiedUuidTemplate.replace("%s", label)
                 },
                 readOnly = InventoryPropertiesEditorLogic.readOnlyReason(latestItem, inv) != null,
+                mutationGate = mutationGate,
             )
         }
 
@@ -541,13 +606,14 @@ private fun InventoryOrganizeDialogsHost(
                 confirmButton = {
                     ThemedButton(
                         onClick = {
+                            if (!mutationGate.canMutate) return@ThemedButton
                             val nameToCreate = newFolderName
                             createFolderParentId = null
                             runMutation("create folder") {
                                 host.session.createInventoryFolderAsync(parentId, nameToCreate)
                             }
                         },
-                        enabled = newFolderName.isNotBlank(),
+                        enabled = mutationGate.canMutate && newFolderName.isNotBlank(),
                     ) { Text(stringResource(R.string.social_info_create)) }
                 },
                 dismissButton = {
@@ -570,6 +636,7 @@ private fun InventoryOrganizeDialogsHost(
                             .worldTextInputFocus(host.worldInput)
                             .testTag("inventory_new_folder_name_input"),
                     )
+                    InventoryMutationGateNotice(gateState = mutationGate)
                 }
             }
         }
@@ -590,6 +657,7 @@ private fun InventoryOrganizeDialogsHost(
                 confirmButton = {
                     ThemedButton(
                         onClick = {
+                            if (!mutationGate.canMutate) return@ThemedButton
                             if (target is InventoryTarget.Item && !itemActionController.evaluate(target.item, isBusy = mutationBusy).isRenameEligible) {
                                 renamingTarget = null
                                 return@ThemedButton
@@ -623,23 +691,26 @@ private fun InventoryOrganizeDialogsHost(
                                 runMutation("rename", renameBlock)
                             }
                         },
-                        enabled = renameText.isNotBlank(),
+                        enabled = mutationGate.canMutate && renameText.isNotBlank(),
                     ) { Text(stringResource(R.string.social_info_save)) }
                 },
                 dismissButton = {
                     ThemedButton(onClick = { renamingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                ThemedTextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    label = { Text(stringResource(R.string.social_info_new_name)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("inventory_rename_input"),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    ThemedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = { Text(stringResource(R.string.social_info_new_name)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("inventory_rename_input"),
+                    )
+                    InventoryMutationGateNotice(gateState = mutationGate)
+                }
             }
         }
 
@@ -661,7 +732,10 @@ private fun InventoryOrganizeDialogsHost(
                 currentParentId = currentParentId,
                 disableCurrentParent = true,
                 filterTestTag = "inventory_move_folder_filter",
+                enabled = mutationGate.canMutate,
+                statusNotice = mutationGate.statusMessage(),
                 onSelectFolder = { dest ->
+                    if (!mutationGate.canMutate) return@InventoryDestinationFolderPickerDialog
                     movingTarget = null
                     val moveBlock: suspend () -> Unit = {
                         when (target) {
@@ -719,7 +793,10 @@ private fun InventoryOrganizeDialogsHost(
                 candidateFolders = candidateFolders,
                 currentParentId = item.parentId,
                 filterTestTag = "inventory_copy_folder_filter",
+                enabled = mutationGate.canMutate,
+                statusNotice = mutationGate.statusMessage(),
                 onSelectFolder = { dest ->
+                    if (!mutationGate.canMutate) return@InventoryDestinationFolderPickerDialog
                     copyingTarget = null
                     val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
                     runMutation("copy") {
@@ -743,7 +820,10 @@ private fun InventoryOrganizeDialogsHost(
                 candidateFolders = candidateFolders,
                 currentParentId = item.parentId,
                 filterTestTag = "inventory_link_folder_filter",
+                enabled = mutationGate.canMutate,
+                statusNotice = mutationGate.statusMessage(),
                 onSelectFolder = { dest ->
+                    if (!mutationGate.canMutate) return@InventoryDestinationFolderPickerDialog
                     linkingTarget = null
                     val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
                     runMutation("create link") {
@@ -773,12 +853,13 @@ private fun InventoryOrganizeDialogsHost(
                 onDismissRequest = { confirmPermanentDelete = null },
                 confirmButton = {
                     ThemedButton(
-                        enabled = wornBlocker == null,
+                        enabled = mutationGate.canMutate && wornBlocker == null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
                         onClick = {
+                            if (!mutationGate.canMutate) return@ThemedButton
                             confirmPermanentDelete = null
                             val preDeleteState = host.session.inventory.value
                             val liveBlocker = wornDeleteBlockerReason(
@@ -814,13 +895,16 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmPermanentDelete = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                if (wornBlocker != null) {
-                    Text(
-                        text = wornBlocker.toLocalizedMessage(),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                } else {
-                    Text(stringResource(R.string.social_info_permanently_delete_named, LocaleFormatters.isolateBidi(target.name)))
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    if (wornBlocker != null) {
+                        Text(
+                            text = wornBlocker.toLocalizedMessage(),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        Text(stringResource(R.string.social_info_permanently_delete_named, LocaleFormatters.isolateBidi(target.name)))
+                    }
+                    InventoryMutationGateNotice(gateState = mutationGate)
                 }
             }
         }
@@ -850,12 +934,13 @@ private fun InventoryOrganizeDialogsHost(
                 modifier = Modifier.testTag("inventory_empty_trash_dialog"),
                 confirmButton = {
                     ThemedButton(
-                        enabled = wornBlocker == null,
+                        enabled = mutationGate.canMutate && wornBlocker == null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
                         onClick = {
+                            if (!mutationGate.canMutate) return@ThemedButton
                             confirmEmptyTrash = false
                             val prePurgeState = host.session.inventory.value
                             val liveBlocker = wornEmptyBlockerReason(
@@ -878,23 +963,26 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmEmptyTrash = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                if (wornBlocker != null) {
-                    Text(
-                        text = wornBlocker.toLocalizedMessage(),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                } else {
-                    Text(
-                        if (trashDescendantCount > 0) {
-                            pluralStringResource(
-                                R.plurals.inventory_trash_empty_confirm_count,
-                                trashDescendantCount,
-                                trashDescendantCount,
-                            )
-                        } else {
-                            stringResource(R.string.social_info_permanently_delete_all_folders_and)
-                        },
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    if (wornBlocker != null) {
+                        Text(
+                            text = wornBlocker.toLocalizedMessage(),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        Text(
+                            if (trashDescendantCount > 0) {
+                                pluralStringResource(
+                                    R.plurals.inventory_trash_empty_confirm_count,
+                                    trashDescendantCount,
+                                    trashDescendantCount,
+                                )
+                            } else {
+                                stringResource(R.string.social_info_permanently_delete_all_folders_and)
+                            },
+                        )
+                    }
+                    InventoryMutationGateNotice(gateState = mutationGate)
                 }
             }
         }
@@ -923,12 +1011,13 @@ private fun InventoryOrganizeDialogsHost(
                 modifier = Modifier.testTag("inventory_empty_lost_and_found_dialog"),
                 confirmButton = {
                     ThemedButton(
-                        enabled = wornBlocker == null,
+                        enabled = mutationGate.canMutate && wornBlocker == null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
                         onClick = {
+                            if (!mutationGate.canMutate) return@ThemedButton
                             confirmEmptyLostAndFound = false
                             val prePurgeState = host.session.inventory.value
                             val liveBlocker = wornEmptyBlockerReason(
@@ -956,13 +1045,16 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmEmptyLostAndFound = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                if (wornBlocker != null) {
-                    Text(
-                        text = wornBlocker.toLocalizedMessage(),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                } else {
-                    Text(stringResource(R.string.social_info_permanently_delete_all_lost_and_found))
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    if (wornBlocker != null) {
+                        Text(
+                            text = wornBlocker.toLocalizedMessage(),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        Text(stringResource(R.string.social_info_permanently_delete_all_lost_and_found))
+                    }
+                    InventoryMutationGateNotice(gateState = mutationGate)
                 }
             }
         }
@@ -1012,6 +1104,7 @@ private fun InventoryPreviewAndEditorModalsHost(
     ctx: android.content.Context,
     uiState: InventoryUiState,
     inv: InventoryState,
+    isConnected: Boolean,
     isOutfitSwapBusy: Boolean,
     items: List<InventoryItem>,
 ) {
@@ -1280,8 +1373,7 @@ private fun InventoryPreviewAndEditorModalsHost(
 
         // Shared Attachment Point Picker (Add vs Replace)
         attachPickerItem?.let { pendingAttach ->
-            val connState by host.session.state.collectAsStateWithLifecycle()
-            val canAttach = connState == ConnectionState.CONNECTED && !isOutfitSwapBusy
+            val canAttach = isConnected && !isOutfitSwapBusy
             val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
             val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
@@ -1336,6 +1428,7 @@ private fun InventoryBulkActionDialogsHost(
     snack: SnackbarHostState,
     selectedTargets: List<InventoryTarget>,
     bulkCaps: InventoryBulkCapabilities,
+    mutationGate: InventoryMutationGateState,
     runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     runReversibleBulkOperation: (
         String,
@@ -1365,6 +1458,7 @@ private fun InventoryBulkActionDialogsHost(
         snack = snack,
         selectedTargets = selectedTargets,
         bulkCaps = bulkCaps,
+        mutationGate = mutationGate,
         bulkVerbMoving = bulkVerbMoving,
         bulkVerbDeleting = bulkVerbDeleting,
         bulkVerbPurging = bulkVerbPurging,
@@ -1424,6 +1518,7 @@ private fun InventoryCreateMenuHost(
     menuState: InventoryCreateMenuState?,
     inv: InventoryState,
     canCreateMaterial: Boolean = false,
+    mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
     onDismiss: () -> Unit,
     onNewFolder: (UUID) -> Unit,
     onNewNotecard: (UUID) -> Unit,
@@ -1453,6 +1548,7 @@ private fun InventoryCreateMenuHost(
         canCreateMaterial = canCreateMaterial,
         onNewMaterial = onNewMaterial,
         onCreateSettings = onCreateSettings,
+        mutationGate = mutationGate,
     )
 }
 
@@ -1466,6 +1562,7 @@ internal fun InventoryCreateFolderFromSelectionDialog(
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
     textFieldModifier: Modifier = Modifier,
+    mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
 ) {
     ThemedDialog(
         title = stringResource(R.string.inventory_bulk_new_folder_title),
@@ -1473,8 +1570,12 @@ internal fun InventoryCreateFolderFromSelectionDialog(
         modifier = modifier.testTag("inventory_bulk_new_folder_dialog"),
         confirmButton = {
             ThemedButton(
-                onClick = onConfirm,
-                enabled = folderName.isNotBlank(),
+                onClick = {
+                    if (mutationGate.canMutate && folderName.isNotBlank()) {
+                        onConfirm()
+                    }
+                },
+                enabled = mutationGate.canMutate && folderName.isNotBlank(),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("inventory_bulk_new_folder_confirm"),
@@ -1511,6 +1612,7 @@ internal fun InventoryCreateFolderFromSelectionDialog(
                     .fillMaxWidth()
                     .testTag("inventory_bulk_new_folder_name_input"),
             )
+            InventoryMutationGateNotice(gateState = mutationGate)
         }
     }
 }
@@ -1522,6 +1624,7 @@ internal fun InventoryUngroupFolderDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
+    mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
 ) {
     ThemedDialog(
         title = stringResource(R.string.inventory_ungroup_folder),
@@ -1529,7 +1632,12 @@ internal fun InventoryUngroupFolderDialog(
         modifier = modifier.testTag("inventory_ungroup_folder_dialog"),
         confirmButton = {
             ThemedButton(
-                onClick = onConfirm,
+                enabled = mutationGate.canMutate,
+                onClick = {
+                    if (mutationGate.canMutate) {
+                        onConfirm()
+                    }
+                },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("inventory_ungroup_folder_confirm"),
@@ -1545,15 +1653,18 @@ internal fun InventoryUngroupFolderDialog(
             ) { Text(stringResource(R.string.action_cancel)) }
         },
     ) {
-        Text(
-            text = stringResource(
-                R.string.inventory_ungroup_folder_body,
-                LocaleFormatters.isolateBidi(folderName),
-                LocaleFormatters.isolateBidi(parentName),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("inventory_ungroup_folder_body"),
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+            Text(
+                text = stringResource(
+                    R.string.inventory_ungroup_folder_body,
+                    LocaleFormatters.isolateBidi(folderName),
+                    LocaleFormatters.isolateBidi(parentName),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("inventory_ungroup_folder_body"),
+            )
+            InventoryMutationGateNotice(gateState = mutationGate)
+        }
     }
 }

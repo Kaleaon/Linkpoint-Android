@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -1192,5 +1193,102 @@ class LcarsPrimitivesComposeRobolectricTest {
                 0.5f,
             )
         }
+    }
+
+    @Test
+    fun lcarsElbowHeaderClampsSpineToConstrainedPaneWidthInsteadOfFullWindowWidth() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        val constrainedPaneWidth = 240.dp
+        val maxAllowedSpineWidth = constrainedPaneWidth * LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = LocalDensity.current.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    Box(modifier = Modifier.width(constrainedPaneWidth)) {
+                        LcarsElbowHeader(
+                            spineWidth = lcars.compactSpineWidth,
+                            barHeight = lcars.compactSweepBarHeight,
+                            outerRadius = lcars.compactElbowOuterRadius,
+                            innerRadius = lcars.compactElbowInnerRadius,
+                            gap = lcars.dragHandleGap,
+                            elbowLabel = "LCARS-47-EXTENDED-LABEL",
+                            elbowLabelTestTag = "constrained_elbow_label",
+                            modifier = Modifier.testTag("constrained_elbow_header"),
+                        ) {
+                            Text(
+                                text = "MAIN BRIDGE",
+                                modifier = Modifier.testTag("constrained_elbow_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val headerBounds = composeRule.onNodeWithTag("constrained_elbow_header", useUnmergedTree = true)
+            .getBoundsInRoot()
+        val labelBounds = composeRule.onNodeWithTag("constrained_elbow_label", useUnmergedTree = true)
+            .getBoundsInRoot()
+        assertEquals(
+            "Constrained LcarsElbowHeader should fill the constrained pane width",
+            constrainedPaneWidth.value,
+            headerBounds.width.value,
+            1.0f,
+        )
+        assertTrue(
+            "Elbow label spine width (${labelBounds.width}) must stay clamped within 32% of constrained pane ($maxAllowedSpineWidth)",
+            labelBounds.width <= maxAllowedSpineWidth + 1.dp,
+        )
+    }
+
+    @Test
+    fun activeLcarsThemedHudChipPreserves48dpTouchTargetInNormalAndHighContrast() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        var normalClicks = 0
+        var hcClicks = 0
+
+        composeRule.setContent {
+            Column {
+                LinkpointTheme(palette = palette, layout = lcarsLayout, highContrastOverride = false) {
+                    ThemedHudChip(
+                        label = "FLY",
+                        active = true,
+                        onClick = { normalClicks++ },
+                        modifier = Modifier.testTag("lcars_active_chip_normal"),
+                    )
+                }
+                LinkpointTheme(palette = palette, layout = lcarsLayout, highContrastOverride = true) {
+                    ThemedHudChip(
+                        label = "FLY",
+                        active = true,
+                        onClick = { hcClicks++ },
+                        modifier = Modifier.testTag("lcars_active_chip_hc"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val normalNode = composeRule.onNodeWithTag("lcars_active_chip_normal")
+        val hcNode = composeRule.onNodeWithTag("lcars_active_chip_hc")
+        val normalBounds = normalNode.getBoundsInRoot()
+        val hcBounds = hcNode.getBoundsInRoot()
+
+        assertTrue("Normal active LCARS chip width must be >= 48.dp", normalBounds.width >= 48.dp)
+        assertTrue("Normal active LCARS chip height must be >= 48.dp", normalBounds.height >= 48.dp)
+        assertTrue("High-contrast active LCARS chip width must be >= 48.dp", hcBounds.width >= 48.dp)
+        assertTrue("High-contrast active LCARS chip height must be >= 48.dp", hcBounds.height >= 48.dp)
+
+        normalNode.performClick()
+        hcNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, normalClicks)
+        assertEquals(1, hcClicks)
     }
 }

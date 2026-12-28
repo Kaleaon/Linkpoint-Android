@@ -203,6 +203,7 @@
     <string name="chat_im_compose_meta_friend_offline">Amico · Offline</string>
     <string name="chat_im_compose_meta_friend_online">Amico · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Residente vicino</string>
+    <string name="chat_im_compose_search_people_label">Cerca residenti</string>
     <string name="chat_im_compose_search_people_placeholder">Nome residente (min. 2 caratteri)</string>
     <string name="chat_im_compose_searching">Ricerca nella directory della grid…</string>
     <string name="chat_im_compose_subtitle">Scegli un amico, un residente nelle vicinanze o cerca nella directory della grid</string>

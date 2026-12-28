@@ -221,6 +221,10 @@ internal fun AudioAndVoiceSettingsPanel(
                 modifier = Modifier.testTag("settings_audio_voice_listen_only_status"),
             )
         }
+        VoiceMicrophoneInputCard(
+            host = host,
+            showSectionTitle = true,
+        )
         ThemedSwitchRow(
             title = stringResource(R.string.social_voice_ptt_label),
             summary = stringResource(R.string.settings_audio_voice_ptt_summary),

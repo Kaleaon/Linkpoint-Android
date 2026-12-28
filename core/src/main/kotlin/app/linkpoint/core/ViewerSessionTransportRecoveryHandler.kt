@@ -57,6 +57,7 @@ internal suspend fun ViewerSession.enterSimulator(
                 scene.clear()
                 _selfAnimationSources.value = emptyList()
                 _selfActiveAnimations.value = emptySet()
+                localAnimationTracker.clear()
                 localOneShotAnimationCoordinator.reset()
                 advanceSimulatorAnimationEpoch()
                 resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
@@ -94,10 +95,12 @@ internal suspend fun ViewerSession.enterSimulator(
             pathfindingHandler.reset()
             clearLandStatState()
             _parcelAllowsFly.value = true
+            resetCombatStateInternal(clearLog = false)
             _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
             if (isRegionCrossing) {
                 retainFollowCamObjects(survivingFollowCamIds)
             } else {
+                cancelAllGesturePlayback()
                 clearScriptControlState()
                 clearFollowCamState()
             }

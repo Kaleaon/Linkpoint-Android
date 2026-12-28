@@ -611,6 +611,7 @@ private fun LagMeterCauseSection(
     val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
     ThemedTelemetryCard(
         containerColor = bgColor,
+        backdropColor = hudParentSurface,
         accentColor = causeAccent,
         borderColor = tintedColors?.borderColor,
         modifier = Modifier
@@ -1017,6 +1018,7 @@ private fun LagSubsystemTile(
     ThemedTelemetryCard(
         useBadgeShape = true,
         containerColor = bgColor,
+        backdropColor = cs.surfaceContainerLow,
         accentColor = if (highlighted) highlightColor else cs.onSurfaceVariant,
         borderColor = highlightedColors?.borderColor,
         showBorder = highlightedColors != null,

@@ -817,6 +817,11 @@ class CameraRig {
     /** Reactive stream of the current camera orbit [distance] in meters for HUD overlays. */
     val distanceFlow: StateFlow<Float> = _distanceFlow.asStateFlow()
 
+    private val _resolvedEyeDistanceFlow = MutableStateFlow(DEFAULT_DISTANCE)
+
+    /** Reactive stream of the resolved eye-to-avatar-head distance in meters across all camera modes. */
+    val resolvedEyeDistanceFlow: StateFlow<Float> = _resolvedEyeDistanceFlow.asStateFlow()
+
     private var _mode: CameraMode = CameraMode.ORBIT
     var mode: CameraMode
         get() = _mode
@@ -854,16 +859,17 @@ class CameraRig {
                     lockedYawOffset = 0f
                 }
                 if (prev == CameraMode.MOUSELOOK) {
-                    pitch = (-pitch).coerceIn(-0.45f, 1.42f)
+                    seatedMouselook.exitToOrbitPitch(yaw, pitch, activeSeatedRotation(), ::writeWorldAnglesSilently) { pitch = it }
                     if (target == CameraMode.ORBIT && !scriptedCameraSuspended) {
                         followCam.resetIntegrator()
                     }
                 } else if (target == CameraMode.MOUSELOOK) {
-                    pitch = (-pitch).coerceIn(-1.2f, 1.2f)
+                    seatedMouselook.enterFromOrbitPitch(yaw, pitch, activeSeatedRotation(), ::writeWorldAnglesSilently) { pitch = it }
+                    _resolvedEyeDistanceFlow.value = stereo.headOffset.length()
                 }
                 if (gyroViewfinderActive) {
-                    gyroAnchorYaw = yaw
-                    gyroAnchorPitch = pitch
+                    gyroAnchorYaw = if (target == CameraMode.MOUSELOOK && seatedMouselook.active) seatedMouselook.localYaw else yaw
+                    gyroAnchorPitch = if (target == CameraMode.MOUSELOOK && seatedMouselook.active) seatedMouselook.localPitch else pitch
                     gyroAnchorRollDeg = rollDegrees
                 }
             }
@@ -872,8 +878,17 @@ class CameraRig {
         set(value) {
             field = value
             _yawFlow.value = value
+            if (!syncingWorldAnglesFromSeatedLocal && seatedMouselook.active) {
+                seatedMouselook.syncLocalFromWorld(yaw, pitch, activeSeatedRotation())
+            }
         }
     var pitch: Float = DEFAULT_PITCH
+        set(value) {
+            field = value
+            if (!syncingWorldAnglesFromSeatedLocal && seatedMouselook.active) {
+                seatedMouselook.syncLocalFromWorld(yaw, pitch, activeSeatedRotation())
+            }
+        }
     var distance: Float = DEFAULT_DISTANCE
         set(value) {
             field = value
@@ -978,6 +993,14 @@ class CameraRig {
     /** Live world-space rotation of the active seat/vehicle parent prim, updated per frame by renderers. */
     var sitFrameRotation: Quat? = null
         private set
+
+    /** Live world-space rotation of the seated avatar, updated per frame by renderers while seated. */
+    @Volatile
+    var seatedAvatarRotation: Quat? = null
+        private set
+
+    private val seatedMouselook = SeatedMouselookState()
+    private var syncingWorldAnglesFromSeatedLocal: Boolean = false
 
     /**
      * Live world-space horizontal heading (radians) of the seated avatar or seat prim, updated
@@ -1108,6 +1131,7 @@ class CameraRig {
         val minPitch = if (effectiveMode == CameraMode.MOUSELOOK) -1.2f else -0.45f
         val maxPitch = if (effectiveMode == CameraMode.MOUSELOOK) 1.2f else 1.42f
         this.pitch = if (pitch.isFinite()) pitch.coerceIn(minPitch, maxPitch) else DEFAULT_PITCH
+        reconcileSeatedMouselookAfterDirectModeSet(effectiveMode)
         this.distance = if (distance.isFinite()) distance.coerceIn(MIN_DISTANCE, baseMaxDistance()) else DEFAULT_DISTANCE
         clampDistance()
         this.fovDegrees = clampFovDegrees(fovDegrees)
@@ -1155,8 +1179,8 @@ class CameraRig {
      */
     fun beginGyroViewfinder() {
         cancelCameraRail()
-        gyroAnchorYaw = yaw
-        gyroAnchorPitch = pitch
+        gyroAnchorYaw = if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) seatedMouselook.localYaw else yaw
+        gyroAnchorPitch = if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) seatedMouselook.localPitch else pitch
         gyroAnchorRollDeg = rollDegrees
         gyroViewfinderActive = true
     }
@@ -1166,8 +1190,8 @@ class CameraRig {
      * altering the camera pose.
      */
     fun recenterGyroViewfinderAnchor() {
-        gyroAnchorYaw = yaw
-        gyroAnchorPitch = pitch
+        gyroAnchorYaw = if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) seatedMouselook.localYaw else yaw
+        gyroAnchorPitch = if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) seatedMouselook.localPitch else pitch
         gyroAnchorRollDeg = rollDegrees
     }
 
@@ -1192,11 +1216,17 @@ class CameraRig {
             cancelCameraRail()
             suspendScriptedCamera()
         }
-        yaw = wrapAngle(gyroAnchorYaw + deltaYawRad)
         val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitchRad else -deltaPitchRad
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
         val maxPitch = 1.42f
-        pitch = (gyroAnchorPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+        if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) {
+            seatedMouselook.localYaw = wrapAngle(gyroAnchorYaw + deltaYawRad)
+            seatedMouselook.localPitch = (gyroAnchorPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+            seatedMouselook.syncWorldFromLocal(yaw, activeSeatedRotation(), ::writeWorldAnglesSilently)
+        } else {
+            yaw = wrapAngle(gyroAnchorYaw + deltaYawRad)
+            pitch = (gyroAnchorPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+        }
         if (applyRoll) {
             rollDegrees = (gyroAnchorRollDeg + deltaRollDeg).coerceIn(MIN_ROLL_DEGREES, MAX_ROLL_DEGREES)
         }
@@ -1272,11 +1302,23 @@ class CameraRig {
 
     /** Update the live world-space transform of the active seat/vehicle prim (or clear with nulls). */
     fun updateSitFrame(origin: Vec3?, rotation: Quat?) {
+        val oldRot = activeSeatedRotation()
+        val oldSource = seatedMouselook.rotationSource
         sitFrameOrigin = origin
-        sitFrameRotation = rotation
+        sitFrameRotation = SeatedMouselookBasis.sanitizeRotation(rotation)
         if (origin == null && rotation == null) {
             seatedHeadingRad = null
+            seatedAvatarRotation = null
         }
+        notifySeatedRotationUpdated(oldRot, oldSource)
+    }
+
+    /** Update the live world-space rotation of the seated avatar (or clear with null). */
+    fun updateSeatedAvatarRotation(rotation: Quat?) {
+        val oldRot = activeSeatedRotation()
+        val oldSource = seatedMouselook.rotationSource
+        seatedAvatarRotation = SeatedMouselookBasis.sanitizeRotation(rotation)
+        notifySeatedRotationUpdated(oldRot, oldSource)
     }
 
     /** Update the live world-space heading (radians) of the seated avatar or seat prim (or clear with null). */
@@ -1396,12 +1438,19 @@ class CameraRig {
         sitAtOffset = null
         sitFrameOrigin = null
         sitFrameRotation = null
+        seatedAvatarRotation = null
+        seatedMouselook.clear()
         seatedHeadingRad = null
         sitTargetId = null
     }
 
     /** Clear any active sit camera overrides so standard orbit/follow camera resumes. */
     fun clearSitCamera() {
+        if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) {
+            val refRot = activeSeatedRotation()
+            seatedMouselook.active = false
+            seatedMouselook.syncWorldFromLocal(yaw, refRot, ::writeWorldAnglesSilently)
+        }
         clearSitOffsets()
         appliedSitCamera = null
         val wasSitForced = sitForcedMouselook
@@ -1591,6 +1640,7 @@ class CameraRig {
         yaw = other.yaw
         pitch = other.pitch
         distance = other.distance
+        _resolvedEyeDistanceFlow.value = other.resolvedEyeDistanceFlow.value
         fovDegrees = other.fovDegrees
         rollDegrees = other.rollDegrees
         focusTarget = other.focusTarget
@@ -1612,6 +1662,8 @@ class CameraRig {
         sitAtOffset = other.sitAtOffset
         sitFrameOrigin = other.sitFrameOrigin
         sitFrameRotation = other.sitFrameRotation
+        seatedAvatarRotation = other.seatedAvatarRotation
+        seatedMouselook.copyFrom(other.seatedMouselook)
         seatedHeadingRad = other.seatedHeadingRad
         sitTargetId = other.sitTargetId
         sitForcedMouselook = other.sitForcedMouselook
@@ -1633,11 +1685,17 @@ class CameraRig {
         if (mode != CameraMode.MOUSELOOK) {
             suspendScriptedCamera()
         }
-        yaw = wrapAngle(yaw + deltaYaw)
         val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitch else -deltaPitch
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
         val maxPitch = 1.42f
-        pitch = (pitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+        if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) {
+            seatedMouselook.localYaw = wrapAngle(seatedMouselook.localYaw + deltaYaw)
+            seatedMouselook.localPitch = (seatedMouselook.localPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+            seatedMouselook.syncWorldFromLocal(yaw, activeSeatedRotation(), ::writeWorldAnglesSilently)
+        } else {
+            yaw = wrapAngle(yaw + deltaYaw)
+            pitch = (pitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+        }
         if (gyroViewfinderActive) {
             gyroAnchorYaw = wrapAngle(gyroAnchorYaw + deltaYaw)
             gyroAnchorPitch = (gyroAnchorPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
@@ -1652,7 +1710,12 @@ class CameraRig {
     fun applyLocomotionTurn(deltaYaw: Float) {
         if (!mode.couplesAvatarHeading) return
         if (!deltaYaw.isFinite() || deltaYaw == 0f) return
-        yaw = wrapAngle(yaw + deltaYaw)
+        if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) {
+            seatedMouselook.localYaw = wrapAngle(seatedMouselook.localYaw + deltaYaw)
+            seatedMouselook.syncWorldFromLocal(yaw, activeSeatedRotation(), ::writeWorldAnglesSilently)
+        } else {
+            yaw = wrapAngle(yaw + deltaYaw)
+        }
         if (gyroViewfinderActive) {
             gyroAnchorYaw = wrapAngle(gyroAnchorYaw + deltaYaw)
         }
@@ -1677,14 +1740,20 @@ class CameraRig {
         if (!deltaYaw.isFinite() || !deltaPitch.isFinite()) return
         if (deltaYaw == 0f && deltaPitch == 0f) return
         cancelCameraRail()
-        yaw = wrapAngle(yaw + deltaYaw)
         if (mode.couplesAvatarHeading) {
             lockedYawOffset = wrapAngle(lockedYawOffset + deltaYaw)
         }
         val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitch else -deltaPitch
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
         val maxPitch = 1.42f
-        pitch = (pitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+        if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) {
+            seatedMouselook.localYaw = wrapAngle(seatedMouselook.localYaw + deltaYaw)
+            seatedMouselook.localPitch = (seatedMouselook.localPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+            seatedMouselook.syncWorldFromLocal(yaw, activeSeatedRotation(), ::writeWorldAnglesSilently)
+        } else {
+            yaw = wrapAngle(yaw + deltaYaw)
+            pitch = (pitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+        }
         clampDistance()
     }
 
@@ -2129,6 +2198,7 @@ class CameraRig {
             b.mode == CameraMode.MOUSELOOK -> (-b.pitch).coerceIn(-0.45f, 1.42f)
             else -> b.pitch.coerceIn(-0.45f, 1.42f)
         }
+        reconcileSeatedMouselookAfterDirectModeSet(effectiveMode)
         distance = b.distance.coerceIn(MIN_DISTANCE, baseMaxDistance())
         clampDistance()
         fovDegrees = b.fovDegrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES)
@@ -2141,7 +2211,8 @@ class CameraRig {
     /** Resolve the primary mono camera pose in region space given the resident's avatar anchor. */
     fun resolveMono(avatarPos: Vec3, avatarEyeHeight: Float = 1.62f): CameraPose {
         clampDistance()
-        val head = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + avatarEyeHeight)
+        val seatedRot = activeSeatedRotation()
+        val head = SeatedMouselookBasis.resolveHeadAnchor(avatarPos, avatarEyeHeight, seatedRot)
         lastResolvedHead = head
         if (mode == CameraMode.FREE_PAN && pendingFreePanAnchor != null) {
             val pendingAnchor = pendingFreePanAnchor!!
@@ -2154,10 +2225,18 @@ class CameraRig {
         }
         val pose = when (mode) {
             CameraMode.MOUSELOOK -> {
-                val cp = cos(pitch)
-                val lookDir = Vec3(cos(yaw) * cp, sin(yaw) * cp, sin(pitch))
                 val eye = head + stereo.headOffset
-                CameraPose(eye = eye, center = eye + lookDir, fovYDegrees = fovDegrees)
+                if (seatedRot != null) {
+                    if (!seatedMouselook.active) {
+                        seatedMouselook.syncLocalFromWorld(yaw, pitch, seatedRot)
+                        seatedMouselook.active = true
+                    }
+                    SeatedMouselookBasis.resolveMouselookPose(eye, seatedMouselook.localYaw, seatedMouselook.localPitch, seatedRot, fovDegrees)
+                } else {
+                    val cp = cos(pitch)
+                    val lookDir = Vec3(cos(yaw) * cp, sin(yaw) * cp, sin(pitch))
+                    CameraPose(eye = eye, center = eye + lookDir, fovYDegrees = fovDegrees)
+                }
             }
 
             CameraMode.FOCUS -> {
@@ -2227,6 +2306,8 @@ class CameraRig {
         } else {
             clampPoseToConstraint(distanceClamped)
         }
+        val resolvedDistance = (constrained.eye - head).length()
+        _resolvedEyeDistanceFlow.value = if (resolvedDistance.isFinite()) resolvedDistance else 0f
         return constrained.withRoll(rollDegrees)
     }
 
@@ -2286,20 +2367,42 @@ class CameraRig {
     }
 
     /** Rotate the pose up vector around its forward axis by [roll] degrees. */
-    private fun CameraPose.withRoll(roll: Float): CameraPose {
-        if (roll == 0f) return this
-        val fwd = (center - eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
-        val right = fwd.cross(Vec3(0f, 0f, 1f)).normalized(1e-6f, Vec3(0f, -1f, 0f))
-        val up0 = right.cross(fwd)
-        val rad = roll * (PI.toFloat() / 180f)
-        val c = cos(rad)
-        val s = sin(rad)
-        return copy(
-            up = Vec3(
-                up0.x * c + right.x * s,
-                up0.y * c + right.y * s,
-                up0.z * c + right.z * s,
-            ),
+    private fun CameraPose.withRoll(roll: Float): CameraPose = SeatedMouselookBasis.applyRollRelativeToUp(this, roll)
+
+    private fun activeSeatedRotation(): Quat? = seatedAvatarRotation ?: sitFrameRotation
+
+    private fun activeSeatedRotationSource(): SeatedRotationSource = when {
+        seatedAvatarRotation != null -> SeatedRotationSource.AVATAR
+        sitFrameRotation != null -> SeatedRotationSource.SEAT
+        else -> SeatedRotationSource.NONE
+    }
+
+    private fun writeWorldAnglesSilently(worldYaw: Float, worldPitch: Float) {
+        syncingWorldAnglesFromSeatedLocal = true
+        try {
+            yaw = worldYaw
+            pitch = worldPitch
+        } finally {
+            syncingWorldAnglesFromSeatedLocal = false
+        }
+    }
+
+    private fun reconcileSeatedMouselookAfterDirectModeSet(effectiveMode: CameraMode) {
+        val refRot = if (effectiveMode == CameraMode.MOUSELOOK) activeSeatedRotation() else null
+        seatedMouselook.active = refRot != null
+        if (refRot != null) seatedMouselook.syncLocalFromWorld(yaw, pitch, refRot)
+    }
+
+    private fun notifySeatedRotationUpdated(oldRot: Quat?, oldSource: SeatedRotationSource) {
+        seatedMouselook.onRotationUpdated(
+            isMouselook = mode == CameraMode.MOUSELOOK,
+            oldRot = oldRot,
+            oldSource = oldSource,
+            newRot = activeSeatedRotation(),
+            newSource = activeSeatedRotationSource(),
+            worldYaw = yaw,
+            worldPitch = pitch,
+            writeWorldAngles = ::writeWorldAnglesSilently,
         )
     }
 

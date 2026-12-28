@@ -119,6 +119,8 @@ interface OxpImportSession : PrimRezSession {
     val activeGroupId: StateFlow<UUID?>
     val groups: StateFlow<List<GroupInfo>>
     val rlvaAllowsRez: Boolean
+    val rlvaAllowsEdit: Boolean
+        get() = true
     val inventory: StateFlow<InventoryState>
     val supportsLegacyMaterials: Boolean
         get() = false
@@ -192,6 +194,7 @@ class ViewerSessionOxpImportAdapter(
     override val activeGroupId: StateFlow<UUID?> get() = session.activeGroupId
     override val groups: StateFlow<List<GroupInfo>> get() = session.groups
     override val rlvaAllowsRez: Boolean get() = session.rlva.canRez()
+    override val rlvaAllowsEdit: Boolean get() = session.rlva.canEdit()
     override val scene: SceneStore get() = session.scene
     override val inventory: StateFlow<InventoryState> get() = session.inventory
     override val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> get() = session.objectProperties
@@ -346,6 +349,7 @@ class OxpImportCoordinator(
         activeGroupId = session.activeGroupId.value,
         groups = session.groups.value,
         rlvaAllowsRez = session.rlvaAllowsRez,
+        rlvaAllowsEdit = session.rlvaAllowsEdit,
         archive = archive,
         anchorAvailable = anchorOverride != null || session.agentPosition.value != null,
     )
@@ -714,6 +718,9 @@ class OxpImportCoordinator(
                 return null
             }
 
+            var cachedInventoryState: InventoryState? = null
+            var cachedInventoryIndex: RestorableInventoryIndex? = null
+
             for ((index, prim) in archive.linkset.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 if (session.state.value != ConnectionState.CONNECTED) {
@@ -945,8 +952,22 @@ class OxpImportCoordinator(
                         } else {
                             null
                         }
+                    } else if (contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } == null) {
+                        null
                     } else {
-                        findRestorableAgentInventoryItem(session.inventory.value, contentItem)
+                        val currentInventory = session.inventory.value
+                        val inventoryIndex = if (currentInventory !== cachedInventoryState) {
+                            buildRestorableInventoryIndex(currentInventory).also {
+                                cachedInventoryState = currentInventory
+                                cachedInventoryIndex = it
+                            }
+                        } else {
+                            cachedInventoryIndex ?: buildRestorableInventoryIndex(currentInventory).also {
+                                cachedInventoryState = currentInventory
+                                cachedInventoryIndex = it
+                            }
+                        }
+                        inventoryIndex.find(contentItem)
                     }
                     if (invItem != null) {
                         session.copyInventoryToTask(assignedLocalId, invItem)
@@ -1322,27 +1343,33 @@ class OxpImportCoordinator(
         else -> 2
     }
 
-    private fun findRestorableAgentInventoryItem(
-        inventory: InventoryState,
-        contentItem: OxpInventoryItem,
-    ): InventoryItem? {
-        val targetAssetId = contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } ?: return null
-        var fallbackMatch: InventoryItem? = null
+    private class RestorableInventoryIndex(
+        private val exactByAssetAndType: HashMap<Pair<UUID, Int>, InventoryItem>,
+        private val fallbackByAssetId: HashMap<UUID, InventoryItem>,
+    ) {
+        fun find(contentItem: OxpInventoryItem): InventoryItem? {
+            val targetAssetId = contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } ?: return null
+            return exactByAssetAndType[targetAssetId to contentItem.assetType] ?: fallbackByAssetId[targetAssetId]
+        }
+    }
+
+    private fun buildRestorableInventoryIndex(inventory: InventoryState): RestorableInventoryIndex {
+        val exactByAssetAndType = HashMap<Pair<UUID, Int>, InventoryItem>()
+        val fallbackByAssetId = HashMap<UUID, InventoryItem>()
         for ((folderId, folderItems) in inventory.items) {
             if (folderId == Llsd.NIL_UUID || inventory.isLibraryFolder(folderId)) continue
             for (item in folderItems) {
                 if (item.id == Llsd.NIL_UUID || item.parentId == Llsd.NIL_UUID) continue
                 if (item.isLink || inventory.isLibraryItem(item) || inventory.isItemInTrash(item)) continue
-                if (item.assetId != targetAssetId) continue
-                if (item.assetType == contentItem.assetType) {
-                    return item
-                }
-                if (fallbackMatch == null) {
-                    fallbackMatch = item
-                }
+                val assetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: continue
+                val _ = exactByAssetAndType.putIfAbsent(assetId to item.assetType, item)
+                val _ = fallbackByAssetId.putIfAbsent(assetId, item)
             }
         }
-        return fallbackMatch
+        return RestorableInventoryIndex(
+            exactByAssetAndType = exactByAssetAndType,
+            fallbackByAssetId = fallbackByAssetId,
+        )
     }
 
     private fun isUploadableOggSound(bytes: ByteArray): Boolean {
@@ -1547,6 +1574,7 @@ fun evaluateOxpImportPreflight(
     rlvaAllowsRez: Boolean,
     archive: OxpArchive,
     anchorAvailable: Boolean = true,
+    rlvaAllowsEdit: Boolean = true,
 ): StudioPlanPreflightResult {
     val base = evaluateStudioPlanPreflight(
         connectionState = connectionState,
@@ -1555,6 +1583,7 @@ fun evaluateOxpImportPreflight(
         activeGroupId = activeGroupId,
         groups = groups,
         rlvaAllowsRez = rlvaAllowsRez,
+        rlvaAllowsEdit = rlvaAllowsEdit,
         anchorAvailable = anchorAvailable,
         plan = StudioPlan(
             name = archive.name,

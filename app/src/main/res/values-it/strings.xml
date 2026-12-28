@@ -924,6 +924,7 @@
         <item quantity="other">+%1$d altre</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Cancella ricerca abilità</string>
+    <string name="group_role_abilities_search_label">Cerca abilità del ruolo</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Cerca tra %1$d abilità…</item>
         <item quantity="many">Cerca tra %1$d abilità…</item>
@@ -1448,6 +1449,8 @@
     <string name="inventory_multi_select_done">Esci dalla selezione</string>
     <string name="inventory_multi_select_select_all">Seleziona tutto</string>
     <string name="inventory_multi_select_toggle">Seleziona elementi</string>
+    <string name="inventory_mutation_busy_notice">Un’altra azione dell’inventario è in corso. Attendi il completamento.</string>
+    <string name="inventory_mutation_offline_notice">Disconnesso — riconnettiti per applicare le modifiche.</string>
     <string name="inventory_nav_back_cd">Indietro</string>
     <string name="inventory_nav_forward_cd">Avanti</string>
     <string name="inventory_nav_target_missing">La cartella precedente non è più disponibile.</string>
@@ -2094,6 +2097,24 @@
     <string name="outfits_diagnostics_section_title">Diagnostica aspetto</string>
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
+    <string name="outfits_favorites_action_add_cd">Aggiungi %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Indossa allegato %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Rimuovi allegato %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Rimuovi %1$s dai preferiti</string>
+    <string name="outfits_favorites_action_take_off_cd">Togli %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Indossa %1$s</string>
+    <string name="outfits_favorites_filter_label">Filtra capi preferiti</string>
+    <string name="outfits_favorites_status_dismiss_cd">Chiudi messaggio di stato</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d completo</item>
+        <item quantity="many">%1$d completi</item>
+        <item quantity="other">%1$d completi</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Tutti</string>
+    <string name="outfits_folder_tree_back_cd">Torna a %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Nessun outfit in questa cartella.</string>
+    <string name="outfits_folder_tree_folders_section">Cartelle (%1$d)</string>
+    <string name="outfits_folder_tree_root">I miei outfit</string>
     <string name="outfits_hygiene_broken_links_row">Collegamenti interrotti (%1$d)</string>
     <string name="outfits_hygiene_button">Manutenzione</string>
     <string name="outfits_hygiene_button_cd">Apri il controllo del guardaroba</string>
@@ -2502,6 +2523,7 @@
     <string name="script_dialog_tab_history">Cronologia (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Rimuovi fissaggio di %1$s</string>
     <string name="service_action_disconnect">Disconnetti</string>
+    <string name="service_action_disconnect_all">Disconnetti tutto</string>
     <string name="service_action_mute_readout">Silenzia lettura</string>
     <string name="service_action_return">Torna</string>
     <string name="service_action_skip_readout">Salta lettura</string>

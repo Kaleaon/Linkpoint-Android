@@ -3,6 +3,7 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
@@ -10,9 +11,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AnimDecoder
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -195,7 +193,7 @@ class AssetUploadPipelineSessionTest {
             "state" to "error",
             "error" to mapOf("message" to "Insufficient L$ balance"),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(
             http = buildHttp(calls, { nextResponse }, fetched),
             scope = scope,
@@ -249,7 +247,7 @@ class AssetUploadPipelineSessionTest {
         val itemId = UUID.fromString("11111111-2222-4333-8444-555555555555")
         val serverItems = LinkedHashMap<UUID, List<Map<String, Any?>>>()
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(
             http = buildHttp(
                 calls = calls,

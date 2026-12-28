@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.LocalMeshBudgetExceededException
 import app.linkpoint.core.scene.LocalMeshEntry
 import app.linkpoint.core.scene.LocalMeshObjectRestore
@@ -109,7 +110,12 @@ fun ViewerSession.reloadLocalMesh(
         customNames[MeshLodTier.HIGH] = effectiveFileName
     }
     val pkg = MeshUploadEncoder.encodeMultiLodPackage(parsed, options)
-    val decodedLods = MeshUploadEncoder.decodeAllLods(pkg.llMeshBytes)
+    val maxInflatedBytes = AssetStreamingTier.fromDeviceTier(deviceTier).meshMaxInflatedBytes
+    val decodedLods = MeshUploadEncoder.decodeAllLods(
+        llMeshBytes = pkg.llMeshBytes,
+        maxInflatedBytes = maxInflatedBytes,
+        maxTotalDecodedBytes = activeMaxBytes,
+    )
     val lodTriangles = mapOf(
         MeshLodTier.HIGH to pkg.highTriangles,
         MeshLodTier.MEDIUM to pkg.mediumTriangles,

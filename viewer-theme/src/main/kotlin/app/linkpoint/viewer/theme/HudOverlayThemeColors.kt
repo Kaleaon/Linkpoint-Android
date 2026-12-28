@@ -108,7 +108,8 @@ data class HudRecessedOverlayColors(
 fun ColorScheme.hudRecessedOverlaySurface(
     look: ResolvedLook,
     baseColor: Color = surfaceContainerLow,
-): Color = hudOverlaySurface(look = look, baseColor = baseColor)
+    glassEnabled: Boolean = true,
+): Color = hudOverlaySurface(look = look, baseColor = baseColor, glassEnabled = glassEnabled)
 
 /**
  * Returns a contrast-verified foreground color (`>= 4.5:1` WCAG 2.1 AA, or `>= 7.0:1` when
@@ -190,8 +191,13 @@ fun ColorScheme.hudRecessedOverlayColors(
     baseSurface: Color = surfaceContainerLow,
     baseContent: Color = onSurfaceVariant,
     baseBorder: Color = outlineVariant,
+    glassEnabled: Boolean = true,
 ): HudRecessedOverlayColors {
-    val surface = hudRecessedOverlaySurface(look = look, baseColor = baseSurface)
+    val surface = hudRecessedOverlaySurface(
+        look = look,
+        baseColor = baseSurface,
+        glassEnabled = glassEnabled,
+    )
     return HudRecessedOverlayColors(
         surface = surface,
         content = hudRecessedOverlayContentColor(

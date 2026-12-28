@@ -1,10 +1,9 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -19,9 +18,9 @@ class CacheOperationCoordinatorTest {
 
     @Test
     fun overlappingOperationIsRejectedByMutexWithoutQueueingDuplicateWork() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
-            val coordinator = CacheOperationCoordinator(scope = scope, ioDispatcher = Dispatchers.Default)
+            val coordinator = CacheOperationCoordinator(scope = scope, ioDispatcher = liveIoTestDispatcher())
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
             val firstExecutions = AtomicInteger(0)
@@ -89,9 +88,9 @@ class CacheOperationCoordinatorTest {
 
     @Test
     fun failedOperationTransitionsToFailedStateAndUnlocksMutex() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
-            val coordinator = CacheOperationCoordinator(scope = scope, ioDispatcher = Dispatchers.Default)
+            val coordinator = CacheOperationCoordinator(scope = scope, ioDispatcher = liveIoTestDispatcher())
             val accepted = coordinator.launchGuarded(
                 runningLabel = "Clearing Local Sounds cache...",
                 failureFallback = "Could not clear Local Sounds cache.",
@@ -137,9 +136,9 @@ class CacheOperationCoordinatorTest {
 
     @Test
     fun cancellationResetsStateToIdleAndUnlocksMutex() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
-            val coordinator = CacheOperationCoordinator(scope = scope, ioDispatcher = Dispatchers.Default)
+            val coordinator = CacheOperationCoordinator(scope = scope, ioDispatcher = liveIoTestDispatcher())
             val accepted = coordinator.launchGuarded(
                 runningLabel = "Moving cache...",
                 failureFallback = "Move failed",

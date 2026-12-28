@@ -145,6 +145,7 @@ internal class ViewerSessionInventoryState(
     val gestureFetchInFlight = ConcurrentHashMap.newKeySet<UUID>()
     val mapLandmarkResolutionJobs = ConcurrentHashMap.newKeySet<Job>()
     val gestureFetchJobs = ConcurrentHashMap.newKeySet<Job>()
+    val gesturePlaybackJobs = ConcurrentHashMap<UUID, Job>()
     var taskInventoryXferTimeoutMs: Long = TASK_INVENTORY_XFER_TIMEOUT_MS
     val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
     val taskInventoryRefreshJobs = ConcurrentHashMap<Long, Job>()
@@ -371,6 +372,7 @@ internal val ViewerSession.landmarkResolutionInFlight get() = inventoryState.lan
 internal val ViewerSession.gestureFetchInFlight get() = inventoryState.gestureFetchInFlight
 internal val ViewerSession.mapLandmarkResolutionJobs get() = inventoryState.mapLandmarkResolutionJobs
 internal val ViewerSession.gestureFetchJobs get() = inventoryState.gestureFetchJobs
+internal val ViewerSession.gesturePlaybackJobs get() = inventoryState.gesturePlaybackJobs
 internal var ViewerSession.taskInventoryXferTimeoutMs: Long
     get() = inventoryState.taskInventoryXferTimeoutMs
     set(value) {
