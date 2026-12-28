@@ -204,6 +204,11 @@ class AvatarRenderSettingsComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("quick_prefs_accordion_graphics_advanced")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("quick_prefs_always_show_friends")
             .performScrollTo()
             .assertTextContains("within active device crowd and safety limits", substring = true)

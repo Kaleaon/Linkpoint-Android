@@ -1515,6 +1515,11 @@ internal fun PipBoyInventoryTerminalBody(
                         is InventoryTarget.Item -> t.item.id
                         null -> null
                     }
+                    // Keyboard focus can inspect a folder independently of activating it. Do not
+                    // navigate, select for bulk operations, or expand the compact dock on focus.
+                    val onPipBoyFolderFocus: (InventoryFolder) -> Unit = { folder ->
+                        focusedTarget = InventoryTarget.Folder(folder)
+                    }
                     val onPipBoyItemFocus: (InventoryItem) -> Unit = { tapped ->
                         focusedTarget = InventoryTarget.Item(tapped)
                         if (isSplitHostActive) {
@@ -1593,6 +1598,7 @@ internal fun PipBoyInventoryTerminalBody(
                                         items = items,
                                         handlePrimaryItemTap = onPipBoyItemFocus,
                                         focusedEntryId = focusedEntryId,
+                                        onFolderFocused = onPipBoyFolderFocus,
                                         leadingHeaderItems = leadingHeaderItems,
                                         onBulkActionBarHeightChanged = { bulkBarHeight = it },
                                     )

@@ -66,6 +66,7 @@ internal fun GroupNoticeCard(
     host: ViewerHost,
     exportScope: CoroutineScope,
     showGroupName: Boolean = true,
+    digestScoped: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val hostSnack = LocalSnackbarHostState.current
@@ -208,8 +209,11 @@ internal fun GroupNoticeCard(
                                                 val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
                                             },
                                         ) {
-                                            host.session.acceptGroupNoticeAttachment(notice)
-                                            host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.ACCEPTED)
+                                            val current = if (digestScoped) host.currentDigestAttachmentNotice(notice) else notice
+                                            if (current != null) {
+                                                host.session.acceptGroupNoticeAttachment(current)
+                                                host.recordDigestAttachmentState(current.id, NoticeAttachmentState.ACCEPTED)
+                                            }
                                         }
                                     },
                                     enabled = isConnected,
@@ -228,8 +232,11 @@ internal fun GroupNoticeCard(
                                                 val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
                                             },
                                         ) {
-                                            host.session.declineGroupNoticeAttachment(notice)
-                                            host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.DECLINED)
+                                            val current = if (digestScoped) host.currentDigestAttachmentNotice(notice) else notice
+                                            if (current != null) {
+                                                host.session.declineGroupNoticeAttachment(current)
+                                                host.recordDigestAttachmentState(current.id, NoticeAttachmentState.DECLINED)
+                                            }
                                         }
                                     },
                                     enabled = isConnected,

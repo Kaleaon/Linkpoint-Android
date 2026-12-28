@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -678,7 +677,7 @@ private fun QuickRoutineCard(
 
 internal fun QuickRoutineIcon.toMaterialIcon(): ImageVector = when (this) {
     QuickRoutineIcon.PHOTO_CAMERA -> LinkpointIcons.Media.Camera
-    QuickRoutineIcon.MUSIC_NOTE -> Icons.Filled.MusicNote
+    QuickRoutineIcon.MUSIC_NOTE -> LinkpointIcons.Media.MusicNote
     QuickRoutineIcon.BATTERY_SAVER -> Icons.Filled.BatterySaver
     QuickRoutineIcon.DARK_MODE -> Icons.Filled.DarkMode
     QuickRoutineIcon.SHIELD -> LinkpointIcons.System.PermissionsShield
