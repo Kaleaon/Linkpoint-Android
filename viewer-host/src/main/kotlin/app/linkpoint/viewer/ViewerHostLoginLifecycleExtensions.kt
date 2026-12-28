@@ -41,6 +41,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -386,8 +387,10 @@ internal fun ViewerHost.loginImpl(
                 clearInMemoryGroupNoticeDigest()
             }
             invalidateSessionPersistenceScope()
+            spatialPinLoginResidentId = nextSelfId
             activeSessionGridKey = grid.key
             activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
+            spatialPinAccountEpoch.update { it + 1L }
             switchActiveGridCache(
                 grid = grid,
                 clearUntilRelogGroupSnoozes = clearTransientForRelog,

@@ -132,7 +132,7 @@ internal suspend fun ViewerSession.enterSimulator(
             activeRegionSizeY = RegionInfo.sanitizeSizeMeters(regionSizeY)
                 ?: promoted?.regionSizeY
                 ?: RegionInfo.DEFAULT_SIZE_METERS
-            circuit = fresh
+            replaceCircuitAndResetTelemetry(fresh)
             currentCircuitCode = code
             lastRebindStartedAt = 0L
             seedCapabilityConsumed = false
@@ -154,7 +154,7 @@ internal suspend fun ViewerSession.enterSimulator(
                             reconcileAttachmentLifecycle()
                             flushDeferredCofRemovals()
                         }
-                        onCircuitMessage(rx, fresh)
+                        if (rx.id == Msg.SimStats) dispatchRootCircuitMessage(fresh, rx) else onCircuitMessage(rx, fresh)
                     }
                 },
             )
@@ -290,7 +290,7 @@ internal suspend fun ViewerSession.enterSimulator(
                         )
                     } else {
                         previous?.close(sendCloseCircuit = true)
-                        if (circuit === fresh) circuit = null
+                        clearCircuitAndTelemetryIfCurrent(fresh)
                     }
                 }
                 throw ce
@@ -447,7 +447,7 @@ private fun ViewerSession.restorePreviousCircuit(
     previousCircuitCode: Int,
     previousSeedCapabilityConsumed: Boolean,
 ) {
-    circuit = previous
+    replaceCircuitAndResetTelemetry(previous)
     lastSentAlwaysRun = previousLastSentAlwaysRun
     currentCircuitCode = previousCircuitCode
     seedCapabilityConsumed = previousSeedCapabilityConsumed
@@ -467,7 +467,7 @@ private fun ViewerSession.restorePreviousCircuit(
                         reconcileAttachmentLifecycle()
                         flushDeferredCofRemovals()
                     }
-                    onCircuitMessage(rx, previous)
+                    if (rx.id == Msg.SimStats) dispatchRootCircuitMessage(previous, rx) else onCircuitMessage(rx, previous)
                 }
             },
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
