@@ -67,6 +67,7 @@ internal object LocalBoxProbeBindingLogic {
         val iblIntensity: Float,
         val weight: Float,
         val isSphere: Boolean = false,
+        val useNativeIbl: Boolean = false,
     ) {
         companion object {
             fun fromTransform(
@@ -77,6 +78,7 @@ internal object LocalBoxProbeBindingLogic {
                 iblIntensity: Float,
                 weight: Float,
                 isSphere: Boolean = false,
+                useNativeIbl: Boolean = false,
             ): BoxProbeUniforms = BoxProbeUniforms(
                 center = center,
                 axisX = rotation.rotate(Vec3(1f, 0f, 0f)).normalized(),
@@ -91,9 +93,42 @@ internal object LocalBoxProbeBindingLogic {
                 iblIntensity = if (iblIntensity.isFinite()) iblIntensity.coerceAtLeast(0f) else 0f,
                 weight = if (weight.isFinite()) weight.coerceIn(0f, 1f) else 0f,
                 isSphere = isSphere,
+                useNativeIbl = useNativeIbl,
             )
         }
     }
+
+    /**
+     * Returns true when a local box probe bucket should rely on Filament's native
+     * `Scene.indirectLight` (preserving `material.ambientOcclusion`, SSAO, bent normals,
+     * clearcoat IBL, and sheen IBL) rather than replacing IBL in `postLightingColor`.
+     *
+     * Requires the probe to be the camera-enclosing probe AND for `Scene.indirectLight` to
+     * already hold this probe's cubemap and (when available) settled local SH irradiance so
+     * entry, exit, and camera-probe handoffs never pop or double-count indirect radiance.
+     */
+    fun shouldUseNativeIblForProbe(
+        isCameraProbe: Boolean,
+        iblInstalled: Boolean,
+        boundReflectionsMatchesProbe: Boolean,
+        isReflectionsTransitioning: Boolean,
+        probeHasSh: Boolean,
+        isUsingLocalProbeSh: Boolean,
+    ): Boolean = isCameraProbe &&
+        iblInstalled &&
+        boundReflectionsMatchesProbe &&
+        !isReflectionsTransitioning &&
+        (!probeHasSh || isUsingLocalProbeSh)
+
+    /**
+     * Resolves the bucket `uLocalProbeWeight` for a local box probe.
+     *
+     * Both secondary probes and camera probes keep full bucket weight (`1f`): secondary probes
+     * and camera probes awaiting a native-IBL cubemap transition never dip toward the previous
+     * environment mid-handoff, and once `useNativeIbl` is active, keeping weight `1f` preserves
+     * cubemap lifetime tracking while `uLocalProbeParams.w > 0.5` skips `postAdd` in the shader.
+     */
+    fun resolveBucketProbeWeight(): Float = 1f
 
     /**
      * Resolves the calibrated scene-referred radiance scale for oriented box reflection
@@ -247,7 +282,7 @@ internal object LocalBoxProbeBindingLogic {
                     uniforms.maxMipLevel,
                     uniforms.iblIntensity,
                     if (uniforms.isSphere) 1f else 0f,
-                    0f,
+                    if (uniforms.useNativeIbl) 1f else 0f,
                 )
             }
         } else {
@@ -594,6 +629,7 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
         iblIntensity: Float,
         weight: Float,
         isSphere: Boolean = false,
+        useNativeIbl: Boolean = false,
         diffuseSh12: FloatArray? = null,
         crossinline isInstanceAlive: (MI) -> Boolean,
         crossinline applyToInstance: (
@@ -621,6 +657,7 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
             iblIntensity = iblIntensity,
             weight = weight,
             isSphere = isSphere,
+            useNativeIbl = useNativeIbl,
             diffuseSh12 = diffuseSh12,
         )
         if (!delta.hasChanges) {
@@ -736,6 +773,7 @@ internal class LocalBoxProbeBindingState<T : Any> {
         iblIntensity: Float,
         weight: Float,
         isSphere: Boolean = false,
+        useNativeIbl: Boolean = false,
         diffuseSh12: FloatArray? = null,
     ): LocalBoxProbeBindingLogic.BoxProbeUpdateDelta {
         val clampedWeight = if (weight.isFinite()) weight.coerceIn(0f, 1f) else 0f
@@ -756,7 +794,8 @@ internal class LocalBoxProbeBindingState<T : Any> {
         if (prevTex === effectiveTex && prevUniforms != null) {
             val paramsClose = kotlin.math.abs(mip - prevUniforms.maxMipLevel) <= UNIFORM_EPSILON &&
                 kotlin.math.abs(intensity - prevUniforms.iblIntensity) <= UNIFORM_EPSILON &&
-                isSphere == prevUniforms.isSphere
+                isSphere == prevUniforms.isSphere &&
+                useNativeIbl == prevUniforms.useNativeIbl
             val weightDiff = kotlin.math.abs(clampedWeight - prevUniforms.weight)
             val settlingToFullWeight = clampedWeight >= 1f - WEIGHT_ENDPOINT_EPSILON &&
                 prevUniforms.weight < 1f - WEIGHT_ENDPOINT_EPSILON
@@ -787,6 +826,7 @@ internal class LocalBoxProbeBindingState<T : Any> {
             iblIntensity = intensity,
             weight = clampedWeight,
             isSphere = isSphere,
+            useNativeIbl = useNativeIbl,
         )
         val delta = updateInternal(effectiveTex, nextUniforms, diffuseSh12)
         if (delta.writeGeometry || prevUniforms == null) {
@@ -846,7 +886,8 @@ internal class LocalBoxProbeBindingState<T : Any> {
         val writeGeometry = !geometryClose(nextUniforms, prevUniforms)
         val writeParams = kotlin.math.abs(nextUniforms.maxMipLevel - prevUniforms.maxMipLevel) > UNIFORM_EPSILON ||
             kotlin.math.abs(nextUniforms.iblIntensity - prevUniforms.iblIntensity) > UNIFORM_EPSILON ||
-            nextUniforms.isSphere != prevUniforms.isSphere
+            nextUniforms.isSphere != prevUniforms.isSphere ||
+            nextUniforms.useNativeIbl != prevUniforms.useNativeIbl
         val weightDiff = kotlin.math.abs(nextUniforms.weight - prevUniforms.weight)
         val settlingToFullWeight = nextUniforms.weight >= 1f - WEIGHT_ENDPOINT_EPSILON &&
             prevUniforms.weight < 1f - WEIGHT_ENDPOINT_EPSILON
@@ -879,6 +920,7 @@ internal class LocalBoxProbeBindingState<T : Any> {
             iblIntensity = if (delta.writeParams) nextUniforms.iblIntensity else prevUniforms.iblIntensity,
             weight = if (delta.writeWeight) nextUniforms.weight else prevUniforms.weight,
             isSphere = if (delta.writeParams) nextUniforms.isSphere else prevUniforms.isSphere,
+            useNativeIbl = if (delta.writeParams) nextUniforms.useNativeIbl else prevUniforms.useNativeIbl,
         )
         if (delta.writeDiffuseSh) {
             storeDiffuseSh(diffuseSh12)

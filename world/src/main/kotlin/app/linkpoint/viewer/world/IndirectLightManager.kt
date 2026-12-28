@@ -68,6 +68,14 @@ internal class IndirectLightState<T : Any> {
     val isTransitioning: Boolean get() = transitionActive
 
     /**
+     * True while an active transition is swapping between two different reflections cubemaps
+     * (entering, exiting, or switching local probes), as opposed to an SH-only refinement on
+     * an already-bound cubemap.
+     */
+    val isReflectionsTransitioning: Boolean
+        get() = transitionActive && fromReflections !== targetReflections
+
+    /**
      * Specular cross-fade weight (`0f..1f`) across a probe transition window: dips smoothly
      * toward `0f` at the midpoint cubemap handoff and ramps back to `1f` when settled, allowing
      * box-probe specular reflections and global IBL transitions to blend without a single-frame pop.
@@ -567,6 +575,9 @@ class IndirectLightManager(
 
     /** True while a temporal SH / specular cross-fade transition is in progress. */
     val isTransitioning: Boolean get() = state.isTransitioning
+
+    /** True while an active transition is swapping between two different reflections cubemaps. */
+    val isReflectionsTransitioning: Boolean get() = state.isReflectionsTransitioning
 
     /** Current specular cross-fade weight (`0f..1f`) across a probe transition window. */
     val specularCrossFadeWeight: Float get() = state.specularCrossFadeWeight

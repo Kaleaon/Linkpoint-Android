@@ -1444,4 +1444,78 @@ class LitShaderContractTest {
             assertTrue("$fileName must assign material.subsurfaceColor", body.contains("material.subsurfaceColor = max(materialParams.uSubsurfaceColor, vec3(0.0));"))
         }
     }
+
+    @Test
+    fun allSixteenLocalProbeLitVariantsGateNativeIblAndEvaluateSecondaryClearcoatAndSheenLobesWithinNineSamplers() {
+        val coreLitProbeVariants = listOf(
+            "prim_lit.mat",
+            "prim_lit_instanced.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_mask_instanced.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_instanced.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_blend_2pass_instanced.mat",
+        )
+        val subsurfaceProbeVariants = listOf(
+            "avatar_skin_sss.mat",
+            "avatar_skin_sss_mask.mat",
+        )
+        val extProbeVariants = listOf(
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_instanced.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_mask_instanced.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
+        )
+        val allSixteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
+        assertEquals("Expected 16 FL1 lit local-probe variants", 16, allSixteen.size)
+
+        for (fileName in allSixteen) {
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue(
+                "$fileName must stay within 9-sampler Filament FL1 budget (got $samplerCount)",
+                samplerCount <= 9,
+            )
+            assertTrue(
+                "$fileName must gate local probe replacement on uLocalProbeParams.w <= 0.5 so camera-enclosing probes preserve native IBL and SSAO",
+                expanded.contains("if (materialParams.uLocalProbeWeight > 0.001 && materialParams.uLocalProbeParams.w <= 0.5)"),
+            )
+            if (fileName in subsurfaceProbeVariants) {
+                assertTrue(
+                    "$fileName must guard clearcoat/sheen lobes with #ifndef PBR_LIT_SUBSURFACE",
+                    expanded.contains("#define PBR_LIT_SUBSURFACE 1") && expanded.contains("#ifndef PBR_LIT_SUBSURFACE"),
+                )
+            } else {
+                assertTrue(
+                    "$fileName must evaluate analytic secondary-probe sheen IBL lobe via pbrSheenDfg",
+                    expanded.contains("float probeSheenDfg = pbrSheenDfg(probeNdotV, probeSheenRoughness);") &&
+                        expanded.contains("probeSheenScaling = clamp(1.0 - probeSheenMax * probeSheenDfg, 0.0, 1.0);"),
+                )
+                assertTrue(
+                    "$fileName must evaluate analytic secondary-probe clearcoat IBL lobe with Fresnel attenuation (1.0 - Fc)",
+                    expanded.contains("float probeCcFc = pbrClearCoatFresnel(probeCcNoV, probeCcStrength);") &&
+                        expanded.contains("probeCcAttenuation = 1.0 - probeCcFc;") &&
+                        expanded.contains("float probeBaseEnergyScale = probeSheenScaling * probeCcAttenuation;") &&
+                        expanded.contains("probeContribution *= probeBaseEnergyScale;") &&
+                        expanded.contains("probeDiffuseSh *= probeBaseEnergyScale;") &&
+                        expanded.contains("postAdd += probeSheenContribution * probeCcAttenuation + probeCcContribution;"),
+                )
+                if (fileName in extProbeVariants) {
+                    assertTrue(
+                        "$fileName must transform material.clearCoatNormal via getWorldTangentFrame()",
+                        expanded.contains("vec3 probeCcNormal = normalize(getWorldTangentFrame() * material.clearCoatNormal);"),
+                    )
+                } else {
+                    assertTrue(
+                        "$fileName must evaluate core clearcoat lobe with geometric world normal",
+                        expanded.contains("vec3 probeCcNormal = getWorldGeometricNormalVector();"),
+                    )
+                }
+            }
+        }
+    }
 }

@@ -135,7 +135,7 @@
         // uLocalProbeWeight > 0.001 enables box-projected sampling of
         // uLocalProbeMap using orthonormal local box axes (uLocalProbeAxisX/Y/Z),
         // positive half-extents (uLocalProbeHalfExtents), world center
-        // (uLocalProbeCenter), and uLocalProbeParams = (maxMipLevel, iblIntensity, 0, 0).
+        // (uLocalProbeCenter), and uLocalProbeParams = (maxMipLevel, iblIntensity, isSphere, useNativeIbl).
         { type : float,  name : uLocalProbeWeight },
         { type : float3, name : uLocalProbeCenter },
         { type : float3, name : uLocalProbeAxisX },

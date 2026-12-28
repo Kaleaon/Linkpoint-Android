@@ -101,11 +101,15 @@
         postAdd += amblitTerm;
 #if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SKIP_LOCAL_BOX_PROBE)
         // Oriented box-projected local reflection probe parallax:
-        // When an enclosing box probe (probe.isBox) is active, intersect the reflection
-        // ray with the oriented probe box in local coordinates, sample the prefiltered
-        // local probe cubemap at roughness-mapped mip LOD, and attenuate Filament's
-        // infinite-distance IBL specular to preserve energy balance.
-        if (materialParams.uLocalProbeWeight > 0.001) {
+        // When an enclosing box probe (probe.isBox) is active and NOT already routed through
+        // Filament's native Scene.indirectLight (`uLocalProbeParams.w <= 0.5`), intersect the
+        // reflection ray with the oriented probe box in local coordinates, sample the prefiltered
+        // local probe cubemap at roughness-mapped mip LOD, evaluate base + clearcoat + sheen IBL
+        // lobes with energy conservation, and attenuate Filament's infinite-distance IBL.
+        // Camera-enclosing probes set `uLocalProbeParams.w = 1.0` so this block is skipped and
+        // `material.ambientOcclusion` stays intact for Filament SSAO, bent normals, SSCT, and
+        // native clearcoat/sheen IBL.
+        if (materialParams.uLocalProbeWeight > 0.001 && materialParams.uLocalProbeParams.w <= 0.5) {
             vec3 probeFragPos = getWorldPosition();
             vec3 probeRelPos = probeFragPos - materialParams.uLocalProbeCenter;
             vec3 probeLocalPos = vec3(
@@ -122,22 +126,16 @@
                 vec3 probeToCam = getWorldCameraPosition() - probeFragPos;
                 vec3 probeV = probeToCam / max(length(probeToCam), 0.001);
                 vec3 probeR = reflect(-probeV, worldNormal);
-                vec3 probeLocalR = vec3(
-                    dot(probeR, materialParams.uLocalProbeAxisX),
-                    dot(probeR, materialParams.uLocalProbeAxisY),
-                    dot(probeR, materialParams.uLocalProbeAxisZ)
+                vec3 probeBoxDir = pbrBoxProjectDir(
+                    probeFragPos,
+                    probeR,
+                    probeLocalPos,
+                    probeHalfExt,
+                    materialParams.uLocalProbeCenter,
+                    materialParams.uLocalProbeAxisX,
+                    materialParams.uLocalProbeAxisY,
+                    materialParams.uLocalProbeAxisZ
                 );
-                vec3 probeSafeR = vec3(
-                    abs(probeLocalR.x) > 1e-4 ? probeLocalR.x : (probeLocalR.x >= 0.0 ? 1e-4 : -1e-4),
-                    abs(probeLocalR.y) > 1e-4 ? probeLocalR.y : (probeLocalR.y >= 0.0 ? 1e-4 : -1e-4),
-                    abs(probeLocalR.z) > 1e-4 ? probeLocalR.z : (probeLocalR.z >= 0.0 ? 1e-4 : -1e-4)
-                );
-                vec3 probeTMax = (probeHalfExt - probeLocalPos) / probeSafeR;
-                vec3 probeTMin = (-probeHalfExt - probeLocalPos) / probeSafeR;
-                vec3 probeTLargest = max(probeTMax, probeTMin);
-                float probeTHit = max(min(min(probeTLargest.x, probeTLargest.y), probeTLargest.z), 0.0);
-                vec3 probeHitWorld = probeFragPos + probeR * probeTHit;
-                vec3 probeBoxDir = normalize(probeHitWorld - materialParams.uLocalProbeCenter);
                 float probeRoughness = clamp(material.roughness, 0.04, 1.0);
                 float probeLod = probeRoughness * max(materialParams.uLocalProbeParams.x, 0.0);
                 vec3 probeBoxRadiance = textureLod(materialParams_uLocalProbeMap, probeBoxDir, probeLod).rgb;
@@ -183,7 +181,64 @@
 #ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
                 probeDiffuseSh *= material.baseColor.a;
 #endif
+#ifndef PBR_LIT_SUBSURFACE
+                // Analytic sheen and clearcoat IBL lobes for secondary local box probes with
+                // energy-conserving base attenuation (`probeSheenScaling * (1.0 - Fc)`).
+                float probeSheenScaling = 1.0;
+                vec3 probeSheenContribution = vec3(0.0);
+                float probeSheenMax = max(material.sheenColor.r, max(material.sheenColor.g, material.sheenColor.b));
+                if (probeSheenMax > 0.001) {
+                    float probeSheenRoughness = clamp(material.sheenRoughness, 0.04, 1.0);
+                    float probeSheenDfg = pbrSheenDfg(probeNdotV, probeSheenRoughness);
+                    float probeSheenLod = probeSheenRoughness * max(materialParams.uLocalProbeParams.x, 0.0);
+                    vec3 probeSheenRadiance = textureLod(materialParams_uLocalProbeMap, probeBoxDir, probeSheenLod).rgb;
+                    float probeSheenSpecAo = pbrSpecularAo(probeNdotV, surfaceAo, probeSheenRoughness * probeSheenRoughness);
+                    probeSheenContribution = probeSheenRadiance * material.sheenColor * probeSheenDfg * probeIblIntensity * probeSheenSpecAo * probeBlend;
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                    probeSheenContribution *= material.baseColor.a;
+#endif
+                    probeSheenScaling = clamp(1.0 - probeSheenMax * probeSheenDfg, 0.0, 1.0);
+                }
+                float probeCcAttenuation = 1.0;
+                vec3 probeCcContribution = vec3(0.0);
+                float probeCcStrength = clamp(material.clearCoat, 0.0, 1.0);
+                if (probeCcStrength > 0.001) {
+                    vec3 probeCcNormal = getWorldGeometricNormalVector();
+                    float probeCcNoV = max(dot(probeCcNormal, probeV), 0.001);
+                    float probeCcRoughness = clamp(material.clearCoatRoughness, 0.04, 1.0);
+                    float probeCcFc = pbrClearCoatFresnel(probeCcNoV, probeCcStrength);
+                    probeCcAttenuation = 1.0 - probeCcFc;
+                    vec3 probeCcR = reflect(-probeV, probeCcNormal);
+                    vec3 probeCcBoxDir = pbrBoxProjectDir(
+                        probeFragPos,
+                        probeCcR,
+                        probeLocalPos,
+                        probeHalfExt,
+                        materialParams.uLocalProbeCenter,
+                        materialParams.uLocalProbeAxisX,
+                        materialParams.uLocalProbeAxisY,
+                        materialParams.uLocalProbeAxisZ
+                    );
+                    float probeCcLod = probeCcRoughness * max(materialParams.uLocalProbeParams.x, 0.0);
+                    vec3 probeCcRadiance = textureLod(materialParams_uLocalProbeMap, probeCcBoxDir, probeCcLod).rgb;
+                    vec4 probeCcDfgR = probeCcRoughness * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+                    float probeCcDfgA004 = min(probeCcDfgR.x * probeCcDfgR.x, exp2(-9.28 * probeCcNoV)) * probeCcDfgR.x + probeCcDfgR.y;
+                    vec2 probeCcEnvBrdf = clamp(vec2(-1.04, 1.04) * probeCcDfgA004 + probeCcDfgR.zw, vec2(0.0), vec2(1.0));
+                    float probeCcBrdf = (0.04 * probeCcEnvBrdf.x + probeCcEnvBrdf.y) * probeCcStrength;
+                    float probeCcSpecAo = pbrSpecularAo(probeCcNoV, surfaceAo, probeCcRoughness * probeCcRoughness);
+                    probeCcContribution = probeCcRadiance * probeCcBrdf * probeIblIntensity * probeCcSpecAo * probeBlend;
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                    probeCcContribution *= material.baseColor.a;
+#endif
+                }
+                float probeBaseEnergyScale = probeSheenScaling * probeCcAttenuation;
+                probeContribution *= probeBaseEnergyScale;
+                probeDiffuseSh *= probeBaseEnergyScale;
                 postAdd += probeContribution + probeDiffuseSh;
+                postAdd += probeSheenContribution * probeCcAttenuation + probeCcContribution;
+#else
+                postAdd += probeContribution + probeDiffuseSh;
+#endif
                 // Suppress Filament's infinite-distance IBL via ambientOcclusion while
                 // keeping material.reflectance intact for direct sun, moon, and local lights.
                 material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);
