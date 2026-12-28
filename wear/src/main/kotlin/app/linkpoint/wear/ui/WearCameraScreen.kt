@@ -1,7 +1,6 @@
 package app.linkpoint.wear.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -16,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
@@ -47,6 +45,7 @@ internal fun WearCameraScreen(
     var localCountdown by remember { mutableIntStateOf(0) }
     var lastHandledStatus by remember { mutableStateOf(norm) }
     val currentEmitFeedback by rememberUpdatedState(rememberWearFeedback())
+    val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
 
     LaunchedEffect(localCountdown) {
@@ -78,8 +77,8 @@ internal fun WearCameraScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.CAMERA_LIST),
         state = listState,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
             ListHeader(
@@ -88,7 +87,7 @@ internal fun WearCameraScreen(
             ) {
                 Text(
                     text = stringResource(R.string.wear_camera_title),
-                    color = WearStatusPalette.TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -123,19 +122,19 @@ internal fun WearCameraScreen(
                 else -> stringResource(R.string.wear_camera_ready_hint)
             }
             val statusColor = when {
-                localCountdown > 0 || norm.state == WearCameraCaptureState.CAPTURING -> WearStatusPalette.Away
-                norm.state == WearCameraCaptureState.SAVED -> WearStatusPalette.Online
-                norm.state == WearCameraCaptureState.ERROR -> WearStatusPalette.Error
-                else -> WearStatusPalette.TextSecondary
+                localCountdown > 0 || norm.state == WearCameraCaptureState.CAPTURING -> palette.away
+                norm.state == WearCameraCaptureState.SAVED -> palette.online
+                norm.state == WearCameraCaptureState.ERROR -> palette.error
+                else -> palette.textSecondary
             }
 
             TitleCard(
                 onClick = {},
                 enabled = false,
                 colors = CardDefaults.cardColors(
-                    containerColor = WearStatusPalette.CardSurface,
+                    containerColor = palette.cardSurface,
                     contentColor = statusColor,
-                    titleColor = WearStatusPalette.TextPrimary,
+                    titleColor = palette.textPrimary,
                 ),
                 transformation = SurfaceTransformation(transformationSpec),
                 title = {

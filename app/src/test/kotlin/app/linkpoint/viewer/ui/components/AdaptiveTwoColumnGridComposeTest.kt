@@ -23,6 +23,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -36,7 +37,7 @@ import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w600dp-h800dp")
+@Config(qualifiers = "w600dp-h800dp-port")
 class AdaptiveTwoColumnGridComposeTest {
     @get:Rule
     val composeRule = createComposeRule()

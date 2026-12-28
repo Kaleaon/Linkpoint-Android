@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -546,7 +545,7 @@ internal fun ScriptEditorToolbar(
                         modifier = Modifier.testTag("lsl_redo_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Redo,
+                            imageVector = LinkpointIcons.Action.Redo,
                             contentDescription = stringResource(R.string.world_lsl_script_editor_redo),
                         )
                     }

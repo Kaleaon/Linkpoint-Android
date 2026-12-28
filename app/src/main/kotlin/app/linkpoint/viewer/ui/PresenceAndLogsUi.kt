@@ -73,6 +73,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogNavigationTarget
+import app.linkpoint.viewer.data.ChatLogExportRequest
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
@@ -816,6 +817,14 @@ fun ChatLogHistorySheet(
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val activeGrid by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val openedAccount = remember(host) { host.captureChatLogAccountScope() }
+    LaunchedEffect(connectionState, activeGrid, selfId) {
+        if (openedAccount != host.captureChatLogAccountScope()) onDismiss()
+    }
+    // Never keep the previous account's transcript rendered after a context change.
+    if (openedAccount != host.captureChatLogAccountScope()) return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val initialDisplayLimit = remember(host.deviceTier) { host.defaultChatLogDisplayWindow() }
@@ -878,6 +887,7 @@ fun ChatLogHistorySheet(
                 limit = displayLimit,
                 icOnly = icOnly,
                 startTimestampMs = startTimestampMs,
+                accountScope = openedAccount,
             )
         val refined =
             withContext(Dispatchers.Default) {
@@ -894,11 +904,25 @@ fun ChatLogHistorySheet(
         loading = false
     }
 
+    fun captureExportRequest() = ChatLogExportRequest(
+        account = openedAccount,
+        query = searchQuery,
+        channelKey = selectedChannel,
+        channelLabel = selectedChannelLabel,
+        icOnly = icOnly,
+        startTimestampMs = timeWindow.durationMs?.let { System.currentTimeMillis() - it },
+    )
+    var pendingExport by remember { mutableStateOf<ChatLogExportRequest?>(null) }
+
     val exportLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("text/plain"),
         ) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
+            val request = pendingExport
+            pendingExport = null
+            if (uri == null || request == null || request.account != host.captureChatLogAccountScope()) {
+                return@rememberLauncherForActivityResult
+            }
             scope.launch {
                 val result =
                     withContext(Dispatchers.IO) {
@@ -907,15 +931,7 @@ fun ChatLogHistorySheet(
                             uri = uri,
                             openErrorMessage = context.getString(R.string.social_logs_export_open_failed),
                         ) { out ->
-                            val startTimestampMs = timeWindow.durationMs?.let { System.currentTimeMillis() - it }
-                            host.exportChatLogsToStream(
-                                output = out,
-                                query = debouncedQuery,
-                                channelKey = selectedChannel,
-                                channelLabel = selectedChannelLabel,
-                                icOnly = icOnly,
-                                startTimestampMs = startTimestampMs,
-                            )
+                            host.exportChatLogsToStream(output = out, request = request)
                         }
                     }
                 statusMessage =
@@ -963,7 +979,7 @@ fun ChatLogHistorySheet(
                             text =
                             stringResource(
                                 R.string.social_presence_and_logs_stored_lines,
-                                host.activeAccountLabel(),
+                                openedAccount.accountLabel,
                                 window.totalStoredCount,
                             ),
                             style = MaterialTheme.typography.bodySmall,
@@ -975,12 +991,18 @@ fun ChatLogHistorySheet(
                     trailing = {
                         ThemedIconButton(
                             onClick = {
+                                val request = captureExportRequest()
+                                if (request.account != host.captureChatLogAccountScope()) {
+                                    onDismiss()
+                                    return@ThemedIconButton
+                                }
+                                pendingExport = request
                                 val safeName =
-                                    host
-                                        .activeAccountLabel()
+                                    request.account.accountLabel
                                         .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                         .ifBlank { "linkpoint" }
                                 val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
+                                    pendingExport = null
                                     statusMessage = context.getString(R.string.picker_file_unavailable)
                                 }
                             },
@@ -994,28 +1016,25 @@ fun ChatLogHistorySheet(
                         }
                         ThemedIconButton(
                             onClick = {
+                                val request = captureExportRequest()
+                                if (request.account != host.captureChatLogAccountScope()) {
+                                    onDismiss()
+                                    return@ThemedIconButton
+                                }
                                 scope.launch {
                                     val safeName =
-                                        host
-                                            .activeAccountLabel()
+                                        request.account.accountLabel
                                             .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                             .ifBlank { "linkpoint" }
                                     val shareResult =
                                         withContext(Dispatchers.IO) {
                                             runCatching {
                                                 val sharedDir = prepareSharedChatExportDir(context.cacheDir)
-                                                val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
-                                                val startTimestampMs = timeWindow.durationMs?.let { System.currentTimeMillis() - it }
+                                                // Never overwrite an already granted URI with a later account/filter export.
+                                                val shareFile = File.createTempFile("linkpoint_chat_${safeName.take(64)}_", ".txt", sharedDir)
                                                 val exportedCount =
                                                     FileOutputStream(shareFile).use { out ->
-                                                        host.exportChatLogsToStream(
-                                                            output = out,
-                                                            query = debouncedQuery,
-                                                            channelKey = selectedChannel,
-                                                            channelLabel = selectedChannelLabel,
-                                                            icOnly = icOnly,
-                                                            startTimestampMs = startTimestampMs,
-                                                        )
+                                                        host.exportChatLogsToStream(output = out, request = request)
                                                     }
                                                 val uri =
                                                     FileProvider.getUriForFile(
@@ -1028,13 +1047,14 @@ fun ChatLogHistorySheet(
                                         }
                                     shareResult.fold(
                                         onSuccess = { (uri, _) ->
+                                            if (request.account != host.captureChatLogAccountScope()) return@fold
                                             val chooser =
                                                 buildChatLogShareIntent(
                                                     context = context,
                                                     uri = uri,
                                                     subject = context.getString(
                                                         R.string.social_logs_share_subject,
-                                                        host.activeAccountLabel(),
+                                                        openedAccount.accountLabel,
                                                     ),
                                                 )
                                             val _ =
@@ -1396,7 +1416,11 @@ fun ChatLogHistorySheet(
                     onClick = {
                         confirmClear = false
                         scope.launch {
-                            host.clearChatLogs()
+                            if (openedAccount != host.captureChatLogAccountScope()) {
+                                onDismiss()
+                                return@launch
+                            }
+                            host.clearChatLogs(openedAccount)
                             displayLimit = initialDisplayLimit
                             window =
                                 ChatLogWindow(
@@ -1422,7 +1446,7 @@ fun ChatLogHistorySheet(
             Text(
                 stringResource(
                     R.string.social_presence_and_logs_delete_all_stored_local_chat,
-                    host.activeAccountLabel(),
+                    openedAccount.accountLabel,
                 ),
             )
         }
