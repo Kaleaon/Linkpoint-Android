@@ -1703,7 +1703,6 @@
     <string name="shell_login_sgc_dialing_console_grid_link">SGC 다이얼링 콘솔 // 그리드 링크</string>
     <string name="shell_login_show_password_cd">비밀번호 표시</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · 그리드 로그인</string>
-    <string name="shell_login_sound">사운드</string>
     <string name="shell_login_start_at">시작하다</string>
     <string name="shell_login_start_custom_placeholder">사용자 지정 리전 또는 SLurl</string>
     <string name="shell_login_start_favorites">즐겨찾기</string>

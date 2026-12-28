@@ -1827,7 +1827,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_sgc_dialing_console_grid_link">CONSOLA DE MARCADO SGC // ENLACE DE RED</string>
     <string name="shell_login_show_password_cd">Mostrar contraseña</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Señal de rejilla</string>
-    <string name="shell_login_sound">Sonido</string>
     <string name="shell_login_start_at">Comienza.</string>
     <string name="shell_login_start_custom_placeholder">Región personalizada o SLurl</string>
     <string name="shell_login_start_favorites">Favoritos</string>
