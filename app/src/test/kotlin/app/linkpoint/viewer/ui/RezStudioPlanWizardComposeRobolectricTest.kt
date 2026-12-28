@@ -123,6 +123,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override val activeGroupId = MutableStateFlow<UUID?>(null)
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez: Boolean = true
+        override var rlvaAllowsEdit: Boolean = true
         override val localTextures = LocalTextureRegistry()
         override val capabilities = MutableStateFlow(
             mapOf(
@@ -137,6 +138,9 @@ class RezStudioPlanWizardComposeRobolectricTest {
         val linkedCalls = ArrayList<List<Long>>()
         val delinkedCalls = ArrayList<List<Long>>()
         val deletedCalls = ArrayList<Long>()
+        var uploadPricePerAsset: Int = 10
+        var textureUploadCalls: Int = 0
+        var materialUploadCalls: Int = 0
         var autoEmitObjectUpdate: Boolean = true
         var autoUpdateSceneOnDelink: Boolean = true
         var autoApplyLinkToScene: Boolean = true
@@ -160,7 +164,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
                 description = description,
                 nextOwnerMask = 581632,
                 uploaderUrl = "https://example.invalid/upload",
-                uploadPrice = 10,
+                uploadPrice = uploadPricePerAsset,
             )
         }
 
@@ -169,11 +173,14 @@ class RezStudioPlanWizardComposeRobolectricTest {
             imageBytes: ByteArray,
             description: String,
             quote: AssetUploadQuote?,
-        ): UploadedAssetResult = UploadedAssetResult(
-            assetId = UUID.fromString("12345678-1234-4123-8123-1234567890ab"),
-            inventoryItemId = UUID.randomUUID(),
-            folderId = UUID.randomUUID(),
-        )
+        ): UploadedAssetResult {
+            textureUploadCalls += 1
+            return UploadedAssetResult(
+                assetId = UUID.fromString("12345678-1234-4123-8123-1234567890ab"),
+                inventoryItemId = UUID.randomUUID(),
+                folderId = UUID.randomUUID(),
+            )
+        }
 
         override suspend fun requestMaterialUploadQuote(
             name: String,
@@ -188,7 +195,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
             description = description,
             nextOwnerMask = 581632,
             uploaderUrl = "https://example.invalid/upload-material",
-            uploadPrice = 10,
+            uploadPrice = uploadPricePerAsset,
         )
 
         override suspend fun uploadMaterialAsset(
@@ -196,11 +203,14 @@ class RezStudioPlanWizardComposeRobolectricTest {
             gltfMaterialBytes: ByteArray,
             description: String,
             quote: AssetUploadQuote?,
-        ): UploadedAssetResult = UploadedAssetResult(
-            assetId = UUID.fromString("87654321-4321-4321-8321-ba0987654321"),
-            inventoryItemId = UUID.randomUUID(),
-            folderId = UUID.randomUUID(),
-        )
+        ): UploadedAssetResult {
+            materialUploadCalls += 1
+            return UploadedAssetResult(
+                assetId = UUID.fromString("87654321-4321-4321-8321-ba0987654321"),
+                inventoryItemId = UUID.randomUUID(),
+                folderId = UUID.randomUUID(),
+            )
+        }
 
         override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
             rezCalls += 1
@@ -375,9 +385,12 @@ class RezStudioPlanWizardComposeRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("rez_studio_plan_quote_button").performScrollTo().assertIsEnabled().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rez_studio_plan_quote_total").performScrollTo().assertTextContains("L$10", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("rez_studio_plan_approve_upload_fee_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled().performClick()
         composeRule.waitForIdle()
@@ -1285,23 +1298,23 @@ class RezStudioPlanWizardComposeRobolectricTest {
 
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("rez_studio_plan_name").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_button").performScrollTo().assertIsEnabled().performClick()
-        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_total").performScrollTo().assertTextContains("L$10", substring = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_approve_upload_fee_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
-        // Normal trim should keep the idle project and quote loaded.
+        // Normal trim should keep the idle project, quote, and fee approval loaded.
         trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.NORMAL)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("rez_studio_plan_name").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
 
-        // Caller-owned plans have no guaranteed file and must survive trim. Drop quote state only.
+        // Caller-owned plans have no guaranteed file and must survive trim. Drop quote and approval state -> fail closed.
         trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 2L, tier = MemoryTrimTier.AGGRESSIVE)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("rez_studio_plan_name").performScrollTo().assertTextContains("Idle Studio Build")
         composeRule.onNodeWithTag("rez_studio_plan_quote_total").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
     }
 
     @Test
@@ -1367,7 +1380,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_button").performScrollTo().performClick()
+        // Auto-quote begins immediately when opening a plan with local textures.
         composeRule.waitUntil(timeoutMillis = 3_000L) { quoteStarted.isCompleted }
 
         trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.AGGRESSIVE)
@@ -1379,7 +1392,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
         composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("rez_studio_plan_name").performScrollTo().assertTextContains("Quoting Build")
         composeRule.onNodeWithTag("rez_studio_plan_quote_total").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
     }
 
     @Test
@@ -1675,7 +1688,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_button").performScrollTo().performClick()
+        // Auto-quote starts immediately on open for plans with local textures.
         composeRule.waitUntil(timeoutMillis = 5_000L) { completed.get() == textureIds.size }
         composeRule.waitForIdle()
         return maxObserved.get()
@@ -2053,6 +2066,293 @@ class RezStudioPlanWizardComposeRobolectricTest {
         // Update-only build progress must report step 3 of 5 (not 0/5 from rezzedPrimsCount).
         composeRule.onNodeWithTag("rez_studio_plan_progress_step_text")
             .assertTextContains("Step 3 of 5", substring = true)
+    }
+
+    @Test
+    fun preflightBlocksRezWhenRlvaEditIsRestricted() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 25,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel).apply {
+            rlvaAllowsEdit = false
+        }
+        val plan = StudioPlan(
+            name = "RLVa Edit Locked Build",
+            prims = listOf(StudioPlanPrim(name = "Wall")),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_blocker_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("RLVa", substring = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun preflightBlocksRezWhenAnchorIsUnavailableAndRecoversWhenAgentPositionArrives() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 25,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel).apply {
+            agentPosition.value = null
+        }
+        val plan = StudioPlan(
+            name = "Unanchored Build",
+            prims = listOf(StudioPlanPrim(name = "Block")),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_blocker_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+
+        // Once live agent position arrives, the anchor blocker clears and Rez becomes enabled.
+        session.agentPosition.value = Vec3(128f, 128f, 25f)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rez_studio_plan_blocker_0").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+    }
+
+    @Test
+    fun autoQuoteFailureBlocksRezAndAllowsManualRetryAndApproval() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 25,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val shouldFailQuote = AtomicBoolean(true)
+        val session = FakeUiRezSession(sandboxParcel).apply {
+            onRequestTextureUploadQuote = {
+                if (shouldFailQuote.get()) {
+                    throw IllegalStateException("Simulated quote timeout")
+                }
+            }
+        }
+        val localTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000021")
+        val plan = StudioPlan(
+            name = "Retry Quote Build",
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Panel",
+                    textures = TextureEntry(
+                        default = FaceAppearance(localTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            localTextures = listOf(
+                StudioPlanLocalTexture(
+                    localTextureId = localTexId,
+                    name = "Stone",
+                    imageBytes = byteArrayOf(1, 2, 3),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_error").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+
+        // Allow quote retry to succeed.
+        shouldFailQuote.set(false)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_button").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_total").performScrollTo().assertTextContains("L$10", substring = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_approve_upload_fee_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+    }
+
+    @Test
+    fun capabilityAndUploadToggleChangesInvalidateQuoteAndResetFeeApproval() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 25,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        val localTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000022")
+        val plan = StudioPlan(
+            name = "Invalidation Build",
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Panel",
+                    textures = TextureEntry(
+                        default = FaceAppearance(localTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            localTextures = listOf(
+                StudioPlanLocalTexture(
+                    localTextureId = localTexId,
+                    name = "Brick",
+                    imageBytes = byteArrayOf(4, 5, 6),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_total").performScrollTo().assertTextContains("L$10", substring = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_approve_upload_fee_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+
+        // Region capability change invalidates the previous quote and resets fee approval.
+        session.capabilities.value = session.capabilities.value - StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+
+        // Re-approving enables Rez; toggling upload off enables Rez without paid fee confirmation.
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_approve_upload_fee_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_upload_textures_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+
+        // Toggling upload back on requires fresh fee approval again.
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_upload_textures_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun freeZeroLindenQuoteEnablesRezWithoutPaidFeeApprovalToggle() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 25,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel).apply {
+            uploadPricePerAsset = 0
+        }
+        val localTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000023")
+        val plan = StudioPlan(
+            name = "Free Quote Build",
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Sign",
+                    textures = TextureEntry(
+                        default = FaceAppearance(localTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            localTextures = listOf(
+                StudioPlanLocalTexture(
+                    localTextureId = localTexId,
+                    name = "FreeTex",
+                    imageBytes = byteArrayOf(7, 8, 9),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_total").performScrollTo().assertTextContains("L$0", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_approve_upload_fee_toggle").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, session.textureUploadCalls)
     }
 
     companion object {
