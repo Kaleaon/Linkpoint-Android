@@ -123,6 +123,97 @@ class StargateChromeContrastGuardrailTest {
     }
 
     @Test
+    fun allStargateTabAndChevronPairsMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.STARGATE
+        val chromeFloor = ColorContrast.chromeFloor(highContrast = true)
+        val textFloor = ColorContrast.textFloor(highContrast = true)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val resolved = LookResolver.resolve(layout, cs, extra, highContrast = true)
+            val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+            val outerSurface = cs.surfaceContainerLow.copy(alpha = 1f)
+            val railInactiveSurface = cs.surfaceContainer.copy(alpha = 1f)
+            val tag = palette.key
+
+            // 1. Stargate rail tab chrome (High Contrast)
+            val railChrome = resolveStargateTabChromeColors(
+                colorScheme = cs,
+                activeSurface = activeTabColors.container,
+                inactiveSurface = railInactiveSurface,
+                outerSurface = outerSurface,
+                highContrast = true,
+            )
+            checkContrast(failures, "$tag HC rail active border (inner)", railChrome.activeBorder, railChrome.activeContainer, chromeFloor)
+            checkContrast(failures, "$tag HC rail active border (outer)", railChrome.activeBorder, outerSurface, chromeFloor)
+            checkContrast(failures, "$tag HC rail active content", railChrome.activeContent, railChrome.activeContainer, textFloor)
+            checkContrast(failures, "$tag HC rail inactive border", railChrome.inactiveBorder, railInactiveSurface, chromeFloor)
+            checkContrast(failures, "$tag HC rail inactive lock bar", railChrome.inactiveLockBar, railInactiveSurface, chromeFloor)
+
+            // 2. Stargate compact dock tab chrome (High Contrast)
+            val dockChrome = resolveStargateTabChromeColors(
+                colorScheme = cs,
+                activeSurface = activeTabColors.container,
+                inactiveSurface = outerSurface,
+                outerSurface = outerSurface,
+                highContrast = true,
+            )
+            checkContrast(failures, "$tag HC dock active border (inner)", dockChrome.activeBorder, dockChrome.activeContainer, chromeFloor)
+            checkContrast(failures, "$tag HC dock active border (outer)", dockChrome.activeBorder, outerSurface, chromeFloor)
+            checkContrast(failures, "$tag HC dock active content", dockChrome.activeContent, dockChrome.activeContainer, textFloor)
+            checkContrast(failures, "$tag HC dock inactive border", dockChrome.inactiveBorder, outerSurface, chromeFloor)
+            checkContrast(failures, "$tag HC dock inactive lock bar", dockChrome.inactiveLockBar, outerSurface, chromeFloor)
+
+            // 3. Stargate chevron telemetry accent & tactical colors over surfaceContainerLow, surfaceContainer, and panelSurface
+            val chevronSurfaces = listOf(
+                "surfaceContainerLow" to cs.surfaceContainerLow,
+                "surfaceContainer" to cs.surfaceContainer,
+                "panelSurface" to resolved.panelSurface,
+            )
+            for ((surfaceName, surface) in chevronSurfaces) {
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = surface,
+                    highContrast = true,
+                )
+                checkContrast(failures, "$tag HC $surfaceName chevronActive", tactical.chevronActive, surface, chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName chevronIdle", tactical.chevronIdle, surface, chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName chevronUnengaged", tactical.chevronUnengaged, surface, chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName border", tactical.border, surface, chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName divider", tactical.divider, surface, chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName labelColor", tactical.labelColor, surface, textFloor)
+            }
+
+            // 4. Stargate header & desktop menu bar chevron strip colors (High Contrast)
+            for ((stripSurfaceName, stripSurface) in listOf(
+                "surfaceContainerLow" to outerSurface,
+                "surfaceContainer" to railInactiveSurface,
+            )) {
+                val stripColors = resolveStargateChevronStripColors(
+                    colorScheme = cs,
+                    surfaceBackground = stripSurface,
+                    highContrast = true,
+                )
+                checkContrast(failures, "$tag HC strip($stripSurfaceName) active", stripColors.active, stripSurface, chromeFloor)
+                checkContrast(failures, "$tag HC strip($stripSurfaceName) engaged", stripColors.engaged, stripSurface, chromeFloor)
+                checkContrast(failures, "$tag HC strip($stripSurfaceName) idle", stripColors.idle, stripSurface, chromeFloor)
+                checkContrast(failures, "$tag HC strip($stripSurfaceName) activeHighlight", stripColors.activeHighlight, stripColors.active, chromeFloor)
+                checkContrast(failures, "$tag HC strip($stripSurfaceName) engagedHighlight", stripColors.engagedHighlight, stripColors.engaged, chromeFloor)
+            }
+        }
+
+        assertTrue(
+            "Stargate tab/chevron chrome failed High Contrast (4.5:1 chrome / 7.0:1 text) across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun previouslyFailingStargateTabBorderPalettesNowPassDualSurfaceContrast() {
         val layout = LayoutPacks.STARGATE
         val regressionPalettes = listOf(

@@ -548,7 +548,11 @@ internal fun DesktopMenuBar(
         cs.surfaceContainer
     }
     val stargateColors = if (isStargateCommand) {
-        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
+        stargateTacticalColors(
+            colorScheme = cs,
+            surfaceBackground = barContainerColor,
+            highContrast = state.look.highContrast,
+        )
     } else {
         null
     }
@@ -1215,7 +1219,11 @@ internal fun DesktopMenuTelemetryStrip(
                     stripWidth = DESKTOP_MENU_STARGATE_STRIP_WIDE_WIDTH,
                     readoutMaxWidth = DESKTOP_MENU_STARGATE_READOUT_MAX_WIDTH,
                 )
-            val stargateColors = stargateTacticalColors(cs, surfaceBackground = surfaceBackground)
+            val stargateColors = stargateTacticalColors(
+                colorScheme = cs,
+                surfaceBackground = surfaceBackground,
+                highContrast = state.look.highContrast,
+            )
             val activeSector = StargateChevronSector.forDestination(state.selectedDestination)
             val sectorLabelUpper = stringResource(activeSector.labelRes).uppercase(activeLocale)
             val destinationLabel = localizedTabLabel(
@@ -1377,7 +1385,11 @@ internal fun DesktopTaskbar(
         else -> cs.surfaceContainer
     }
     val stargateColors = if (isStargateCommand) {
-        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
+        stargateTacticalColors(
+            colorScheme = cs,
+            surfaceBackground = barContainerColor,
+            highContrast = state.look.highContrast,
+        )
     } else {
         null
     }

@@ -2406,4 +2406,109 @@ class StargateTacticalFramingComposeRobolectricTest {
             ColorContrast.contrastRatio(sampledChevron, headerBg) >= ColorContrast.WCAG_AA_CHROME,
         )
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun highContrastElevatesStargateFramedSurfaceAndDialogColorsToFourPointFive() {
+        var dialogView: View? = null
+        var density: Density? = null
+        var expectedColors: app.linkpoint.viewer.ui.components.StargateTacticalFrameColors? = null
+        var compositedHeaderBg: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = LayoutPacks.STARGATE,
+                highContrastOverride = true,
+            ) {
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val resolvedLook = LocalLinkpointLook.current
+                val accentColor = cs.primary
+                val tokens = modalChromeTokens(
+                    pack = LayoutPacks.STARGATE,
+                    accentColor = accentColor,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    resolvedLook = resolvedLook,
+                )
+                val headerTopSurface = tokens.panelStyle.headerBackground.takeIf {
+                    it != Color.Unspecified && it != Color.Transparent
+                }
+                expectedColors = resolveStargateTacticalFrameColors(
+                    accentColor = accentColor,
+                    containerColor = tokens.opaqueSurfaceRef,
+                    colorScheme = cs,
+                    topSurfaceColor = headerTopSurface,
+                    highContrast = true,
+                )
+                compositedHeaderBg = if (headerTopSurface != null) {
+                    ColorContrast.compositeOver(
+                        foreground = headerTopSurface,
+                        background = tokens.opaqueSurfaceRef.copy(alpha = 1f),
+                    )
+                } else {
+                    tokens.opaqueSurfaceRef.copy(alpha = 1f)
+                }
+
+                ThemedDialog(
+                    onDismissRequest = {},
+                    accentColor = accentColor,
+                    modifier = Modifier.testTag("stargate_hc_themed_dialog"),
+                    headerContent = { style, _, _ ->
+                        Box(
+                            modifier = Modifier
+                                .size(width = 280.dp, height = 44.dp)
+                                .background(style.headerBackground),
+                        ) {
+                            Text("High Contrast Dial")
+                        }
+                    },
+                ) {
+                    dialogView = LocalView.current
+                    Text("High contrast wormhole lock")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(dialogView)
+        val currentDensity = requireNotNull(density)
+        val expected = requireNotNull(expectedColors)
+        val headerBg = requireNotNull(compositedHeaderBg)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        val bounds = composeRule.onNodeWithTag("stargate_hc_themed_dialog").fetchSemanticsNode().boundsInRoot
+        val swPx = with(currentDensity) { 1.5.dp.toPx() }.coerceAtLeast(1f)
+        val halfPx = swPx / 2f
+        val chamferPx = with(currentDensity) { 8.dp.toPx() }
+        val armPx = (chamferPx * 1.4f).coerceAtMost(minOf(bounds.width, bounds.height) * 0.35f)
+        val bracketX = (bounds.left + halfPx + chamferPx + armPx * 0.5f).roundToInt()
+        val topBracketY = (bounds.top + halfPx).toInt()
+        val chevronX = ((bounds.left + bounds.right) * 0.5f).roundToInt()
+        val chevronY = (bounds.top + swPx + with(currentDensity) { 1.25.dp.toPx() }).roundToInt()
+
+        val sampledTopBracket = Color(bitmap.getPixel(bracketX, topBracketY))
+        val sampledChevron = Color(bitmap.getPixel(chevronX, chevronY))
+
+        assertEquals(
+            "High Contrast ThemedDialog top bracket must match highContrast=true topBorderColor",
+            expected.topBorderColor.toArgb(),
+            sampledTopBracket.toArgb(),
+        )
+        assertEquals(
+            "High Contrast ThemedDialog chevron must match highContrast=true chevronColor",
+            expected.chevronColor.toArgb(),
+            sampledChevron.toArgb(),
+        )
+        assertTrue(
+            "High Contrast ThemedDialog top bracket must meet >= 4.5:1 against composited header",
+            ColorContrast.contrastRatio(sampledTopBracket, headerBg) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+        )
+        assertTrue(
+            "High Contrast ThemedDialog chevron must meet >= 4.5:1 against composited header",
+            ColorContrast.contrastRatio(sampledChevron, headerBg) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+        )
+    }
 }

@@ -435,6 +435,7 @@ internal fun NonWorldSplitHost(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.panelSurface,
+            highContrast = look.highContrast,
         )
     } else {
         null

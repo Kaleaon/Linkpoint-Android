@@ -98,6 +98,7 @@ internal fun WorldChatMiniFeed(
                 colorScheme = cs,
                 accentColor = cs.primary,
                 surfaceBackground = containerColor,
+                highContrast = look.highContrast,
             )
             Modifier.stargateTacticalFrame(
                 borderColor = tactical.border,

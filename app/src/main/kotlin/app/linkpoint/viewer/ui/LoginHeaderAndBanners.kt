@@ -227,7 +227,11 @@ internal fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.STARGATE_CHEVRONS -> {
-            val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
+            val stargateColors = stargateTacticalColors(
+                colorScheme = cs,
+                surfaceBackground = cs.surfaceContainerLow,
+                highContrast = look.highContrast,
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

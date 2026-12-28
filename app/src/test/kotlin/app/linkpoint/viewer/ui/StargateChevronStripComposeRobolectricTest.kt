@@ -838,4 +838,59 @@ class StargateChevronStripComposeRobolectricTest {
             muteBounds.top - stripBounds.bottom >= 2.dp - 0.5.dp,
         )
     }
+
+    @Test
+    fun stargateChevronStripHighContrastElevatesAllTokensAcrossAll64Palettes() {
+        val chromeFloor = ColorContrast.chromeFloor(highContrast = true)
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = true)
+            val surface = cs.surfaceContainerLow.copy(alpha = 1f)
+            val stripColors = resolveStargateChevronStripColors(
+                colorScheme = cs,
+                surfaceBackground = surface,
+                highContrast = true,
+            )
+            assertTrue(
+                "HC active chevron contrast < 4.5 for ${palette.key}",
+                ColorContrast.contrastRatio(stripColors.active, surface) >= chromeFloor,
+            )
+            assertTrue(
+                "HC engaged chevron contrast < 4.5 for ${palette.key}",
+                ColorContrast.contrastRatio(stripColors.engaged, surface) >= chromeFloor,
+            )
+            assertTrue(
+                "HC idle chevron contrast < 4.5 for ${palette.key}",
+                ColorContrast.contrastRatio(stripColors.idle, surface) >= chromeFloor,
+            )
+            assertTrue(
+                "HC active highlight contrast < 4.5 for ${palette.key}",
+                ColorContrast.contrastRatio(stripColors.activeHighlight, stripColors.active) >= chromeFloor,
+            )
+            assertTrue(
+                "HC engaged highlight contrast < 4.5 for ${palette.key}",
+                ColorContrast.contrastRatio(stripColors.engagedHighlight, stripColors.engaged) >= chromeFloor,
+            )
+        }
+
+        // Verify StargateChevronStrip and StargateChevronTelemetryAccent compose cleanly under High Contrast.
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = LayoutPacks.STARGATE,
+                highContrastOverride = true,
+            ) {
+                StargateChevronStrip(
+                    activeSector = StargateChevronSector.GATE_ROOM,
+                    destinationLabel = "World",
+                    modifier = Modifier.size(width = 240.dp, height = 10.dp),
+                )
+                StargateChevronTelemetryAccent(
+                    activeIndex = 3,
+                    modifier = Modifier.size(width = 240.dp, height = 8.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+    }
 }

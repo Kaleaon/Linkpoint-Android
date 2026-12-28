@@ -61,46 +61,49 @@ internal data class StargateTacticalColors(
 )
 
 /**
- * Computes WCAG 2.2 AA contrast-safe colors for Stargate Command tactical borders,
- * chevron telemetry accents (>= 3.0:1 non-text contrast), and tactical labels (>= 4.5:1 text contrast)
- * against [surfaceBackground].
+ * Computes WCAG 2.2 contrast-safe colors for Stargate Command tactical borders,
+ * chevron telemetry accents (`>= 3.0:1` standard, `>= 4.5:1` High Contrast), and tactical labels
+ * (`>= 4.5:1` standard, `>= 7.0:1` High Contrast) against [surfaceBackground].
  */
 internal fun stargateTacticalColors(
     colorScheme: ColorScheme,
     accentColor: Color = colorScheme.primary,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
+    highContrast: Boolean = false,
 ): StargateTacticalColors {
     val bg = surfaceBackground.copy(alpha = 1f)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val textFloor = ColorContrast.textFloor(highContrast)
     val border = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val chevronActive = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val chevronIdle = ColorContrast.ensureMinContrast(
         fg = colorScheme.secondary,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val chevronUnengaged = ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val divider = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val labelColor = ColorContrast.bestOnColor(
         container = bg,
         preferred = accentColor,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     return StargateTacticalColors(
         border = border,
@@ -133,11 +136,13 @@ internal fun resolveStargateTacticalFrameColors(
     containerColor: Color,
     colorScheme: ColorScheme,
     topSurfaceColor: Color? = null,
+    highContrast: Boolean = false,
 ): StargateTacticalFrameColors {
     val bottomColors = stargateTacticalColors(
         colorScheme = colorScheme,
         accentColor = accentColor,
         surfaceBackground = containerColor,
+        highContrast = highContrast,
     )
     if (topSurfaceColor == null) {
         return StargateTacticalFrameColors(
@@ -158,6 +163,7 @@ internal fun resolveStargateTacticalFrameColors(
         colorScheme = colorScheme,
         accentColor = accentColor,
         surfaceBackground = opaqueTopBg,
+        highContrast = highContrast,
     )
     return StargateTacticalFrameColors(
         topBorderColor = topColors.border,
@@ -567,12 +573,14 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
     cornerRadii: SurfaceCornerRadii? = null,
+    highContrast: Boolean = false,
 ): Modifier {
     val frameColors = resolveStargateTacticalFrameColors(
         accentColor = accentColor,
         containerColor = containerColor,
         colorScheme = colorScheme,
         topSurfaceColor = topSurfaceColor,
+        highContrast = highContrast,
     )
     return stargateTacticalFrame(
         borderColor = frameColors.bottomBorderColor,
@@ -642,6 +650,7 @@ internal fun resolveChromeSurfaceFramingSpec(
             colorScheme = colorScheme,
             accentColor = accentColor,
             surfaceBackground = containerColor,
+            highContrast = highContrast,
         )
     } else {
         null
@@ -725,6 +734,7 @@ internal fun Modifier.chromeSurfaceFrame(
         } else {
             null
         },
+        highContrast = highContrast,
     )
 
     SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> if (includeCyberpunkCornerTicks) {
@@ -917,6 +927,7 @@ internal fun Modifier.stargateChromeSurfaceFrame(
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
+    highContrast: Boolean = false,
 ): Modifier {
     if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
         return this
@@ -929,6 +940,7 @@ internal fun Modifier.stargateChromeSurfaceFrame(
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
         topSurfaceColor = topSurfaceColor,
+        highContrast = highContrast,
     )
 }
 
@@ -1014,10 +1026,12 @@ fun StargateChevronTelemetryAccent(
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current
     val tactical = stargateTacticalColors(
         colorScheme = cs,
         accentColor = accentColor,
         surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
     )
     val chevronPath = remember { Path() }
     val segmentCache = remember { StargateChevronSegmentCache() }

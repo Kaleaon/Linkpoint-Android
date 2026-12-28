@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -44,20 +45,26 @@ internal data class StargateChevronStripColors(
 internal fun resolveStargateChevronStripColors(
     colorScheme: ColorScheme,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
+    highContrast: Boolean = false,
 ): StargateChevronStripColors {
     val bg = surfaceBackground.copy(alpha = 1f)
-    val tactical = stargateTacticalColors(colorScheme, surfaceBackground = bg)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val tactical = stargateTacticalColors(
+        colorScheme = colorScheme,
+        surfaceBackground = bg,
+        highContrast = highContrast,
+    )
     val activeHighlight = ColorContrast.bestOnColor(
         container = tactical.chevronActive,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val engagedHighlight = ColorContrast.bestOnColor(
         container = tactical.chevronIdle,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return StargateChevronStripColors(
         active = tactical.chevronActive,
@@ -107,7 +114,12 @@ internal fun StargateChevronStrip(
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
-    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = surfaceBackground)
+    val highContrast = LocalHighContrastEnabled.current
+    val stripColors = resolveStargateChevronStripColors(
+        colorScheme = cs,
+        surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
+    )
     val motion = LocalLinkpointMotion.current
     val sectorLabel = stringResource(activeSector.labelRes)
     val stripStateDescription = stringResource(

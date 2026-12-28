@@ -379,6 +379,7 @@ internal fun NearbyChatOverlayStrip(
                             colorScheme = cs,
                             accentColor = cs.primary,
                             surfaceBackground = pillContainerColor,
+                            highContrast = highContrast || look.highContrast,
                         )
                         Modifier.stargateTacticalFrame(
                             borderColor = tactical.border,
