@@ -265,21 +265,8 @@ sealed class RlvaEffect {
     data class ForceDetachSelf(val objectId: UUID) : RlvaEffect()
     data class QueryAttachments(val channel: Int, val pointName: String = "") : RlvaEffect()
     data class QueryOutfit(val channel: Int, val layerName: String = "") : RlvaEffect()
-    data class SetDebugSetting(
-        val sourceObjectId: UUID,
-        val settingName: String,
-        val rawValue: String,
-    ) : RlvaEffect()
-    data class GetDebugSetting(
-        val channel: Int,
-        val settingName: String,
-    ) : RlvaEffect()
-    data class ClearDebugSettings(
-        val sourceObjectId: UUID,
-        val filter: String = "",
-    ) : RlvaEffect()
-    data class AdjustHoverHeight(
-        val hoverHeightMeters: Float,
-        val sourceObjectId: UUID? = null,
-    ) : RlvaEffect()
+    data class SetDebugSetting(val sourceObjectId: UUID, val settingName: String, val rawValue: String) : RlvaEffect()
+    data class GetDebugSetting(val channel: Int, val settingName: String) : RlvaEffect()
+    data class ClearDebugSettings(val sourceObjectId: UUID, val filter: String = "") : RlvaEffect()
+    data class AdjustHoverHeight(val hoverHeightMeters: Float, val sourceObjectId: UUID? = null) : RlvaEffect()
 }
