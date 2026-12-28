@@ -409,6 +409,17 @@ jobs:
                               or provenance.get("sha" if uses_commit else "commitSha") != sha
                               or provenance.get("workflow") != workflow):
                           raise ValueError(f"Candidate provenance does not match verified run: {name}")
+                      if suite == "opensim-live-latency":
+                          ci_dir = str(Path("tools/ci").resolve())
+                          if ci_dir not in sys.path:
+                              sys.path.insert(0, ci_dir)
+                          import report_junit
+                          expected_instrumentation_sha256 = report_junit.compute_live_instrumentation_digest(Path.cwd())
+                          if provenance.get("instrumentationSha256") != expected_instrumentation_sha256:
+                              raise ValueError(
+                                  f"Candidate instrumentationSha256 ({provenance.get('instrumentationSha256')!r}) "
+                                  f"does not match current main ({expected_instrumentation_sha256}): {name}"
+                              )
                   (dest / name).write_bytes(content)
           PY
             printf "%s | run %s attempt %s | commit %s | artifact %s | sha256:%s\n" \
@@ -500,6 +511,7 @@ jobs:
       github.repository == 'Kaleaon/Linkpoint-Android' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || inputs.dry_run != true)
+    environment: pr-automation
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -533,34 +545,71 @@ jobs:
             echo "available=true" >> "${GITHUB_OUTPUT}"
           fi
 
-      - name: Check GitHub App credentials
-        id: app-creds
+      - name: Check out preflight tooling
         if: steps.check-bundle.outputs.available == 'true'
-        env:
-          PR_AUDIT_APP_ID: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
-          PR_AUDIT_APP_PRIVATE_KEY: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -n "${PR_AUDIT_APP_ID:-}" ] && [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
-            echo "configured=true" >> "${GITHUB_OUTPUT}"
-          elif [ -n "${PR_AUDIT_APP_ID:-}" ] || [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
-            echo "::error::Incomplete GitHub App configuration; refusing credential fallback."
-            exit 1
-          else
-            echo "configured=false" >> "${GITHUB_OUTPUT}"
-          fi
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          sparse-checkout: |
+            .github/actions/mint-pr-automation-token
+            tools/ci
+          persist-credentials: false
 
-      - name: Mint GitHub App promotion token
-        id: app-token
-        if: steps.check-bundle.outputs.available == 'true' && steps.app-creds.outputs.configured == 'true'
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+      - name: Mint and verify PR automation token
+        id: pr-token
+        if: steps.check-bundle.outputs.available == 'true'
+        uses: ./.github/actions/mint-pr-automation-token
         with:
           app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
-          private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          permission-pull-requests: write
+          app-private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
+          pr-automation-token: ${{ secrets.PR_AUTOMATION_TOKEN }}
+          default-github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          fail-on-verification-error: 'true'
+          context-label: device baseline promotion
+
+      - name: Preflight promotion credentials
+        id: preflight-creds
+        if: steps.check-bundle.outputs.available == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_CUSTOM_TOKEN: ${{ steps.pr-token.outputs.has-token }}
+          TOKEN_SOURCE: ${{ steps.pr-token.outputs.token-source }}
+          REPO: ${{ github.repository }}
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          BRANCH="chore/promote-device-baselines-${SCOPE}"
+
+          if [ "${HAS_CUSTOM_TOKEN:-false}" = "true" ]; then
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              echo "- **Promotion credential (\`${SCOPE}\`):** verified (\`${TOKEN_SOURCE}\`)" >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            exit 0
+          fi
+
+          EXISTING_PR="$(gh pr list \
+            --repo "${REPO}" \
+            --base main \
+            --head "${BRANCH}" \
+            --state open \
+            --json number \
+            --jq '.[0].number // ""')"
+
+          if [ -z "${EXISTING_PR}" ]; then
+            echo "::error::Cannot open a new promotion PR for branch '${BRANCH}' with default GITHUB_TOKEN; failing preflight before full checkout and baseline staging. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Device baseline promotion blocked in preflight (\`${SCOPE}\`)"
+                echo ""
+                echo "- No open pull request exists for \`${BRANCH}\` and no dedicated PR automation credential is active."
+                echo "- Failed fast before checking out full history or staging baseline files."
+                echo "- Remediation: configure \`PR_AUDIT_APP_ID\` (variable) + \`PR_AUDIT_APP_PRIVATE_KEY\` (secret) in the \`main\`-restricted \`pr-automation\` GitHub Environment (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`) or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
+              } >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            exit 1
+          fi
 
       - name: Check out main
         if: steps.check-bundle.outputs.available == 'true'
@@ -592,56 +641,26 @@ jobs:
         if: steps.check-bundle.outputs.available == 'true' && steps.promote.outputs.has_changes == 'true'
         env:
           DEFAULT_GITHUB_TOKEN: ${{ github.token }}
-          APP_CONFIGURED: ${{ steps.app-creds.outputs.configured }}
-          APP_PROMOTION_TOKEN: ${{ steps.app-token.outputs.token }}
-          SECRET_PR_AUTOMATION_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}
+          PROMOTION_TOKEN: ${{ steps.pr-token.outputs.token }}
+          PROMOTION_HAS_CUSTOM_TOKEN: ${{ steps.pr-token.outputs.has-token }}
+          PROMOTION_TOKEN_SOURCE: ${{ steps.pr-token.outputs.token-source }}
           REPO: ${{ github.repository }}
           SCOPE: ${{ matrix.scope }}
         run: |
           set -euo pipefail
 
-          # A configured App must mint successfully. Never silently switch to a PAT or GITHUB_TOKEN.
           GH_TOKEN=""
           HAS_CUSTOM_TOKEN="false"
           TOKEN_SOURCE="github-token"
-          if [ "${APP_CONFIGURED:-false}" = "true" ]; then
-            if [ -z "${APP_PROMOTION_TOKEN:-}" ]; then
-              echo "::error::Configured GitHub App did not mint a promotion token; refusing credential fallback."
-              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-                printf '### Device baseline promotion blocked before push (`%s`)\n\n- Configured GitHub App did not mint a promotion token; refusing credential fallback.\n- Remediation: verify `PR_AUDIT_APP_ID` and `PR_AUDIT_APP_PRIVATE_KEY` (see `docs/AUTO-PUBLISH.md`).\n' "${SCOPE}" >> "${GITHUB_STEP_SUMMARY}"
-              fi
-              exit 1
-            fi
-            GH_TOKEN="${APP_PROMOTION_TOKEN}"
+          if [ "${PROMOTION_HAS_CUSTOM_TOKEN:-false}" = "true" ] && [ -n "${PROMOTION_TOKEN:-}" ]; then
+            GH_TOKEN="${PROMOTION_TOKEN}"
             HAS_CUSTOM_TOKEN="true"
-            TOKEN_SOURCE="github-app"
-          elif [ -n "${SECRET_PR_AUTOMATION_TOKEN:-}" ]; then
-            GH_TOKEN="${SECRET_PR_AUTOMATION_TOKEN}"
-            HAS_CUSTOM_TOKEN="true"
-            TOKEN_SOURCE="PR_AUTOMATION_TOKEN"
+            TOKEN_SOURCE="${PROMOTION_TOKEN_SOURCE:-github-app}"
           else
             GH_TOKEN="${DEFAULT_GITHUB_TOKEN:-}"
           fi
           export GH_TOKEN
-
-          if [ "${HAS_CUSTOM_TOKEN}" = "true" ] &&
-             ! BRANCH_UPDATE_TOKEN="${GH_TOKEN}" GH_TOKEN="${DEFAULT_GITHUB_TOKEN:-}" python3 tools/ci/audit_open_prs.py \
-               --repo "${REPO}" \
-               --branch-update-token-source "${TOKEN_SOURCE}" \
-               --verify-refresh-token; then
-            echo "::error::Configured promotion credential (${TOKEN_SOURCE}) could not be verified for ${REPO}; refusing git push to avoid leaving an orphaned remote branch."
-            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-              {
-                echo "### Device baseline promotion blocked before push (\`${SCOPE}\`)"
-                echo ""
-                echo "- Dedicated promotion credential (\`${TOKEN_SOURCE}\`) failed exact repository/write verification for \`${REPO}\`."
-                echo "- Refused \`git push\` so an orphaned remote branch is not left behind."
-                echo "- Remediation: verify \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` (\`contents: write\`, \`pull_requests: write\`) or rotate \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
-              } >> "${GITHUB_STEP_SUMMARY}"
-            fi
-            exit 1
-          fi
-          unset APP_PROMOTION_TOKEN SECRET_PR_AUTOMATION_TOKEN DEFAULT_GITHUB_TOKEN
+          unset PROMOTION_TOKEN DEFAULT_GITHUB_TOKEN
 
           BRANCH="chore/promote-device-baselines-${SCOPE}"
 
@@ -654,14 +673,14 @@ jobs:
             --jq '.[0].number // ""')"
 
           if [ -z "${EXISTING_PR}" ] && [ "${HAS_CUSTOM_TOKEN}" != "true" ]; then
-            echo "::error::Cannot open a new promotion PR for branch '${BRANCH}' with default GITHUB_TOKEN; refusing git push to avoid leaving an orphaned remote branch. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
+            echo "::error::Cannot open a new promotion PR for branch '${BRANCH}' with default GITHUB_TOKEN; refusing git push to avoid leaving an orphaned remote branch. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "### Device baseline promotion blocked before push (\`${SCOPE}\`)"
                 echo ""
                 echo "- No open pull request exists for \`${BRANCH}\` and no dedicated PR automation credential is active."
                 echo "- Refused \`git push\` so an orphaned remote branch is not left behind."
-                echo "- Remediation: configure \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`) or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
+                echo "- Remediation: configure \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` in the \`pr-automation\` environment (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`) or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
               } >> "${GITHUB_STEP_SUMMARY}"
             fi
             exit 1

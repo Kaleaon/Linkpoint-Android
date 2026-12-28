@@ -1,34 +1,49 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -36,7 +51,10 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.ViewportHoverTarget
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
@@ -1106,6 +1124,226 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         composeRule.runOnUiThread { highContrast = false }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_lookat_crosshair_overlay").assertExists()
+    }
+
+    @Test
+    fun touchHudControlsAndThemedBorderHonorHighContrastBorderFloorAcrossCyberpunkAndStargate() {
+        var activePack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var highContrast by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("vaporwave"),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val dpadInteraction = remember { MutableInteractionSource() }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    AlwaysRunToggleButton(
+                        alwaysRun = false,
+                        onToggle = {},
+                    )
+                    DirectionalPadButton(
+                        icon = LinkpointIcons.Navigation.ArrowUpward,
+                        label = "Forward",
+                        interactionSource = dpadInteraction,
+                        onStepClick = {},
+                        testTag = "test_dpad_forward",
+                        borderColor = cs.primary,
+                    )
+                    VirtualTouchJoystick(
+                        horizontalMode = JoystickHorizontalMode.TURN,
+                        onStateChanged = {},
+                        modifier = Modifier.testTag("test_touch_joystick"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .themedBorder(color = cs.primary, width = 1.dp)
+                            .testTag("test_themed_border_1dp"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .themedBorder(border = BorderStroke(1.5.dp, cs.primary))
+                            .testTag("test_themed_border_stroke_1_5dp"),
+                    )
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
+            for (hc in listOf(true, false)) {
+                composeRule.runOnUiThread {
+                    activePack = pack
+                    highContrast = hc
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag("world_always_run_toggle").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("test_dpad_forward").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("test_touch_joystick").assertIsDisplayed()
+
+                val expectedMin = if (hc) 2.dp else 1.dp
+                val alwaysRunWidths = borderWidthsOnNode("world_always_run_toggle")
+                assertTrue(
+                    "${pack.key} (hc=$hc) AlwaysRunToggleButton must have border >= $expectedMin, got $alwaysRunWidths",
+                    alwaysRunWidths.any { it >= expectedMin },
+                )
+                val dpadWidths = borderWidthsOnNode("test_dpad_forward")
+                assertTrue(
+                    "${pack.key} (hc=$hc) DirectionalPadButton must have border >= $expectedMin, got $dpadWidths",
+                    dpadWidths.any { it >= expectedMin },
+                )
+                val explicit1dpWidths = borderWidthsOnNode("test_themed_border_1dp")
+                assertEquals(
+                    "${pack.key} (hc=$hc) explicit 1.dp themedBorder width",
+                    listOf(expectedMin),
+                    explicit1dpWidths,
+                )
+                val explicitStrokeWidths = borderWidthsOnNode("test_themed_border_stroke_1_5dp")
+                assertEquals(
+                    "${pack.key} (hc=$hc) explicit 1.5.dp BorderStroke themedBorder width",
+                    listOf(if (hc) 2.dp else 1.5.dp),
+                    explicitStrokeWidths,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun worldLagMeterOverlayRendersCyberpunkHeaderRuleOnlyForCyberpunkPack() {
+        val nowMs = 50_000L
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        val simTelemetry = SimTelemetry(
+            simFps = 44.5f,
+            timeDilation = 0.99f,
+            physicsFps = 45.0f,
+            pingRttMs = 48L,
+            packetLossRatio = 0f,
+            activeAgents = 12,
+            activeScripts = 420,
+            updatedAtMs = nowMs - 1_000L,
+            frameTimeMs = 20.1f,
+            scriptsTimeMs = 9.4f,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                WorldLagMeterOverlay(
+                    worldStats = WorldStats(fps = 58, targetFps = 60, frameTimeMs = 17.2f),
+                    simTelemetry = simTelemetry,
+                    regionName = "Neon Sector",
+                    vramBudgetMb = 512,
+                    onDisableOverlay = {},
+                    initialExpanded = true,
+                    nowMsOverride = nowMs,
+                    telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_cyberpunk_telemetry_rule").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_causes_section").assertIsDisplayed()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.PIP_BOY }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_lag_meter_cyberpunk_telemetry_rule").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertIsDisplayed()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.STARGATE }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_lag_meter_cyberpunk_telemetry_rule").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertIsDisplayed()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_lag_meter_cyberpunk_telemetry_rule").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertDoesNotExist()
+    }
+
+    @Test
+    fun themedTelemetryCardAndAvatarHealthSheetPreserveBoundsUnderCyberpunk() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("vaporwave"),
+                layout = layoutPack,
+                highContrastOverride = highContrast,
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    ThemedTelemetryCard(
+                        modifier = Modifier
+                            .size(width = 180.dp, height = 64.dp)
+                            .testTag("cyberpunk_telemetry_card_probe"),
+                        showBorder = false,
+                    ) {
+                        Text("Telemetry Probe")
+                    }
+                    AvatarHealthSheet(
+                        host = app.host,
+                        onResetSkeleton = {},
+                        onClose = {},
+                        embeddedInSheet = true,
+                    )
+                }
+            }
+        }
+
+        val cyberpunkBounds = composeRule.onNodeWithTag("cyberpunk_telemetry_card_probe")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(180f, cyberpunkBounds.width.value, 1f)
+        assertEquals(64f, cyberpunkBounds.height.value, 1f)
+        val _ = composeRule.onNodeWithText("Telemetry Probe").assertIsDisplayed()
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        val hcBounds = composeRule.onNodeWithTag("cyberpunk_telemetry_card_probe")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(cyberpunkBounds.width, hcBounds.width)
+        assertEquals(cyberpunkBounds.height, hcBounds.height)
+
+        composeRule.runOnUiThread {
+            highContrast = false
+            layoutPack = LayoutPacks.POLISHED
+        }
+        composeRule.waitForIdle()
+        val polishedBounds = composeRule.onNodeWithTag("cyberpunk_telemetry_card_probe")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(cyberpunkBounds.width, polishedBounds.width)
+        assertEquals(cyberpunkBounds.height, polishedBounds.height)
+    }
+
+    private fun borderWidthsOnNode(testTag: String): List<Dp> {
+        val node = composeRule.onNodeWithTag(testTag, useUnmergedTree = true).fetchSemanticsNode()
+        val widths = mutableListOf<Dp>()
+        node.layoutInfo.getModifierInfo().forEach { info ->
+            info.modifier.foldIn(Unit) { _, element ->
+                if (element.javaClass.name.contains("BorderModifier")) {
+                    val widthField = element.javaClass.declaredFields.firstOrNull {
+                        it.name == "width" || it.name.startsWith("width-")
+                    }
+                    if (widthField != null) {
+                        widthField.isAccessible = true
+                        when (val raw = widthField.get(element)) {
+                            is Dp -> widths += raw
+                            is Float -> widths += raw.dp
+                        }
+                    }
+                }
+            }
+        }
+        return widths
     }
 
     private fun compositeOver(fg: Color, bg: Color): Color {

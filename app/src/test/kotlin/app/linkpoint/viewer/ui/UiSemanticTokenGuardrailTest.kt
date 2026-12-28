@@ -245,6 +245,7 @@ class UiSemanticTokenGuardrailTest {
             "self_tinted_semantic_fill_helper_exempt_files",
             "verified_container_alpha_exemption_files",
             "window_container_size_breakpoint_exempt_files",
+            "circle_shape_exempt_files",
         )
         for (key in requiredUiFileListKeys) {
             val entries = manifest.rawMap.requireStringSet(key)
@@ -3068,7 +3069,6 @@ class UiSemanticTokenGuardrailTest {
      * expanded dimming). Do not add disabled controls or increase counts here.
      */
     private val nonDisabledConditionalModifierAlphaAllowlist = mapOf(
-        "WorldOverlaySheetHost.kt" to 2,
         "WorldCamFlyActionCluster.kt" to 1,
     )
 
@@ -4756,5 +4756,55 @@ class UiSemanticTokenGuardrailTest {
             ),
         )
         assertEquals(5, violations.size)
+    }
+
+    private val localIndicationCurrentRegex = Regex("""\bLocalIndication\.current\b""")
+
+    private fun findDesktopChromeLocalIndicationViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val codeOnly = inlineCommentStripRegex.replace(line, "")
+            if (localIndicationCurrentRegex.find(codeOnly) != null) {
+                violations += "$relPath:${idx + 1}: DesktopChromeControls must use ripple() instead of LocalIndication.current: $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun desktopChromeControlsDoNotReferenceLocalIndicationCurrent() {
+        val controlsFile = File(resolveUiDir(), "components/DesktopChromeControls.kt")
+        assertTrue(
+            "Expected DesktopChromeControls.kt at ${controlsFile.absolutePath}",
+            controlsFile.isFile,
+        )
+        val violations = findDesktopChromeLocalIndicationViolations(
+            relPath = "components/DesktopChromeControls.kt",
+            lines = readSourceLines(controlsFile),
+        )
+        assertTrue(
+            "DesktopChromeControls.kt must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun desktopChromeLocalIndicationGuardrailDetectsReintroduction() {
+        val violations = findDesktopChromeLocalIndicationViolations(
+            relPath = "components/DesktopChromeControls.kt",
+            lines = listOf(
+                ".linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)",
+                ".audioClickable(interactionSource = interactionSource, indication = LocalIndication.current, onClick = onClick)",
+                ".audioClickable(interactionSource = interactionSource, indication = ripple(), onClick = onClick)",
+                "// LocalIndication.current in comment is ignored",
+            ),
+        )
+        assertEquals(1, violations.size)
     }
 }

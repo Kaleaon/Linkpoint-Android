@@ -185,7 +185,12 @@ object LookResolver {
      * Resolves extra focus ring inset distance to clear 3D bevel borders on Retro OS controls.
      */
     fun focusRingExtraInsetFor(layout: LayoutPack): Dp = if (layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
-        2.dp
+        val bevel = resolveRetroControlBevel(layout)
+        if (bevel.enabled && bevel.doubleBevel) {
+            bevel.thickness * 2
+        } else {
+            bevel.thickness
+        }
     } else {
         0.dp
     }
@@ -196,7 +201,10 @@ object LookResolver {
 
         CardStyle.CAP -> PILL_CORNER_SHAPE
 
-        CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+        CardStyle.CHAMFER -> {
+            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
+        }
 
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
@@ -223,7 +231,10 @@ object LookResolver {
 
         CardStyle.CAP, CardStyle.TONAL, CardStyle.GLOSS, CardStyle.FROSTED -> PILL_CORNER_SHAPE
 
-        CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+        CardStyle.CHAMFER -> {
+            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
+        }
 
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
@@ -497,7 +508,8 @@ object LookResolver {
      */
     fun navIndicatorShapeFor(layout: LayoutPack): Shape {
         if (layout.look.card == CardStyle.CHAMFER) {
-            return CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+            return resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
         }
         val radius = layout.navIndicatorRadius
         return if (radius.isZero) {
