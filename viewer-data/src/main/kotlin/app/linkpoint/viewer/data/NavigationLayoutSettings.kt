@@ -19,11 +19,10 @@ enum class NavigationLayoutPreset(
             NavigationLayoutSettings.KEY_CHAT,
             NavigationLayoutSettings.KEY_FRIENDS,
             NavigationLayoutSettings.KEY_GROUPS,
-            NavigationLayoutSettings.KEY_RADAR,
             NavigationLayoutSettings.KEY_WORLD,
+            NavigationLayoutSettings.KEY_MAP,
             NavigationLayoutSettings.KEY_MORE,
             NavigationLayoutSettings.KEY_OUTFITS,
-            NavigationLayoutSettings.KEY_MAP,
             NavigationLayoutSettings.KEY_INVENTORY,
             NavigationLayoutSettings.KEY_PARCEL,
             NavigationLayoutSettings.KEY_OBJECTS,
@@ -43,7 +42,6 @@ enum class NavigationLayoutPreset(
             NavigationLayoutSettings.KEY_MAP,
             NavigationLayoutSettings.KEY_OUTFITS,
             NavigationLayoutSettings.KEY_FRIENDS,
-            NavigationLayoutSettings.KEY_RADAR,
             NavigationLayoutSettings.KEY_GROUPS,
             NavigationLayoutSettings.KEY_TRANSACTIONS,
             NavigationLayoutSettings.KEY_MUTE_LIST,
@@ -54,11 +52,10 @@ enum class NavigationLayoutPreset(
         destinationOrder = listOf(
             NavigationLayoutSettings.KEY_WORLD,
             NavigationLayoutSettings.KEY_MAP,
-            NavigationLayoutSettings.KEY_RADAR,
             NavigationLayoutSettings.KEY_CHAT,
             NavigationLayoutSettings.KEY_INVENTORY,
-            NavigationLayoutSettings.KEY_MORE,
             NavigationLayoutSettings.KEY_FRIENDS,
+            NavigationLayoutSettings.KEY_MORE,
             NavigationLayoutSettings.KEY_GROUPS,
             NavigationLayoutSettings.KEY_PARCEL,
             NavigationLayoutSettings.KEY_OUTFITS,
@@ -266,7 +263,7 @@ data class NavigationLayoutSettings(
         const val MAX_COMPACT_PRIMARY_SLOTS = 6
 
         /**
-         * Canonical 13-destination order aligned with `NavDestination.ALL_ITEMS` and
+         * Canonical 12-destination order aligned with `NavDestination.ALL_ITEMS` and
          * `NavDestination.COMPACT_ITEMS` (`[chat, friends, map, world, inventory, more]`) in
          * `viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt`.
          */
@@ -276,7 +273,6 @@ data class NavigationLayoutSettings(
             KEY_MAP,
             KEY_WORLD,
             KEY_INVENTORY,
-            KEY_RADAR,
             KEY_GROUPS,
             KEY_OUTFITS,
             KEY_OBJECTS,

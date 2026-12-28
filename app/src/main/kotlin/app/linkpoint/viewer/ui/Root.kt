@@ -511,7 +511,7 @@ internal fun Main(
         viewportFocusReturnNonce++
         onViewportFocusReturnNonceChanged?.invoke(viewportFocusReturnNonce)
     }
-    var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
+    var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.MAP) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
     val splitSelectionState = remember { NonWorldSplitSelectionState() }

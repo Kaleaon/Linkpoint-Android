@@ -15,10 +15,10 @@ class NavigationLayoutSettingsTest {
     fun normalizationDropsUnknownCollapsesDuplicatesAppendsMissingAndProtectsRecoveryDestinations() {
         val raw = NavigationLayoutSettings(
             destinationOrder = listOf(
-                "  RADAR  ",
+                "  GROUPS  ",
                 "unknown_tab",
                 "people", // alias -> friends
-                "radar", // duplicate
+                "groups", // duplicate
                 "area_search", // alias -> objects
                 "wallet", // alias -> transactions
                 "blocked", // alias -> mute_list
@@ -29,7 +29,7 @@ class NavigationLayoutSettingsTest {
                 "world", // protected -> must be stripped
                 "more", // protected -> must be stripped
                 "settings", // alias for protected more -> must be stripped
-                "radar",
+                "groups",
                 "unknown_hidden",
             ),
             compactPrimarySlots = 99,
@@ -37,11 +37,11 @@ class NavigationLayoutSettingsTest {
 
         val normalized = raw.normalized()
 
-        assertEquals(13, normalized.destinationOrder.size)
+        assertEquals(12, normalized.destinationOrder.size)
         assertEquals(NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.toSet(), normalized.destinationOrder.toSet())
         assertEquals(
             listOf(
-                NavigationLayoutSettings.KEY_RADAR,
+                NavigationLayoutSettings.KEY_GROUPS,
                 NavigationLayoutSettings.KEY_FRIENDS,
                 NavigationLayoutSettings.KEY_OBJECTS,
                 NavigationLayoutSettings.KEY_TRANSACTIONS,
@@ -51,14 +51,13 @@ class NavigationLayoutSettingsTest {
                 NavigationLayoutSettings.KEY_MAP,
                 NavigationLayoutSettings.KEY_WORLD,
                 NavigationLayoutSettings.KEY_INVENTORY,
-                NavigationLayoutSettings.KEY_GROUPS,
                 NavigationLayoutSettings.KEY_OUTFITS,
                 NavigationLayoutSettings.KEY_PARCEL,
             ),
             normalized.destinationOrder,
         )
         assertEquals(NavigationLayoutSettings.KEY_GROUPS, NavigationLayoutSettings.normalizeKey("  Groups  "))
-        assertEquals(setOf(NavigationLayoutSettings.KEY_RADAR), normalized.hiddenDestinationKeys)
+        assertEquals(setOf(NavigationLayoutSettings.KEY_GROUPS), normalized.hiddenDestinationKeys)
         assertFalse(normalized.isHidden(NavigationLayoutSettings.KEY_WORLD))
         assertFalse(normalized.isHidden(NavigationLayoutSettings.KEY_MORE))
         assertEquals(NavigationLayoutSettings.MAX_COMPACT_PRIMARY_SLOTS, normalized.compactPrimarySlots)
@@ -72,7 +71,7 @@ class NavigationLayoutSettingsTest {
     @Test
     fun defaultCompactDestinationOrderMatchesNavDestinationCompactItemsAndExcludesRadarAndGroups() {
         val defaultSettings = NavigationLayoutSettings.DEFAULT
-        assertEquals(13, defaultSettings.destinationOrder.size)
+        assertEquals(12, defaultSettings.destinationOrder.size)
         assertTrue(NavigationLayoutSettings.KEY_GROUPS in defaultSettings.destinationOrder)
         assertEquals(
             listOf(
@@ -105,7 +104,7 @@ class NavigationLayoutSettingsTest {
 
         val swapped = start.swap(NavigationLayoutSettings.KEY_CHAT, NavigationLayoutSettings.KEY_GROUPS)
         assertEquals(NavigationLayoutSettings.KEY_GROUPS, swapped.destinationOrder[0])
-        assertEquals(NavigationLayoutSettings.KEY_CHAT, swapped.destinationOrder[6])
+        assertEquals(NavigationLayoutSettings.KEY_CHAT, swapped.destinationOrder[5])
 
         val hidden = swapped.toggleHidden(NavigationLayoutSettings.KEY_PARCEL)
         assertTrue(hidden.isHidden(NavigationLayoutSettings.KEY_PARCEL))
@@ -119,7 +118,7 @@ class NavigationLayoutSettingsTest {
         for (preset in NavigationLayoutPreset.entries) {
             val applied = hidden.withPreset(preset)
             assertEquals(preset, applied.matchingPreset())
-            assertEquals(13, applied.destinationOrder.size)
+            assertEquals(12, applied.destinationOrder.size)
             assertEquals(NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.toSet(), applied.destinationOrder.toSet())
             assertTrue(NavigationLayoutSettings.KEY_GROUPS in applied.destinationOrder)
             assertTrue(NavigationLayoutSettings.KEY_WORLD in applied.compactDestinationOrder())

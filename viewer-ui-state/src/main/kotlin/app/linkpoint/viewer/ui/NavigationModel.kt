@@ -180,8 +180,8 @@ enum class NavDestination(
     }
 
     companion object {
-        /** All 13 canonical primary destinations for wide rails, LCARS spines, and pivots. */
-        val ALL_ITEMS: List<NavDestination> = entries
+        /** Canonical primary destinations for wide rails, LCARS spines, and pivots (Radar lives under People Nearby). */
+        val ALL_ITEMS: List<NavDestination> = entries.filterNot { it == RADAR }
 
         /** 6-item default compact projection for phone bottom bars (`< 720.dp`). */
         val COMPACT_ITEMS: List<NavDestination> = entries.filter { it.isCompactPrimary }
@@ -206,11 +206,10 @@ enum class NavDestination(
             return COMPACT_ITEMS.map { if (it == target) GROUPS else it }
         }
 
-        /** 5-item canonical compact pivot projection (`compactPivotSections` in navigation-taxonomy.v1.json). */
+        /** 4-item canonical compact pivot projection (`compactPivotSections` in navigation-taxonomy.v1.json). */
         val COMPACT_PIVOT_ITEMS: List<NavDestination> = listOf(
             WORLD,
             CHAT,
-            RADAR,
             FRIENDS,
             INVENTORY,
         )
@@ -286,11 +285,15 @@ fun NavigationLayoutSettings.toProjection(
         normalized
     }
     val wide = enforceRequiredDestinations(
-        candidates = effective.visibleDestinationOrder().mapNotNull(NavDestination::fromRouteName),
+        candidates = effective.visibleDestinationOrder()
+            .mapNotNull(NavDestination::fromRouteName)
+            .filter { it in NavDestination.ALL_ITEMS },
         required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
     )
     val compact = enforceRequiredDestinations(
-        candidates = effective.compactDestinationOrder().mapNotNull(NavDestination::fromRouteName),
+        candidates = effective.compactDestinationOrder()
+            .mapNotNull(NavDestination::fromRouteName)
+            .filter { it in NavDestination.ALL_ITEMS },
         required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
     )
     val pivot = if (effective.isDefault) {
