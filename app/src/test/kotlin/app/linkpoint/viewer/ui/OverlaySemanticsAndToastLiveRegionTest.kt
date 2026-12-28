@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -14,7 +15,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Semantics and source-contract tests for [Modifier.accessibleOverlayPane] on
@@ -23,12 +23,7 @@ import java.io.File
  */
 class OverlaySemanticsAndToastLiveRegionTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun alertRecord(
         id: String = "alert-1",
@@ -132,7 +127,7 @@ class OverlaySemanticsAndToastLiveRegionTest {
 
     @Test
     fun drawersSheetsAndAlertToastHostWireOverlaySemanticsAndLiveRegions() {
-        val placesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
+        val placesSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val placesDrawerFn = placesSource.substringAfter("fun PlacesDrawer(")
         assertTrue(
             "PlacesDrawer must resolve localized pane title from R.string.world_map_places",
@@ -143,18 +138,21 @@ class OverlaySemanticsAndToastLiveRegionTest {
             placesDrawerFn.contains(".accessibleOverlayPane(placesTitle)"),
         )
 
-        val snapshotSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
+        val snapshotSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val snapshotSheetFn = snapshotSource.substringAfter("fun SnapshotPreviewSheet(")
         assertTrue(
             "SnapshotPreviewSheet must resolve localized pane title from R.string.snapshot_preview_title",
             snapshotSheetFn.contains("val sheetTitle = stringResource(R.string.snapshot_preview_title)"),
         )
+        // Pane title is applied by ThemedBottomSheet/ThemedDockedSheetSurface
+        // (accessibleOverlayPane(paneTitleText), or the dialog paneTitle in
+        // hinge-constrained presentations) from the paneTitleText argument.
         assertTrue(
-            "SnapshotPreviewSheet root Surface must attach accessibleOverlayPane(sheetTitle)",
-            snapshotSheetFn.contains(".accessibleOverlayPane(sheetTitle)"),
+            "SnapshotPreviewSheet must pass paneTitleText = sheetTitle to ThemedBottomSheet",
+            snapshotSheetFn.contains("paneTitleText = sheetTitle"),
         )
 
-        val notificationSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        val notificationSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val notificationDrawerFn = notificationSource.substringAfter("fun NotificationCenterDrawer(")
         assertTrue(
             "NotificationCenterDrawer must resolve localized pane title from R.string.shell_notification_center_notifications",

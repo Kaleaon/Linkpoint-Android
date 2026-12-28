@@ -45,6 +45,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import org.junit.After
@@ -134,13 +136,17 @@ class WinampVisualSnapshotTest {
         }
     }
 
-    private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
+    private fun captureRootSnapshot(
+        settleTimeMs: Long = 0L,
+        interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
+    ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
         val configName = WinampVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
         VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
             composeRule = composeRule,
             surfaceId = configName,
             configName = configName,
+            interactionMode = interactionMode,
         )
     }
 
@@ -396,6 +402,26 @@ class WinampVisualSnapshotTest {
                             onSelect = {},
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        ThemedTabRow(
+                            selectedTabIndex = 0,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ThemedTab(
+                                selected = true,
+                                onClick = {},
+                                text = { Text("Main") },
+                            )
+                            ThemedTab(
+                                selected = false,
+                                onClick = {},
+                                text = { Text("Playlist") },
+                            )
+                            ThemedTab(
+                                selected = false,
+                                onClick = {},
+                                text = { Text("Presets") },
+                            )
+                        }
                         ThemedToolPanel(
                             title = "Audio Controls",
                             subtitle = "WINAMP_LED & WINAMP_FADER",
@@ -628,7 +654,7 @@ class WinampVisualSnapshotTest {
                 }
             }
         }
-        captureRootSnapshot()
+        captureRootSnapshot(interactionMode = LayoutInteractionMode.DESKTOP_POINTER)
     }
 
     @Test

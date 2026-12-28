@@ -38,12 +38,16 @@ import java.util.TimeZone
 object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override val suiteClassName: String = "LayoutPackMatrixVisualSnapshotTest"
 
+    const val BUCKET_PHONE_320DP = "phone_320dp"
     const val BUCKET_PHONE_360DP = "phone_360dp"
     const val BUCKET_TABLET_1024DP = "tablet_1024dp"
     const val BUCKET_PHONE_360DP_LIGHT = "phone_360dp_light"
     const val BUCKET_LANDSCAPE_640DP = "landscape_640dp"
     const val BUCKET_FOLDABLE_BOOK_600DP = "foldable_book_600dp"
     const val BUCKET_PHONE_360DP_RTL = "phone_360dp_rtl"
+    const val BUCKET_FONT_SCALE_2_0X = "font_scale_2.0x"
+    const val BUCKET_FOLDABLE_TABLETOP_600DP = "foldable_tabletop_600dp"
+    const val BUCKET_TABLET_1024DP_LIGHT = "tablet_1024dp_light"
 
     /**
      * Canonical screen rendered inside each layout pack's navigation shell chrome.
@@ -51,20 +55,19 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val CANONICAL_SCREEN_ID = "settings"
 
     val REQUIRED_BUCKETS: List<String> = listOf(
-        BUCKET_PHONE_360DP,
-        BUCKET_TABLET_1024DP,
-        BUCKET_PHONE_360DP_LIGHT,
-        BUCKET_PHONE_360DP_RTL,
-    )
-
-    val ALL_INVARIANT_BUCKETS: List<String> = listOf(
+        BUCKET_PHONE_320DP,
         BUCKET_PHONE_360DP,
         BUCKET_TABLET_1024DP,
         BUCKET_PHONE_360DP_LIGHT,
         BUCKET_LANDSCAPE_640DP,
         BUCKET_FOLDABLE_BOOK_600DP,
         BUCKET_PHONE_360DP_RTL,
+        BUCKET_FONT_SCALE_2_0X,
+        BUCKET_FOLDABLE_TABLETOP_600DP,
+        BUCKET_TABLET_1024DP_LIGHT,
     )
+
+    val ALL_INVARIANT_BUCKETS: List<String> = REQUIRED_BUCKETS
 
     fun invariantConfigName(bucket: String, packKey: String): String = "layout_pack_${bucket}_$packKey"
 
@@ -129,6 +132,7 @@ class LayoutPackMatrixVisualSnapshotTest {
 
     @After
     fun restoreTimeZone() {
+        RuntimeEnvironment.setFontScale(1.0f)
         TimeZone.setDefault(previousTimeZone)
     }
 
@@ -153,10 +157,12 @@ class LayoutPackMatrixVisualSnapshotTest {
         viewportHeightDp: Float,
         useSplitHost: Boolean,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        fontScale: Float = 1.0f,
         palette: PaletteDef = Palettes.ALL.first(),
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         captureSnapshots: Boolean,
     ) {
+        RuntimeEnvironment.setFontScale(fontScale)
         val entry = CatalogScreenRegistry.BY_ID[LayoutPackVisualSnapshotSpec.CANONICAL_SCREEN_ID]
         assertNotNull(
             "Canonical screen '${LayoutPackVisualSnapshotSpec.CANONICAL_SCREEN_ID}' missing from CatalogScreenRegistry.BY_ID",
@@ -174,7 +180,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
             postureKind = postureKind,
-            fontScale = 1.0f,
+            fontScale = fontScale,
             useSplitHost = useSplitHost,
             useShellChrome = true,
             layoutPack = pack,
@@ -213,6 +219,7 @@ class LayoutPackMatrixVisualSnapshotTest {
                     null
                 },
                 captureSnapshot = captureSnapshots,
+                collectFailures = failureReports,
             )
             val evaluation = LayoutInvariantBaseline.evaluate(
                 configName = config.name,
@@ -225,7 +232,7 @@ class LayoutPackMatrixVisualSnapshotTest {
         }
 
         assertTrue(
-            "Layout-pack invariant failures for bucket '$bucket' (${failureReports.size} pack(s)):\n" +
+            "Layout-pack failures for bucket '$bucket' (${failureReports.size} failure(s)):\n" +
                 failureReports.joinToString("\n"),
             failureReports.isEmpty(),
         )
@@ -237,6 +244,7 @@ class LayoutPackMatrixVisualSnapshotTest {
         viewportHeightDp: Float,
         useSplitHost: Boolean,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        fontScale: Float = 1.0f,
         palette: PaletteDef = Palettes.ALL.first(),
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         captureSnapshots: Boolean,
@@ -250,9 +258,22 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportHeightDp = viewportHeightDp,
             useSplitHost = useSplitHost,
             postureKind = postureKind,
+            fontScale = fontScale,
             palette = palette,
             layoutDirection = layoutDirection,
             captureSnapshots = captureSnapshots,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactPhone320dpAll21LayoutPacksSnapshots() {
+        runAll21LayoutPacks(
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_PHONE_320DP,
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            useSplitHost = false,
+            captureSnapshots = true,
         )
     }
 
@@ -301,7 +322,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportWidthDp = 640f,
             viewportHeightDp = 360f,
             useSplitHost = false,
-            captureSnapshots = false,
+            captureSnapshots = true,
         )
     }
 
@@ -314,7 +335,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportHeightDp = 900f,
             useSplitHost = true,
             postureKind = DevicePostureKind.BOOK,
-            captureSnapshots = false,
+            captureSnapshots = true,
         )
     }
 
@@ -328,6 +349,45 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportHeightDp = 800f,
             useSplitHost = false,
             layoutDirection = LayoutDirection.Rtl,
+            captureSnapshots = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun all21LayoutPacksFontScale200PercentSnapshotsAndInvariants() {
+        runAll21LayoutPacks(
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            useSplitHost = false,
+            fontScale = 2.0f,
+            captureSnapshots = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun all21LayoutPacksFoldableTabletop600dpSnapshotsAndInvariants() {
+        runAll21LayoutPacks(
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_FOLDABLE_TABLETOP_600DP,
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            useSplitHost = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            captureSnapshots = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun all21LayoutPacksTablet1024dpLightSnapshotsAndInvariants() {
+        runAll21LayoutPacks(
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_TABLET_1024DP_LIGHT,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            useSplitHost = true,
+            palette = CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE,
             captureSnapshots = true,
         )
     }

@@ -16,7 +16,7 @@
 material {
     name : terrain,
     shadingModel : lit,
-    reflections : screenspace,
+    reflections : default,
     blending : opaque,
     postLightingBlending : transparent,
     specularAntiAliasing : true,
@@ -82,6 +82,7 @@ material {
         { type : float4, name : uEmissiveOffset23 },
         { type : float,  name : uTileScale },
         { type : float,  name : uUseTriplanar },
+        { type : float2, name : uTriplanarFadeParams },
         // Spot-light projector (matching prim_lit.mat).
         { type : float,  name : uUseProjector },
         { type : float3, name : uProjOrigin },
@@ -106,6 +107,8 @@ material {
         { type : mat4,   name : uProjLightSpaceMatrix1, precision : high },
         { type : sampler2d, name : uProjShadowMap, precision : high },
         { type : sampler2d, name : uProjMap },
+        { type : float4, name : uProjUvRect0 },
+        { type : float4, name : uProjUvRect1 },
         { type : float,  name : uUseProjector1 },
         { type : float3, name : uProjOrigin1 },
         { type : float3, name : uProjAxis1 },
@@ -133,8 +136,10 @@ material {
         { type : float,  name : uWaterHeight },
 //!include pbr_aerial_fog_params.glsl
         // Tier-gated procedural underwater caustics (0 extra samplers, skipped when strength <= 0.001).
+        // uUnderwaterCausticsTime < 0.0 drives live animation from Filament's getUserTime().x;
+        // values >= 0.0 pin animation to a frozen timestamp during Freeze Frame.
         { type : float,  name : uUnderwaterCausticsStrength, default : 0.0 },
-        { type : float,  name : uUnderwaterCausticsTime, default : 0.0 },
+        { type : float,  name : uUnderwaterCausticsTime, default : -1.0 },
         { type : float3, name : uUnderwaterCausticsColor }
     ],
     requires : [ uv0, tangents ]
@@ -163,6 +168,36 @@ fragment {
     vec3 safeNormalize(vec3 v, vec3 fallback) {
         float lenSq = dot(v, v);
         return lenSq > 1e-8 ? v * inversesqrt(lenSq) : fallback;
+    }
+
+    // Zero-sampler height-proxy splat blend from linear detail luminance + AO.
+    // Smoothly tapers to linearF at endpoints (0 and 1) and when blendStrength == 0
+    // (fallback colors active or far camera distance).
+    float computeHeightBlendWeight(
+        float linearF,
+        vec3 lowerRgb,
+        float lowerAo,
+        vec3 upperRgb,
+        float upperAo,
+        float blendStrength
+    ) {
+        if (blendStrength <= 0.001) {
+            return linearF;
+        }
+        float lowerLum = sqrt(clamp(dot(lowerRgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
+        float upperLum = sqrt(clamp(dot(upperRgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
+        float h0 = clamp(lowerLum * 0.75 + clamp(lowerAo, 0.0, 1.0) * 0.25, 0.0, 1.0);
+        float h1 = clamp(upperLum * 0.75 + clamp(upperAo, 0.0, 1.0) * 0.25, 0.0, 1.0);
+        float edgeEnvelope = smoothstep(0.0, 0.15, linearF) * (1.0 - smoothstep(0.85, 1.0, linearF));
+        float effectiveStrength = blendStrength * edgeEnvelope;
+        float w0 = (1.0 - linearF) + h0 * effectiveStrength;
+        float w1 = linearF + h1 * effectiveStrength;
+        float ma = max(w0, w1) - 0.18;
+        float b0 = max(w0 - ma, 0.0);
+        float b1 = max(w1 - ma, 0.0);
+        float denom = b0 + b1;
+        float heightF = denom > 1e-5 ? (b1 / denom) : linearF;
+        return mix(linearF, heightF, effectiveStrength);
     }
 
     vec3 sampleLayerDetail(
@@ -465,7 +500,7 @@ fragment {
         float value = clamp(texture(materialParams_uComposition, vTexCoord).r * 3.0, 0.0, 3.0);
         float base = min(floor(value), 2.0);
         float f = value - base;
-        const float layerWeightEps = 0.004;
+        const float layerWeightEps = 0.01;
         bool sampleLower = f < (1.0 - layerWeightEps);
         bool sampleUpper = f > layerWeightEps;
         f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);
@@ -486,8 +521,16 @@ fragment {
         vec2 rawDdxYZ = dFdx(rawUvYZ);
         vec2 rawDdyYZ = dFdy(rawUvYZ);
 
+        vec3 camPos = getWorldCameraPosition();
+        float camDist = length(worldPos - camPos);
+        float triFadeStart = materialParams.uTriplanarFadeParams.x;
+        float triFadeEnd = materialParams.uTriplanarFadeParams.y;
+
         const float slopeThreshold = 0.90;
         bool useTriplanar = materialParams.uUseTriplanar > 0.5 && abs(worldGeoNormal.z) < slopeThreshold;
+        if (triFadeEnd <= 0.0 || camDist >= triFadeEnd) {
+            useTriplanar = false;
+        }
         float signX = worldGeoNormal.x < 0.0 ? -1.0 : 1.0;
         float signY = worldGeoNormal.y < 0.0 ? -1.0 : 1.0;
         vec2 uvXZ = vec2(-signY * rawUvXZ.x, rawUvXZ.y);
@@ -497,7 +540,7 @@ fragment {
         vec2 ddxYZ = vec2(signX * rawDdxYZ.x, rawDdxYZ.y);
         vec2 ddyYZ = vec2(signX * rawDdyYZ.x, rawDdyYZ.y);
 
-        const float triWeightEps = 0.01;
+        const float triWeightEps = 0.05;
         vec3 triW = vec3(0.0, 0.0, 1.0);
         if (useTriplanar) {
             vec3 triAbsN = abs(worldGeoNormal);
@@ -506,6 +549,15 @@ fragment {
             triW.xy *= sideFade;
             float triWSum = triW.x + triW.y + triW.z;
             triW = triWSum > 1e-5 ? (triW / triWSum) : vec3(0.0, 0.0, 1.0);
+            float distFade = 1.0 - smoothstep(triFadeStart, max(triFadeEnd, triFadeStart + 0.001), camDist);
+            triW = mix(vec3(0.0, 0.0, 1.0), triW, distFade);
+            if (triW.x <= triW.y && triW.x <= triW.z) {
+                triW.x = 0.0;
+            } else if (triW.y <= triW.z) {
+                triW.y = 0.0;
+            } else {
+                triW.z = 0.0;
+            }
             triW *= step(vec3(triWeightEps), triW);
             float prunedTriWSum = triW.x + triW.y + triW.z;
             triW = prunedTriWSum > 1e-5 ? (triW / prunedTriWSum) : vec3(0.0, 0.0, 1.0);
@@ -514,44 +566,119 @@ fragment {
             }
         }
 
-        // Blend tangent-space normal maps before prepareMaterial so Filament transforms
-        // material.normal into world space for shading, projector lighting, and analytic amblit.
+        // Sample detail albedo, metallic-roughness-AO, and tangent-space normal maps before
+        // prepareMaterial so a single height-proxy blend factor applies identically to normals,
+        // albedo, metallic-roughness-AO, and emissive channels.
         bool anyNormal = false;
+        bool bothDetailsLoaded = false;
         vec3 lowerNormal = vec3(0.0, 0.0, 1.0);
         vec3 upperNormal = vec3(0.0, 0.0, 1.0);
+        vec3 lower = vec3(0.0);
+        vec3 upper = vec3(0.0);
+        vec3 lowerMrAo = vec3(1.0, 0.0, 1.0);
+        vec3 upperMrAo = vec3(1.0, 0.0, 1.0);
         if (base < 0.5) {
             anyNormal = (sampleLower && materialParams.uNormalUse.x > 0.5)
                 || (sampleUpper && materialParams.uNormalUse.y > 0.5);
-            if (anyNormal) {
-                if (sampleLower) {
+            bothDetailsLoaded = materialParams.uDetailUse.x > 0.5 && materialParams.uDetailUse.y > 0.5;
+            if (sampleLower) {
+                if (anyNormal) {
                     lowerNormal = sampleLayerNormal(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.x, materialParams.uNormalScales.x, materialParams.uNormalXform0, materialParams.uNormalOffset01.xy);
                 }
-                if (sampleUpper) {
+                lower = materialParams.uDetailUse.x > 0.5
+                    ? sampleLayerDetail(
+                        0.0,
+                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                        useTriplanar, triW, materialParams.uDetailUse.x,
+                        materialParams.uBaseXform0, materialParams.uBaseOffset01.xy, materialParams.uBaseColorFactor0
+                    )
+                    : materialParams.uFallback0;
+                lowerMrAo = sampleLayerMr(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.x, materialParams.uRoughnessFactors.x, materialParams.uMetallicFactors.x, materialParams.uOcclusionUse.x, materialParams.uOcclusionStrengths.x, materialParams.uMrXform0, materialParams.uMrOffset01.xy, materialParams.uOcclusionXform0, materialParams.uOcclusionOffset01.xy);
+            }
+            if (sampleUpper) {
+                if (anyNormal) {
                     upperNormal = sampleLayerNormal(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.y, materialParams.uNormalScales.y, materialParams.uNormalXform1, materialParams.uNormalOffset01.zw);
                 }
+                upper = materialParams.uDetailUse.y > 0.5
+                    ? sampleLayerDetail(
+                        1.0,
+                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                        useTriplanar, triW, materialParams.uDetailUse.y,
+                        materialParams.uBaseXform1, materialParams.uBaseOffset01.zw, materialParams.uBaseColorFactor1
+                    )
+                    : materialParams.uFallback1;
+                upperMrAo = sampleLayerMr(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.y, materialParams.uRoughnessFactors.y, materialParams.uMetallicFactors.y, materialParams.uOcclusionUse.y, materialParams.uOcclusionStrengths.y, materialParams.uMrXform1, materialParams.uMrOffset01.zw, materialParams.uOcclusionXform1, materialParams.uOcclusionOffset01.zw);
             }
         } else if (base < 1.5) {
             anyNormal = (sampleLower && materialParams.uNormalUse.y > 0.5)
                 || (sampleUpper && materialParams.uNormalUse.z > 0.5);
-            if (anyNormal) {
-                if (sampleLower) {
+            bothDetailsLoaded = materialParams.uDetailUse.y > 0.5 && materialParams.uDetailUse.z > 0.5;
+            if (sampleLower) {
+                if (anyNormal) {
                     lowerNormal = sampleLayerNormal(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.y, materialParams.uNormalScales.y, materialParams.uNormalXform1, materialParams.uNormalOffset01.zw);
                 }
-                if (sampleUpper) {
+                lower = materialParams.uDetailUse.y > 0.5
+                    ? sampleLayerDetail(
+                        1.0,
+                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                        useTriplanar, triW, materialParams.uDetailUse.y,
+                        materialParams.uBaseXform1, materialParams.uBaseOffset01.zw, materialParams.uBaseColorFactor1
+                    )
+                    : materialParams.uFallback1;
+                lowerMrAo = sampleLayerMr(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.y, materialParams.uRoughnessFactors.y, materialParams.uMetallicFactors.y, materialParams.uOcclusionUse.y, materialParams.uOcclusionStrengths.y, materialParams.uMrXform1, materialParams.uMrOffset01.zw, materialParams.uOcclusionXform1, materialParams.uOcclusionOffset01.zw);
+            }
+            if (sampleUpper) {
+                if (anyNormal) {
                     upperNormal = sampleLayerNormal(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.z, materialParams.uNormalScales.z, materialParams.uNormalXform2, materialParams.uNormalOffset23.xy);
                 }
+                upper = materialParams.uDetailUse.z > 0.5
+                    ? sampleLayerDetail(
+                        2.0,
+                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                        useTriplanar, triW, materialParams.uDetailUse.z,
+                        materialParams.uBaseXform2, materialParams.uBaseOffset23.xy, materialParams.uBaseColorFactor2
+                    )
+                    : materialParams.uFallback2;
+                upperMrAo = sampleLayerMr(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.z, materialParams.uRoughnessFactors.z, materialParams.uMetallicFactors.z, materialParams.uOcclusionUse.z, materialParams.uOcclusionStrengths.z, materialParams.uMrXform2, materialParams.uMrOffset23.xy, materialParams.uOcclusionXform2, materialParams.uOcclusionOffset23.xy);
             }
         } else {
             anyNormal = (sampleLower && materialParams.uNormalUse.z > 0.5)
                 || (sampleUpper && materialParams.uNormalUse.w > 0.5);
-            if (anyNormal) {
-                if (sampleLower) {
+            bothDetailsLoaded = materialParams.uDetailUse.z > 0.5 && materialParams.uDetailUse.w > 0.5;
+            if (sampleLower) {
+                if (anyNormal) {
                     lowerNormal = sampleLayerNormal(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.z, materialParams.uNormalScales.z, materialParams.uNormalXform2, materialParams.uNormalOffset23.xy);
                 }
-                if (sampleUpper) {
+                lower = materialParams.uDetailUse.z > 0.5
+                    ? sampleLayerDetail(
+                        2.0,
+                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                        useTriplanar, triW, materialParams.uDetailUse.z,
+                        materialParams.uBaseXform2, materialParams.uBaseOffset23.xy, materialParams.uBaseColorFactor2
+                    )
+                    : materialParams.uFallback2;
+                lowerMrAo = sampleLayerMr(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.z, materialParams.uRoughnessFactors.z, materialParams.uMetallicFactors.z, materialParams.uOcclusionUse.z, materialParams.uOcclusionStrengths.z, materialParams.uMrXform2, materialParams.uMrOffset23.xy, materialParams.uOcclusionXform2, materialParams.uOcclusionOffset23.xy);
+            }
+            if (sampleUpper) {
+                if (anyNormal) {
                     upperNormal = sampleLayerNormal(3.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, materialParams.uNormalUse.w, materialParams.uNormalScales.w, materialParams.uNormalXform3, materialParams.uNormalOffset23.zw);
                 }
+                upper = materialParams.uDetailUse.w > 0.5
+                    ? sampleLayerDetail(
+                        3.0,
+                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
+                        useTriplanar, triW, materialParams.uDetailUse.w,
+                        materialParams.uBaseXform3, materialParams.uBaseOffset23.zw, materialParams.uBaseColorFactor3
+                    )
+                    : materialParams.uFallback3;
+                upperMrAo = sampleLayerMr(3.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.w, materialParams.uRoughnessFactors.w, materialParams.uMetallicFactors.w, materialParams.uOcclusionUse.w, materialParams.uOcclusionStrengths.w, materialParams.uMrXform3, materialParams.uMrOffset23.zw, materialParams.uOcclusionXform3, materialParams.uOcclusionOffset23.zw);
             }
+        }
+        if (sampleLower && sampleUpper && bothDetailsLoaded) {
+            float heightFadeStart = triFadeEnd > 0.0 ? triFadeStart : 48.0;
+            float heightFadeEnd = triFadeEnd > 0.0 ? max(triFadeEnd, triFadeStart + 0.001) : 96.0;
+            float heightBlendStrength = 1.0 - smoothstep(heightFadeStart, heightFadeEnd, camDist);
+            f = computeHeightBlendWeight(f, lower, lowerMrAo.z, upper, upperMrAo.z, heightBlendStrength);
         }
         if (anyNormal) {
             if (!sampleUpper) {
@@ -564,85 +691,27 @@ fragment {
 
         prepareMaterial(material);
 
-        vec3 lower = vec3(0.0);
-        vec3 upper = vec3(0.0);
-        vec3 lowerMrAo = vec3(1.0, 0.0, 1.0);
-        vec3 upperMrAo = vec3(1.0, 0.0, 1.0);
         vec3 lowerEmissive = vec3(0.0);
         vec3 upperEmissive = vec3(0.0);
         if (base < 0.5) {
             if (sampleLower) {
-                lower = materialParams.uDetailUse.x > 0.5
-                    ? sampleLayerDetail(
-                        0.0,
-                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
-                        useTriplanar, triW, materialParams.uDetailUse.x,
-                        materialParams.uBaseXform0, materialParams.uBaseOffset01.xy, materialParams.uBaseColorFactor0
-                    )
-                    : materialParams.uFallback0;
-                lowerMrAo = sampleLayerMr(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.x, materialParams.uRoughnessFactors.x, materialParams.uMetallicFactors.x, materialParams.uOcclusionUse.x, materialParams.uOcclusionStrengths.x, materialParams.uMrXform0, materialParams.uMrOffset01.xy, materialParams.uOcclusionXform0, materialParams.uOcclusionOffset01.xy);
                 lowerEmissive = sampleLayerEmissive(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uEmissiveUse.x, materialParams.uEmissiveXform0, materialParams.uEmissiveOffset01.xy, materialParams.uEmissiveFactor0);
             }
             if (sampleUpper) {
-                upper = materialParams.uDetailUse.y > 0.5
-                    ? sampleLayerDetail(
-                        1.0,
-                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
-                        useTriplanar, triW, materialParams.uDetailUse.y,
-                        materialParams.uBaseXform1, materialParams.uBaseOffset01.zw, materialParams.uBaseColorFactor1
-                    )
-                    : materialParams.uFallback1;
-                upperMrAo = sampleLayerMr(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.y, materialParams.uRoughnessFactors.y, materialParams.uMetallicFactors.y, materialParams.uOcclusionUse.y, materialParams.uOcclusionStrengths.y, materialParams.uMrXform1, materialParams.uMrOffset01.zw, materialParams.uOcclusionXform1, materialParams.uOcclusionOffset01.zw);
                 upperEmissive = sampleLayerEmissive(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uEmissiveUse.y, materialParams.uEmissiveXform1, materialParams.uEmissiveOffset01.zw, materialParams.uEmissiveFactor1);
             }
         } else if (base < 1.5) {
             if (sampleLower) {
-                lower = materialParams.uDetailUse.y > 0.5
-                    ? sampleLayerDetail(
-                        1.0,
-                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
-                        useTriplanar, triW, materialParams.uDetailUse.y,
-                        materialParams.uBaseXform1, materialParams.uBaseOffset01.zw, materialParams.uBaseColorFactor1
-                    )
-                    : materialParams.uFallback1;
-                lowerMrAo = sampleLayerMr(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.y, materialParams.uRoughnessFactors.y, materialParams.uMetallicFactors.y, materialParams.uOcclusionUse.y, materialParams.uOcclusionStrengths.y, materialParams.uMrXform1, materialParams.uMrOffset01.zw, materialParams.uOcclusionXform1, materialParams.uOcclusionOffset01.zw);
                 lowerEmissive = sampleLayerEmissive(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uEmissiveUse.y, materialParams.uEmissiveXform1, materialParams.uEmissiveOffset01.zw, materialParams.uEmissiveFactor1);
             }
             if (sampleUpper) {
-                upper = materialParams.uDetailUse.z > 0.5
-                    ? sampleLayerDetail(
-                        2.0,
-                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
-                        useTriplanar, triW, materialParams.uDetailUse.z,
-                        materialParams.uBaseXform2, materialParams.uBaseOffset23.xy, materialParams.uBaseColorFactor2
-                    )
-                    : materialParams.uFallback2;
-                upperMrAo = sampleLayerMr(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.z, materialParams.uRoughnessFactors.z, materialParams.uMetallicFactors.z, materialParams.uOcclusionUse.z, materialParams.uOcclusionStrengths.z, materialParams.uMrXform2, materialParams.uMrOffset23.xy, materialParams.uOcclusionXform2, materialParams.uOcclusionOffset23.xy);
                 upperEmissive = sampleLayerEmissive(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uEmissiveUse.z, materialParams.uEmissiveXform2, materialParams.uEmissiveOffset23.xy, materialParams.uEmissiveFactor2);
             }
         } else {
             if (sampleLower) {
-                lower = materialParams.uDetailUse.z > 0.5
-                    ? sampleLayerDetail(
-                        2.0,
-                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
-                        useTriplanar, triW, materialParams.uDetailUse.z,
-                        materialParams.uBaseXform2, materialParams.uBaseOffset23.xy, materialParams.uBaseColorFactor2
-                    )
-                    : materialParams.uFallback2;
-                lowerMrAo = sampleLayerMr(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.z, materialParams.uRoughnessFactors.z, materialParams.uMetallicFactors.z, materialParams.uOcclusionUse.z, materialParams.uOcclusionStrengths.z, materialParams.uMrXform2, materialParams.uMrOffset23.xy, materialParams.uOcclusionXform2, materialParams.uOcclusionOffset23.xy);
                 lowerEmissive = sampleLayerEmissive(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uEmissiveUse.z, materialParams.uEmissiveXform2, materialParams.uEmissiveOffset23.xy, materialParams.uEmissiveFactor2);
             }
             if (sampleUpper) {
-                upper = materialParams.uDetailUse.w > 0.5
-                    ? sampleLayerDetail(
-                        3.0,
-                        tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ,
-                        useTriplanar, triW, materialParams.uDetailUse.w,
-                        materialParams.uBaseXform3, materialParams.uBaseOffset23.zw, materialParams.uBaseColorFactor3
-                    )
-                    : materialParams.uFallback3;
-                upperMrAo = sampleLayerMr(3.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uMrUse.w, materialParams.uRoughnessFactors.w, materialParams.uMetallicFactors.w, materialParams.uOcclusionUse.w, materialParams.uOcclusionStrengths.w, materialParams.uMrXform3, materialParams.uMrOffset23.zw, materialParams.uOcclusionXform3, materialParams.uOcclusionOffset23.zw);
                 upperEmissive = sampleLayerEmissive(3.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, materialParams.uEmissiveUse.w, materialParams.uEmissiveXform3, materialParams.uEmissiveOffset23.zw, materialParams.uEmissiveFactor3);
             }
         }
@@ -692,7 +761,9 @@ fragment {
             float t3 = pow(0.98, t2 * l) - 1.0;
             float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;
             float L = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);
-            float D = pow(0.98, l * kd);
+            vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));
+            float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));
+            vec3 spectralTint = beerTrans / max(D, 1e-4);
             if (materialParams.uUnderwaterCausticsStrength > 0.001) {
                 float submergedDepth = max(materialParams.uWaterHeight - fragPos.z, 0.0);
                 float ndlCaustic = max(dot(worldNormal, materialParams.uAmblitLightDir), 0.0);
@@ -700,7 +771,10 @@ fragment {
                     float shoreFade = smoothstep(0.0, 0.35, submergedDepth);
                     float depthAtten = exp(-submergedDepth * (0.14 + kd * 0.08));
                     vec2 projXY = fragPos.xy - materialParams.uAmblitLightDir.xy * (submergedDepth * 0.35);
-                    float ct = materialParams.uUnderwaterCausticsTime * 1.15;
+                    float causticTime = materialParams.uUnderwaterCausticsTime >= 0.0
+                        ? materialParams.uUnderwaterCausticsTime
+                        : getUserTime().x;
+                    float ct = causticTime * 1.15;
                     vec2 p1 = projXY * 0.65 + vec2(ct * 0.70, -ct * 0.55);
                     vec2 p2 = vec2(projXY.x * 0.48 - projXY.y * 0.52, projXY.x * 0.52 + projXY.y * 0.48) + vec2(-ct * 0.60, ct * 0.80);
                     float c1 = 0.5 + 0.5 * sin(p1.x + sin(p1.y * 1.3 + ct * 0.4)) * sin(p1.y - sin(p1.x * 1.1 - ct * 0.3));
@@ -711,6 +785,9 @@ fragment {
                     postAdd += materialParams.uUnderwaterCausticsColor * material.baseColor.rgb * causticIntensity;
                 }
             }
+            material.baseColor.rgb *= spectralTint;
+            material.emissive.rgb *= spectralTint;
+            postAdd *= spectralTint;
             material.postLightingColor = vec4(
                 (postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,
                 clamp(1.0 - D, 0.0, 1.0)

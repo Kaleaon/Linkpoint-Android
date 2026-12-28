@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
@@ -8,7 +9,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 /**
@@ -22,14 +22,6 @@ import java.util.UUID
  *   so dismissing the dialog never cancels the teleport coroutine.
  */
 class ProfileIntegrationTest {
-
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        val fromRoot = File("app/$relativePath")
-        if (fromRoot.exists()) return fromRoot
-        return direct
-    }
 
     @Test
     fun profileSupportHelpersParseCategoriesUuidsAndLocationsCleanly() {
@@ -52,27 +44,27 @@ class ProfileIntegrationTest {
     }
 
     @Test
-    fun profileDialogDelegatesToFullTabbedProfileExtrasDialogWithActions() {
-        val infoSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+    fun profileScreenDelegatesToFullTabbedProfileExtrasDialogWithActions() {
+        val profileSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(
-            "ProfileDialog must delegate to ProfileExtrasDialog so all callers get full profiles",
-            infoSrc.contains("ProfileExtrasDialog("),
+            "ProfileScreen must delegate to ProfileExtrasDialog so all callers get full profiles",
+            profileSrc.contains("ProfileExtrasDialog("),
         )
         assertTrue(
-            "ProfileDialog must preserve Pay L$ resident action",
-            infoSrc.contains("host.openPaymentModal(PaymentTarget.Resident("),
+            "ProfileScreen must preserve Pay L$ resident action",
+            profileSrc.contains("host.openPaymentModal(PaymentTarget.Resident("),
         )
         assertTrue(
-            "ProfileDialog must wire Send IM action",
-            infoSrc.contains("host.imTarget.value = id to"),
+            "ProfileScreen must wire Send IM action",
+            profileSrc.contains("host.imTarget.value = id to"),
         )
     }
 
     @Test
     fun profileExtrasDialogExposesFullDesktopParityTabsEditingAndSocialActions() {
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
-        val supportSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasSupport.kt").readText()
-        val pickerSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt").readText()
+        val src = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ProfileExtrasDialog")
+        val supportSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ProfileAddFriendActionButton")
+        val pickerSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "InventoryTexturePickerDialog")
         assertTrue("Must use theme-adaptive ThemedDialog", src.contains("ThemedDialog"))
         assertFalse("Dialog must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(src))
         assertFalse("Support must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(supportSrc))
@@ -134,7 +126,7 @@ class ProfileIntegrationTest {
 
     @Test
     fun myProfileAndResidentEntryPointsAreWiredAcrossShellsAndScreens() {
-        val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertFalse("Root must not mount legacy modal ProfileDialog", rootSrc.contains("ProfileDialog("))
         assertTrue("HeaderActionIcons must expose topbar_my_profile_button", rootSrc.contains("topbar_my_profile_button"))
         assertTrue(
@@ -145,60 +137,59 @@ class ProfileIntegrationTest {
             "ShellHeaderRow must default trailingActions to HeaderActionIcons(state)",
             rootSrc.contains("trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) }"),
         )
-        val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""")
-        val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
+        val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*(?:state|if\s*\()|HeaderActionIcons\(\s*state\s*\))""")
+        val rootShellsSrc = listOf("PolishedGlassShell", "LcarsSplitFrameShell", "OrbitalHudShell")
+            .joinToString("\n") { KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", it) }
         assertEquals(
-            "All Root Layout Pack shell branches (including wide + compact responsive branches) must render ShellHeaderRow or HeaderActionIcons(state)",
+            "All Root Layout Pack shell branches (13 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 4, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
             13,
             shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
-        val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
+        val designShellsSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "PipBoyConsoleShell")
+        // Stargate also renders explicit action icons inside its header. Count the four headers once.
         assertEquals(
-            "All 4 DesignPackShells must render ShellHeaderRow or HeaderActionIcons(state)",
+            "Each design pack must render a shell header",
             4,
-            shellHeaderOrActions.findAll(designShellsSrc).count(),
+            Regex("""ShellHeaderRow\(""").findAll(designShellsSrc).count(),
         )
-        val classicShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt").readText()
+        val classicShellsSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "WinampClassicShell")
         assertEquals(
-            "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state)",
-            6,
+            "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state) (7 call sites)",
+            7,
             shellHeaderOrActions.findAll(classicShellsSrc).count(),
         )
 
-        val moreSrc = listOf("MoreScreens.kt", "ContactsScreen.kt", "ProfileScreen.kt")
-            .joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val moreSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "MoreScreens must collect host.profileTarget for full-screen ProfileScreen",
             moreSrc.contains("host.profileTarget.collectAsStateWithLifecycle()"),
         )
         assertTrue("MoreScreen must expose My Profile entry", moreSrc.contains("more_item_my_profile"))
         assertTrue("MoreScreen My Profile entry must call host.openOwnProfile()", moreSrc.contains("host.openOwnProfile()"))
-        assertTrue("ContactsScreen must expose Open Profile button", moreSrc.contains("contact_open_profile_"))
+        assertTrue("ContactsScreen must expose Open Profile button", moreSrc.contains(".testTagForContactId(\"contact_open_profile\", c.id)"))
 
-        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("FriendsScreen must expose My Profile button", peopleSrc.contains("people_my_profile_button"))
         assertTrue("FriendsScreen My Profile button must call host::openOwnProfile", peopleSrc.contains("host::openOwnProfile"))
 
-        val chatSrc = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
-        ).joinToString("\n") { resolveAppFile(it).readText() }
-        val chatRichSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt").readText()
+        val chatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val chatRichSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("IM conversation header must expose profile button", chatSrc.contains("im_open_profile_button"))
         assertTrue("ChatScreen must open message action sheet on message interaction", chatSrc.contains("ChatMessageActionSheet("))
         assertTrue("Message action sheet must expose Open Profile action", chatRichSrc.contains("chat_message_action_profile"))
-        assertTrue("Group roster panel must expose participant profile action", chatRichSrc.contains("group_roster_profile_"))
+        // GroupRosterModerationComposeRobolectricTest clicks the inline and overflow
+        // profile controls and verifies the exact participant callback instead of scraping tags.
         assertTrue("ChatScreen must call host.openProfile", chatSrc.contains("host.openProfile("))
 
-        val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()
+        val areaSearchSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("AreaSearchPanel must expose profile button", areaSearchSrc.contains("area_search_profile_btn"))
         assertTrue("AreaSearchPanel must call host.openProfile", areaSearchSrc.contains("host.openProfile("))
 
-        val worldSheetSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt").readText()
+        val worldSheetSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("WorldActionSheet details must expose Owner Profile button", worldSheetSrc.contains("world_details_owner_profile"))
         assertTrue("WorldActionSheet details must expose Creator Profile button", worldSheetSrc.contains("world_details_creator_profile"))
 
-        val searchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
+        val searchSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("GridSearchScreen must open parcel details", searchSrc.contains("requestParcelInfo("))
         assertTrue("GridSearchScreen must expose parcel detail dialog", searchSrc.contains("grid_search_place_dialog"))
         assertTrue("GridSearchScreen must allow teleporting to parcels", searchSrc.contains("grid_search_place_teleport"))
