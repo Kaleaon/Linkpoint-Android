@@ -58,24 +58,23 @@ class BuildManifestIntegrityTest {
         error("repo root (settings.gradle.kts + gradle/libs.versions.toml) not found above user.dir")
     }
 
-    private fun gradleScripts(root: File): List<File> = listOf(
-        "settings.gradle.kts",
-        "build.gradle.kts",
-        "build-logic/build.gradle.kts",
-        "app/build.gradle.kts",
-        "viewer-contracts/build.gradle.kts",
-        "world/build.gradle.kts",
-        "viewer-data/build.gradle.kts",
-        "media-audio/build.gradle.kts",
-        "core/build.gradle.kts",
-        "world/build.gradle.kts",
-        "viewer-data/build.gradle.kts",
-        "media-audio/build.gradle.kts",
-        "viewer-host/build.gradle.kts",
-        "mockgrid/build.gradle.kts",
-        "wear/build.gradle.kts",
-        "macrobenchmark/build.gradle.kts",
-    ).map { File(root, it) }.filter { it.isFile }
+    private fun includedModules(root: File): List<String> {
+        val settings = File(root, "settings.gradle.kts").readText()
+        return Regex("""include\(([^)]*)\)""")
+            .findAll(settings)
+            .flatMap { Regex(""""(:[\w-]+)"""").findAll(it.groupValues[1]).map { m -> m.groupValues[1] } }
+            .toList()
+    }
+
+    private fun gradleScripts(root: File): List<File> = (
+        listOf(
+            "settings.gradle.kts",
+            "build.gradle.kts",
+            "build-logic/build.gradle.kts",
+        ) + includedModules(root).map { "${it.removePrefix(":")}/build.gradle.kts" }
+        ).distinct()
+        .map { File(root, it) }
+        .filter { it.isFile }
 
     private fun buildLogicSource(
         root: File,
@@ -99,12 +98,7 @@ class BuildManifestIntegrityTest {
     @Test
     fun settingsIncludesEachModuleOnceAndEveryModuleHasABuildScript() {
         val root = repoRoot()
-        val settings = File(root, "settings.gradle.kts").readText()
-        val included =
-            Regex("""include\(([^)]*)\)""")
-                .findAll(settings)
-                .flatMap { Regex(""""(:[\w-]+)"""").findAll(it.groupValues[1]).map { m -> m.groupValues[1] } }
-                .toList()
+        val included = includedModules(root)
         assertTrue("settings must include modules", included.isNotEmpty())
         assertEquals("duplicate module include", included.size, included.toSet().size)
         for (module in included) {
@@ -120,6 +114,35 @@ class BuildManifestIntegrityTest {
             )
             assertTrue(":wear/build.gradle.kts missing", File(root, "wear/build.gradle.kts").isFile)
         }
+    }
+
+    @Test
+    fun gradleScriptsCoversAllIncludedModulesWithoutDuplicates() {
+        val root = repoRoot()
+        val scripts = gradleScripts(root)
+        val relativePaths =
+            scripts.map { it.relativeTo(root).path.replace(File.separatorChar, '/') }
+        assertEquals(
+            "gradleScripts(root) must not contain duplicate script paths",
+            relativePaths.size,
+            relativePaths.toSet().size,
+        )
+        val optionalSlimModules = setOf(":wear", ":mockgrid", ":macrobenchmark")
+        val slimExport = isExplicitSlimExport(root)
+        val expectedModuleScripts =
+            includedModules(root)
+                .filterNot {
+                    slimExport &&
+                        it in optionalSlimModules &&
+                        !File(root, "${it.removePrefix(":")}/build.gradle.kts").isFile
+                }.map { "${it.removePrefix(":")}/build.gradle.kts" }
+                .toSet()
+        assertTrue("expected non-empty module scripts", expectedModuleScripts.isNotEmpty())
+        assertEquals(
+            "gradleScripts(root) must cover every included module build script",
+            emptySet<String>(),
+            expectedModuleScripts - relativePaths.toSet(),
+        )
     }
 
     @Test

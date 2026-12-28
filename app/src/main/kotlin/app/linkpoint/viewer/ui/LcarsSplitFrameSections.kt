@@ -281,6 +281,8 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                         )
                         .testTag("shell_lcars_top_bar_frame"),
                     applyStatusBarsPadding = false,
+                    clampToBookLeadingPane = false,
+                    availableWidthDpOverride = bookTopHeaderMaxWidthDp,
                 ) {
                     if (compactPolicy.collapseHeaderToSingleLine) {
                         ShellHeaderRow(
@@ -459,7 +461,19 @@ internal fun LcarsStartRailSpine(
             val activeSubEntries = resolvedRailSubViews?.entries.orEmpty()
             val hasInlineSubViews = activeSubEntries.isNotEmpty()
             val activePrimaryCount = state.navLayout.wideItems.count { state.isDestinationActive(it) }
-            val lcarsBaseHeaderHeight = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail)
+            val fontScale = currentEffectiveFontScale()
+            val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
+                .takeIf { it.isSp }
+                ?.value
+                ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
+            val railBadgeVerticalPadding = (lcars.worldBadgeVerticalPadding * 0.5f)
+                .coerceAtMost(LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING)
+            val lcarsBaseHeaderHeight = resolveLcarsRailBaseHeaderHeight(
+                mergeHeaderIntoRail = mergeHeaderIntoRail,
+                effectiveFontScale = fontScale,
+                labelSmallLineHeightSp = labelSmallLineHeightSp,
+                badgeVerticalPadding = railBadgeVerticalPadding,
+            )
             ScrollableShellRail(
                 modifier =
                 Modifier
@@ -488,11 +502,6 @@ internal fun LcarsStartRailSpine(
                 overflowFadeColor = cs.background,
             ) {
                 val railScope = this
-                val fontScale = currentEffectiveFontScale()
-                val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
-                    .takeIf { it.isSp }
-                    ?.value
-                    ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
                 val isSlimRail = spineWidth <= LCARS_SLIM_RAIL_MAX_WIDTH
                 val itemHorizontalPadding = if (isSlimRail) 4.dp else 6.dp
                 val itemIconSize = if (isSlimRail) 13.dp else 15.dp
@@ -517,7 +526,7 @@ internal fun LcarsStartRailSpine(
                                 contentColor = badgeFg,
                                 tokens = lcars.copy(
                                     worldBadgeHorizontalPadding = (lcars.worldBadgeHorizontalPadding * 0.5f).coerceAtMost(4.dp),
-                                    worldBadgeVerticalPadding = (lcars.worldBadgeVerticalPadding * 0.5f).coerceAtMost(2.dp),
+                                    worldBadgeVerticalPadding = railBadgeVerticalPadding,
                                 ),
                             )
                         },

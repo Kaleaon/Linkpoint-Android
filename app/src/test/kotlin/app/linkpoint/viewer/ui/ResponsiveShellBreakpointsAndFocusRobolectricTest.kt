@@ -617,8 +617,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             observedLooks[NavChrome.BRUTALIST]?.navIndicatorShape,
         )
         assertEquals(
-            "CYBERPUNK must use CutCornerShape(4.dp) indicator",
-            CutCornerShape(4.dp),
+            "CYBERPUNK must use two-corner asymmetric CutCornerShape(0.dp, 4.dp, 0.dp, 4.dp) indicator",
+            CutCornerShape(topStart = 0.dp, topEnd = 4.dp, bottomEnd = 0.dp, bottomStart = 4.dp),
             observedLooks[NavChrome.CYBERPUNK]?.navIndicatorShape,
         )
         assertEquals(

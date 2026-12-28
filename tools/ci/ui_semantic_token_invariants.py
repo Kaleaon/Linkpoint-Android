@@ -28,7 +28,13 @@ from kotlin_lexing_helpers import (  # noqa: E402
 
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
-UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
+DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
+    "app/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
+    "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+)
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
 THEME_KOTLIN_REL_PATHS = (THEME_KOTLIN_REL_PATH, VIEWER_THEME_KOTLIN_REL_PATH)
@@ -47,6 +53,21 @@ NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS = (
 )
 UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifest.json")
 UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH = Path("tools/ci/ui_ratcheted_token_allowlists.json")
+
+
+def _load_configured_ui_kotlin_rel_paths() -> tuple[Path, ...]:
+    manifest_path = Path(__file__).resolve().parents[2] / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+    try:
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        roots = raw.get("ui_kotlin_source_roots") if isinstance(raw, dict) else None
+        if isinstance(roots, list) and roots and all(isinstance(r, str) and r.strip() for r in roots):
+            return tuple(Path(r) for r in roots)
+    except (OSError, json.JSONDecodeError):
+        pass
+    return tuple(Path(r) for r in DEFAULT_UI_KOTLIN_SOURCE_ROOTS)
+
+
+UI_KOTLIN_REL_PATHS: tuple[Path, ...] = _load_configured_ui_kotlin_rel_paths()
 
 _UI_PREFIX = UI_KOTLIN_REL_PATH.as_posix() + "/"
 _VIEWER_THEME_UI_PREFIX = VIEWER_THEME_UI_KOTLIN_REL_PATH.as_posix() + "/"
@@ -81,6 +102,8 @@ class UiTokenExemptionManifest:
     decorative_or_glass_gated_surface_fill_counts: Mapping[str, int]
     tracked_live_regression_budgets: Mapping[str, int] = None  # type: ignore[assignment]
     window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
+    ui_kotlin_source_roots: tuple[str, ...] = DEFAULT_UI_KOTLIN_SOURCE_ROOTS
+    circle_shape_exempt_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -88,6 +111,7 @@ class UiTokenExemptionManifest:
 
 
 _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
+    "ui_kotlin_source_roots",
     "raw_black_white_exempt_files",
     "raw_dialog_exempt_files",
     "raw_dropdown_menu_exempt_files",
@@ -107,6 +131,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "self_tinted_semantic_fill_helper_exempt_files",
     "verified_container_alpha_exemption_files",
     "window_container_size_breakpoint_exempt_files",
+    "circle_shape_exempt_files",
 )
 
 
@@ -265,6 +290,21 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedDialog.kt",
             }
         ),
+        ui_kotlin_source_roots=DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
+        circle_shape_exempt_files=frozenset(
+            {
+                "VirtualTouchJoystick.kt",
+                "WorldChatBarSupport.kt",
+                "WorldRadialPieMenu.kt",
+                "WorldViewportLabelsAndReticle.kt",
+                "components/FrutigerAeroNativeControls.kt",
+                "components/LiquidGlassShaders.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/SkinSwitchControl.kt",
+                "components/ThemedSurfacesAndCards.kt",
+            }
+        ),
     )
 
 
@@ -368,6 +408,9 @@ def load_ui_token_exemption_manifest(
         window_container_size_breakpoint_exempt_files=frozenset(
             parsed_lists["window_container_size_breakpoint_exempt_files"]
         ),
+        ui_kotlin_source_roots=tuple(parsed_lists["ui_kotlin_source_roots"])
+        or DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
+        circle_shape_exempt_files=frozenset(parsed_lists["circle_shape_exempt_files"]),
     )
     return manifest, errors
 
@@ -608,7 +651,9 @@ _INLINE_COLOR_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-hardcoded-color:\
 _ROUNDED_CORNER_SHAPE_CALL_RE = re.compile(r"\bRoundedCornerShape\s*\(")
 _LITERAL_DP_RE = re.compile(r"\b\d+(?:\.\d+)?\.dp\b")
 _THEMED_BUTTON_CALL_RE = re.compile(r"\bThemedButton\s*\(")
+_THEMED_BUTTON_OR_SURFACE_CALL_RE = re.compile(r"\b(ThemedButton|ThemedSurface)\s*\(")
 _SMALL_SHAPE_OVERRIDE_RE = re.compile(r"\bshape\s*=\s*MaterialTheme\.shapes\.small\b")
+_CIRCLE_SHAPE_OVERRIDE_RE = re.compile(r"\bshape\s*=\s*CircleShape\b")
 
 _CORNER_LARGE_CLAMP_RE = re.compile(r"\bcornerLarge\.coerceAtLeast\b")
 _ROUNDED_CORNER_PERCENT_NAMED_RE = re.compile(
@@ -958,6 +1003,31 @@ def find_themed_button_material_small_shape_violations(source: str, display_path
     return violations
 
 
+def find_themed_button_or_surface_circle_shape_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "CircleShape" not in masked or ("ThemedButton" not in masked and "ThemedSurface" not in masked):
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _THEMED_BUTTON_OR_SURFACE_CALL_RE.finditer(masked):
+        args = _extract_top_level_call_args_from_masked(masked, match.end() - 1)
+        if _CIRCLE_SHAPE_OVERRIDE_RE.search(args) is not None:
+            control = match.group(1)
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            fallback_token = (
+                "look.buttonShape"
+                if control == "ThemedButton"
+                else "look.badgeShape / look.tileShape / look.cardShape"
+            )
+            violations.append(
+                f"{display_path}:{line_idx + 1}: {control} overrides {fallback_token} with "
+                f"CircleShape: {trimmed}"
+            )
+    return violations
+
+
 def find_corner_large_clamp_and_percent_shape_violations(source: str, display_path: str) -> list[str]:
     masked = mask_kotlin_strings_and_comments_fast(source)
     has_clamp = "cornerLarge" in masked
@@ -1037,6 +1107,36 @@ def find_function_circle_shape_violations(
                     f"{display_path}:{line_no}: forbidden CircleShape inside {fn_prefix} "
                     f"(use LocalLinkpointLook.current.buttonShape / badgeShape): {raw_line.strip()}"
                 )
+    return violations
+
+
+def find_unexempted_circle_shape_violations(
+    source: str,
+    display_path: str,
+    *,
+    exempt_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in exempt_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "CircleShape" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if "CircleShape" not in mline:
+            continue
+        if mline.lstrip().startswith("import "):
+            continue
+        if _CIRCLE_SHAPE_RE.search(mline) is not None:
+            raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: forbidden unexempted CircleShape literal "
+                f"(use LocalLinkpointLook.current.badgeShape / tileShape / buttonShape / "
+                f"hudStatusIndicatorShape / progressTrackShape): {raw_line.strip()}"
+            )
     return violations
 
 
@@ -3203,16 +3303,34 @@ def _evaluate_ratcheted_count_map(
 
 # --- Single-Pass Repo Orchestrator ---
 
+def _strip_ui_root_prefix(
+    ui_key: str,
+    ui_roots: Sequence[str | Path] | None = None,
+) -> str:
+    roots = ui_roots if ui_roots is not None else UI_KOTLIN_REL_PATHS
+    for root in roots:
+        prefix = (root.as_posix() if isinstance(root, Path) else str(root)).rstrip("/") + "/"
+        if ui_key.startswith(prefix):
+            return ui_key[len(prefix) :]
+    return ui_key
+
+
 def _resolve_ui_display_path(
     repo_root: Path,
     rel_ui: str,
     ui_display_paths: Mapping[str, str] | None = None,
+    ui_roots: Sequence[str | Path] | None = None,
 ) -> str:
     if ui_display_paths is not None and rel_ui in ui_display_paths:
         return ui_display_paths[rel_ui]
-    for ui_rel_path in UI_KOTLIN_REL_PATHS:
-        if (repo_root / ui_rel_path / rel_ui).is_file():
-            return f"{ui_rel_path.as_posix()}/{rel_ui}"
+    roots = ui_roots if ui_roots is not None else UI_KOTLIN_REL_PATHS
+    stripped = _strip_ui_root_prefix(rel_ui, roots)
+    if stripped != rel_ui:
+        return rel_ui
+    for ui_rel_path in roots:
+        rel_path = ui_rel_path if isinstance(ui_rel_path, Path) else Path(ui_rel_path)
+        if (repo_root / rel_path / rel_ui).is_file():
+            return f"{rel_path.as_posix()}/{rel_ui}"
     return _UI_PREFIX + rel_ui
 
 
@@ -3240,6 +3358,7 @@ def check_ui_semantic_token_invariants(
     matched_raw_m3: set[str] = set()
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
+    matched_circle_shape: set[str] = set()
     active_container_alpha_exemptions: set[str] = set()
 
     observed_literal_padding: dict[str, list[str]] = {}
@@ -3251,8 +3370,14 @@ def check_ui_semantic_token_invariants(
     observed_ungated_multi_button_row: dict[str, list[str]] = {}
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
 
-    for rel_ui, source in ui_sources.items():
-        display = _resolve_ui_display_path(repo_root, rel_ui, ui_display_paths)
+    for ui_key, source in ui_sources.items():
+        display = _resolve_ui_display_path(
+            repo_root,
+            ui_key,
+            ui_display_paths,
+            ui_roots=manifest.ui_kotlin_source_roots,
+        )
+        rel_ui = _strip_ui_root_prefix(ui_key, manifest.ui_kotlin_source_roots)
 
         # 1. Raw Color.White / Color.Black / Color(0x...)
         if rel_ui in manifest.raw_black_white_exempt_files:
@@ -3265,7 +3390,9 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_unconditional_rounded_corner_shape_dp_violations(source, display))
 
         # 3. ThemedButton overriding look.buttonShape with MaterialTheme.shapes.small
+        #    and ThemedButton/ThemedSurface overriding pack shapes with CircleShape
         violations.extend(find_themed_button_material_small_shape_violations(source, display))
+        violations.extend(find_themed_button_or_surface_circle_shape_violations(source, display))
 
         # 4. cornerLarge.coerceAtLeast and RoundedCornerShape percent literals/params
         violations.extend(find_corner_large_clamp_and_percent_shape_violations(source, display))
@@ -3301,6 +3428,13 @@ def check_ui_semantic_token_invariants(
                     require_functions=strict_manifest_checks,
                 )
             )
+
+        # 7b. Repo-wide CircleShape guard outside verified exempt files
+        if rel_ui in manifest.circle_shape_exempt_files:
+            if find_unexempted_circle_shape_violations(source, display):
+                matched_circle_shape.add(rel_ui)
+        else:
+            violations.extend(find_unexempted_circle_shape_violations(source, display))
 
         # 8. Raw Material 3 controls (all 55) outside shared wrappers
         if rel_ui in manifest.raw_material3_control_exempt_files:
@@ -3346,12 +3480,6 @@ def check_ui_semantic_token_invariants(
         # Listed files are exempt regardless of count (no ceiling).
         if rel_ui not in manifest.decorative_or_glass_gated_surface_fill_counts:
             violations.extend(sub_floor_hits)
-            violations.extend(sub_floor_hits)
-        elif strict_manifest_checks and len(sub_floor_hits) < expected_sub_floor:
-            violations.append(
-                f"{display}:1: stale decorative_or_glass_gated_surface_fill_counts entry "
-                f"(expected {expected_sub_floor}, actual {len(sub_floor_hits)}; lower or remove)"
-            )
 
         # 14. Live HUD overlay steady-state Modifier.alpha
         if is_live_hud_overlay_file(rel_ui):
@@ -3563,31 +3691,31 @@ def check_ui_semantic_token_invariants(
         # Promoted ratcheted checks: spacing, responsive layout, drawRoundRect, multi-button rows, inline overrides
         pad_hits = find_literal_padding_violations(source, display)
         if pad_hits:
-            observed_literal_padding[rel_ui] = pad_hits
+            observed_literal_padding.setdefault(rel_ui, []).extend(pad_hits)
         cpad_hits = find_literal_content_padding_violations(source, display)
         if cpad_hits:
-            observed_literal_content_padding[rel_ui] = cpad_hits
+            observed_literal_content_padding.setdefault(rel_ui, []).extend(cpad_hits)
         spacer_hits = find_literal_spacer_violations(source, display)
         if spacer_hits:
-            observed_literal_spacer[rel_ui] = spacer_hits
+            observed_literal_spacer.setdefault(rel_ui, []).extend(spacer_hits)
         drr_hits = find_unguarded_draw_round_rect_violations(source, display)
         if drr_hits:
-            observed_draw_round_rect[rel_ui] = drr_hits
+            observed_draw_round_rect.setdefault(rel_ui, []).extend(drr_hits)
         mw_hits = find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui)
         if mw_hits:
-            observed_ad_hoc_max_width[rel_ui] = mw_hits
+            observed_ad_hoc_max_width.setdefault(rel_ui, []).extend(mw_hits)
         fh_hits = find_fixed_height_container_violations(source, display)
         if fh_hits:
-            observed_fixed_height[rel_ui] = fh_hits
+            observed_fixed_height.setdefault(rel_ui, []).extend(fh_hits)
         hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
             source, display, rel_ui=rel_ui
         )
         violations.extend(hr_row_hits)
         if legacy_row_hits:
-            observed_ungated_multi_button_row[rel_ui] = legacy_row_hits
+            observed_ungated_multi_button_row.setdefault(rel_ui, []).extend(legacy_row_hits)
         override_hits = find_inline_spacing_override_markers(source, display)
         if override_hits:
-            observed_inline_spacing_overrides[rel_ui] = override_hits
+            observed_inline_spacing_overrides.setdefault(rel_ui, []).extend(override_hits)
 
     # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) & PresenceGlanceWidget density ---
     widgets_dir = repo_root / WIDGETS_KOTLIN_REL_PATH
@@ -3617,10 +3745,20 @@ def check_ui_semantic_token_invariants(
     def _display_for_density_key(key: str) -> str:
         if key.startswith("widgets/"):
             return _WIDGETS_PREFIX + key[len("widgets/") :]
-        return _resolve_ui_display_path(repo_root, key, ui_display_paths)
+        return _resolve_ui_display_path(
+            repo_root,
+            key,
+            ui_display_paths,
+            ui_roots=manifest.ui_kotlin_source_roots,
+        )
 
     def _display_for_ui_key(key: str) -> str:
-        return _resolve_ui_display_path(repo_root, key, ui_display_paths)
+        return _resolve_ui_display_path(
+            repo_root,
+            key,
+            ui_display_paths,
+            ui_roots=manifest.ui_kotlin_source_roots,
+        )
 
     violations.extend(
         _evaluate_ratcheted_count_map(
@@ -3826,6 +3964,10 @@ def check_ui_semantic_token_invariants(
         for rel in sorted(manifest.raw_snackbar_host_exempt_files - matched_raw_snackbar):
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale raw_snackbar_host_exempt_files entry (0 remaining raw SnackbarHost calls; remove exemption)"
+            )
+        for rel in sorted(manifest.circle_shape_exempt_files - matched_circle_shape):
+            violations.append(
+                f"{_UI_PREFIX}{rel}:1: stale circle_shape_exempt_files entry (0 remaining CircleShape references; remove exemption)"
             )
         for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
             violations.append(

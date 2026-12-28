@@ -163,6 +163,7 @@ class GlesUniformBuffers {
         lightPosRange: FloatArray,
         lightColorInt: FloatArray,
         waterClipZ: Float = NO_WATER_CLIP_Z,
+        suppressUnderwaterCamFog: Boolean = false,
     ) {
         if (frameUbo == 0) return
         packFrameArray(
@@ -186,6 +187,7 @@ class GlesUniformBuffers {
             lightPosRange = lightPosRange,
             lightColorInt = lightColorInt,
             waterClipZ = waterClipZ,
+            suppressUnderwaterCamFog = suppressUnderwaterCamFog,
         )
 
         frameFloatBuf.clear()
@@ -261,6 +263,17 @@ class GlesUniformBuffers {
             return if (rem == 0) sizeBytes else sizeBytes + (safeAlignment - rem)
         }
 
+        /**
+         * Returns true when a reflection or mirror pass places its mirrored camera at or below
+         * [waterHeight] while the real viewer camera is strictly above [waterHeight], so world
+         * shaders should suppress underwater camera fog even though `uCameraPos` stays mirrored.
+         */
+        fun shouldSuppressUnderwaterCameraFog(
+            viewerCameraZ: Float,
+            passCameraZ: Float,
+            waterHeight: Float,
+        ): Boolean = viewerCameraZ > waterHeight && passCameraZ <= waterHeight
+
         fun packFrameArray(
             out: FloatArray,
             viewProj: FloatArray,
@@ -282,6 +295,7 @@ class GlesUniformBuffers {
             lightPosRange: FloatArray,
             lightColorInt: FloatArray,
             waterClipZ: Float = NO_WATER_CLIP_Z,
+            suppressUnderwaterCamFog: Boolean = false,
         ) {
             viewProj.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = 16)
             out[16] = fogColor[0]
@@ -311,7 +325,7 @@ class GlesUniformBuffers {
             out[40] = lightColor[0]
             out[41] = lightColor[1]
             out[42] = lightColor[2]
-            out[43] = 0f
+            out[43] = if (suppressUnderwaterCamFog) 1f else 0f
             out[44] = ambientColor[0]
             out[45] = ambientColor[1]
             out[46] = ambientColor[2]

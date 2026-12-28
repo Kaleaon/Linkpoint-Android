@@ -371,7 +371,7 @@ fun CyberpunkTelemetryHeaderRule(
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
-    val highContrast = LocalLinkpointLook.current.highContrast
+    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
     val tactical = cyberpunkTacticalColors(
         colorScheme = cs,
         accentColor = accentColor,
@@ -756,47 +756,6 @@ internal fun Modifier.chromeSurfaceFrame(
 }
 
 /**
- * Applies tactical chrome surface framing for [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] and
- * [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS], resolving WCAG 2.2 AA contrast-safe border and
- * accent colors against [containerColor]. Returns `this` unchanged for non-tactical layout packs.
- */
-internal fun Modifier.themedChromeSurfaceFrame(
-    pack: LayoutPack,
-    colorScheme: ColorScheme,
-    containerColor: Color,
-    accentColor: Color = colorScheme.primary,
-    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
-    strokeWidth: Dp = 1.5.dp,
-    showChevronNotches: Boolean = true,
-    showTopEdgeTicks: Boolean = showChevronNotches,
-    topSurfaceColor: Color? = null,
-    cyberpunkCutSize: Dp = 8.dp,
-    highContrast: Boolean = false,
-): Modifier = when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
-    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
-    SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
-    -> chromeSurfaceFrame(
-        pack = pack,
-        colorScheme = colorScheme,
-        containerColor = containerColor,
-        accentColor = accentColor,
-        chamferSize = chamferSize,
-        strokeWidth = strokeWidth,
-        showChevronNotches = showChevronNotches,
-        showTopEdgeTicks = showTopEdgeTicks,
-        topSurfaceColor = topSurfaceColor,
-        cyberpunkCutSize = cyberpunkCutSize,
-        includeCyberpunkCornerTicks = true,
-        highContrast = highContrast,
-    )
-
-    SurfaceCornerFrame.NONE,
-    SurfaceCornerFrame.PIP_BOY_BRACKETS,
-    SurfaceCornerFrame.ART_DECO_STEPPED_FRAME,
-    -> this
-}
-
-/**
  * Composable entry point for [chromeSurfaceFrame] that resolves [ArtDecoMetallicStyle] via
  * [rememberChromeArtDecoMetallicStyle] (honoring metallic tokens, reduced-motion, and
  * high-contrast accessibility state) when [pack] uses [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
@@ -846,89 +805,6 @@ internal fun Modifier.rememberChromeSurfaceFrame(
         includeCyberpunkCornerTicks = includeCyberpunkCornerTicks,
         artDecoDrawOuterPerimeter = artDecoDrawOuterPerimeter,
         highContrast = highContrast,
-    )
-}
-
-/**
- * Resolved Stargate Command tactical framing, divider color, and outer `Surface` border policy
- * for persistent bars and transient snackbars.
- */
-@Immutable
-internal data class StargateChromeFramingSpec(
-    val isStargateFrame: Boolean,
-    val surfaceBorder: BorderStroke?,
-    val tacticalColors: StargateTacticalColors?,
-    val chamferSize: Dp,
-    val strokeWidth: Dp,
-    val showChevronNotches: Boolean,
-)
-
-/**
- * Resolves Stargate Command framing, WCAG 2.2 AA contrast-verified tactical colors, and outer
- * `Surface` border suppression for persistent bars (`ParcelAudioBar`, `ChatComposer`) and
- * transient snackbars (`LinkpointSnackbarHost`) against the actual [containerColor].
- *
- * Non-Stargate layout packs leave [surfaceBorder] untouched (via [resolveChromeSurfaceBorder]
- * with `glassEnabled = false`) and return `isStargateFrame = false`.
- */
-internal fun resolveStargateChromeFramingSpec(
-    pack: LayoutPack,
-    colorScheme: ColorScheme,
-    containerColor: Color,
-    border: BorderStroke? = null,
-    accentColor: Color = colorScheme.primary,
-    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
-    strokeWidth: Dp = 1.5.dp,
-    showChevronNotches: Boolean = true,
-    highContrast: Boolean = false,
-): StargateChromeFramingSpec {
-    val spec = resolveChromeSurfaceFramingSpec(
-        pack = pack,
-        colorScheme = colorScheme,
-        containerColor = containerColor,
-        border = border,
-        accentColor = accentColor,
-        chamferSize = chamferSize,
-        strokeWidth = strokeWidth,
-        showChevronNotches = showChevronNotches,
-        highContrast = highContrast,
-    )
-    return StargateChromeFramingSpec(
-        isStargateFrame = spec.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
-        surfaceBorder = spec.surfaceBorder,
-        tacticalColors = spec.stargateTacticalColors,
-        chamferSize = spec.chamferSize,
-        strokeWidth = spec.strokeWidth,
-        showChevronNotches = spec.showChevronNotches,
-    )
-}
-
-/**
- * Applies [stargateTacticalFrameForSurface] when [pack] uses [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME],
- * resolving WCAG 2.2 AA contrast-safe border and chevron colors against [containerColor].
- * Returns `this` unchanged for all non-Stargate layout packs.
- */
-internal fun Modifier.stargateChromeSurfaceFrame(
-    pack: LayoutPack,
-    colorScheme: ColorScheme,
-    containerColor: Color,
-    accentColor: Color = colorScheme.primary,
-    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
-    strokeWidth: Dp = 1.5.dp,
-    showChevronNotches: Boolean = true,
-    topSurfaceColor: Color? = null,
-): Modifier {
-    if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
-        return this
-    }
-    return stargateTacticalFrameForSurface(
-        accentColor = accentColor,
-        containerColor = containerColor,
-        colorScheme = colorScheme,
-        chamferSize = chamferSize,
-        strokeWidth = strokeWidth,
-        showChevronNotches = showChevronNotches,
-        topSurfaceColor = topSurfaceColor,
     )
 }
 
@@ -1273,9 +1149,78 @@ internal fun resolvePipBoyTelemetryCardBorderColor(
 }
 
 /**
+ * WCAG 2.2 AA contrast-verified border and corner-tick color pair for Cyberpunk
+ * [ThemedTelemetryCard] containers.
+ */
+@Immutable
+internal data class CyberpunkTelemetryCardColors(
+    val border: Color,
+    val tick: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 contrast-verified Cyberpunk border and corner-tick colors (`>= 3.0:1`
+ * standard, `>= 4.5:1` High Contrast) for [ThemedTelemetryCard], compositing translucent
+ * [containerColor] fills over the opaque backing surface and clamping both colors against
+ * the composited container surface and backing surface.
+ */
+internal fun resolveCyberpunkTelemetryCardColors(
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    backdropColor: Color = colorScheme.surface,
+    accentColor: Color = colorScheme.primary,
+    borderColor: Color? = null,
+    highContrast: Boolean,
+): CyberpunkTelemetryCardColors {
+    val fallbackSurface = colorScheme.surface.copy(alpha = 1f)
+    val backingSurface = when {
+        backdropColor == Color.Unspecified ||
+            backdropColor == Color.Transparent ||
+            backdropColor.alpha <= 0f -> fallbackSurface
+
+        backdropColor.alpha < 1f -> ColorContrast.compositeOver(backdropColor, fallbackSurface)
+
+        else -> backdropColor.copy(alpha = 1f)
+    }
+    val effectiveBg = when {
+        containerColor == Color.Unspecified ||
+            containerColor == Color.Transparent ||
+            containerColor.alpha <= 0f -> backingSurface
+
+        containerColor.alpha < 1f -> ColorContrast.compositeOver(containerColor, backingSurface)
+
+        else -> containerColor.copy(alpha = 1f)
+    }
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val tactical = cyberpunkTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = effectiveBg,
+        highContrast = highContrast,
+    )
+    val resolvedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = borderColor ?: tactical.border,
+        bg1 = effectiveBg,
+        bg2 = backingSurface,
+        minRatio = chromeFloor,
+    )
+    val resolvedTick = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = borderColor ?: tactical.tick,
+        bg1 = effectiveBg,
+        bg2 = backingSurface,
+        minRatio = chromeFloor,
+    )
+    return CyberpunkTelemetryCardColors(
+        border = resolvedBorder,
+        tick = resolvedTick,
+    )
+}
+
+/**
  * Shared telemetry card container that resolves [LocalLinkpointLook] shapes (`cardShape` or
- * `badgeShape`), applies [LocalLinkpointLayout.current.borderWidth], and adds CRT phosphor
- * corner-bracket framing when `pack.navChrome == NavChrome.PIP_BOY`.
+ * `badgeShape`), applies [LocalLinkpointLayout.current.borderWidth], adds CRT phosphor
+ * corner-bracket framing when `pack.navChrome == NavChrome.PIP_BOY`, and adds contrast-verified
+ * wireframe border and corner ticks when `pack.navChrome == NavChrome.CYBERPUNK`.
  */
 @Composable
 fun ThemedTelemetryCard(
@@ -1293,6 +1238,8 @@ fun ThemedTelemetryCard(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
+    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val highContrast = rememberHighContrastEnabled()
     val shape = if (useBadgeShape) look.badgeShape else look.cardShape
     val resolvedBorderWidth = pack.borderWidth.coerceAtLeast(1.dp)
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
@@ -1310,11 +1257,29 @@ fun ThemedTelemetryCard(
         null
     }
 
+    val cyberpunkCardColors = if (isCyberpunk) {
+        resolveCyberpunkTelemetryCardColors(
+            colorScheme = cs,
+            containerColor = containerColor,
+            backdropColor = backdropColor,
+            accentColor = accentColor,
+            borderColor = borderColor,
+            highContrast = highContrast || look.highContrast,
+        )
+    } else {
+        null
+    }
+
     val resolvedBorder = when {
-        !showBorder && !isPipBoy -> null
+        !showBorder && !isPipBoy && !isCyberpunk -> null
 
         pipBoyBorderColor != null -> look.borderStroke(
             color = pipBoyBorderColor,
+            width = resolvedBorderWidth,
+        )
+
+        cyberpunkCardColors != null -> look.borderStroke(
+            color = cyberpunkCardColors.border,
             width = resolvedBorderWidth,
         )
 
@@ -1324,14 +1289,21 @@ fun ThemedTelemetryCard(
         )
     }
 
-    val surfaceModifier = if (pipBoyBorderColor != null) {
-        modifier.pipBoyCornerBrackets(
+    val surfaceModifier = when {
+        pipBoyBorderColor != null -> modifier.pipBoyCornerBrackets(
             color = pipBoyBorderColor,
             armLength = 6.dp,
             strokeWidth = resolvedBorderWidth,
         )
-    } else {
-        modifier
+
+        cyberpunkCardColors != null -> modifier.cyberpunkCornerTicks(
+            color = cyberpunkCardColors.tick,
+            cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
+            armLength = 6.dp,
+            strokeWidth = resolvedBorderWidth,
+        )
+
+        else -> modifier
     }
 
     ThemedSurface(

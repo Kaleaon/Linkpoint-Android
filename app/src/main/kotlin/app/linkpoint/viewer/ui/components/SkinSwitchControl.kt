@@ -44,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -71,6 +72,7 @@ fun SkinSwitchIndicator(
     SkinSwitchIndicatorContent(
         checked = checked,
         enabled = enabled,
+        pressed = pressed,
         modifier = modifier.themedInteractiveStateOverlay(
             tokens = stateTokens,
             shape = resolved.controlTrackShape,
@@ -79,6 +81,7 @@ fun SkinSwitchIndicator(
             pressed = pressed,
             dragged = dragged,
             borderWidth = resolved.controlBorderWidth,
+            drawBorder = resolved.shouldDrawInteractiveBorder(),
         ),
         stateTokens = stateTokens,
     )
@@ -100,6 +103,7 @@ internal fun resolveTerminalSwitchForegroundColor(
 private fun SkinSwitchIndicatorContent(
     checked: Boolean,
     enabled: Boolean,
+    pressed: Boolean,
     modifier: Modifier,
     stateTokens: ThemedControlStateTokens,
 ) {
@@ -196,16 +200,20 @@ private fun SkinSwitchIndicatorContent(
         SwitchControlStyle.LCARS_PILL -> {
             // LCARS pill ON/OFF toggle matching approved Stitch design
             val pillShape = resolved.controlTrackShape
-            val trackBg = if (checked) cs.primary else cs.surfaceContainerHigh
-            val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, resolved.textFloor)
+            val lcarsSwitchColors = resolveLcarsSwitchColors(
+                look = resolved,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                checked = checked,
+                enabled = enabled,
+            )
             Row(
                 modifier = modifier
                     .testTag("skin_switch_lcars")
-                    .alpha(disabledAlpha)
                     .defaultMinSize(minWidth = 64.dp, minHeight = 28.dp)
                     .clip(pillShape)
-                    .background(trackBg)
-                    .border(resolved.controlBorderWidth, if (checked) cs.primary else cs.outlineVariant, pillShape)
+                    .background(lcarsSwitchColors.trackFill)
+                    .border(resolved.controlBorderWidth, lcarsSwitchColors.border, pillShape)
                     .padding(horizontal = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
@@ -216,7 +224,7 @@ private fun SkinSwitchIndicatorContent(
                         modifier = Modifier.clearAndSetSemantics {},
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = trackFg,
+                        color = lcarsSwitchColors.foreground,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
@@ -225,21 +233,21 @@ private fun SkinSwitchIndicatorContent(
                         modifier = Modifier
                             .size(18.dp)
                             .clip(resolved.controlThumbShape)
-                            .background(trackFg),
+                            .background(lcarsSwitchColors.foreground),
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .size(18.dp)
                             .clip(resolved.controlThumbShape)
-                            .background(trackFg),
+                            .background(lcarsSwitchColors.foreground),
                     )
                     Text(
                         text = stringResource(R.string.shell_skin_switch_off),
                         modifier = Modifier.clearAndSetSemantics {},
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = trackFg,
+                        color = lcarsSwitchColors.foreground,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
@@ -313,7 +321,7 @@ private fun SkinSwitchIndicatorContent(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .bevel3DFrame(
-                        raised = !checked,
+                        raised = !checked && !(enabled && pressed),
                         thickness = retroBevel.thickness,
                         doubleBevel = retroBevel.doubleBevel,
                     )
@@ -503,12 +511,20 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.SKEUOMORPH_GROOVE -> {
             // Tactile rounded switch with top-lit recessed groove and raised circular thumb
+            val highContrast = LocalHighContrastEnabled.current || resolved.highContrast
+            val borderWidth = if (highContrast) {
+                resolved.controlBorderWidth.coerceAtLeast(2.dp)
+            } else {
+                resolved.controlBorderWidth
+            }
             val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
                 surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
+                highContrast = highContrast,
+                enabled = enabled,
             )
             val thumbHighlight = resolveSkeuomorphHighlightColor(
                 isLight = lp.isLight,
@@ -529,8 +545,14 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 50.dp, height = 28.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .background(skeuomorphRecessedWellBrush(recessedLighting))
-                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .then(
+                        if (highContrast) {
+                            Modifier
+                        } else {
+                            Modifier.background(skeuomorphRecessedWellBrush(recessedLighting))
+                        },
+                    )
+                    .border(borderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_skeuomorph"),
             ) {
@@ -539,24 +561,36 @@ private fun SkinSwitchIndicatorContent(
                         .align(Alignment.CenterStart)
                         .offset { IntOffset(thumbOffsetX.roundToPx(), 0) }
                         .size(20.dp)
-                        .shadow(
-                            elevation = if (enabled) 2.5.dp else 0.5.dp,
-                            shape = resolved.controlThumbShape,
-                            ambientColor = cs.scrim,
-                            spotColor = cs.scrim,
-                            clip = false,
+                        .then(
+                            if (highContrast) {
+                                Modifier
+                            } else {
+                                Modifier.shadow(
+                                    elevation = if (enabled) 2.5.dp else 0.5.dp,
+                                    shape = resolved.controlThumbShape,
+                                    ambientColor = cs.scrim,
+                                    spotColor = cs.scrim,
+                                    clip = false,
+                                )
+                            },
                         )
                         .clip(resolved.controlThumbShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    thumbHighlight,
-                                    cs.surfaceContainerHigh,
-                                ),
-                            ),
+                        .then(
+                            if (highContrast) {
+                                Modifier.background(cs.surfaceContainerHigh)
+                            } else {
+                                Modifier.background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            thumbHighlight,
+                                            cs.surfaceContainerHigh,
+                                        ),
+                                    ),
+                                )
+                            },
                         )
                         .border(
-                            1.dp,
+                            borderWidth,
                             resolveSkeuomorphSwitchThumbBorderColor(
                                 look = resolved,
                                 containerColor = cs.surfaceContainerHigh,
