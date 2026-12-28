@@ -1485,7 +1485,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertNotIn("app-test-and-lint", self._jobs)
 
         compile_job = self._jobs["app-compile-debug"]
-        self.assertEqual(compile_job.get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(compile_job.get("needs"), ["detect-changes"])
         self.assertEqual(compile_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
         self.assertEqual(
             compile_job.get("outputs", {}).get("has_build_cache_delta"),
@@ -1552,10 +1552,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(delta_uploads[0]["with"]["retention-days"], 1)
 
         checks_job = self._jobs["app-checks"]
-        self.assertEqual(checks_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
+        self.assertEqual(checks_job.get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(
             checks_job.get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true') }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true') }}",
         )
         checks_steps = checks_job["steps"]
         checks_by_id = {
@@ -1612,7 +1612,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("steps.app-checks.outcome != 'skipped'", str(checks_junit_steps[0].get("if") or ""))
 
         unit_job = self._jobs["app-unit-tests"]
-        self.assertEqual(unit_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
+        self.assertEqual(unit_job.get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(unit_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
         self.assertEqual(unit_job.get("strategy", {}).get("fail-fast"), False)
         self.assertEqual(unit_job.get("strategy", {}).get("matrix", {}).get("shard_index"), [0, 1, 2])
@@ -1642,7 +1642,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("steps.app-unit-tests.outcome != 'skipped'", str(unit_junit_steps[0].get("if") or ""))
 
         roborazzi_job = self._jobs["app-roborazzi"]
-        self.assertEqual(roborazzi_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
+        self.assertEqual(roborazzi_job.get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(roborazzi_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
         roborazzi_steps = roborazzi_job["steps"]
         roborazzi_by_id = {
@@ -1678,7 +1678,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertNotIn("lib-lint-debug", self._jobs)
 
         lint_job = self._jobs["app-lint-debug"]
-        self.assertEqual(lint_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
+        self.assertEqual(lint_job.get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(
             lint_job.get("if"),
             "needs.detect-changes.outputs.app == 'true'",
@@ -4769,9 +4769,11 @@ fi
         self.assertIn("-Plinkpoint.enableSpotless=false", isolation_run)
         self.assertNotIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
 
+        wear_job = self._jobs["wear-test-and-lint"]
+        self.assertEqual(wear_job.get("needs"), ["detect-changes"])
         wear_step = next(
             step
-            for step in self._jobs["wear-test-and-lint"]["steps"]
+            for step in wear_job["steps"]
             if isinstance(step, dict) and step.get("id") == "wear-tests"
         )
         wear_run = str(wear_step.get("run") or "")
@@ -4779,7 +4781,7 @@ fi
         self.assertIn("-Plinkpoint.enableSpotless=false", wear_run)
 
         android_spotless_job = self._jobs["android-spotless"]
-        self.assertEqual(android_spotless_job.get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(android_spotless_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             android_spotless_job.get("if"),
             "needs.detect-changes.outputs.android_spotless == 'true'",
