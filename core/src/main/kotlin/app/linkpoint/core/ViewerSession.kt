@@ -1134,13 +1134,6 @@ class ViewerSession(
     fun navigateObjectMedia(objectId: UUID, faceIndex: Int, url: String, contentType: String? = null) = navigateObjectMediaImpl(objectId, faceIndex, url, contentType)
     fun onMediaLocationChanged(objectId: UUID, faceIndex: Int, newUrl: String, isOwner: Boolean, isGroupMember: Boolean): MediaNavigateResult = onMediaLocationChangedImpl(objectId, faceIndex, newUrl, isOwner, isGroupMember)
 
-    /** The outcome of a plugin-reported navigation (design §6, Phase 5). */
-    sealed interface MediaNavigateResult {
-        data object Allowed : MediaNavigateResult
-        data class BounceBack(val url: String) : MediaNavigateResult
-        data object Failed : MediaNavigateResult
-    }
-
     suspend fun updateObjectMedia(
         localId: Long,
         faceIndices: List<Int>,

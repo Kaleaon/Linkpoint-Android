@@ -1,8 +1,9 @@
 package app.linkpoint.core.inventory
 
+import app.linkpoint.core.liveIoTestDispatcher
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -1508,7 +1509,7 @@ class InventoryRepositoryTest {
 
         val repository = InventoryRepository(ais, udpDataSource)
         val cancelledObserved = AtomicBoolean(false)
-        val job = launch(Dispatchers.Default) {
+        val job = launch(liveIoTestDispatcher()) {
             try {
                 val _ = repository.deleteItems(itemIds = itemIds, maxConcurrency = maxConcurrency)
             } catch (e: CancellationException) {
@@ -2343,7 +2344,7 @@ class InventoryRepositoryTest {
 
         val repo = InventoryRepository(ais, udpDataSource)
         val cancelledObserved = AtomicBoolean(false)
-        val job = launch(Dispatchers.Default) {
+        val job = launch(liveIoTestDispatcher()) {
             try {
                 val _ = repo.updateItemsPropertiesWithVersions(updates, maxConcurrency = maxConcurrency)
             } catch (e: CancellationException) {

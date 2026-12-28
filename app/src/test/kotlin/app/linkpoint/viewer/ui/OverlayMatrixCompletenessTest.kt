@@ -556,7 +556,7 @@ class OverlayMatrixCompletenessTest {
                 "Inline SLURL QR share sheet helper scoped to MapScreen.",
             "OfflineBuildStudioScreen.kt#OfflineBuildStudioScreen" to
                 "Screen root composable with inline studio ThemedDialog; covered via screen matrix.",
-            "OfflineBuildStudioScreen.kt#OfflineColladaExportDialog" to
+            "OfflineColladaExportDialog.kt#OfflineColladaExportDialog" to
                 "Private inline COLLADA export dialog helper scoped to OfflineBuildStudioScreen.",
             "OfflineInventoryTab.kt#OfflineNotecardReaderSheet" to
                 "Private inline offline notecard reader sheet helper scoped to OfflineInventoryTab.",
@@ -570,12 +570,12 @@ class OverlayMatrixCompletenessTest {
                 "Private generic inline option-picker ThemedDialog helper scoped to PersonaStudioSheet.",
             "RoutinesAndRulesScreen.kt#RoutinesAndRulesDialog" to
                 "Dialog wrapper around RoutinesAndRulesScreen content; covered via screen matrix.",
-            "RoutinesAndRulesScreen.kt#RoutineBuilderSheet" to
+            "RoutineBuilderUi.kt#RoutineBuilderSheet" to
                 "Private inline routine builder sheet helper scoped to RoutinesAndRulesScreen.",
             "RoutinesAndRulesScreen.kt#AutomationRuleEditorSheet" to
                 "Private inline automation rule editor sheet helper scoped to RoutinesAndRulesScreen.",
-            "RoutinesAndRulesScreen.kt#RoutineNfcWriteDialog" to
-                "Private inline NFC write confirmation dialog helper scoped to RoutinesAndRulesScreen.",
+            "RoutineNfcWriteDialog.kt#RoutineNfcWriteDialog" to
+                "NFC write confirmation dialog in RoutineNfcWriteDialog.kt.",
             "SoundScreen.kt#BookmarkEditDialog" to
                 "Private inline stream bookmark edit dialog helper scoped to SoundScreen.",
             "SoundScreen.kt#ParcelVideoPlayerDialog" to

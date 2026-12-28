@@ -33,7 +33,6 @@ import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.core.terrain.TerrainDecoder
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -2009,8 +2008,8 @@ class LocalGridServerTest {
         }
 
         val (steadyDist, burstDist) = coroutineScope {
-            val steady = async(Dispatchers.IO) { measureDisplacement(burstPackets = false) }
-            val burst = async(Dispatchers.IO) { measureDisplacement(burstPackets = true) }
+            val steady = async(liveIoTestDispatcher()) { measureDisplacement(burstPackets = false) }
+            val burst = async(liveIoTestDispatcher()) { measureDisplacement(burstPackets = true) }
             steady.await() to burst.await()
         }
         assertTrue("Steady 10 Hz walk should move ~1.6m in 0.5s, got $steadyDist", steadyDist in 0.8f..2.6f)
@@ -2216,7 +2215,7 @@ class LocalGridServerTest {
     fun viewerSessionSitOnObjectAndStandUpAgainstLocalGrid(): Unit = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-sit-obj").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
@@ -2257,7 +2256,7 @@ class LocalGridServerTest {
     fun viewerSessionRejectsUnknownAndNullSitTargetsAgainstLocalGrid() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-sit-reject").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val notices = session.notices.recordIn(scope)
@@ -2301,7 +2300,7 @@ class LocalGridServerTest {
     fun viewerSessionGroundSitPersistsPastGraceAndClearsOnStandUpOrPrimSit(): Unit = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-sit-ground").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val session = ViewerSession(
             http,
@@ -2371,7 +2370,7 @@ class LocalGridServerTest {
     fun joiningVisitorReceivesExistingGroundSitAnimation(): Unit = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-sit-visitor").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val sitter = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val joiner = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
@@ -3525,7 +3524,7 @@ class LocalGridServerTest {
     fun viewerSessionSitsOnImportedOarPrimAndRejectsReplacedStarterPrim(): Unit = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-oar-sit").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val notices = session.notices.recordIn(scope)
@@ -4281,7 +4280,7 @@ class LocalGridServerTest {
     fun viewerSessionLocalAndHomeTeleportsCompleteWithoutTimeout(): Unit = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-session-tp").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
@@ -4816,7 +4815,7 @@ class LocalGridServerTest {
     fun spawnAndVisitorReceiveInitialStandAnimation(): Unit = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-spawn-stand").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val first = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val second = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
@@ -4856,7 +4855,7 @@ class LocalGridServerTest {
     fun locomotionTransitionsEmitAnimationsAndReconcileViewerSessionPosture(): Unit = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-locomotion-anims").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
@@ -9034,7 +9033,7 @@ class LocalGridServerTest {
     fun lowAltitudeLocalGridFlightWithOverriddenAnimationsRemainsFlying(): Unit = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-low-alt-ao-fly").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val clockOffsetMs = java.util.concurrent.atomic.AtomicLong(0L)
         val session = ViewerSession(
