@@ -285,7 +285,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             )
         }
         frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-        syncLights(dt, shouldSyncNow, regionHandleForFrame)
+        syncLights(dt, shouldSyncNow, regionHandleForFrame, now)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
             val maxTerrainChunksPerFrame = FilamentTerrainChunkController.resolveMaxChunksPerFrame(

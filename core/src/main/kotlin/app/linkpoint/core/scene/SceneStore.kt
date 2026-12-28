@@ -1736,6 +1736,23 @@ class SceneStore(
         }
     }
 
+    /**
+     * True when [o] or any ancestor in its parent chain (up to 8 hops) has active local kinematics
+     * (linear velocity/acceleration or angular velocity) or an unsettled motion-correction error.
+     */
+    fun hasActiveWorldKinematics(o: SimObject): Boolean {
+        var cur = o
+        var depth = 0
+        while (true) {
+            if (hasActiveLocalKinematics(cur) || motionStates[cur.localId]?.hasError == true) {
+                return true
+            }
+            if (cur.parentId == 0L) return false
+            cur = objects[cur.parentId] ?: return false
+            if (++depth > 8) return false
+        }
+    }
+
     private fun hasActiveLocalLinearKinematics(o: SimObject): Boolean = o.parentId == 0L && (
         o.velocity.dot(o.velocity) > KINEMATICS_EPS_SQ ||
             o.acceleration.dot(o.acceleration) > KINEMATICS_EPS_SQ
