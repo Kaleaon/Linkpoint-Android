@@ -761,7 +761,9 @@ internal fun InventoryActionBottomSheet(
                                     headlineContent = {
                                         Text(
                                             text = stringResource(R.string.social_info_detach),
-                                            color = if (!canMutateOutfit) LocalContentColor.current else if (isAttachedItem) {
+                                            color = if (!canMutateOutfit) {
+                                                LocalContentColor.current
+                                            } else if (isAttachedItem) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurface
@@ -774,7 +776,9 @@ internal fun InventoryActionBottomSheet(
                                         Icon(
                                             LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
-                                            tint = if (!canMutateOutfit) LocalContentColor.current else if (isAttachedItem) {
+                                            tint = if (!canMutateOutfit) {
+                                                LocalContentColor.current
+                                            } else if (isAttachedItem) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -959,7 +963,9 @@ internal fun InventoryActionBottomSheet(
                                         Icon(
                                             LinkpointIcons.Avatar.Outfit,
                                             contentDescription = null,
-                                            tint = if (!canMutateOutfit) LocalContentColor.current else if (wt != null && wt.allowsMultipleLayers) {
+                                            tint = if (!canMutateOutfit) {
+                                                LocalContentColor.current
+                                            } else if (wt != null && wt.allowsMultipleLayers) {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             } else {
                                                 MaterialTheme.colorScheme.primary

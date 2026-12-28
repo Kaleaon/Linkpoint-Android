@@ -103,9 +103,8 @@ internal fun ViewerSession.refreshGroupNoticeDigestImpl(throttleMs: Long = UDP_B
     if (_state.value != ConnectionState.CONNECTED || isTearingDown) return false
     val identity = snapshotSessionIdentity() ?: return false
     val generation = groupNoticeDigestConnectionGeneration.get()
-    fun isOriginalConnection(): Boolean =
-        _state.value == ConnectionState.CONNECTED && !isTearingDown && circuit === refreshCircuit &&
-            groupNoticeDigestConnectionGeneration.get() == generation && snapshotSessionIdentity() == identity
+    fun isOriginalConnection(): Boolean = _state.value == ConnectionState.CONNECTED && !isTearingDown && circuit === refreshCircuit &&
+        groupNoticeDigestConnectionGeneration.get() == generation && snapshotSessionIdentity() == identity
     val eligibleGroups = _groups.value.filter { it.acceptNotices }
     if (eligibleGroups.isEmpty()) {
         _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState(
