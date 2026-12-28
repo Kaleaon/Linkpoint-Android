@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
 import app.linkpoint.core.scene.FilamentLightSpec
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.NearbyLight
@@ -11,8 +12,10 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.projectorLod
 import app.linkpoint.core.scene.resolveFilamentLightsInto
 import app.linkpoint.core.scene.resolveSpotProjector
+import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import java.util.UUID
+import kotlin.math.sqrt
 
 /** One scene object light entry collected by [GlesWorldRenderer.syncLights]. */
 internal data class GlesLightSceneEntry(
@@ -61,11 +64,22 @@ internal data class GlesResolvedSpotProjectors(
     val prefetchTextureIds: List<UUID>,
 )
 
+private class ScoredGlesSpotEntry(
+    val score: Float,
+    val distance: Float,
+    val entry: GlesLightSceneEntry,
+)
+
 /**
- * Resolve up to [resolveGlesProjectorBudget] nearest ES 3.0 [SpotProjector]s with resident
+ * Resolve up to [resolveGlesProjectorBudget] highest-priority ES 3.0 [SpotProjector]s with resident
  * projection textures from [entries]. Non-resident candidates within budget are returned in
  * [GlesResolvedSpotProjectors.prefetchTextureIds] and excluded from [GlesResolvedSpotProjectors.activeLocalIds]
  * so they remain in the point-light fallback pool without blanking.
+ *
+ * When [frustumCuller] is provided, spotlight projectors whose influence spheres lie completely
+ * outside the view frustum are discarded before slot or prefetch selection. When [cameraForward]
+ * is provided, frustum-intersecting projectors that do not contain [eye] receive the same bounded
+ * forward-direction weighting as [LocalLightBudgeter].
  */
 internal fun resolveGlesSpotProjectors(
     entries: List<GlesLightSceneEntry>,
@@ -73,6 +87,10 @@ internal fun resolveGlesSpotProjectors(
     effectsBudget: ResolvedEffectsBudget,
     isEs3: Boolean,
     resolveTexture: (UUID) -> GlesProjectorTextureHandle?,
+    frustumCuller: FrustumCuller? = null,
+    cameraForward: Vec3? = null,
+    previousActiveIds: LongArray? = null,
+    previousActiveCount: Int = previousActiveIds?.size ?: 0,
 ): GlesResolvedSpotProjectors {
     val maxProjectors = resolveGlesProjectorBudget(effectsBudget, isEs3)
     if (maxProjectors <= 0) {
@@ -87,28 +105,60 @@ internal fun resolveGlesSpotProjectors(
     val activeProjectorIds = HashSet<Long>(maxProjectors * 2)
     val prefetchTextureIds = ArrayList<UUID>(maxProjectors)
 
-    val spotEntries = ArrayList<Pair<Float, GlesLightSceneEntry>>()
-    for (entry in entries) {
-        if (entry.light.radius <= 0.05f || entry.light.intensity <= 0.01f) continue
-        val image = entry.lightImage ?: continue
-        if (!image.isSpotlight) continue
-        val dist = (entry.position - eye).length()
-        if (dist <= effectsBudget.maxLightRangeMeters) {
-            spotEntries += dist to entry
+    var hasForward = false
+    var fwdX = 0f
+    var fwdY = 0f
+    var fwdZ = 0f
+    if (cameraForward != null) {
+        val lenSq =
+            cameraForward.x * cameraForward.x +
+                cameraForward.y * cameraForward.y +
+                cameraForward.z * cameraForward.z
+        if (lenSq > 1e-12f) {
+            val invLen = 1f / sqrt(lenSq)
+            fwdX = cameraForward.x * invLen
+            fwdY = cameraForward.y * invLen
+            fwdZ = cameraForward.z * invLen
+            hasForward = true
         }
     }
-    spotEntries.sortWith(compareBy<Pair<Float, GlesLightSceneEntry>> { it.first }.thenBy { it.second.localId })
+    val prevCount = if (previousActiveIds != null) minOf(previousActiveCount, previousActiveIds.size) else 0
+
+    val spotEntries = ArrayList<ScoredGlesSpotEntry>()
+    for (entry in entries) {
+        val radius = entry.light.radius
+        if (radius <= 0.05f || entry.light.intensity <= 0.01f) continue
+        val image = entry.lightImage ?: continue
+        if (!image.isSpotlight) continue
+        val dx = entry.position.x - eye.x
+        val dy = entry.position.y - eye.y
+        val dz = entry.position.z - eye.z
+        val distSq = dx * dx + dy * dy + dz * dz
+        val dist = sqrt(distSq)
+        if (dist > effectsBudget.maxLightRangeMeters) continue
+        if (frustumCuller != null && !frustumCuller.intersectsSphere(entry.position.x, entry.position.y, entry.position.z, radius)) continue
+        var score = dist
+        if (hasForward) {
+            score *= LocalLightBudgeter.forwardPenaltyMultiplier(dx, dy, dz, distSq, radius, fwdX, fwdY, fwdZ)
+        }
+        if (prevCount > 0 && LocalLightBudgeter.containsId(previousActiveIds, prevCount, entry.localId)) {
+            score *= LocalLightBudgeter.HYSTERESIS_SCORE_MULTIPLIER
+        }
+        spotEntries += ScoredGlesSpotEntry(score = score, distance = dist, entry = entry)
+    }
+    spotEntries.sortWith(compareBy<ScoredGlesSpotEntry> { it.score }.thenBy { it.entry.localId })
 
     if (spotEntries.isNotEmpty()) {
         val entryById = HashMap<Long, GlesLightSceneEntry>(spotEntries.size * 2)
         val nearby = ArrayList<NearbyLight>(spotEntries.size)
-        for ((dist, entry) in spotEntries) {
+        for (scored in spotEntries) {
+            val entry = scored.entry
             entryById[entry.localId] = entry
             nearby += NearbyLight(
                 localId = entry.localId,
                 position = entry.position,
                 params = entry.light,
-                distance = dist,
+                distance = scored.distance,
                 rotation = entry.rotation,
                 lightImage = entry.lightImage,
             )

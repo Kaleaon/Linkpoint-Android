@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
+import app.linkpoint.viewer.world.gles.computeGlesDrawItemDistSq
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -408,5 +409,205 @@ class RetainedGlesDrawCacheTieringTest {
         assertEquals(10L, cache.transparentResortCount)
         assertEquals(1L, cache.opaqueResortCount)
         assertEquals(10L, cache.distanceResortHits)
+    }
+
+    @Test
+    fun transparentItemsSharingOriginWithDifferentLocalSortCentersResortBackToFrontAsCameraOrbits() {
+        val cache = RetainedGlesDrawCache<String>()
+        // 90-degree rotation around Z (local +X -> world +Y, local +Y -> world -X) translated to (10, 0, 0).
+        val sharedRootMatrix = floatArrayOf(
+            0f, 1f, 0f, 0f,
+            -1f, 0f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            10f, 0f, 0f, 1f,
+        )
+        // Face A: local (+2, 0, 0) -> world (10, +2, 0)
+        // Face B: local (-2, 0, 0) -> world (10, -2, 0)
+        val faceA = GlesDrawItem(
+            localId = 1L,
+            mesh = "face_north",
+            modelMatrix = sharedRootMatrix,
+            textureGlId = 1,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 0.5f,
+            isTransparent = true,
+            localSortCenterX = 2f,
+            localSortCenterY = 0f,
+            localSortCenterZ = 0f,
+            distSq = computeGlesDrawItemDistSq(sharedRootMatrix, 10f, 5f, 0f, localSortCenterX = 2f),
+        )
+        val faceB = GlesDrawItem(
+            localId = 1L,
+            mesh = "face_south",
+            modelMatrix = sharedRootMatrix,
+            textureGlId = 1,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 0.5f,
+            isTransparent = true,
+            localSortCenterX = -2f,
+            localSortCenterY = 0f,
+            localSortCenterZ = 0f,
+            distSq = computeGlesDrawItemDistSq(sharedRootMatrix, 10f, 5f, 0f, localSortCenterX = -2f),
+        )
+
+        // Camera at (10, +5, 0): face_south (10, -2, 0) is 7m away (49), face_north (10, +2, 0) is 3m away (9).
+        val initial =
+            cache.getOrRebuild(1L, true, 10f, 5f, 0f, hasPendingTextures = false) {
+                listOf(faceA, faceB)
+            }
+        assertEquals(listOf("face_south", "face_north"), initial.transparent.map { it.mesh })
+        assertEquals(49f, faceB.distSq, 1e-4f)
+        assertEquals(9f, faceA.distSq, 1e-4f)
+
+        // Orbit camera to (10, -1, 0) (6m travel, within 8m coarse rebuild threshold -> in-place fine re-sort).
+        // Now face_north (10, +2, 0) is 3m away (9), face_south (10, -2, 0) is 1m away (1).
+        val afterOrbit =
+            cache.getOrRebuild(1L, true, 10f, -1f, 0f, hasPendingTextures = false) {
+                error("Orbiting within coarse threshold must re-sort in place without rebuilding")
+            }
+        assertSame(initial, afterOrbit)
+        assertEquals(listOf("face_north", "face_south"), afterOrbit.transparent.map { it.mesh })
+        assertEquals(9f, faceA.distSq, 1e-4f)
+        assertEquals(1f, faceB.distSq, 1e-4f)
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(1L, cache.transparentResortCount)
+    }
+
+    @Test
+    fun transparentItemsSharingOriginWithDynamicLocalSortCenterResortOnOrbitAndInPlaceMutation() {
+        val cache = RetainedGlesDrawCache<String>()
+        val avatarRootMatrix = translationMatrix(x = 0f, y = 0f, z = 0f)
+        val hairCenter = floatArrayOf(0f, -0.5f, 1.6f)
+        val lashesCenter = floatArrayOf(0f, 0.5f, 1.6f)
+
+        val hair = GlesDrawItem(
+            localId = 10L,
+            mesh = "rigged_hair",
+            modelMatrix = avatarRootMatrix,
+            textureGlId = 1,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 0.5f,
+            isTransparent = true,
+            isRigged = true,
+            dynamicLocalSortCenter = hairCenter,
+            distSq = computeGlesDrawItemDistSq(avatarRootMatrix, 0f, 3f, 1.6f, dynamicLocalSortCenter = hairCenter),
+        )
+        val lashes = GlesDrawItem(
+            localId = 11L,
+            mesh = "rigged_lashes",
+            modelMatrix = avatarRootMatrix,
+            textureGlId = 2,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 0.5f,
+            isTransparent = true,
+            isRigged = true,
+            dynamicLocalSortCenter = lashesCenter,
+            distSq = computeGlesDrawItemDistSq(avatarRootMatrix, 0f, 3f, 1.6f, dynamicLocalSortCenter = lashesCenter),
+        )
+
+        // Camera in front at (0, +3, 1.6): hair (-0.5) is farther (3.5^2=12.25) than lashes (+0.5, 2.5^2=6.25).
+        val initial =
+            cache.getOrRebuild(1L, true, 0f, 3f, 1.6f, hasPendingTextures = false) {
+                listOf(lashes, hair)
+            }
+        assertEquals(listOf("rigged_hair", "rigged_lashes"), initial.transparent.map { it.mesh })
+        assertEquals(12.25f, hair.distSq, 1e-4f)
+        assertEquals(6.25f, lashes.distSq, 1e-4f)
+
+        // Orbit camera behind avatar at (0, -3, 1.6) (6m travel -> in-place re-sort).
+        // Now lashes (+0.5) is farther (3.5^2=12.25) than hair (-0.5, 2.5^2=6.25).
+        val behind =
+            cache.getOrRebuild(1L, true, 0f, -3f, 1.6f, hasPendingTextures = false) {
+                error("Orbiting must re-sort in place")
+            }
+        assertSame(initial, behind)
+        assertEquals(listOf("rigged_lashes", "rigged_hair"), behind.transparent.map { it.mesh })
+
+        // Mutate dynamicLocalSortCenter in place (e.g. avatar head turns) and flag transparent sort dirty.
+        hairCenter[1] = 1.0f
+        lashesCenter[1] = -1.0f
+        cache.invalidateTransparentSort()
+        val afterPoseStep =
+            cache.getOrRebuild(1L, true, 0f, -3f, 1.6f, hasPendingTextures = false) {
+                error("Targeted transparent sort must not rebuild")
+            }
+        assertSame(initial, afterPoseStep)
+        assertEquals(listOf("rigged_hair", "rigged_lashes"), afterPoseStep.transparent.map { it.mesh })
+        assertEquals(16f, hair.distSq, 1e-4f)
+        assertEquals(4f, lashes.distSq, 1e-4f)
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(2L, cache.transparentResortCount)
+    }
+
+    @Test
+    fun zeroLocalSortCentersPreserveModelMatrixTranslationBehavior() {
+        val m = floatArrayOf(
+            2f, 0f, 0f, 0f,
+            0f, 3f, 0f, 0f,
+            0f, 0f, 4f, 0f,
+            3f, 4f, 0f, 1f,
+        )
+        val item = drawItem(1L, "zero_center", x = 3f, y = 4f, z = 0f, isTransparent = true, modelMatrix = m)
+        assertEquals(25f, computeGlesDrawItemDistSq(item, 0f, 0f, 0f), 1e-4f)
+        assertEquals(25f, computeGlesDrawItemDistSq(m, 0f, 0f, 0f), 1e-4f)
+    }
+
+    @Test
+    fun nonFiniteLocalOrDynamicSortCentersAndShortMatrixFallbackSafely() {
+        val m = translationMatrix(x = 3f, y = 4f, z = 0f)
+        val nanStatic = GlesDrawItem(
+            localId = 1L,
+            mesh = "nan_static",
+            modelMatrix = m,
+            textureGlId = 1,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 0.5f,
+            isTransparent = true,
+            localSortCenterX = Float.NaN,
+            localSortCenterY = 1f,
+            localSortCenterZ = 0f,
+        )
+        val infDynamic = GlesDrawItem(
+            localId = 2L,
+            mesh = "inf_dynamic",
+            modelMatrix = translationMatrix(x = 6f, y = 0f, z = 0f),
+            textureGlId = 1,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 0.5f,
+            isTransparent = true,
+            dynamicLocalSortCenter = floatArrayOf(Float.POSITIVE_INFINITY, 0f, 0f),
+        )
+
+        // Both must fall back to modelMatrix[12..14]: 3^2+4^2 = 25, 6^2 = 36.
+        assertEquals(25f, computeGlesDrawItemDistSq(nanStatic, 0f, 0f, 0f), 1e-4f)
+        assertEquals(36f, computeGlesDrawItemDistSq(infDynamic, 0f, 0f, 0f), 1e-4f)
+        assertEquals(0f, computeGlesDrawItemDistSq(FloatArray(4), 1f, 2f, 3f), 1e-4f)
+
+        // Sorting in RetainedGlesDrawCache must never produce NaN or throw.
+        val cache = RetainedGlesDrawCache<String>()
+        val initial =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(nanStatic, infDynamic)
+            }
+        cache.invalidateTransparentSort()
+        val resorted =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                error("Must not rebuild")
+            }
+        assertSame(initial, resorted)
+        assertEquals(listOf("inf_dynamic", "nan_static"), resorted.transparent.map { it.mesh })
+        assertTrue(resorted.transparent.all { it.distSq.isFinite() })
     }
 }

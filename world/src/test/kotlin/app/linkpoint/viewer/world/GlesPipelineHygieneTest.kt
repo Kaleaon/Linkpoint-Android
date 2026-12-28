@@ -6,6 +6,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.Env
@@ -57,7 +58,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.AbstractExecutorService
@@ -72,13 +72,7 @@ import java.util.concurrent.TimeUnit
  * - Sky disc horizon gating on raw d.z > 0.0 and GL state restoration contracts
  */
 class GlesPipelineHygieneTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun baseDrawItem(
         fullbright: Boolean = false,
@@ -585,15 +579,102 @@ class GlesPipelineHygieneTest {
             1e-5f,
         )
 
-        // sunColor must use st.sunDiffuse (warm sun), NOT st.lightDiffuse (cool moon).
+        // sunColor must use st.sunDiffuse (warm sun), NOT st.lightDiffuse (cool moon),
+        // keeping linear values offscreen and tone-mapped sRGB values on direct-to-screen passes.
+        val expectedMappedSun = Env.toneMapSky(nightState.sunDiffuse)
         assertArrayEquals(floatArrayOf(1.0f, 0.88f, 0.65f), offscreen.sunColor, 1e-5f)
+        assertArrayEquals(
+            floatArrayOf(
+                expectedMappedSun[0].toFloat(),
+                expectedMappedSun[1].toFloat(),
+                expectedMappedSun[2].toFloat(),
+            ),
+            direct.sunColor,
+            1e-5f,
+        )
         assertArrayEquals(floatArrayOf(0.15f, 0.20f, 0.38f), offscreen.sceneLightColor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.15f, 0.20f, 0.38f), direct.sceneLightColor, 1e-5f)
+
+        // Negative sunDiffuse channels must clamp to 0.0 before Env.toneMapSky so pow(1 / 2.2) never yields NaN.
+        val negativeSunState =
+            SkyState(
+                sunDirection = nightState.sunDirection,
+                moonDirection = nightState.moonDirection,
+                sunUp = nightState.sunUp,
+                moonUp = nightState.moonUp,
+                lightDirection = nightState.lightDirection,
+                lightDiffuse = nightState.lightDiffuse,
+                sunMoonGlowFactor = nightState.sunMoonGlowFactor,
+                sunDiffuse = doubleArrayOf(-0.25, 0.5, 1.4),
+                sunAmbient = nightState.sunAmbient,
+                moonDiffuse = nightState.moonDiffuse,
+                moonAmbient = nightState.moonAmbient,
+            )
+        val negativeSunSample = EnvSample(baseSample.sky, baseSample.water, negativeSunState, estimated = false)
+        val directNegativeSun = GlesSkyColorPolicy.resolve(negativeSunSample, directToneMap = true)
+        val offscreenNegativeSun = GlesSkyColorPolicy.resolve(negativeSunSample, directToneMap = false)
+        val expectedClampedMappedSun = Env.toneMapSky(doubleArrayOf(0.0, 0.5, 1.4))
+        assertTrue(directNegativeSun.sunColor.all { it.isFinite() })
+        assertArrayEquals(
+            floatArrayOf(
+                expectedClampedMappedSun[0].toFloat(),
+                expectedClampedMappedSun[1].toFloat(),
+                expectedClampedMappedSun[2].toFloat(),
+            ),
+            directNegativeSun.sunColor,
+            1e-5f,
+        )
+        assertArrayEquals(floatArrayOf(-0.25f, 0.5f, 1.4f), offscreenNegativeSun.sunColor, 1e-5f)
 
         // Selection helper picks linear vs tone-mapped without allocating.
         val lin = floatArrayOf(1.5f, 1.2f, 0.9f)
         val mapped = floatArrayOf(0.7f, 0.6f, 0.5f)
         assertSame(lin, GlesSkyColorPolicy.selectHorizonZenith(lin, mapped, directToneMap = false))
         assertSame(mapped, GlesSkyColorPolicy.selectHorizonZenith(lin, mapped, directToneMap = true))
+    }
+
+    @Test
+    fun skyAndWaterSunColorSelectionAvoidsDoubleDecoding() {
+        val baseSample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0)
+        val sunDiffuse = doubleArrayOf(0.85, 0.65, 0.40)
+        val sampleState =
+            SkyState(
+                sunDirection = baseSample.state.sunDirection,
+                moonDirection = baseSample.state.moonDirection,
+                sunUp = baseSample.state.sunUp,
+                moonUp = baseSample.state.moonUp,
+                lightDirection = baseSample.state.lightDirection,
+                lightDiffuse = baseSample.state.lightDiffuse,
+                sunMoonGlowFactor = baseSample.state.sunMoonGlowFactor,
+                sunDiffuse = sunDiffuse,
+                sunAmbient = baseSample.state.sunAmbient,
+                moonDiffuse = baseSample.state.moonDiffuse,
+                moonAmbient = baseSample.state.moonAmbient,
+            )
+        val sample = EnvSample(baseSample.sky, baseSample.water, sampleState, estimated = false)
+
+        val offscreenLinear = GlesSkyColorPolicy.resolve(sample, directToneMap = false).sunColor
+        val directSrgb = GlesSkyColorPolicy.resolve(sample, directToneMap = true).sunColor
+
+        // drawSky (directToneMap = false) and drawWater (linearOutput = true) select linear sun color.
+        assertSame(
+            offscreenLinear,
+            GlesSkyColorPolicy.selectHorizonZenith(offscreenLinear, directSrgb, directToneMap = false),
+        )
+        // drawSky (directToneMap = true) and drawWater (linearOutput = false) select tone-mapped sRGB sun color.
+        assertSame(
+            directSrgb,
+            GlesSkyColorPolicy.selectHorizonZenith(offscreenLinear, directSrgb, directToneMap = true),
+        )
+
+        // In ES3 direct-to-screen water (uLinearOutput < 0.5), the shader applies srgbToLinear(uSunColor).
+        // Uploading tone-mapped sRGB sunColor recovers the exact soft-clipped linear radiance
+        // (1 - exp(-c * 1.2)) instead of double-decoding raw linear channels via pow(c, 2.2).
+        for (i in 0..2) {
+            val decodedFromSrgb = Math.pow(directSrgb[i].toDouble(), 2.2)
+            val expectedLinearAfterToneMap = 1.0 - Math.exp(-sunDiffuse[i] * 1.2)
+            assertEquals(expectedLinearAfterToneMap, decodedFromSrgb, 1e-4)
+        }
     }
 
     @Test
@@ -620,22 +701,22 @@ class GlesPipelineHygieneTest {
 
     @Test
     fun rendererContextRecoveryPerViewCameraAndStateHygieneContractsAreWired() {
-        val rendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val envSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
-        val postSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt")
-        val texSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
+        val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val envSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val postSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val texSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         // Guardrail: camera clip planes must remain unchanged.
         assertTrue(rendererSrc.contains("const val CAMERA_NEAR = 0.1f"))
         assertTrue(rendererSrc.contains("const val CAMERA_FAR = 1000f"))
 
         // Context-loss recovery and per-view camera scratch buffer.
-        assertTrue(rendererSrc.contains("private fun handleContextLost()"))
+        assertTrue(rendererSrc.contains("internal fun handleContextLost()"))
         assertTrue(rendererSrc.contains("GlesEglStatus.CONTEXT_LOST"))
         assertTrue(rendererSrc.contains("glContext.attachWindowSurfaceStatus(holder.surface)"))
         assertTrue(rendererSrc.contains("handleContextLost(holder.surface)"))
         assertTrue(rendererSrc.contains("uniformBuffers.resetAfterContextLoss()"))
-        assertTrue(rendererSrc.contains("private val viewCamPos = FloatArray(3)"))
+        assertTrue(rendererSrc.contains("internal val viewCamPos = FloatArray(3)"))
         assertTrue(rendererSrc.contains("camPos = viewCamPos"))
         assertTrue(rendererSrc.contains("GlesDrawListPlanner.resolveProgramId(item)"))
 
@@ -651,7 +732,7 @@ class GlesPipelineHygieneTest {
     @Test
     fun godRaysUsesAdditiveOneBlendWithPremultipliedShaderAndRestoresState() {
         val postLines =
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt")
+            loadPackage("world", "app.linkpoint.viewer.world.gles")
                 .lines()
         val drawGodRaysLines =
             postLines

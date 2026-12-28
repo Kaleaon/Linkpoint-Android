@@ -6,6 +6,8 @@ import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.awaitStateValue
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
@@ -18,7 +20,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
@@ -258,7 +259,7 @@ class VoiceSessionTest {
         }
     }
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun session(http: FakeHttp, engine: FakeEngine, sc: CoroutineScope) = VoiceChannelSession(
         signaling = VoiceSignaling(http),
@@ -2692,7 +2693,7 @@ class VoiceSessionTest {
 
             val stopHammer = AtomicBoolean(false)
             val errors = CopyOnWriteArrayList<Throwable>()
-            val hammer = launch(Dispatchers.Default) {
+            val hammer = launch(liveIoTestDispatcher()) {
                 var toggle = false
                 while (!stopHammer.get()) {
                     try {
@@ -2736,7 +2737,7 @@ class VoiceSessionTest {
 
             val stopHammer = AtomicBoolean(false)
             val errors = CopyOnWriteArrayList<Throwable>()
-            val hammer = launch(Dispatchers.Default) {
+            val hammer = launch(liveIoTestDispatcher()) {
                 var toggle = false
                 while (!stopHammer.get()) {
                     try {
