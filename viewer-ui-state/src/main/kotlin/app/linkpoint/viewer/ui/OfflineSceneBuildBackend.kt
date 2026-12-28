@@ -457,6 +457,8 @@ class OfflineSceneBuildBackend(
                     rotation = rootWorld.second,
                 )
             }
+            state.setLinkOrderInternal(rootId, 1)
+            var nextChildLinkOrder = 2
             for (childId in memberIds) {
                 if (childId == rootId) continue
                 val childWorld = worldById[childId] ?: continue
@@ -469,6 +471,7 @@ class OfflineSceneBuildBackend(
                         rotation = localRot,
                     )
                 }
+                state.setLinkOrderInternal(childId, nextChildLinkOrder++)
             }
         }
     }
@@ -489,7 +492,18 @@ class OfflineSceneBuildBackend(
             obj.parentId != 0L && obj.localId in closure
         }
         if (toUnlink.isEmpty()) return false
-        val affectedIds = toUnlink.map { it.localId }
+        val unlinkedIds = toUnlink.mapTo(LinkedHashSet(toUnlink.size)) { it.localId }
+        val candidateParentIds = toUnlink.mapTo(LinkedHashSet()) { it.parentId }
+        val parentsToReset = candidateParentIds.filter { parentId ->
+            parentId != 0L &&
+                parentId !in unlinkedIds &&
+                snapshot.none { obj -> obj.parentId == parentId && obj.localId !in unlinkedIds } &&
+                state.linkOrderFor(parentId) > 0
+        }
+        val affectedIds = LinkedHashSet<Long>(toUnlink.size + parentsToReset.size).apply {
+            addAll(unlinkedIds)
+            addAll(parentsToReset)
+        }.toList()
         if (rejectIfAnyLocked(affectedIds, onError)) return false
         val worldById = toUnlink.associate { obj ->
             obj.localId to (scene.worldTransform(obj) ?: (obj.position to obj.rotation))
@@ -497,7 +511,7 @@ class OfflineSceneBuildBackend(
         return state.commitMutation(
             kind = OfflineSceneEditKind.LINK,
             affectedLocalIds = affectedIds,
-            label = "Unlink ${affectedIds.size} prim(s)",
+            label = "Unlink ${toUnlink.size} prim(s)",
         ) {
             for (obj in toUnlink) {
                 val world = worldById[obj.localId] ?: continue
@@ -508,6 +522,10 @@ class OfflineSceneBuildBackend(
                         rotation = world.second,
                     )
                 }
+                state.setLinkOrderInternal(obj.localId, 0)
+            }
+            for (parentId in parentsToReset) {
+                state.setLinkOrderInternal(parentId, 0)
             }
         }
     }
