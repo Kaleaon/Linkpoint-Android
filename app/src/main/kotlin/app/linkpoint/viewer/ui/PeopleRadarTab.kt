@@ -49,6 +49,8 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -694,161 +696,175 @@ internal fun RadarScreenContent(
 
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current
-        Column(Modifier.fillMaxSize()) {
-            if (showSubViewFilterBar) {
-                PeopleSubScreenFilterStrip(
-                    host = host,
-                    screenKey = ScreenSubViewRegistry.SCREEN_RADAR,
-                )
-            }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val availW = maxWidth
-                val availH = maxHeight
-                val useTwoPaneRadar = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)
-                val isCompactHeight = availH < 460.dp || (currentEffectiveFontScale() >= 1.5f && availH < 680.dp)
-                var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
-                val radarTitle = stringResource(R.string.tab_radar)
-                val toggleStateDesc = stringResource(
-                    if (portraitPlotExpanded) R.string.settings_panel_state_expanded else R.string.settings_panel_state_collapsed,
-                )
-                val scopeSize = minOf(availW * 0.32f, availH * 0.22f, 112.dp).coerceAtLeast(72.dp)
-                val chipBelowScope = availW < 280.dp
-                val portraitPlotLayout = !useTwoPaneRadar
-                val plotScopeSize = if (useTwoPaneRadar) 120.dp else scopeSize
-                val plotChipBelowScope = if (useTwoPaneRadar) false else chipBelowScope
-                val portraitCollapseToggle: (@Composable () -> Unit)? = if (useTwoPaneRadar) {
-                    null
-                } else {
-                    {
-                        ThemedIconButton(
-                            onClick = { portraitPlotExpanded = false },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { stateDescription = toggleStateDesc }
-                                .testTag("radar_portrait_plot_toggle"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Nav.ExpandLess,
-                                contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
-                            )
-                        }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val useTwoPaneRadar = windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
+            Column(Modifier.fillMaxSize()) {
+                if (showSubViewFilterBar) {
+                    ResponsiveReadingChromeContainer(
+                        widthPolicy = if (useTwoPaneRadar) {
+                            PanelContentWidthPolicy.FULL_WORKSPACE
+                        } else {
+                            PanelContentWidthPolicy.READING
+                        },
+                    ) {
+                        PeopleSubScreenFilterStrip(
+                            host = host,
+                            screenKey = ScreenSubViewRegistry.SCREEN_RADAR,
+                        )
                     }
                 }
-                val isPortraitList = !useTwoPaneRadar
-                val scrollableListHeader = if (useTwoPaneRadar) availH < 460.dp else isCompactHeight
-                MovableTwoPaneLayout(
-                    primaryContent = { paneMod ->
-                        radarPlot(
-                            paneMod,
-                            portraitPlotLayout,
-                            plotScopeSize,
-                            plotChipBelowScope,
-                            portraitCollapseToggle,
-                        )
-                    },
-                    secondaryContent = { paneMod ->
-                        nearbyList(paneMod, isPortraitList, true, scrollableListHeader)
-                    },
-                    layoutKey = useTwoPaneRadar,
-                ) { movableRadarPlot, movableNearbyList ->
-                    if (useTwoPaneRadar) {
-                        Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
-                            val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
-                            movableRadarPlot(Modifier.width(plotPaneWidth).fillMaxHeight())
-                            ThemedVerticalDivider()
-                            movableNearbyList(Modifier.weight(1f).fillMaxHeight())
-                        }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val availW = maxWidth
+                    val availH = maxHeight
+                    val isCompactHeight = availH < 460.dp || (currentEffectiveFontScale() >= 1.5f && availH < 680.dp)
+                    var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
+                    val radarTitle = stringResource(R.string.tab_radar)
+                    val toggleStateDesc = stringResource(
+                        if (portraitPlotExpanded) R.string.settings_panel_state_expanded else R.string.settings_panel_state_collapsed,
+                    )
+                    val scopeSize = minOf(availW * 0.32f, availH * 0.22f, 112.dp).coerceAtLeast(72.dp)
+                    val chipBelowScope = availW < 280.dp
+                    val portraitPlotLayout = !useTwoPaneRadar
+                    val plotScopeSize = if (useTwoPaneRadar) 120.dp else scopeSize
+                    val plotChipBelowScope = if (useTwoPaneRadar) false else chipBelowScope
+                    val portraitCollapseToggle: (@Composable () -> Unit)? = if (useTwoPaneRadar) {
+                        null
                     } else {
-                        val showPortraitPlot = portraitPlotExpanded
-                        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (showPortraitPlot) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("radar_portrait_plot_container"),
-                                    contentAlignment = Alignment.TopCenter,
-                                ) {
-                                    movableRadarPlot(Modifier.fillMaxWidth())
-                                }
-                            } else if (availH >= 260.dp) {
-                                val collapsedSelfPos = remember(refPos) { floatArrayOf(refPos.x, refPos.y, refPos.z) }
-                                val collapsedNearestAvatar = remember(nearby, collapsedSelfPos) {
-                                    RadarAccessibility.findNearestAvatar(nearby, collapsedSelfPos)
-                                }
-                                val collapsedNearestObject = remember(nearbyObjects) {
-                                    RadarAccessibility.findNearestObject(nearbyObjects)
-                                }
-                                val collapsedNearestDistMeters: Float? = if (isObjectMode) {
-                                    collapsedNearestObject?.distanceMeters
-                                } else {
-                                    collapsedNearestAvatar?.let { av ->
-                                        av.distance?.takeIf { it.isFinite() && it >= 0.0 }?.toFloat()
-                                            ?: hypot((av.x - refPos.x).toDouble(), (av.y - refPos.y).toDouble()).toFloat()
-                                    }
-                                }
-                                val collapsedNearestBandLabel = collapsedNearestDistMeters?.let { dist ->
-                                    when (RadarAccessibility.classifyDistanceBand(dist)) {
-                                        RadarDistanceBand.WHISPER -> stringResource(R.string.radar_band_whisper)
-                                        RadarDistanceBand.CHAT -> stringResource(R.string.radar_band_chat)
-                                        RadarDistanceBand.SHOUT -> stringResource(R.string.radar_band_shout)
-                                        RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
-                                    }
-                                }
-                                val collapsedNearestMeters = collapsedNearestDistMeters?.let {
-                                    RadarAccessibility.saturatingRoundedMeters(it)
-                                }
-                                val collapsedNearestReadoutText = if (collapsedNearestMeters != null && collapsedNearestBandLabel != null) {
-                                    stringResource(
-                                        R.string.radar_nearest_readout,
-                                        collapsedNearestMeters,
-                                        collapsedNearestBandLabel,
-                                    )
-                                } else {
-                                    stringResource(R.string.radar_nearest_none)
-                                }
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.TILE,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp)
-                                        .testTag("radar_portrait_collapsed_bar"),
-                                    shape = MaterialTheme.shapes.small,
-                                    containerColor = cs.surfaceContainer,
-                                    borderColor = cs.outlineVariant,
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = "$radarTitle · $collapsedNearestReadoutText",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                        {
+                            ThemedIconButton(
+                                onClick = { portraitPlotExpanded = false },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .semantics { stateDescription = toggleStateDesc }
+                                    .testTag("radar_portrait_plot_toggle"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Nav.ExpandLess,
+                                    contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
+                                )
+                            }
+                        }
+                    }
+                    val isPortraitList = !useTwoPaneRadar
+                    val scrollableListHeader = if (useTwoPaneRadar) availH < 460.dp else isCompactHeight
+                    MovableTwoPaneLayout(
+                        primaryContent = { paneMod ->
+                            radarPlot(
+                                paneMod,
+                                portraitPlotLayout,
+                                plotScopeSize,
+                                plotChipBelowScope,
+                                portraitCollapseToggle,
+                            )
+                        },
+                        secondaryContent = { paneMod ->
+                            nearbyList(paneMod, isPortraitList, true, scrollableListHeader)
+                        },
+                        layoutKey = useTwoPaneRadar,
+                    ) { movableRadarPlot, movableNearbyList ->
+                        if (useTwoPaneRadar) {
+                            Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
+                                val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
+                                movableRadarPlot(Modifier.width(plotPaneWidth).fillMaxHeight())
+                                ThemedVerticalDivider()
+                                movableNearbyList(Modifier.weight(1f).fillMaxHeight())
+                            }
+                        } else {
+                            val showPortraitPlot = portraitPlotExpanded
+                            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (showPortraitPlot) {
+                                    ResponsiveReadingChromeContainer {
+                                        Box(
                                             modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("radar_nearest_readout"),
-                                        )
-                                        ThemedIconButton(
-                                            onClick = { portraitPlotExpanded = true },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .semantics { stateDescription = toggleStateDesc }
-                                                .testTag("radar_portrait_plot_toggle"),
+                                                .fillMaxWidth()
+                                                .testTag("radar_portrait_plot_container"),
+                                            contentAlignment = Alignment.TopCenter,
                                         ) {
-                                            Icon(
-                                                imageVector = LinkpointIcons.Nav.ExpandMore,
-                                                contentDescription = stringResource(R.string.settings_panel_expand_cd, radarTitle),
-                                            )
+                                            movableRadarPlot(Modifier.fillMaxWidth())
+                                        }
+                                    }
+                                } else if (availH >= 260.dp) {
+                                    val collapsedSelfPos = remember(refPos) { floatArrayOf(refPos.x, refPos.y, refPos.z) }
+                                    val collapsedNearestAvatar = remember(nearby, collapsedSelfPos) {
+                                        RadarAccessibility.findNearestAvatar(nearby, collapsedSelfPos)
+                                    }
+                                    val collapsedNearestObject = remember(nearbyObjects) {
+                                        RadarAccessibility.findNearestObject(nearbyObjects)
+                                    }
+                                    val collapsedNearestDistMeters: Float? = if (isObjectMode) {
+                                        collapsedNearestObject?.distanceMeters
+                                    } else {
+                                        collapsedNearestAvatar?.let { av ->
+                                            av.distance?.takeIf { it.isFinite() && it >= 0.0 }?.toFloat()
+                                                ?: hypot((av.x - refPos.x).toDouble(), (av.y - refPos.y).toDouble()).toFloat()
+                                        }
+                                    }
+                                    val collapsedNearestBandLabel = collapsedNearestDistMeters?.let { dist ->
+                                        when (RadarAccessibility.classifyDistanceBand(dist)) {
+                                            RadarDistanceBand.WHISPER -> stringResource(R.string.radar_band_whisper)
+                                            RadarDistanceBand.CHAT -> stringResource(R.string.radar_band_chat)
+                                            RadarDistanceBand.SHOUT -> stringResource(R.string.radar_band_shout)
+                                            RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
+                                        }
+                                    }
+                                    val collapsedNearestMeters = collapsedNearestDistMeters?.let {
+                                        RadarAccessibility.saturatingRoundedMeters(it)
+                                    }
+                                    val collapsedNearestReadoutText = if (collapsedNearestMeters != null && collapsedNearestBandLabel != null) {
+                                        stringResource(
+                                            R.string.radar_nearest_readout,
+                                            collapsedNearestMeters,
+                                            collapsedNearestBandLabel,
+                                        )
+                                    } else {
+                                        stringResource(R.string.radar_nearest_none)
+                                    }
+                                    ResponsiveReadingChromeContainer {
+                                        ThemedSurface(
+                                            role = ThemedSurfaceRole.TILE,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp)
+                                                .testTag("radar_portrait_collapsed_bar"),
+                                            shape = MaterialTheme.shapes.small,
+                                            containerColor = cs.surfaceContainer,
+                                            borderColor = cs.outlineVariant,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    text = "$radarTitle · $collapsedNearestReadoutText",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = cs.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("radar_nearest_readout"),
+                                                )
+                                                ThemedIconButton(
+                                                    onClick = { portraitPlotExpanded = true },
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .semantics { stateDescription = toggleStateDesc }
+                                                        .testTag("radar_portrait_plot_toggle"),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = LinkpointIcons.Nav.ExpandMore,
+                                                        contentDescription = stringResource(R.string.settings_panel_expand_cd, radarTitle),
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
+                                movableNearbyList(Modifier.weight(1f).fillMaxWidth())
                             }
-                            movableNearbyList(Modifier.weight(1f).fillMaxWidth())
                         }
                     }
                 }
