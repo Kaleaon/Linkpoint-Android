@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
-import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.RenderTarget
