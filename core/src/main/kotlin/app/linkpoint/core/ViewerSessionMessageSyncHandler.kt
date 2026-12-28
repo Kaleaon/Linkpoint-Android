@@ -868,6 +868,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     _selfAnimationSources.value = cleanSources
                 }
                 val activeAnims = m.animations.filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
+                localAnimationTracker.reconcileSimulatorAnimations(activeAnims)
                 if (_selfActiveAnimations.value != activeAnims) {
                     _selfActiveAnimations.value = activeAnims
                 }

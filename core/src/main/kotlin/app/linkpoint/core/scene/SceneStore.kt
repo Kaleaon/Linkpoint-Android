@@ -313,6 +313,17 @@ class SceneStore(
         return out
     }
 
+    /** Direct non-HUD body attachment roots worn by [ownerLocalId]. */
+    internal fun wornBodyAttachmentRoots(ownerLocalId: Long): List<SimObject> {
+        val childIds = childrenByParent[ownerLocalId] ?: return emptyList()
+        val out = ArrayList<SimObject>(8)
+        for (cid in childIds) {
+            val child = objects[cid] ?: continue
+            if (child.attachmentPoint != 0 && !AttachmentPoint.isHud(child.attachmentPoint)) out += child
+        }
+        return out
+    }
+
     /**
      * Returns worn HUD attachment roots whose root or linked child prims currently appear in
      * [AvatarAppearanceState.animationSources] for [avatarFullId]. Non-HUD body attachments and
@@ -345,6 +356,23 @@ class SceneStore(
         }
         return matched.values.toList()
     }
+
+    /**
+     * Classifies active external Animation Overrider sources for [avatarFullId] from paired
+     * [AvatarAppearanceState.animationEntries]: worn HUD attachments, worn non-HUD body
+     * attachments whose decoded [KeyframeAnim] animates [CORE_POSTURE_JOINTS], and server-side
+     * `llSetAnimationOverride` entries (`sourceObjectId == null` or [avatarFullId]) that are
+     * neither built-in nor in [locallyStartedAnimations].
+     */
+    fun activeExternalAoSources(
+        avatarFullId: java.util.UUID?,
+        peekAnimation: (java.util.UUID) -> KeyframeAnim? = { null },
+        locallyStartedAnimations: Set<java.util.UUID> = emptySet(),
+    ): ExternalAoDetectionResult = detectExternalAoSources(
+        avatarFullId = avatarFullId,
+        peekAnimation = peekAnimation,
+        locallyStartedAnimations = locallyStartedAnimations,
+    )
 
     /**
      * An in-world (non-attachment, non-self) animation source currently driving an avatar via

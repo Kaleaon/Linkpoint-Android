@@ -1264,6 +1264,7 @@
     <string name="world_animation_explorer_title">アニメーションエクスプローラー</string>
     <string name="world_animation_explorer_unknown_source">不明なソース</string>
     <string name="world_ao_add_animation_chip">アニメーションを追加</string>
+    <string name="world_ao_body_attachment_fallback">ボディ装着AO</string>
     <string name="world_ao_client_enabled_summary">スクリプト HUD なしで立ち・歩き・走り・飛行・浮遊・座りを上書きします</string>
     <string name="world_ao_client_enabled_title">クライアント側 AO を有効化</string>
     <string name="world_ao_confirm_delete_set_message">永久に「%1$s」アニメーションオーバーライダーセットとそのスロット割り当てを削除します。</string>
@@ -1328,6 +1329,7 @@
     <string name="world_ao_rename_set_title">AOセット名を変更</string>
     <string name="world_ao_section_animation_slots">アニメーションスロット</string>
     <string name="world_ao_section_sets">AO セット</string>
+    <string name="world_ao_server_override_fallback">サーバー側AO</string>
     <string name="world_ao_shuffle_chip">シャッフル</string>
     <string name="world_ao_sit_mode_always">常に上書き</string>
     <string name="world_ao_sit_mode_always_summary">スクリプト家具やポーズボールでも常に AO の座りポーズを再生します</string>
@@ -1336,6 +1338,7 @@
     <string name="world_ao_sit_mode_smart">スマート</string>
     <string name="world_ao_sit_mode_smart_summary">スクリプトのない椅子では AO を再生し、スクリプト家具には譲ります</string>
     <string name="world_ao_stop_preview_anim_cd">%1$s のローカルプレビューを停止</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · ボディAO競合（%3$s）</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD競合（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">マウスルック中は一時停止</string>
     <string name="world_ao_subtitle_no_override">アクティブ · %1$s（オーバーライド未割り当て）</string>
@@ -1343,6 +1346,7 @@
         <item quantity="other">オフ · %1$s（%2$d件のアニメ）</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">家具への着席中は一時停止</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · サーバーAO競合（%3$s）</string>
     <string name="world_ao_subtitle_yielded">%1$s に譲歩中</string>
     <string name="world_ao_subtitle_yielded_furniture">スクリプト家具に譲っています</string>
     <string name="world_ao_subtitle_yielded_furniture_named">%1$s に譲っています</string>
@@ -1350,8 +1354,8 @@
     <string name="world_ao_tab_slots">AOスロット</string>
     <string name="world_ao_transport_idle_format">有効: %1$s</string>
     <string name="world_ao_transport_off">クライアントAO オフ</string>
-    <string name="world_ao_yield_hud_summary">装着中のスクリプト HUD がアバターを動かす際にクライアント AO を一時停止します</string>
-    <string name="world_ao_yield_hud_title">装着中の HUD AO に譲る</string>
+    <string name="world_ao_yield_hud_summary">装着中のHUD、ボディ装着AO、またはサーバー側オーバーライドがアバターを動かす際にクライアントAOを一時停止します</string>
+    <string name="world_ao_yield_hud_title">外部AOに譲る</string>
     <string name="world_area_search_action_clear_beacon">ビーコンを解除</string>
     <string name="world_area_search_action_derez">削除</string>
     <string name="world_area_search_action_deselect">選択解除</string>

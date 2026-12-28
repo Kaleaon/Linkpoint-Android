@@ -1264,6 +1264,7 @@
     <string name="world_animation_explorer_title">动画浏览器</string>
     <string name="world_animation_explorer_unknown_source">未知来源</string>
     <string name="world_ao_add_animation_chip">添加动画</string>
+    <string name="world_ao_body_attachment_fallback">身体附件 AO</string>
     <string name="world_ao_client_enabled_summary">无需脚本 HUD 即可覆盖站立、行走、奔跑、飞行、悬停和坐姿</string>
     <string name="world_ao_client_enabled_title">已启用客户端 AO</string>
     <string name="world_ao_confirm_delete_set_message">永久删除\"%1$s\"动画\"超越器集及其槽分配.</string>
@@ -1328,6 +1329,7 @@
     <string name="world_ao_rename_set_title">重命名 AO 套装</string>
     <string name="world_ao_section_animation_slots">动画槽位</string>
     <string name="world_ao_section_sets">AO 套装</string>
+    <string name="world_ao_server_override_fallback">服务器端 AO</string>
     <string name="world_ao_shuffle_chip">随机</string>
     <string name="world_ao_sit_mode_always">始终</string>
     <string name="world_ao_sit_mode_always_summary">始终播放 AO 坐姿，即使在脚本家具和姿势球上也如此</string>
@@ -1336,6 +1338,7 @@
     <string name="world_ao_sit_mode_smart">智能</string>
     <string name="world_ao_sit_mode_smart_summary">在无脚本座椅上播放 AO 坐姿，在脚本家具上自动让位</string>
     <string name="world_ao_stop_preview_anim_cd">停止本地预览 %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · 身体 AO 冲突（%3$s）</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 冲突（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">鼠标视角中已暂停</string>
     <string name="world_ao_subtitle_no_override">已激活 · %1$s（未分配覆盖）</string>
@@ -1343,6 +1346,7 @@
         <item quantity="other">已关闭 · %1$s（%2$d 个动画）</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">家具坐姿时已暂停</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · 服务器 AO 冲突（%3$s）</string>
     <string name="world_ao_subtitle_yielded">已让位于 %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">已让位于脚本家具</string>
     <string name="world_ao_subtitle_yielded_furniture_named">已让位于 %1$s</string>
@@ -1350,8 +1354,8 @@
     <string name="world_ao_tab_slots">AO 槽位</string>
     <string name="world_ao_transport_idle_format">已启用：%1$s</string>
     <string name="world_ao_transport_off">客户端 AO 已关闭</string>
-    <string name="world_ao_yield_hud_summary">当穿戴的脚本 HUD 驱动化身动画时暂停客户端 AO</string>
-    <string name="world_ao_yield_hud_title">让位于已穿戴的 HUD AO</string>
+    <string name="world_ao_yield_hud_summary">当穿戴的 HUD、身体附件 AO 或服务器端覆盖驱动化身动画时暂停客户端 AO</string>
+    <string name="world_ao_yield_hud_title">让位于外部 AO</string>
     <string name="world_area_search_action_clear_beacon">清除信标</string>
     <string name="world_area_search_action_derez">移除</string>
     <string name="world_area_search_action_deselect">取消选择</string>
