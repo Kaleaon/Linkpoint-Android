@@ -271,11 +271,7 @@ class Materials(
         internal set
 
     /** RLVa 3D depth-buffer vision sphere overlay (precompiled .filamat asset, with runtime compiler fallback). */
-    var rlvaVisionSphere: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled("rlva_vision_sphere")) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, "rlva_vision_sphere", targetApi = targetApi)
-    }
+    var rlvaVisionSphere: Material? = loadOptionalIfEnabled("rlva_vision_sphere", deferOptionalMaterials)
         internal set
 
     /** Dedicated planar mirror material (precompiled from materials/prim_mirror.mat, gated on [RenderTierPolicy.allowPlanarMirrors]). */

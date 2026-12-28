@@ -27,6 +27,20 @@ internal object RlvaVisionSphereMath {
         avatarHeadWorldPos
     }
 
+    /** Resolve the sphere origin in world space and transform it into camera view space in [out]. */
+    fun resolveOriginViewSpace(
+        state: RlvaVisionSphereState,
+        avatarHeadWorldPos: Vec3,
+        cameraPose: CameraPose,
+        out: FloatArray,
+    ) {
+        worldToViewSpace(
+            originWorldPos = resolveOriginWorldPos(state, avatarHeadWorldPos, cameraPose),
+            cameraPose = cameraPose,
+            out = out,
+        )
+    }
+
     /**
      * Transform [originWorldPos] into OpenGL right-handed camera view space (`+X` right,
      * `+Y` up, `-Z` forward) for the active [cameraPose], writing `(x, y, z)` into [out]

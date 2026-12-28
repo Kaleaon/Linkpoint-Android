@@ -675,13 +675,9 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             } else {
                 null
             }
-            val sphereOriginWorld = RlvaVisionSphereMath.resolveOriginWorldPos(
+            RlvaVisionSphereMath.resolveOriginViewSpace(
                 state = activeVisionSphere,
                 avatarHeadWorldPos = lastAvatarHeadPos,
-                cameraPose = lastCameraPose,
-            )
-            RlvaVisionSphereMath.worldToViewSpace(
-                originWorldPos = sphereOriginWorld,
                 cameraPose = lastCameraPose,
                 out = visionSphereOriginViewScratch,
             )
