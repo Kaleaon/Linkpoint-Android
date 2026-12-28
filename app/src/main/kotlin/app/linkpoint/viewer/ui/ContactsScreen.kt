@@ -192,7 +192,8 @@ internal fun ContactsScreen(
     val snack = hostSnack ?: fallbackSnack
     val density = LocalLinkpointLook.current.densityTokens
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val defaultLocale = Locale.getDefault()
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: Locale.getDefault()
 
     Box(Modifier.fillMaxSize()) {
         ResponsiveScreenContainer(
@@ -238,7 +239,7 @@ internal fun ContactsScreen(
                                     chatUnread.groupCounts,
                                     unreadGroupNotices,
                                     activeLocaleTags,
-                                    defaultLocale,
+                                    activeLocale,
                                 ) {
                                     GroupListSortFilter.filterAndSort(
                                         groups = groups,
@@ -251,7 +252,7 @@ internal fun ContactsScreen(
                                         groupNotices = groupNotices,
                                         unreadChatCounts = chatUnread.groupCounts,
                                         unreadNoticeCounts = unreadGroupNotices,
-                                        locale = defaultLocale,
+                                        locale = activeLocale,
                                     )
                                 }
                                 val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -332,8 +333,8 @@ internal fun ContactsScreen(
                             }
 
                             "blocked" -> {
-                                val filteredMutes = remember(muteList, knownNames, searchQuery, activeLocaleTags, defaultLocale) {
-                                    val comparator = LocaleFormatters.stringComparator(locale = defaultLocale)
+                                val filteredMutes = remember(muteList, knownNames, searchQuery, activeLocaleTags, activeLocale) {
+                                    val comparator = LocaleFormatters.stringComparator(locale = activeLocale)
                                     muteList
                                         .filter { entry ->
                                             val displayName = entry.name.ifBlank { knownNames[entry.id] ?: "—" }
@@ -416,16 +417,16 @@ internal fun ContactsScreen(
                             }
 
                             else -> {
-                                val sortedContacts = remember(contacts, activeLocaleTags, defaultLocale) {
+                                val sortedContacts = remember(contacts, activeLocaleTags, activeLocale) {
                                     contacts.sortedWith(
                                         compareBy<Contact, String>(
-                                            LocaleFormatters.stringComparator(locale = defaultLocale),
+                                            LocaleFormatters.stringComparator(locale = activeLocale),
                                         ) { it.name }.thenBy { it.id },
                                     )
                                 }
                                 val filteredContacts = remember(sortedContacts, contactSetState, mutedIds, searchQuery) {
                                     sortedContacts.filter { c ->
-                                        val contactUuid = runCatching { UUID.fromString(c.id) }.getOrNull()
+                                        val contactUuid = contactIdentityUuid(c.id)
                                         val blocked = contactUuid != null && contactUuid in mutedIds
                                         val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
                                         val displayName = resolvedSet.displayName(c.name)
@@ -443,7 +444,9 @@ internal fun ContactsScreen(
                                             message = stringResource(R.string.social_contacts_empty_hint),
                                             actionLabel = stringResource(R.string.social_contacts_add_contact),
                                             onAction = { showAddDialog = true },
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState()),
                                         )
                                     }
 
@@ -455,7 +458,9 @@ internal fun ContactsScreen(
                                             ),
                                             actionLabel = stringResource(R.string.social_contacts_clear_search),
                                             onAction = { searchQuery = "" },
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState()),
                                         )
                                     }
 
@@ -469,7 +474,7 @@ internal fun ContactsScreen(
                                             ),
                                         ) {
                                             items(filteredContacts, key = { it.id }) { c ->
-                                                val contactUuid = remember(c.id) { runCatching { UUID.fromString(c.id) }.getOrNull() }
+                                                val contactUuid = remember(c.id) { contactIdentityUuid(c.id) }
                                                 val blocked = contactUuid != null && contactUuid in mutedIds
                                                 val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
                                                 val displayName = resolvedSet.displayName(c.name)
@@ -641,7 +646,7 @@ internal fun ContactsScreen(
         val friendLabel = stringResource(R.string.social_people_badge_friend)
         val recentLabel = stringResource(R.string.social_people_hub_tab_recent)
         val savedIds = remember(contacts) { contacts.mapTo(HashSet(contacts.size)) { it.id } }
-        val candidates = remember(friends, recentPeople, savedIds, knownNames, host.session.selfId, friendLabel, recentLabel, defaultLocale) {
+        val candidates = remember(friends, recentPeople, savedIds, knownNames, host.session.selfId, friendLabel, recentLabel, activeLocale) {
             buildUnsavedContactCandidates(
                 friends = friends,
                 recentPeople = recentPeople,
@@ -650,7 +655,7 @@ internal fun ContactsScreen(
                 selfId = host.session.selfId,
                 friendLabel = friendLabel,
                 recentLabel = recentLabel,
-                locale = defaultLocale,
+                locale = activeLocale,
             )
         }
         AddContactDialog(

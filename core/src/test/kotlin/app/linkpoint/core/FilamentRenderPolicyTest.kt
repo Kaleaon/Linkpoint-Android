@@ -887,8 +887,8 @@ class FilamentRenderPolicyTest {
                 gpuOverloaded = false,
             ),
         )
-        // Underwater -> underwater.mat does not sample uRefractionMap.
-        assertFalse(
+        // Underwater on Standard/High looking level/upward -> run refraction for Snell's window.
+        assertTrue(
             FilamentRenderPolicy.shouldRunRefractionPass(
                 showWater = true,
                 isolatedObject = false,
@@ -900,6 +900,70 @@ class FilamentRenderPolicyTest {
                 shadowDetail = 2,
                 batterySaver = false,
                 gpuOverloaded = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = 15f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0.6f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        // Underwater on Constrained tier -> skip refraction and fall back to normal-perturbed zenith color.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = 15f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0.4f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        // Underwater looking steeply downward at the seabed -> skip refraction pass.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = 15f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.7f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        // Deep underwater beyond REFRACTION_MAX_ALTITUDE_METERS -> skip refraction pass.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = -200f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0.5f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.HIGH_END,
             ),
         )
         // Low preset (shadowDetail == 0) always uses analytic water, even with custom water prims.
@@ -1308,15 +1372,35 @@ class FilamentRenderPolicyTest {
         assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1))
         assertEquals(3, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2))
         assertEquals(4, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3))
+        assertEquals(4, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = -2))
 
-        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, gpuOverloaded = true))
-        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, gpuOverloaded = true))
-        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, batterySaver = true))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, gpuOverloaded = true))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, gpuOverloaded = true))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, gpuOverloaded = true))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, batterySaver = true))
         assertEquals(3, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = 1))
-        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = 2))
-        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, cascadeReduction = 2))
-        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, cascadeReduction = 2))
+        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, cascadeReduction = 1))
+        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, cascadeReduction = 1))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = 2))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, cascadeReduction = 2))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, cascadeReduction = 2))
         assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 0, cascadeReduction = 2))
+        assertEquals(
+            0,
+            FilamentRenderPolicy.resolveSunCascadeCount(
+                shadowDetail = 1,
+                cascadeReduction = 1,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertEquals(
+            1,
+            FilamentRenderPolicy.resolveSunCascadeCount(
+                shadowDetail = 2,
+                cascadeReduction = 1,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
 
         assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 1))
         assertEquals(1536, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 2))
@@ -1572,6 +1656,39 @@ class FilamentRenderPolicyTest {
                 waterVisibilityChanged = true,
             ),
         )
+    }
+
+    @Test
+    fun particleDepthCompatibilityRejectsProjectionRollAndSnapBeforeCadence() {
+        val base = CameraPose(
+            eye = Vec3(0f, 0f, 0f),
+            center = Vec3(1f, 0f, 0f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val incompatible = listOf(
+            base.copy(fovYDegrees = 45f),
+            base.copy(up = Vec3(0f, 1f, 0f)),
+            base.copy(eye = Vec3(3f, 0f, 0f), center = Vec3(4f, 0f, 0f)),
+            base.copy(center = Vec3(0f, 1f, 0f)),
+        )
+        assertTrue(FilamentRenderPolicy.isParticleDepthPoseCompatible(base, base))
+        assertFalse(FilamentRenderPolicy.isParticleDepthPoseCompatible(null, base))
+        for (pose in incompatible) {
+            assertFalse(FilamentRenderPolicy.isParticleDepthPoseCompatible(base, pose))
+            assertTrue(
+                FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = 0,
+                    previousPose = base,
+                    currentPose = pose,
+                    moderateLoad = true,
+                ),
+            )
+        }
+        val smallMotion = base.copy(eye = Vec3(0.1f, 0f, 0f), center = Vec3(1.1f, 0f, 0f))
+        assertTrue(FilamentRenderPolicy.isParticleDepthPoseCompatible(base, smallMotion))
     }
 
     @Test
@@ -2786,5 +2903,139 @@ class FilamentRenderPolicyTest {
                 conserveMode = true,
             ),
         )
+    }
+
+    @Test
+    fun `resolveScreenSpaceRefractionEnabled enables only unthrottled STANDARD and HIGH_END views with refractive materials and post-processing`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(
+                "Expected screen-space refraction enabled for unthrottled $tier",
+                FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                    postProcessingSupported = true,
+                    deviceTier = tier,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    conserveMode = false,
+                    hasRefractiveMaterials = true,
+                ),
+            )
+        }
+
+        assertFalse(
+            "CONSTRAINED tier must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "Software GL (postProcessingSupported = false) must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = false,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "Views without refractive materials must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = false,
+            ),
+        )
+        assertFalse(
+            "Battery Saver must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "Thermal throttling must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = true,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "CONSERVE budget mode must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = true,
+                hasRefractiveMaterials = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveViewBufferAndDithering covers all device tiers throttling and software-GL states`() {
+        val constrained = FilamentRenderPolicy.resolveViewBufferAndDithering(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+            reducedQuality = false,
+        )
+        assertEquals(FilamentQualityLevel.MEDIUM, constrained.hdrColorBufferQuality)
+        assertEquals(FilamentDithering.NONE, constrained.dithering)
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val normal = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                deviceTier = tier,
+                postProcessingSupported = true,
+                reducedQuality = false,
+            )
+            assertEquals("$tier normal HDR", FilamentQualityLevel.HIGH, normal.hdrColorBufferQuality)
+            assertEquals("$tier normal dithering", RenderTierPolicy.forTier(tier).dithering, normal.dithering)
+            assertEquals("$tier normal dithering is TEMPORAL", FilamentDithering.TEMPORAL, normal.dithering)
+
+            val reduced = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                deviceTier = tier,
+                postProcessingSupported = true,
+                reducedQuality = true,
+            )
+            assertEquals("$tier reducedQuality HDR", FilamentQualityLevel.MEDIUM, reduced.hdrColorBufferQuality)
+            assertEquals("$tier reducedQuality dithering", FilamentDithering.NONE, reduced.dithering)
+        }
+
+        for (tier in DeviceTier.entries) {
+            for (reducedQuality in listOf(false, true)) {
+                val noPostFx = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                    deviceTier = tier,
+                    postProcessingSupported = false,
+                    reducedQuality = reducedQuality,
+                )
+                assertEquals(
+                    "$tier reducedQuality=$reducedQuality noPostFx HDR",
+                    FilamentQualityLevel.LOW,
+                    noPostFx.hdrColorBufferQuality,
+                )
+                assertEquals(
+                    "$tier reducedQuality=$reducedQuality noPostFx dithering",
+                    FilamentDithering.NONE,
+                    noPostFx.dithering,
+                )
+            }
+        }
     }
 }

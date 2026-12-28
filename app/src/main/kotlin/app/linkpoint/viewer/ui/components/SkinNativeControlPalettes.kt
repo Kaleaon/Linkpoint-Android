@@ -1,0 +1,1101 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.border
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.RetroControlBevelTokens
+import app.linkpoint.viewer.theme.SliderThumbStyle
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import kotlin.math.roundToInt
+
+internal data class XmbSwitchColors(
+    val trackLine: Color,
+    val thumbFill: Color,
+    val thumbBorder: Color,
+)
+
+internal fun resolveWinampNativeBevel(look: ResolvedLook): RetroControlBevelTokens = look.retroControlBevel.takeIf { it.enabled } ?: LookResolver.retroControlBevelFor(LayoutPacks.WINAMP)
+
+internal fun resolveWin95NativeBevel(look: ResolvedLook): RetroControlBevelTokens = look.retroControlBevel.takeIf { it.enabled } ?: LookResolver.retroControlBevelFor(LayoutPacks.WIN95)
+
+internal data class XmbCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class XmbRadioColors(
+    val ringBorder: Color,
+    val dotFill: Color,
+)
+
+internal data class XmbSliderOrbColors(
+    val fill: Color,
+    val border: Color,
+)
+
+internal data class StargateSwitchColors(
+    val trackFill: Color,
+    val border: Color,
+    val thumb: Color,
+)
+
+internal data class StargateCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class StargateRadioColors(
+    val ringBorder: Color,
+    val dotFill: Color,
+)
+
+internal data class StargateSliderThumbColors(
+    val fill: Color,
+    val border: Color,
+)
+
+internal fun resolveOrbitalSwitchColors(
+    resolved: ResolvedLook,
+    specularHighlight: Color,
+    checked: Boolean,
+): OrbitalSwitchColors = OrbitalSwitchColors(
+    trackFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    thumbFill = if (checked) resolved.controlThumbOn else resolved.controlThumbOff,
+    thumbBorder = if (checked) specularHighlight.copy(alpha = 0.75f) else Color.Transparent,
+)
+
+internal fun resolveOrbitalCheckboxColors(
+    resolved: ResolvedLook,
+    colorScheme: ColorScheme,
+    checked: Boolean,
+): OrbitalCheckboxColors = OrbitalCheckboxColors(
+    boxFill = if (checked) resolved.controlTrackOn else colorScheme.surfaceContainerLow,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    checkTint = resolved.controlThumbOn,
+)
+
+internal fun resolveOrbitalRadioColors(
+    resolved: ResolvedLook,
+    activeSurface: Color,
+    selected: Boolean,
+    surfaceEnvelope: List<Color> = emptyList(),
+): OrbitalRadioColors {
+    val ringFill = if (selected) resolved.controlTrackOn.copy(alpha = 0.14f) else Color.Transparent
+    val ringBorder = if (selected) resolved.controlTrackOn else resolved.controlBorder
+    val dotFill = if (selected) {
+        val baseSurfaces = if (surfaceEnvelope.isNotEmpty()) {
+            surfaceEnvelope
+        } else {
+            listOf(activeSurface.copy(alpha = 1f))
+        }
+        val compositedRingBackgrounds = baseSurfaces.map { bg ->
+            ColorContrast.compositeOver(ringFill, bg.copy(alpha = 1f))
+        }
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = resolved.controlTrackOn,
+            backgrounds = compositedRingBackgrounds,
+            minRatio = resolved.chromeFloor,
+        )
+    } else {
+        Color.Transparent
+    }
+    return OrbitalRadioColors(
+        ringFill = ringFill,
+        ringBorder = ringBorder,
+        dotFill = dotFill,
+    )
+}
+
+internal fun resolveOrbitalSliderThumbColors(
+    resolved: ResolvedLook,
+    specularHighlight: Color,
+): OrbitalSliderThumbColors = OrbitalSliderThumbColors(
+    fill = resolved.controlTrackOn,
+    border = specularHighlight.copy(alpha = 0.85f),
+)
+
+internal fun resolveStargateSwitchColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    checked: Boolean,
+): StargateSwitchColors {
+    val trackFill = (if (checked) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh).copy(alpha = 1f)
+    val border = ColorContrast.ensureMinContrast(
+        fg = if (checked) colorScheme.primary else stateTokens.switchUncheckedOutlineColor,
+        bg = trackFill,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val thumb = if (checked) {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = trackFill,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.bestOnColor(
+            container = trackFill,
+            preferred = colorScheme.onSurfaceVariant,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    return StargateSwitchColors(
+        trackFill = trackFill,
+        border = border,
+        thumb = thumb,
+    )
+}
+
+internal fun resolveStargateCheckboxColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    checked: Boolean,
+): StargateCheckboxColors {
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    val boxFill = if (checked) {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = surfaceOpaque,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        colorScheme.surfaceContainerLow.copy(alpha = 1f)
+    }
+    val border = if (checked) {
+        boxFill
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = stateTokens.switchUncheckedOutlineColor,
+            bg = boxFill,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val checkTint = ColorContrast.bestOnColor(
+        container = boxFill,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return StargateCheckboxColors(
+        boxFill = boxFill,
+        border = border,
+        checkTint = checkTint,
+    )
+}
+
+internal fun resolveStargateRadioColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    selected: Boolean,
+): StargateRadioColors {
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    val ringBorder = ColorContrast.ensureMinContrast(
+        fg = if (selected) colorScheme.primary else stateTokens.switchUncheckedOutlineColor,
+        bg = surfaceOpaque,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val dotFill = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = surfaceOpaque,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateRadioColors(
+        ringBorder = ringBorder,
+        dotFill = dotFill,
+    )
+}
+
+internal fun resolveStargateSliderThumbColors(
+    colorScheme: ColorScheme,
+): StargateSliderThumbColors {
+    val fill = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = colorScheme.surface.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val border = ColorContrast.bestOnColor(
+        container = fill,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateSliderThumbColors(
+        fill = fill,
+        border = border,
+    )
+}
+
+internal fun resolveXmbSwitchColors(resolved: ResolvedLook, checked: Boolean): XmbSwitchColors = XmbSwitchColors(
+    trackLine = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    thumbFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
+    thumbBorder = if (checked) resolved.controlThumbOn else resolved.controlBorder,
+)
+
+internal fun resolveXmbCheckboxColors(resolved: ResolvedLook, checked: Boolean): XmbCheckboxColors = XmbCheckboxColors(
+    boxFill = if (checked) resolved.controlTrackOn else Color.Transparent,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    checkTint = resolved.controlThumbOn,
+)
+
+internal fun resolveXmbRadioColors(resolved: ResolvedLook, selected: Boolean): XmbRadioColors = XmbRadioColors(
+    ringBorder = if (selected) resolved.controlTrackOn else resolved.controlBorder,
+    dotFill = resolved.controlTrackOn,
+)
+
+internal fun resolveXmbSliderOrbColors(resolved: ResolvedLook): XmbSliderOrbColors = XmbSliderOrbColors(
+    fill = resolved.controlTrackOn,
+    border = resolved.controlThumbOn,
+)
+
+internal fun resolveRoundedSliderTrackHeight(thumbStyle: SliderThumbStyle): Dp = if (thumbStyle == SliderThumbStyle.XMB_ORB) 5.dp else 8.dp
+
+internal fun resolveRoundedSliderTrackStrokeWidth(resolved: ResolvedLook): Dp = if (resolved.highContrast) resolved.controlBorderWidth else 1.dp
+
+internal data class LcarsCheckboxColors(
+    val boxFill: Color,
+    val checkTint: Color,
+)
+
+internal fun resolveLcarsCheckboxColors(
+    colorScheme: ColorScheme,
+    checked: Boolean,
+    highContrast: Boolean = false,
+): LcarsCheckboxColors = LcarsCheckboxColors(
+    boxFill = if (checked) colorScheme.primary else colorScheme.surfaceContainerHigh,
+    checkTint = ColorContrast.bestOnColor(
+        colorScheme.primary,
+        colorScheme.onPrimary,
+        colorScheme.onSurface,
+        ColorContrast.textFloor(highContrast),
+    ),
+)
+
+internal data class SegmentedPillSegmentLayout(
+    val logicalIndex: Int,
+    val visualIndex: Int,
+    val leftPx: Float,
+    val isFilled: Boolean,
+)
+
+internal data class SegmentedPillTrackGeometry(
+    val segments: Int,
+    val filledCount: Int,
+    val gapPx: Float,
+    val segmentWidthPx: Float,
+    val segmentHeightPx: Float,
+    val isRtl: Boolean = false,
+) {
+    fun visualIndexFor(logicalIndex: Int): Int = if (isRtl) (segments - 1 - logicalIndex) else logicalIndex
+
+    fun leftPxFor(logicalIndex: Int): Float = visualIndexFor(logicalIndex) * (segmentWidthPx + gapPx)
+
+    fun isFilled(logicalIndex: Int): Boolean = logicalIndex < filledCount
+
+    fun segmentLayouts(): List<SegmentedPillSegmentLayout> = List(segments) { logicalIndex ->
+        SegmentedPillSegmentLayout(
+            logicalIndex = logicalIndex,
+            visualIndex = visualIndexFor(logicalIndex),
+            leftPx = leftPxFor(logicalIndex),
+            isFilled = isFilled(logicalIndex),
+        )
+    }
+}
+
+internal fun resolveSegmentedPillTrackGeometry(
+    trackWidthPx: Float,
+    trackHeightPx: Float,
+    segments: Int,
+    nominalGapPx: Float,
+    nominalHeightPx: Float,
+    fraction: Float,
+    isRtl: Boolean = false,
+): SegmentedPillTrackGeometry? {
+    if (trackWidthPx <= 0f || trackHeightPx <= 0f || segments <= 0) return null
+    val clampedFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
+    val filledCount = (clampedFraction * segments).roundToInt().coerceIn(0, segments)
+    val safeNominalGap = if (nominalGapPx.isFinite()) nominalGapPx.coerceAtLeast(0f) else 0f
+    val effectiveGapPx = if (segments > 1) {
+        val maxTotalGap = (trackWidthPx - segments * 1f).coerceAtLeast(0f)
+        val nominalTotalGap = safeNominalGap * (segments - 1)
+        minOf(nominalTotalGap, maxTotalGap) / (segments - 1)
+    } else {
+        0f
+    }
+    val segmentWidthPx = ((trackWidthPx - effectiveGapPx * (segments - 1)) / segments).coerceAtLeast(0f)
+    val safeNominalHeight = if (nominalHeightPx.isFinite()) nominalHeightPx else 0f
+    val segmentHeightPx = safeNominalHeight.coerceIn(0f, trackHeightPx)
+    if (segmentWidthPx <= 0f || segmentHeightPx <= 0f) return null
+    return SegmentedPillTrackGeometry(
+        segments = segments,
+        filledCount = filledCount,
+        gapPx = effectiveGapPx,
+        segmentWidthPx = segmentWidthPx,
+        segmentHeightPx = segmentHeightPx,
+        isRtl = isRtl,
+    )
+}
+
+internal fun resolveWinampLedSwitchLabelColor(
+    colorScheme: ColorScheme,
+    checked: Boolean,
+): Color = if (checked) {
+    ColorContrast.ensureMinContrast(
+        colorScheme.primary,
+        colorScheme.surfaceContainerHighest,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+} else {
+    colorScheme.onSurfaceVariant
+}
+
+internal const val FROSTED_NATIVE_CONTROL_REFRACTION = 0.85f
+internal const val FROSTED_NATIVE_SWITCH_CHECKED_ALPHA = 0.42f
+internal const val FROSTED_NATIVE_SWITCH_UNCHECKED_ALPHA = 0.68f
+internal const val FROSTED_NATIVE_CHECKBOX_CHECKED_ALPHA = 0.45f
+internal const val FROSTED_NATIVE_CHECKBOX_UNCHECKED_ALPHA = 0.68f
+internal const val FROSTED_NATIVE_RADIO_SELECTED_ALPHA = 0.42f
+internal const val FROSTED_NATIVE_RADIO_UNSELECTED_ALPHA = 0.68f
+internal const val FROSTED_NATIVE_SLIDER_THUMB_ALPHA = 0.86f
+private const val FROSTED_NATIVE_NESTED_ACTIVE_ALPHA = 0.78f
+
+private data class FrostedNativeSurfaceResolution(
+    val useLiquidGlassSurface: Boolean,
+    val surfaceTint: Color,
+    val surfaceIsLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val overlayColor: Color,
+    val overlayOpacity: Float,
+    val overlayBlendMode: String?,
+)
+
+private fun lerpFrostedSrgb(from: Color, to: Color, t: Float): Color {
+    val clamped = t.coerceIn(0f, 1f)
+    return Color(
+        red = from.red + (to.red - from.red) * clamped,
+        green = from.green + (to.green - from.green) * clamped,
+        blue = from.blue + (to.blue - from.blue) * clamped,
+        alpha = from.alpha,
+    )
+}
+
+private fun resolveFrostedNativeSurface(
+    baseSurface: Color,
+    requestedAlpha: Float,
+    activeFill: Boolean,
+    minContrast: Double,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    highlight: Color,
+    themeIsLight: Boolean,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedNativeSurfaceResolution {
+    val opaqueBase = baseSurface.copy(alpha = 1f)
+    val surfaceIsLight = ColorContrast.isLightSurface(opaqueBase)
+    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+
+    if (!glassEnabled) {
+        return FrostedNativeSurfaceResolution(
+            useLiquidGlassSurface = false,
+            surfaceTint = opaqueBase,
+            surfaceIsLight = surfaceIsLight,
+            compositeEnvelope = listOf(opaqueBase),
+            overlayColor = Color.Unspecified,
+            overlayOpacity = 0f,
+            overlayBlendMode = null,
+        )
+    }
+
+    if (inFrostedHost) {
+        val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+            baseSurface = colorScheme.surfaceContainerHigh,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            highlight = highlight,
+            isLight = themeIsLight,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+        )
+        if (!activeFill) {
+            val insetFill = resolveFrostedInsetContainerColor(
+                colorScheme = colorScheme,
+                isLight = themeIsLight,
+            )
+            val insetEnvelope = hostEnvelope.map { ColorContrast.compositeOver(insetFill, it) }
+            return FrostedNativeSurfaceResolution(
+                useLiquidGlassSurface = false,
+                surfaceTint = insetFill,
+                surfaceIsLight = themeIsLight,
+                compositeEnvelope = hostEnvelope + insetEnvelope,
+                overlayColor = overlayColor,
+                overlayOpacity = overlayOpacity,
+                overlayBlendMode = overlayBlendMode,
+            )
+        }
+        val anchorInk = if (surfaceIsLight) ColorContrast.BLACK else ColorContrast.WHITE
+        val anchorTarget = if (surfaceIsLight) ColorContrast.WHITE else ColorContrast.BLACK
+        val initialAlpha = maxOf(requestedAlpha, FROSTED_NATIVE_NESTED_ACTIVE_ALPHA).coerceIn(0f, 1f)
+
+        fun nestedEnvelopeFor(candidateFill: Color): List<Color> = hostEnvelope.map { ColorContrast.compositeOver(candidateFill, it) }
+
+        fun isNestedFeasible(candidateFill: Color): Boolean = nestedEnvelopeFor(candidateFill).all {
+            ColorContrast.contrastRatio(anchorInk, it) >= minContrast
+        }
+
+        var resolvedInsetFill = opaqueBase.copy(alpha = initialAlpha)
+        if (!isNestedFeasible(resolvedInsetFill)) {
+            if (isNestedFeasible(opaqueBase)) {
+                var lo = initialAlpha
+                var hi = 1f
+                repeat(12) {
+                    val mid = (lo + hi) * 0.5f
+                    if (isNestedFeasible(opaqueBase.copy(alpha = mid))) hi = mid else lo = mid
+                }
+                resolvedInsetFill = opaqueBase.copy(alpha = hi)
+            } else {
+                var lo = 0f
+                var hi = 1f
+                repeat(16) {
+                    val mid = (lo + hi) * 0.5f
+                    val candidate = lerpFrostedSrgb(opaqueBase, anchorTarget, mid).copy(alpha = 1f)
+                    if (isNestedFeasible(candidate)) hi = mid else lo = mid
+                }
+                resolvedInsetFill = lerpFrostedSrgb(opaqueBase, anchorTarget, hi).copy(alpha = 1f)
+            }
+        }
+        val combinedEnvelope = listOf(resolvedInsetFill.copy(alpha = 1f)) + nestedEnvelopeFor(resolvedInsetFill)
+        return FrostedNativeSurfaceResolution(
+            useLiquidGlassSurface = false,
+            surfaceTint = resolvedInsetFill,
+            surfaceIsLight = surfaceIsLight,
+            compositeEnvelope = combinedEnvelope,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+        )
+    }
+
+    // Standalone frosted surface: calibrate via ColorContrast.resolveLiquidGlassTint and
+    // ColorContrast.frostedControlCompositeEnvelope with explicit surface polarity and palette overlay.
+    val baseEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = opaqueBase,
+        alpha = requestedAlpha,
+        highlight = highlight,
+        isLight = surfaceIsLight,
+        refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = minContrast,
+    )
+    var calibratedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = opaqueBase,
+        alpha = requestedAlpha,
+        highlight = highlight,
+        isLight = surfaceIsLight,
+        refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
+        minTextContrast = minContrast,
+    )
+    var renderedTint = ColorContrast.applyLiquidGlassOverlayTint(
+        tint = calibratedTint,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    val anchorInk = if (surfaceIsLight) ColorContrast.BLACK else ColorContrast.WHITE
+    val anchorTarget = if (surfaceIsLight) ColorContrast.WHITE else ColorContrast.BLACK
+
+    fun isRenderedFeasible(candidateTint: Color): Boolean {
+        val overlaid = ColorContrast.applyLiquidGlassOverlayTint(
+            tint = candidateTint,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+        )
+        return ColorContrast.liquidGlassCompositeEnvelope(
+            tint = overlaid,
+            highlight = highlight,
+            isLight = surfaceIsLight,
+            refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
+        ).all { ColorContrast.contrastRatio(anchorInk, it) >= minContrast }
+    }
+
+    if (renderedTint != calibratedTint && !isRenderedFeasible(calibratedTint)) {
+        val extremeAtAlpha = anchorTarget.copy(alpha = calibratedTint.alpha)
+        if (isRenderedFeasible(extremeAtAlpha)) {
+            var lo = 0f
+            var hi = 1f
+            repeat(16) {
+                val mid = (lo + hi) * 0.5f
+                val candidate = lerpFrostedSrgb(calibratedTint, anchorTarget, mid).copy(alpha = calibratedTint.alpha)
+                if (isRenderedFeasible(candidate)) hi = mid else lo = mid
+            }
+            calibratedTint = lerpFrostedSrgb(calibratedTint, anchorTarget, hi).copy(alpha = calibratedTint.alpha)
+        } else {
+            var loAlpha = calibratedTint.alpha
+            var hiAlpha = ColorContrast.LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX
+            repeat(16) {
+                val midAlpha = (loAlpha + hiAlpha) * 0.5f
+                val candidate = anchorTarget.copy(alpha = midAlpha)
+                if (isRenderedFeasible(candidate)) hiAlpha = midAlpha else loAlpha = midAlpha
+            }
+            calibratedTint = anchorTarget.copy(alpha = hiAlpha)
+        }
+        renderedTint = ColorContrast.applyLiquidGlassOverlayTint(
+            tint = calibratedTint,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+        )
+    }
+
+    val renderedEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+        tint = renderedTint,
+        highlight = highlight,
+        isLight = surfaceIsLight,
+        refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
+    )
+    val fullEnvelope = if (renderedTint == calibratedTint) {
+        baseEnvelope
+    } else {
+        baseEnvelope + renderedEnvelope
+    }
+    return FrostedNativeSurfaceResolution(
+        useLiquidGlassSurface = true,
+        surfaceTint = calibratedTint,
+        surfaceIsLight = surfaceIsLight,
+        compositeEnvelope = fullEnvelope,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+}
+
+internal data class FrostedNativeSwitchColors(
+    val useLiquidGlassSurface: Boolean,
+    val trackTint: Color,
+    val trackIsLight: Boolean,
+    val trackCompositeEnvelope: List<Color>,
+    val trackBorderColor: Color,
+    val thumbFillColor: Color,
+    val thumbBorderColor: Color,
+    val overlayColor: Color,
+    val overlayOpacity: Float,
+    val overlayBlendMode: String?,
+)
+
+internal fun resolveFrostedNativeSwitchColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    highlight: Color,
+    themeIsLight: Boolean,
+    checked: Boolean,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedNativeSwitchColors {
+    val baseTrackColor = if (checked) look.controlTrackOn else look.controlTrackOff
+    val surface = resolveFrostedNativeSurface(
+        baseSurface = baseTrackColor,
+        requestedAlpha = if (checked) FROSTED_NATIVE_SWITCH_CHECKED_ALPHA else FROSTED_NATIVE_SWITCH_UNCHECKED_ALPHA,
+        activeFill = checked,
+        minContrast = ColorContrast.WCAG_AA_TEXT,
+        look = look,
+        colorScheme = colorScheme,
+        highlight = highlight,
+        themeIsLight = themeIsLight,
+        glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
+    )
+    val trackBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = if (checked) colorScheme.primary else look.controlBorder,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val rawThumbColor = if (checked) look.controlThumbOn else look.controlThumbOff
+    val thumbFillColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = rawThumbColor,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val thumbBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = if (checked) colorScheme.primary else look.controlBorder,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return FrostedNativeSwitchColors(
+        useLiquidGlassSurface = surface.useLiquidGlassSurface,
+        trackTint = surface.surfaceTint,
+        trackIsLight = surface.surfaceIsLight,
+        trackCompositeEnvelope = surface.compositeEnvelope,
+        trackBorderColor = trackBorderColor,
+        thumbFillColor = thumbFillColor,
+        thumbBorderColor = thumbBorderColor,
+        overlayColor = surface.overlayColor,
+        overlayOpacity = surface.overlayOpacity,
+        overlayBlendMode = surface.overlayBlendMode,
+    )
+}
+
+internal data class FrostedNativeCheckboxColors(
+    val useLiquidGlassSurface: Boolean,
+    val boxTint: Color,
+    val boxIsLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val borderColor: Color,
+    val checkTint: Color,
+    val overlayColor: Color,
+    val overlayOpacity: Float,
+    val overlayBlendMode: String?,
+)
+
+internal fun resolveFrostedNativeCheckboxColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    highlight: Color,
+    themeIsLight: Boolean,
+    checked: Boolean,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedNativeCheckboxColors {
+    val baseFill = if (checked) look.controlTrackOn else look.controlTrackOff
+    val surface = resolveFrostedNativeSurface(
+        baseSurface = baseFill,
+        requestedAlpha = if (checked) FROSTED_NATIVE_CHECKBOX_CHECKED_ALPHA else FROSTED_NATIVE_CHECKBOX_UNCHECKED_ALPHA,
+        activeFill = checked,
+        minContrast = ColorContrast.WCAG_AA_TEXT,
+        look = look,
+        colorScheme = colorScheme,
+        highlight = highlight,
+        themeIsLight = themeIsLight,
+        glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
+    )
+    val borderColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = if (checked) colorScheme.primary else look.controlBorder,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val checkTint = ColorContrast.ensureMinContrastAgainstAll(
+        fg = look.controlThumbOn,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return FrostedNativeCheckboxColors(
+        useLiquidGlassSurface = surface.useLiquidGlassSurface,
+        boxTint = surface.surfaceTint,
+        boxIsLight = surface.surfaceIsLight,
+        compositeEnvelope = surface.compositeEnvelope,
+        borderColor = borderColor,
+        checkTint = checkTint,
+        overlayColor = surface.overlayColor,
+        overlayOpacity = surface.overlayOpacity,
+        overlayBlendMode = surface.overlayBlendMode,
+    )
+}
+
+internal data class FrostedNativeRadioColors(
+    val useLiquidGlassSurface: Boolean,
+    val ringTint: Color,
+    val ringIsLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val ringBorder: Color,
+    val dotColor: Color,
+    val overlayColor: Color,
+    val overlayOpacity: Float,
+    val overlayBlendMode: String?,
+)
+
+internal fun resolveFrostedNativeRadioColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    highlight: Color,
+    themeIsLight: Boolean,
+    selected: Boolean,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedNativeRadioColors {
+    val baseFill = if (selected) look.controlTrackOn else look.controlTrackOff
+    val surface = resolveFrostedNativeSurface(
+        baseSurface = baseFill,
+        requestedAlpha = if (selected) FROSTED_NATIVE_RADIO_SELECTED_ALPHA else FROSTED_NATIVE_RADIO_UNSELECTED_ALPHA,
+        activeFill = selected,
+        minContrast = ColorContrast.WCAG_AA_TEXT,
+        look = look,
+        colorScheme = colorScheme,
+        highlight = highlight,
+        themeIsLight = themeIsLight,
+        glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
+    )
+    val ringBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = if (selected) colorScheme.primary else look.controlBorder,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val dotColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = look.controlThumbOn,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return FrostedNativeRadioColors(
+        useLiquidGlassSurface = surface.useLiquidGlassSurface,
+        ringTint = surface.surfaceTint,
+        ringIsLight = surface.surfaceIsLight,
+        compositeEnvelope = surface.compositeEnvelope,
+        ringBorder = ringBorder,
+        dotColor = dotColor,
+        overlayColor = surface.overlayColor,
+        overlayOpacity = surface.overlayOpacity,
+        overlayBlendMode = surface.overlayBlendMode,
+    )
+}
+
+internal data class FrostedNativeSliderThumbColors(
+    val useLiquidGlassSurface: Boolean,
+    val thumbTint: Color,
+    val thumbIsLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val thumbBorder: Color,
+    val overlayColor: Color,
+    val overlayOpacity: Float,
+    val overlayBlendMode: String?,
+)
+
+internal fun resolveFrostedNativeSliderThumbColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    highlight: Color,
+    themeIsLight: Boolean,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedNativeSliderThumbColors {
+    val surface = resolveFrostedNativeSurface(
+        baseSurface = look.controlThumbOn,
+        requestedAlpha = FROSTED_NATIVE_SLIDER_THUMB_ALPHA,
+        activeFill = true,
+        minContrast = ColorContrast.WCAG_AA_TEXT,
+        look = look,
+        colorScheme = colorScheme,
+        highlight = highlight,
+        themeIsLight = themeIsLight,
+        glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
+    )
+    val thumbBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return FrostedNativeSliderThumbColors(
+        useLiquidGlassSurface = surface.useLiquidGlassSurface,
+        thumbTint = surface.surfaceTint,
+        thumbIsLight = surface.surfaceIsLight,
+        compositeEnvelope = surface.compositeEnvelope,
+        thumbBorder = thumbBorder,
+        overlayColor = surface.overlayColor,
+        overlayOpacity = surface.overlayOpacity,
+        overlayBlendMode = surface.overlayBlendMode,
+    )
+}
+
+@Immutable
+internal data class MacAquaSwitchColors(
+    val checkedTrackGel: MacAquaGelStyle,
+    val uncheckedTrackFill: Color,
+    val uncheckedTrackBorder: Color,
+    val thumbTopFill: Color,
+    val thumbBottomFill: Color,
+    val thumbBorder: Color,
+)
+
+@Immutable
+internal data class MacAquaCheckboxColors(
+    val checkedGel: MacAquaGelStyle,
+    val uncheckedFill: Color,
+    val uncheckedBorder: Color,
+    val checkTint: Color,
+)
+
+@Immutable
+internal data class MacAquaRadioColors(
+    val selectedGel: MacAquaGelStyle,
+    val unselectedFill: Color,
+    val unselectedBorder: Color,
+    val dotColor: Color,
+)
+
+@Immutable
+internal data class MacAquaSliderOrbColors(
+    val orbGel: MacAquaGelStyle,
+    val border: Color,
+)
+
+internal fun resolveMacAquaSwitchColors(
+    resolved: ResolvedLook,
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    switchUncheckedOutlineColor: Color,
+    checked: Boolean,
+    glassEnabled: Boolean,
+    policy: MacAquaAccessibilityPolicy = MacAquaAccessibilityPolicy.from(resolved, glassEnabled = glassEnabled),
+): MacAquaSwitchColors {
+    val allowSpecular = policy.allowGelSpecular
+    val chromeFloor = policy.chromeFloor
+    val preferredThumbTop = if (allowSpecular) {
+        specularHighlight
+    } else if (checked) {
+        resolved.controlThumbOn
+    } else {
+        resolved.controlThumbOff
+    }
+    val checkedTrackGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primary,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = preferredThumbTop,
+        alternateForeground = colorScheme.onPrimary,
+        minContrastRatio = chromeFloor,
+        cornerRadius = 13.dp,
+        allowSpecular = allowSpecular,
+    )
+    val opaqueUncheckedTrack = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+    val uncheckedTrackFill = if (allowSpecular) {
+        colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
+    } else {
+        opaqueUncheckedTrack
+    }
+    val uncheckedTrackBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = switchUncheckedOutlineColor,
+        bg1 = opaqueUncheckedTrack,
+        bg2 = colorScheme.surface,
+        minRatio = chromeFloor,
+    )
+
+    val activeTrackBase = if (checked) checkedTrackGel.base.copy(alpha = 1f) else opaqueUncheckedTrack
+    val activeTrackPeak = if (checked && allowSpecular) checkedTrackGel.specularPeakSurface else activeTrackBase
+    val thumbTopFill = if (checked) {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = preferredThumbTop,
+            bg1 = activeTrackBase,
+            bg2 = activeTrackPeak,
+            minRatio = chromeFloor,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = preferredThumbTop,
+            bg = opaqueUncheckedTrack,
+            minRatio = chromeFloor,
+        )
+    }
+    val thumbBottomFill = if (!allowSpecular) {
+        thumbTopFill
+    } else if (checked) {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = colorScheme.surfaceContainerHigh,
+            bg1 = activeTrackBase,
+            bg2 = activeTrackPeak,
+            minRatio = chromeFloor,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.surfaceContainerHigh,
+            bg = opaqueUncheckedTrack,
+            minRatio = chromeFloor,
+        )
+    }
+    val preferredThumbBorder = if (allowSpecular) specularHighlight else resolved.controlBorder
+    val thumbBorder = if (checked) {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = preferredThumbBorder,
+            bg1 = activeTrackBase,
+            bg2 = activeTrackPeak,
+            minRatio = chromeFloor,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = preferredThumbBorder,
+            bg = opaqueUncheckedTrack,
+            minRatio = chromeFloor,
+        )
+    }
+    return MacAquaSwitchColors(
+        checkedTrackGel = checkedTrackGel,
+        uncheckedTrackFill = uncheckedTrackFill,
+        uncheckedTrackBorder = uncheckedTrackBorder,
+        thumbTopFill = thumbTopFill,
+        thumbBottomFill = thumbBottomFill,
+        thumbBorder = thumbBorder,
+    )
+}
+
+internal fun resolveMacAquaCheckboxColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
+): MacAquaCheckboxColors {
+    val allowSpecular = policy.allowGelSpecular
+    val chromeFloor = policy.chromeFloor
+    val checkedGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primary,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.onPrimary,
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = chromeFloor,
+        cornerRadius = 6.dp,
+        allowSpecular = allowSpecular,
+    )
+    val opaqueUnchecked = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+    val uncheckedFill = if (allowSpecular) {
+        colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+    } else {
+        opaqueUnchecked
+    }
+    val uncheckedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.outlineVariant,
+        bg1 = opaqueUnchecked,
+        bg2 = colorScheme.surface,
+        minRatio = chromeFloor,
+    )
+    val checkTint = checkedGel.contentColor ?: ColorContrast.bestOnColor(
+        container = checkedGel.specularPeakSurface,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = chromeFloor,
+    )
+    return MacAquaCheckboxColors(
+        checkedGel = checkedGel,
+        uncheckedFill = uncheckedFill,
+        uncheckedBorder = uncheckedBorder,
+        checkTint = checkTint,
+    )
+}
+
+internal fun resolveMacAquaRadioColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
+): MacAquaRadioColors {
+    val allowSpecular = policy.allowGelSpecular
+    val chromeFloor = policy.chromeFloor
+    val selectedGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primary,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.onPrimary,
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = chromeFloor,
+        cornerRadius = 10.dp,
+        allowSpecular = allowSpecular,
+    )
+    val opaqueUnselected = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+    val unselectedFill = if (allowSpecular) {
+        colorScheme.surfaceContainerHighest.copy(alpha = 0.75f)
+    } else {
+        opaqueUnselected
+    }
+    val unselectedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.outlineVariant,
+        bg1 = opaqueUnselected,
+        bg2 = colorScheme.surface,
+        minRatio = chromeFloor,
+    )
+    val dotColor = selectedGel.contentColor ?: ColorContrast.bestOnColor(
+        container = selectedGel.specularPeakSurface,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = chromeFloor,
+    )
+    return MacAquaRadioColors(
+        selectedGel = selectedGel,
+        unselectedFill = unselectedFill,
+        unselectedBorder = unselectedBorder,
+        dotColor = dotColor,
+    )
+}
+
+internal fun resolveMacAquaSliderOrbColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
+): MacAquaSliderOrbColors {
+    val allowSpecular = policy.allowGelSpecular
+    val chromeFloor = policy.chromeFloor
+    val orbGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primaryContainer,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.primary,
+        alternateForeground = colorScheme.onPrimaryContainer,
+        minContrastRatio = chromeFloor,
+        cornerRadius = 10.dp,
+        allowSpecular = allowSpecular,
+    )
+    val orbPeak = if (allowSpecular) orbGel.specularPeakSurface else orbGel.base.copy(alpha = 1f)
+    val border = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.primary,
+        bg1 = orbGel.base.copy(alpha = 1f),
+        bg2 = orbPeak,
+        minRatio = chromeFloor,
+    )
+    return MacAquaSliderOrbColors(
+        orbGel = orbGel,
+        border = border,
+    )
+}
+
+internal data class ArtDecoCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class ArtDecoRadioColors(
+    val border: Color,
+    val innerFill: Color,
+)
+
+/**
+ * Resolves the diamond stroke color for Art Deco checkbox and radio indicators.
+ * Uses [ResolvedLook.controlTrackOn] when checked/selected and [ResolvedLook.controlBorder] when inactive.
+ */
+internal fun artDecoDiamondBorderColor(
+    active: Boolean,
+    resolved: ResolvedLook,
+): Color = if (active) resolved.controlTrackOn else resolved.controlBorder
+
+internal fun resolveArtDecoCheckboxColors(
+    resolved: ResolvedLook,
+    checked: Boolean,
+): ArtDecoCheckboxColors = ArtDecoCheckboxColors(
+    boxFill = if (checked) resolved.controlTrackOn else Color.Transparent,
+    border = artDecoDiamondBorderColor(active = checked, resolved = resolved),
+    checkTint = resolved.controlThumbOn,
+)
+
+internal fun resolveArtDecoRadioColors(
+    resolved: ResolvedLook,
+    selected: Boolean,
+): ArtDecoRadioColors = ArtDecoRadioColors(
+    border = artDecoDiamondBorderColor(active = selected, resolved = resolved),
+    innerFill = resolved.controlTrackOn,
+)

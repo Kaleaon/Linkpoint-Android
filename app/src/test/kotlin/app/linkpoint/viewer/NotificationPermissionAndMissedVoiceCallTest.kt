@@ -1,8 +1,11 @@
 package app.linkpoint.viewer
 
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.ui.evaluateOsNotificationsEnabled
+import app.linkpoint.viewer.ui.notificationIdentityUuid
+import app.linkpoint.viewer.ui.shouldOpenNotificationSettingsAfterDenial
 import app.linkpoint.viewer.ui.shouldRequestRuntimeNotificationPermission
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import org.junit.Assert.assertEquals
@@ -11,12 +14,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class NotificationPermissionAndMissedVoiceCallTest {
 
-    private fun readAppSource(relPath: String): String = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath)).first { it.exists() }.readText()
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `shouldAutoRequestNotificationPermission prompts only once on Android 13+ when not granted`() {
@@ -90,44 +92,54 @@ class NotificationPermissionAndMissedVoiceCallTest {
     }
 
     @Test
-    fun `shouldRequestRuntimeNotificationPermission distinguishes eligible prompt vs system settings fallback`() {
+    fun `shouldRequestRuntimeNotificationPermission launches POST_NOTIFICATIONS whenever ungranted on Android 13+`() {
         assertFalse(
             shouldRequestRuntimeNotificationPermission(
                 sdkInt = Build.VERSION_CODES.S_V2,
                 postNotificationsGranted = false,
-                alreadyRequested = false,
-                shouldShowRationale = false,
             ),
         )
         assertTrue(
             shouldRequestRuntimeNotificationPermission(
                 sdkInt = Build.VERSION_CODES.TIRAMISU,
                 postNotificationsGranted = false,
-                alreadyRequested = false,
-                shouldShowRationale = false,
-            ),
-        )
-        assertTrue(
-            shouldRequestRuntimeNotificationPermission(
-                sdkInt = Build.VERSION_CODES.TIRAMISU,
-                postNotificationsGranted = false,
-                alreadyRequested = true,
-                shouldShowRationale = true,
-            ),
-        )
-        assertFalse(
-            shouldRequestRuntimeNotificationPermission(
-                sdkInt = Build.VERSION_CODES.TIRAMISU,
-                postNotificationsGranted = false,
-                alreadyRequested = true,
-                shouldShowRationale = false,
             ),
         )
         assertFalse(
             shouldRequestRuntimeNotificationPermission(
                 sdkInt = Build.VERSION_CODES.TIRAMISU,
                 postNotificationsGranted = true,
-                alreadyRequested = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldOpenNotificationSettingsAfterDenial opens settings only on Android 13+ permanent denial`() {
+        assertFalse(
+            shouldOpenNotificationSettingsAfterDenial(
+                sdkInt = Build.VERSION_CODES.S_V2,
+                granted = false,
+                shouldShowRationale = false,
+            ),
+        )
+        assertFalse(
+            shouldOpenNotificationSettingsAfterDenial(
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                granted = true,
+                shouldShowRationale = false,
+            ),
+        )
+        assertFalse(
+            shouldOpenNotificationSettingsAfterDenial(
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                granted = false,
+                shouldShowRationale = true,
+            ),
+        )
+        assertTrue(
+            shouldOpenNotificationSettingsAfterDenial(
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                granted = false,
                 shouldShowRationale = false,
             ),
         )
@@ -331,17 +343,15 @@ class NotificationPermissionAndMissedVoiceCallTest {
 
     @Test
     fun `source contracts wire permission status, DND voice guard, missed-call persistence, and Call Back`() {
-        val mainActivity = readAppSource("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt")
+        val mainActivity = loadPackage("app", "app.linkpoint.viewer")
         assertTrue(mainActivity.contains("host.onNotificationPermissionResult(granted)"))
         assertTrue(mainActivity.contains("shouldAutoRequestNotificationPermission("))
 
-        val voiceTrampoline = readAppSource("src/main/kotlin/app/linkpoint/viewer/VoiceCallAcceptActivity.kt")
+        val voiceTrampoline = loadPackage("app", "app.linkpoint.viewer")
         assertTrue(voiceTrampoline.contains("VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL"))
         assertTrue(voiceTrampoline.contains("host.callBackMissedVoiceCall("))
 
-        val settingsPanel = readAppSource(
-            "src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
-        )
+        val settingsPanel = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(settingsPanel.contains("Lifecycle.Event.ON_RESUME"))
         assertTrue(settingsPanel.contains("areNotificationsEnabled()"))
         assertTrue(settingsPanel.contains("settings_notifications_panel_subtitle_blocked"))
@@ -349,8 +359,8 @@ class NotificationPermissionAndMissedVoiceCallTest {
         assertTrue(settingsPanel.contains("settings_notifications_enable_button"))
         assertTrue(settingsPanel.contains("Settings.ACTION_APP_NOTIFICATION_SETTINGS"))
 
-        val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/IncomingCallAlerts.kt")
+        val viewerHost = loadPackage("viewer-host", "app.linkpoint.viewer") + "\n" +
+            loadPackage("viewer-host", "app.linkpoint.viewer")
         assertTrue(viewerHost.contains("session.doNotDisturb"))
         assertTrue(viewerHost.contains("shouldPostMissedVoiceCallNotification("))
         assertTrue(viewerHost.contains("session.voice.events.collect"))
@@ -359,12 +369,30 @@ class NotificationPermissionAndMissedVoiceCallTest {
         assertTrue(viewerHost.contains("VoiceCallNotifications.showMissedCall("))
         assertTrue(viewerHost.contains("session.startVoiceCall("))
 
-        val notifCenter = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        val notifCenter = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(notifCenter.contains("NotificationKind.MISSED_VOICE_CALL"))
         assertTrue(notifCenter.contains("notif_missed_call_callback"))
         assertTrue(notifCenter.contains("host.callBackMissedVoiceCall("))
 
-        val bgNotif = readAppSource("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt")
+        val bgNotif = loadPackage("viewer-host", "app.linkpoint.viewer")
         assertTrue(bgNotif.contains("it.kind != NotificationKind.MISSED_VOICE_CALL"))
+    }
+
+    @Test
+    fun `nil notification sender or session carries no identity`() {
+        assertNull(notificationIdentityUuid("00000000-0000-0000-0000-000000000000"))
+        assertNull(notificationIdentityUuid(null))
+        assertNull(notificationIdentityUuid(""))
+        assertNull(notificationIdentityUuid("  "))
+        assertNull(notificationIdentityUuid("not-a-uuid"))
+    }
+
+    @Test
+    fun `real notification id keeps its identity`() {
+        assertEquals(
+            UUID.fromString("123e4567-e89b-12d3-a456-426614174000"),
+            notificationIdentityUuid("123e4567-e89b-12d3-a456-426614174000"),
+        )
+        assertEquals(UUID(0L, 1L), notificationIdentityUuid("00000000-0000-0000-0000-000000000001"))
     }
 }

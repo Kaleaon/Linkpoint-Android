@@ -95,7 +95,7 @@ class CameraRailTest {
 
         var completedNaturally: Boolean? = null
         assertTrue(rig.startCameraRail(rail) { completedNaturally = it })
-        assertTrue(rig.isRailPlaying)
+        assertTrue(rig.railPlaybackFlow.value.isPlaying)
 
         // Step in small increments and verify yaw stays near ±PI (shortest arc ~0.3 rad total, never crossing 0).
         var prevYaw = startYaw
@@ -107,7 +107,7 @@ class CameraRailTest {
             prevYaw = rig.yaw
         }
 
-        assertFalse(rig.isRailPlaying)
+        assertFalse(rig.railPlaybackFlow.value.isPlaying)
         assertEquals(true, completedNaturally)
         assertEquals(10f, rig.distance, 1e-2f)
         assertEquals(80f, rig.fovDegrees, 1e-2f)
@@ -137,7 +137,7 @@ class CameraRailTest {
 
         // Forced mouselook cancels playback immediately.
         rig.applyDistanceLimits(minMeters = null, maxMeters = 0.0f, allowCameraUnlock = false)
-        assertFalse("Forced mouselook must cancel active rail immediately", rig.isRailPlaying)
+        assertFalse("Forced mouselook must cancel active rail immediately", rig.railPlaybackFlow.value.isPlaying)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
         assertFalse("Starting a rail while mouselook is forced must be rejected", rig.startCameraRail(rail))
     }
@@ -159,26 +159,26 @@ class CameraRailTest {
         var completed1: Boolean? = null
         assertTrue(rig1.startCameraRail(rail) { completed1 = it })
         rig1.orbit(0.1f, 0.05f)
-        assertFalse(rig1.isRailPlaying)
+        assertFalse(rig1.railPlaybackFlow.value.isPlaying)
         assertEquals(false, completed1)
 
         // Pan cancels
         val rig2 = CameraRig()
         assertTrue(rig2.startCameraRail(rail))
         rig2.pan(0.5f, 0.2f)
-        assertFalse(rig2.isRailPlaying)
+        assertFalse(rig2.railPlaybackFlow.value.isPlaying)
 
         // Zoom cancels
         val rig3 = CameraRig()
         assertTrue(rig3.startCameraRail(rail))
         rig3.zoom(1.0f)
-        assertFalse(rig3.isRailPlaying)
+        assertFalse(rig3.railPlaybackFlow.value.isPlaying)
 
         // Gyro delta cancels
         val rig4 = CameraRig()
         assertTrue(rig4.startCameraRail(rail))
         rig4.applyGyroDelta(0.05f, 0.02f)
-        assertFalse(rig4.isRailPlaying)
+        assertFalse(rig4.railPlaybackFlow.value.isPlaying)
     }
 
     @Test
@@ -193,8 +193,8 @@ class CameraRailTest {
 
         for (preset in CameraRailPreset.entries) {
             for (direction in CameraRailDirection.entries) {
-                val rail = rig.buildProceduralRail(
-                    preset = preset,
+                val rail = preset.buildRailFromAnchor(
+                    anchor = rig.captureRailAnchorPose(),
                     direction = direction,
                     durationSeconds = 8f,
                     easing = CameraRailEasing.LINEAR,
@@ -239,8 +239,8 @@ class CameraRailTest {
             }
             rig.applyDistanceLimits(minMeters = 3.0f, maxMeters = 5.0f, allowCameraUnlock = false)
 
-            val rail = rig.buildProceduralRail(
-                preset = preset,
+            val rail = preset.buildRailFromAnchor(
+                anchor = rig.captureRailAnchorPose(),
                 direction = CameraRailDirection.CLOCKWISE,
                 durationSeconds = 4f,
                 easing = CameraRailEasing.LINEAR,
@@ -258,7 +258,7 @@ class CameraRailTest {
                     rig.distance in 3.0f..5.0f,
                 )
             }
-            assertFalse(rig.isRailPlaying)
+            assertFalse(rig.railPlaybackFlow.value.isPlaying)
 
             // Forced mouselook rejects starting procedural rails
             rig.applyDistanceLimits(minMeters = null, maxMeters = 0.0f, allowCameraUnlock = false)
@@ -280,8 +280,8 @@ class CameraRailTest {
         rig.fovDegrees = 52f
         rig.rollDegrees = -6f
 
-        val rail = rig.buildProceduralRail(
-            preset = CameraRailPreset.ARC_180,
+        val rail = CameraRailPreset.ARC_180.buildRailFromAnchor(
+            anchor = rig.captureRailAnchorPose(),
             direction = CameraRailDirection.COUNTER_CLOCKWISE,
             durationSeconds = 2f,
             easing = CameraRailEasing.LINEAR,
@@ -299,7 +299,7 @@ class CameraRailTest {
         assertTrue(rig.stepCameraRail(1f))
         assertTrue("Camera should move mid-preview", abs(CameraRig.wrapAngle(rig.yaw - 0.65f)) > 0.5f)
         assertTrue(rig.stepCameraRail(1f))
-        assertFalse(rig.isRailPlaying)
+        assertFalse(rig.railPlaybackFlow.value.isPlaying)
         assertEquals(true, completedNatural)
         assertEquals(CameraMode.FOCUS, rig.mode)
         assertEquals(0.65f, rig.yaw, 1e-4f)
@@ -320,7 +320,7 @@ class CameraRailTest {
         )
         assertTrue(rig.stepCameraRail(0.8f))
         rig.cancelCameraRail()
-        assertFalse(rig.isRailPlaying)
+        assertFalse(rig.railPlaybackFlow.value.isPlaying)
         assertEquals(false, completedCancel)
         assertEquals(0.65f, rig.yaw, 1e-4f)
         assertEquals(0.35f, rig.pitch, 1e-4f)
@@ -339,7 +339,7 @@ class CameraRailTest {
         )
         assertTrue(rig.stepCameraRail(0.5f))
         rig.applyDistanceLimits(minMeters = null, maxMeters = 0.0f, allowCameraUnlock = false)
-        assertFalse(rig.isRailPlaying)
+        assertFalse(rig.railPlaybackFlow.value.isPlaying)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
     }
 

@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material3.*
@@ -24,12 +23,12 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -100,6 +99,24 @@ internal fun contactIdTestTag(prefix: String, id: String, suffix: String): Strin
 /** Applies the composite [contactIdTestTag] as a test tag, or no tag for a nil/blank contact id. */
 internal fun Modifier.testTagForContactId(prefix: String, id: String, suffix: String): Modifier = contactIdTestTag(prefix, id, suffix)?.let { testTag(it) } ?: this
 
+/**
+ * The agent identity a saved contact id carries, or null when it carries none.
+ *
+ * Contacts persist the agent id as text, and the nil UUID parses successfully,
+ * so a plain `UUID.fromString` null check treated a nil-id contact as a real
+ * agent: its row offered IM and profile actions addressed to the nil agent,
+ * and it could inherit the nil UUID's blocked/contact-set resolution. The
+ * nil UUID, a blank id and a legacy non-UUID key all identify no agent, so
+ * identity-gated actions stay hidden for them while local edit/delete remain.
+ * Any other stored UUID is returned exactly as parsed.
+ */
+internal fun contactIdentityUuid(id: String): UUID? {
+    if (id.isBlank()) return null
+    val parsed = runCatching { UUID.fromString(id.trim()) }.getOrNull() ?: return null
+    if (parsed.mostSignificantBits == 0L && parsed.leastSignificantBits == 0L) return null
+    return parsed
+}
+
 private fun uuidIdTestTag(prefix: String, id: UUID): String? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
     null
 } else {
@@ -145,7 +162,7 @@ internal fun GroupsActiveTitleBanner(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("groups_active_title_banner"),
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
         accentBarColor = cs.primary,
     ) {
         Column(
@@ -201,7 +218,7 @@ internal fun GroupsActiveTitleBanner(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.group_action_create_group),
                     icon = Icons.Filled.AddCircleOutline,
                     onClick = onCreateGroup,
@@ -210,7 +227,7 @@ internal fun GroupsActiveTitleBanner(
                         .testTag("group_create_button"),
                 )
                 if (activeGroupId != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_info_clear_active_group_tag),
                         icon = Icons.Filled.Badge,
                         onClick = onClearActiveGroup,
@@ -242,7 +259,7 @@ internal fun GroupListCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        containerColor = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        containerColor = if (isTagActive) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         borderColor = if (isTagActive) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
@@ -331,11 +348,11 @@ internal fun GroupListCard(
                         .testTagForGroupId("group_open_chat", group.id),
                     variant = ThemedButtonVariant.TONAL,
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_info_chat))
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (isTagActive) {
                             R.string.my_environments_active_badge
@@ -350,7 +367,7 @@ internal fun GroupListCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTagForGroupId("group_activate_tag", group.id),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_info_group_action_roles),
                     icon = LinkpointIcons.System.PermissionsShield,
                     onClick = onOpenRoles,
@@ -358,7 +375,7 @@ internal fun GroupListCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTagForGroupId("group_open_roles", group.id),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (group.acceptNotices) {
                             R.string.social_info_group_notices_on

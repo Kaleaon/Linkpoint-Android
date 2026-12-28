@@ -40,18 +40,25 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.HudPick
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudTapMacroCodec
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.loadHudTapMacros
+import app.linkpoint.viewer.data.saveHudTapMacros
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -69,6 +76,7 @@ import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.PointerCapturePolicy
 import app.linkpoint.viewer.world.RenderBackendStatus
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1522,5 +1530,171 @@ class HudLoupeAndMacrosComposeRobolectricTest {
             worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true),
         )
         worldInput.clearHeld()
+    }
+
+    @Test
+    fun seatedStandButtonAndMacroStripDoNotOverlapAtDefaultAndMaxScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val isSeatedField = host.session.javaClass.getDeclaredField("_isSeated").apply { isAccessible = true }
+        val macrosField = host.javaClass.getDeclaredField("_hudTapMacros").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val isSeatedFlow = isSeatedField.get(host.session) as MutableStateFlow<Boolean>
+
+        @Suppress("UNCHECKED_CAST")
+        val macrosFlow = macrosField.get(host) as MutableStateFlow<List<HudTapMacro>>
+        val originalSeated = isSeatedFlow.value
+        val originalMacros = macrosFlow.value
+        val originalMacroStripVisible = host.hudMacroStripVisible.value
+        val originalLayout = host.hudOverlayLayoutSettings.value
+        val testMacros = listOf(
+            HudTapMacro(
+                id = "m-sit",
+                label = "AO Sit",
+                hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+                hudLabel = "AO HUD",
+            ),
+            HudTapMacro(
+                id = "m-smile",
+                label = "Smile",
+                hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+                hudLabel = "Face HUD",
+            ),
+        )
+
+        try {
+            isSeatedFlow.value = true
+            macrosFlow.value = testMacros
+            host.setHudMacroStripVisible(true)
+            host.hudOverlayLayoutSettings.value = originalLayout.copy(
+                macroStripScale = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                    Box(modifier = Modifier.size(width = 800.dp, height = 600.dp)) {
+                        WorldScreenHudTestHost(
+                            host = host,
+                            selection = selection,
+                            isActive = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // At 1.0x scale, both Stand button and macro strip are displayed and non-overlapping.
+            val stand1x = composeRule.onNodeWithTag("world_stand_up_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val strip1x = composeRule.onNodeWithTag("world_hud_macro_strip")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "At 1.0x scale, macro strip bottom (${strip1x.bottom}) must stay above stand button top (${stand1x.top})",
+                strip1x.bottom <= stand1x.top + 0.5.dp,
+            )
+
+            // Scale macro strip to 1.40x and verify both remain displayed and non-overlapping.
+            composeRule.runOnUiThread {
+                host.hudOverlayLayoutSettings.value = originalLayout.copy(
+                    macroStripScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val stand14x = composeRule.onNodeWithTag("world_stand_up_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val strip14x = composeRule.onNodeWithTag("world_hud_macro_strip")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "At 1.40x scale, macro strip bottom (${strip14x.bottom}) must stay above stand button top (${stand14x.top})",
+                strip14x.bottom <= stand14x.top + 0.5.dp,
+            )
+            assertTrue(
+                "At 1.40x scale, macro strip height (${strip14x.height}) must grow beyond 1.0x height (${strip1x.height})",
+                strip14x.height > strip1x.height,
+            )
+        } finally {
+            isSeatedFlow.value = originalSeated
+            macrosFlow.value = originalMacros
+            host.setHudMacroStripVisible(originalMacroStripVisible)
+            host.hudOverlayLayoutSettings.value = originalLayout
+        }
+    }
+
+    @Test
+    fun quickTouchBannerSuppressesHudMacroStripWhileActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val macrosField = host.javaClass.getDeclaredField("_hudTapMacros").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val macrosFlow = macrosField.get(host) as MutableStateFlow<List<HudTapMacro>>
+        val originalMacros = macrosFlow.value
+        val originalMacroStripVisible = host.hudMacroStripVisible.value
+        val fakeRenderer = FakeWorldRenderEngine()
+        val testMacros = listOf(
+            HudTapMacro(
+                id = "m-ao",
+                label = "AO Sit",
+                hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+                hudLabel = "AO HUD",
+            ),
+        )
+
+        try {
+            macrosFlow.value = testMacros
+            host.setHudMacroStripVisible(true)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val selection = remember { fakeRenderer to RenderBackendStatus() }
+                    Box(modifier = Modifier.size(width = 800.dp, height = 600.dp)) {
+                        WorldScreenHudTestHost(
+                            host = host,
+                            selection = selection,
+                            isActive = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Initially, macro strip is visible and quick-touch banner is absent.
+            val _ = composeRule.onNodeWithTag("world_hud_macro_strip").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_quick_touch_banner").assertDoesNotExist()
+
+            // Triggering a quick-touch pick displays WorldQuickTouchBanner and suppresses the macro strip.
+            val pickId = UUID.randomUUID()
+            val pickHit = PickHit(
+                obj = SimObject(
+                    localId = 4242L,
+                    fullId = pickId,
+                    clickAction = ClickAction.TOUCH,
+                ),
+                distance = 2f,
+                worldPoint = Vec3(128f, 128f, 25f),
+                localPoint = Vec3.ZERO,
+                faceIndex = 0,
+                uv = Vec3(0.5f, 0.5f, 0f),
+                isAvatar = false,
+                fullId = pickId,
+            )
+            composeRule.runOnUiThread {
+                fakeRenderer.onWorldPick?.invoke(pickHit)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("world_quick_touch_banner").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_macro_strip").assertDoesNotExist()
+        } finally {
+            macrosFlow.value = originalMacros
+            host.setHudMacroStripVisible(originalMacroStripVisible)
+        }
     }
 }

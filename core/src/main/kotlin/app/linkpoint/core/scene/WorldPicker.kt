@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.terrain.Heightmap
 import java.util.UUID
 import kotlin.math.abs
@@ -54,14 +55,23 @@ object WorldPicker {
     private const val MIN_PICK_DIST = 0.05f
     private const val MAX_PICK_DIST = 256f
     private const val MAX_TRIANGLE_CANDIDATES = 64
-    private const val PRIM_CACHE_MAX = 256
+    const val PRIM_CACHE_MAX_STANDARD = 256
+    const val PRIM_CACHE_MAX_CONSTRAINED = 64
+    const val FOLIAGE_CACHE_MAX_STANDARD = 64
+    const val FOLIAGE_CACHE_MAX_CONSTRAINED = 16
     private const val DEFAULT_RIGGED_HALF_EXTENT_XY = 1.5f
     private const val DEFAULT_RIGGED_HALF_EXTENT_Z = 1.8f
     private const val RIGGED_SCALE_EXTENT_PAD = 0.6f
 
+    @Volatile
+    private var primCacheMax: Int = PRIM_CACHE_MAX_STANDARD
+
+    @Volatile
+    private var foliageCacheMax: Int = FOLIAGE_CACHE_MAX_STANDARD
+
     private val primFaceCacheLock = Any()
     private val primFaceCache = object : LinkedHashMap<PrimParams, List<MeshFace>>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PrimParams, List<MeshFace>>?): Boolean = size > PRIM_CACHE_MAX
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PrimParams, List<MeshFace>>?): Boolean = size > primCacheMax
     }
 
     /** Thread-safe cached CPU [MeshFace]s for a standard procedural prim. */
@@ -78,7 +88,72 @@ object WorldPicker {
 
     private val foliageFaceCacheLock = Any()
     private val foliageFaceCache = object : LinkedHashMap<FoliagePickKey, List<MeshFace>>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FoliagePickKey, List<MeshFace>>?): Boolean = size > 64
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FoliagePickKey, List<MeshFace>>?): Boolean = size > foliageCacheMax
+    }
+
+    /** Active LRU entry cap for [primFaceCache]. */
+    val primFaceCacheLimit: Int
+        get() = primCacheMax
+
+    /** Active LRU entry cap for [foliageFaceCache]. */
+    val foliageFaceCacheLimit: Int
+        get() = foliageCacheMax
+
+    /** Current number of cached prim geometry entries. */
+    val primFaceCacheSize: Int
+        get() = synchronized(primFaceCacheLock) { primFaceCache.size }
+
+    /** Current number of cached foliage geometry entries. */
+    val foliageFaceCacheSize: Int
+        get() = synchronized(foliageFaceCacheLock) { foliageFaceCache.size }
+
+    /**
+     * Adjusts CPU picking geometry cache caps for [tier] and immediately evicts least-recently-used
+     * surplus entries when downgrading.
+     */
+    fun configureForTier(tier: DeviceTier) {
+        val nextPrimMax = if (tier == DeviceTier.CONSTRAINED) PRIM_CACHE_MAX_CONSTRAINED else PRIM_CACHE_MAX_STANDARD
+        val nextFoliageMax = if (tier == DeviceTier.CONSTRAINED) FOLIAGE_CACHE_MAX_CONSTRAINED else FOLIAGE_CACHE_MAX_STANDARD
+        synchronized(primFaceCacheLock) {
+            primCacheMax = nextPrimMax
+            evictToMax(primFaceCache, nextPrimMax)
+        }
+        synchronized(foliageFaceCacheLock) {
+            foliageCacheMax = nextFoliageMax
+            evictToMax(foliageFaceCache, nextFoliageMax)
+        }
+    }
+
+    /**
+     * Releases cached CPU picking meshes under memory pressure.
+     *
+     * When [aggressive] is `true`, both [primFaceCache] and [foliageFaceCache] are cleared
+     * completely; otherwise least-recently-used entries are evicted down to half of each active cap.
+     */
+    fun trimMemory(aggressive: Boolean) {
+        synchronized(primFaceCacheLock) {
+            if (aggressive) {
+                primFaceCache.clear()
+            } else {
+                evictToMax(primFaceCache, primCacheMax / 2)
+            }
+        }
+        synchronized(foliageFaceCacheLock) {
+            if (aggressive) {
+                foliageFaceCache.clear()
+            } else {
+                evictToMax(foliageFaceCache, foliageCacheMax / 2)
+            }
+        }
+    }
+
+    private fun <K, V> evictToMax(map: LinkedHashMap<K, V>, maxEntries: Int) {
+        val target = maxEntries.coerceAtLeast(0)
+        val it = map.entries.iterator()
+        while (map.size > target && it.hasNext()) {
+            val _ = it.next()
+            it.remove()
+        }
     }
 
     /** Thread-safe cached CPU [MeshFace]s for a procedural system tree or grass patch. */

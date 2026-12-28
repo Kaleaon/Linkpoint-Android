@@ -245,6 +245,7 @@
         <item quantity="other">%1$s друзей</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">Нет доступных друзей</string>
+    <string name="event_ready_kit_friends_empty_title">Нет друзей для приглашения</string>
     <string name="event_ready_kit_friends_label">Пригласить друзей</string>
     <string name="event_ready_kit_friends_picker_subtitle">Выбрано %1$s / %2$s</string>
     <string name="event_ready_kit_friends_picker_title">Выберите друзей для приглашения</string>
@@ -537,6 +538,18 @@
         <item quantity="many"> · %1$d предупреждений</item>
         <item quantity="other"> · %1$d предупреждения</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Невозможно удалить %1$d заблокированный прим. Сначала разблокируйте его на вкладке «Права».</item>
+        <item quantity="few">Невозможно удалить %1$d заблокированных прима. Сначала разблокируйте их на вкладке «Права».</item>
+        <item quantity="many">Невозможно удалить %1$d заблокированных примов. Сначала разблокируйте их на вкладке «Права».</item>
+        <item quantity="other">Невозможно удалить %1$d заблокированных примов. Сначала разблокируйте их на вкладке «Права».</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">Удалён %1$d прим · защищено заблокированных: %2$d</item>
+        <item quantity="few">Удалено %1$d прима · защищено заблокированных: %2$d</item>
+        <item quantity="many">Удалено %1$d примов · защищено заблокированных: %2$d</item>
+        <item quantity="other">Удалено %1$d примов · защищено заблокированных: %2$d</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">Удалён %1$d прим</item>
         <item quantity="few">Удалено %1$d прима</item>
@@ -545,7 +558,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Создание прима</string>
     <string name="offline_build_edit_kind_delete">Удаление прима</string>
-    <string name="offline_build_edit_kind_nudge">Сдвиг</string>
     <string name="offline_build_edit_kind_position">Позиция</string>
     <string name="offline_build_edit_kind_prim_params">Параметры формы</string>
     <string name="offline_build_edit_kind_rotation">Поворот</string>
@@ -785,7 +797,7 @@
     <string name="offline_outbox_banner_title">Исходящие готовы</string>
     <string name="offline_outbox_build_dialog_edit_title">Изменить отложенную постройку</string>
     <string name="offline_outbox_build_fee_cap_label">Одобренный лимит платы за загрузку (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Перезаписывать удалённые правки при конфликте</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Последняя расчётная стоимость загрузки: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Загружать встроенные текстуры и PBR-материалы</string>
     <string name="offline_outbox_compose_notecard">Новый черновик заметки</string>
     <string name="offline_outbox_discard_confirm_body">Этот элемент очереди будет безвозвратно удалён из исходящих.</string>
@@ -837,10 +849,12 @@
     <string name="offline_outbox_status_failed">Ошибка</string>
     <string name="offline_outbox_status_pending">Ожидает</string>
     <string name="offline_outbox_status_syncing">Синхронизация…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой. Отредактируйте объект или согласуйте изменения вручную.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Плата за загрузку превышает одобренный лимит L$. Измените запись для подтверждения.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Стоимость загрузки (L$%1$d) превышает одобренный лимит L$. Отредактируйте элемент очереди для подтверждения.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Не удалось прочитать отложенный файл .pfs.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Синхронизация прервана. Повторите для продолжения без дублирования примов.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Вы находитесь не на целевом участке для этой постройки в очереди.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Права участка, лимит примов или RLVa заблокировали постройку.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Вы находитесь не в целевом регионе для этой постройки.</string>
     <string name="offline_outbox_sync_error_generic">Ошибка синхронизации. Повторите попытку, когда соединение стабилизируется.</string>
@@ -955,6 +969,8 @@
     <string name="parcel_prim_usage_label">Примы %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Использование примов участка</string>
     <string name="parcel_shared_media_title">Общие медиа</string>
+    <string name="parcel_traffic_label">Трафик: %1$s</string>
+    <string name="parcel_traffic_loading">Трафик: Загрузка…</string>
     <string name="persistent_map_mini_footer">Север сверху · дальность %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Скрыто при активном Щите приватности</string>
     <string name="privacy_shield_redacted_notification_title">Личное уведомление</string>
@@ -1153,6 +1169,7 @@
     <string name="shell_bug_report_clear_all">Очистить все</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Очистить кэш мобильных шейдеров .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Удалить выбранный снимок</string>
+    <string name="shell_bug_report_clear_staging_failed">Не удалось безопасно очистить отчёты. Диагностические файлы, доступные для восстановления, сохранены.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Очищен %1$d кэшированный мобильный файл .filamat. Он перекомпилируется при следующей загрузке 3D-вида.</item>
         <item quantity="few">Очищено %1$d кэшированных мобильных файла .filamat. Они перекомпилируются при следующей загрузке 3D-вида.</item>
@@ -1305,6 +1322,7 @@
     <string name="shell_bug_report_replace_snapshot">Заменить снимок</string>
     <string name="shell_bug_report_reporting">Отправка: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Пересканировать 3D-ресурсы</string>
+    <string name="shell_bug_report_restore_staging_failed">Не удалось восстановить все файлы. Существующие и временно сохранённые диагностические файлы сохранены.</string>
     <string name="shell_bug_report_save">Сохранить</string>
     <string name="shell_bug_report_save_all">Сохранить все</string>
     <string name="shell_bug_report_save_all_downloads_cd">Сохранить все собранные отчёты в папку «Загрузки»</string>
@@ -1563,6 +1581,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">Переключить окна и панели</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Переключить окна и панели (назад)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Диагностика и статистика</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Фокус на строку меню</string>
     <string name="shell_desktop_shortcut_friends">Друзья</string>
     <string name="shell_desktop_shortcut_group_build_mode">Режим строительства</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Меню рабочего стола</string>
@@ -1578,6 +1597,7 @@
     <string name="shell_desktop_shortcut_preferences">Настройки</string>
     <string name="shell_desktop_shortcut_radar">Радар</string>
     <string name="shell_desktop_shortcut_search">Поиск</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Переключить показ только друзей</string>
     <string name="shell_desktop_shortcut_sit_stand">Сесть / Встать</string>
     <string name="shell_desktop_shortcut_take_snapshot">Сделать снимок</string>
     <string name="shell_desktop_shortcut_teleport">Телепорт</string>
@@ -1724,6 +1744,7 @@
     <string name="shell_help_live_grid_status_title">Статус грида в реальном времени</string>
     <string name="shell_help_no_region">Нет региона</string>
     <string name="shell_help_no_support_links">Этот грид не публикует внешние ссылки поддержки.</string>
+    <string name="shell_help_no_support_links_title">Нет ссылок поддержки</string>
     <string name="shell_help_open_diagnostics">Открыть диагностику и отчёты об ошибках</string>
     <string name="shell_help_support_links_title">Ссылки поддержки и грида</string>
     <string name="shell_help_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
@@ -1837,6 +1858,7 @@
     <string name="shell_login_password_not_saved_disclosure">Пароли отправляются только в службу входа грида и не сохраняются на этом устройстве.</string>
     <string name="shell_login_password_optional">Пароль (необязательно)</string>
     <string name="shell_login_password_saved_disclosure">Сохранённые пароли и хэши MFA шифруются в Android Keystore и отправляются только на выбранный грид.</string>
+    <string name="shell_login_proxy">Прокси</string>
     <string name="shell_login_qr_destination_set">Место назначения задано: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Войдите, чтобы открыть отсканированное приглашение в группу.</string>
     <string name="shell_login_qr_mcp_hint">QR-коды MCP сканируются вашим внешним ИИ-клиентом.</string>
@@ -2040,10 +2062,14 @@
     <string name="shell_pipboy_telemetry_unavailable">Недоступно</string>
     <string name="shell_rail_scroll_down">Прокрутить панель навигации вниз</string>
     <string name="shell_rail_scroll_up">Прокрутить панель навигации вверх</string>
+    <string name="shell_reader_typography_large">Aa КРУПНЫЙ</string>
+    <string name="shell_reader_typography_normal">Aa ОБЫЧНЫЙ</string>
+    <string name="shell_reader_typography_state_large">Крупный текст</string>
+    <string name="shell_reader_typography_state_normal">Обычный текст</string>
+    <string name="shell_reader_typography_toggle_cd">Размер текста в окне чтения</string>
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
     <string name="shell_redo_action">Повторить</string>
-    <string name="shell_root_47_ok">47-ОК</string>
     <string name="shell_root_account_menu">Меню аккаунта (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Внешняя ссылка запросила телепортацию в этот регион и координаты. Подтвердите, чтобы телепортироваться сейчас.</string>
     <string name="shell_root_auto_reply">Автоответ</string>
@@ -2069,7 +2095,6 @@
     <string name="shell_root_group_invite_only">Только по приглашению</string>
     <string name="shell_root_group_open_enrollment">Открытый вход</string>
     <string name="shell_root_ignore">Игнорировать</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Местоположение скрыто</string>
     <string name="shell_root_log_out">Выйти</string>
@@ -2219,6 +2244,7 @@
     <string name="shell_undo_action">Отменить</string>
     <string name="shell_update_available_body">У вас установлена v%1$s. Новая сборка загружается из релизов проекта на GitHub и устанавливается поверх текущей — все настройки сохранятся.</string>
     <string name="shell_update_available_title">Доступно обновление</string>
+    <string name="shell_update_cancel_download">Отменить загрузку</string>
     <string name="shell_update_check_for_updates">Проверить обновления</string>
     <string name="shell_update_checking">Проверка обновлений…</string>
     <string name="shell_update_dismiss">Закрыть</string>
@@ -2263,7 +2289,6 @@
     <string name="shell_update_open_settings">Открыть настройки</string>
     <string name="shell_update_permission_body">Обновление загружено, но Android требует вашего разрешения на установку. Откройте Настройки, включите «Разрешить установку из этого источника» для Linkpoint, затем вернитесь и нажмите «Установить».</string>
     <string name="shell_update_permission_title">Разрешите Linkpoint устанавливать обновления</string>
-    <string name="shell_update_please_wait">Пожалуйста, подождите</string>
     <string name="shell_update_ready_body">Обновление загружено и прошло проверку. Нажмите «Установить», чтобы открыть установщик Android.</string>
     <string name="shell_update_ready_title">Обновление готово</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s готов к установке.</string>
@@ -2319,7 +2344,11 @@
     <string name="split_detail_object_sat_notice">Посадка на «%1$s»</string>
     <string name="split_detail_object_sit_failed">Не удалось сесть на «%1$s»</string>
     <string name="split_detail_object_take_failed">Не удалось забрать «%1$s»</string>
-    <string name="split_detail_object_taken_notice">«%1$s» взято в инвентарь</string>
+    <string name="split_detail_object_take_requested_notice">Отправлен запрос на перенос «%1$s» в инвентарь</string>
+    <string name="split_detail_object_task_inventory_empty">В этом объекте нет содержимого.</string>
+    <string name="split_detail_object_task_inventory_loading">Загрузка содержимого объекта…</string>
+    <string name="split_detail_object_task_inventory_refresh">Обновить</string>
+    <string name="split_detail_object_task_inventory_title">Инвентарь объекта</string>
     <string name="split_detail_object_touch_failed">Не удалось коснуться «%1$s»</string>
     <string name="split_detail_object_touched_notice">Касание «%1$s»</string>
     <string name="split_detail_object_unmute_failed">Не удалось снять заглушение с «%1$s»</string>
@@ -2342,6 +2371,7 @@
     <string name="tab_chat">Чат</string>
     <string name="tab_chat_compact">Чат</string>
     <string name="tab_friends">Друзья</string>
+    <string name="tab_groups">Группы</string>
     <string name="tab_inventory">Инвентарь</string>
     <string name="tab_inventory_rail">Инв.</string>
     <string name="tab_map">Карта</string>

@@ -1,12 +1,15 @@
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
 import app.linkpoint.buildlogic.StampReleaseManifestTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
+import app.linkpoint.buildlogic.configureUnitTestMethodTimeoutWatchdog
 import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
+import app.linkpoint.buildlogic.resolveConfiguredUnitTestMethodTimeoutSeconds
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.time.Duration
@@ -18,6 +21,7 @@ plugins {
     id("linkpoint.robolectric-test-limiter")
     id("linkpoint.verification-dependencies")
     id("linkpoint.git-hooks")
+    id("linkpoint.spotless")
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
@@ -151,6 +155,11 @@ android {
             moduleProp = "linkpoint.wearTestForkEvery",
             defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
         )
+    val wearUnitTestMethodTimeoutSeconds =
+        resolveConfiguredUnitTestMethodTimeoutSeconds(
+            providers = providers,
+            defaultSeconds = DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+        )
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -159,6 +168,10 @@ android {
             test.enabled = hasWearUnitTestSources
             test.maxHeapSize = wearTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(5))
+            configureUnitTestMethodTimeoutWatchdog(
+                test = test,
+                thresholdSeconds = wearUnitTestMethodTimeoutSeconds,
+            )
             configureAdaptiveMaxParallelForks(test, configuredWearTestMaxParallelForks, wearTestDefaultMaxForksCap)
             configureTestWorkerIsolation(
                 test = test,

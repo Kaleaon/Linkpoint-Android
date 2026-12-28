@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.viewer.world.RenderSettingBounds
 
 /**
  * Resolved crowd ceilings, reserved world-geometry quota, and world Animesh screen-size culling
@@ -38,30 +39,42 @@ object SharedCrowdBudgetPolicy {
     fun resolve(
         tierPolicy: RenderTierPolicy,
         budget: AdaptiveFrameGovernor.BudgetSnapshot,
-    ): CrowdBudgetResolution = CrowdBudgetResolution(
-        maxNonImpostorAvatars = tierPolicy.resolveEffectiveMaxNonImpostorAvatars(
+        userMaxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+    ): CrowdBudgetResolution {
+        val tierEffectiveMaxNonImpostors = tierPolicy.resolveEffectiveMaxNonImpostorAvatars(
             scale = budget.crowdCapScale,
             ceiling = budget.maxNonImpostorAvatarsCeiling,
-        ),
-        maxActiveWorldAnimesh = tierPolicy.resolveEffectiveMaxActiveWorldAnimesh(
-            scale = budget.crowdCapScale,
-            ceiling = budget.maxActiveWorldAnimeshCeiling,
-        ),
-        minWorldGeometryShare = tierPolicy.resolveEffectiveMinWorldGeometryShare(
-            floorShare = budget.minWorldGeometryShareFloor,
-        ),
-        cullWorldAnimeshByScreenSize = tierPolicy.tier == DeviceTier.CONSTRAINED ||
-            budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-        exemptMaxAvatarComplexity = tierPolicy.resolveEffectiveExemptMaxAvatarComplexity(
-            scale = budget.avatarComplexityScale,
-            ceiling = budget.exemptMaxAvatarComplexityCeiling,
-        ),
-        maxMorphedRemoteAvatars = tierPolicy.resolveEffectiveMaxMorphedRemoteAvatars(
-            scale = budget.crowdCapScale,
-            ceiling = budget.maxMorphedRemoteAvatarsCeiling,
-        ),
-        avatarMorphMaxDistanceMeters = tierPolicy.resolveEffectiveAvatarMorphMaxDistanceMeters(
-            ceilingMeters = budget.avatarMorphMaxDistanceCeilingMeters,
-        ),
-    )
+        )
+        val clampedUserCap = RenderSettingBounds.clampMaxNonImpostorAvatars(userMaxNonImpostorAvatars)
+        val effectiveMaxNonImpostors = when (clampedUserCap) {
+            RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+            RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
+            -> tierEffectiveMaxNonImpostors
+
+            else -> minOf(clampedUserCap, tierEffectiveMaxNonImpostors)
+        }
+        return CrowdBudgetResolution(
+            maxNonImpostorAvatars = effectiveMaxNonImpostors,
+            maxActiveWorldAnimesh = tierPolicy.resolveEffectiveMaxActiveWorldAnimesh(
+                scale = budget.crowdCapScale,
+                ceiling = budget.maxActiveWorldAnimeshCeiling,
+            ),
+            minWorldGeometryShare = tierPolicy.resolveEffectiveMinWorldGeometryShare(
+                floorShare = budget.minWorldGeometryShareFloor,
+            ),
+            cullWorldAnimeshByScreenSize = tierPolicy.tier == DeviceTier.CONSTRAINED ||
+                budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            exemptMaxAvatarComplexity = tierPolicy.resolveEffectiveExemptMaxAvatarComplexity(
+                scale = budget.avatarComplexityScale,
+                ceiling = budget.exemptMaxAvatarComplexityCeiling,
+            ),
+            maxMorphedRemoteAvatars = tierPolicy.resolveEffectiveMaxMorphedRemoteAvatars(
+                scale = budget.crowdCapScale,
+                ceiling = budget.maxMorphedRemoteAvatarsCeiling,
+            ),
+            avatarMorphMaxDistanceMeters = tierPolicy.resolveEffectiveAvatarMorphMaxDistanceMeters(
+                ceilingMeters = budget.avatarMorphMaxDistanceCeilingMeters,
+            ),
+        )
+    }
 }

@@ -156,6 +156,69 @@ class CheckUnusedKotlinImportsTest(unittest.TestCase):
         unused = find_unused_imports(source)
         self.assertEqual([e.fqn for e in unused], ["app.linkpoint.core.`unused keyword`"])
 
+    def test_ignores_import_and_package_lines_inside_raw_strings_and_nested_comments(self) -> None:
+        source = (
+            "package app.linkpoint.core\n"
+            "/* outer /* nested */\n"
+            "import app.linkpoint.core.CommentedOutImport\n"
+            "*/\n"
+            "import app.linkpoint.core.UsedType\n"
+            "import app.linkpoint.core.ActualUnused\n"
+            "\n"
+            'val snippet = """\n'
+            "package fake.sample\n"
+            "import app.linkpoint.core.FakeFromRawString\n"
+            "import app.linkpoint.core.UsedType\n"
+            '""".trimIndent()\n'
+            "val used = UsedType()\n"
+        )
+        unused = find_unused_imports(source)
+        self.assertEqual([(e.line, e.fqn) for e in unused], [(6, "app.linkpoint.core.ActualUnused")])
+
+    def test_handles_apostrophes_and_braces_in_backticked_identifiers_and_templates(self) -> None:
+        source = (
+            "package app.linkpoint.core\n"
+            "import app.linkpoint.core.`doesn't`\n"
+            "import app.linkpoint.core.`can't}break`\n"
+            "import app.linkpoint.core.`brace{inside`\n"
+            "import app.linkpoint.core.AfterTemplate\n"
+            "import app.linkpoint.core.AfterUnclosedBacktick\n"
+            "import app.linkpoint.core.`unused'ident`\n"
+            "\n"
+            "fun run(): String {\n"
+            "    `doesn't`()\n"
+            '    val msg = "${`can\'t}break`()} ${`brace{inside`()} ${AfterTemplate()}"\n'
+            "    val bad = `unclosed_on_line\n"
+            "    return msg + AfterUnclosedBacktick()\n"
+            "}\n"
+        )
+        unused = find_unused_imports(source)
+        self.assertEqual([e.fqn for e in unused], ["app.linkpoint.core.`unused'ident`"])
+
+    def test_handles_unicode_identifiers_and_aliases(self) -> None:
+        source = (
+            "package app.linkpoint.core\n"
+            "import app.linkpoint.core.`café`\n"
+            "import app.linkpoint.core.αβγ\n"
+            "import app.linkpoint.core.OtherType as Résumé\n"
+            "import app.linkpoint.core.Unused日本語\n"
+            "import app.linkpoint.core.OtherUnused as UnusedΩ\n"
+            "\n"
+            "fun run(): Any {\n"
+            "    café()\n"
+            "    αβγ()\n"
+            "    return Résumé()\n"
+            "}\n"
+        )
+        unused = find_unused_imports(source)
+        self.assertEqual(
+            [(e.line, e.fqn, e.alias) for e in unused],
+            [
+                (5, "app.linkpoint.core.Unused日本語", None),
+                (6, "app.linkpoint.core.OtherUnused", "UnusedΩ"),
+            ],
+        )
+
     def test_check_repo_scans_production_roots_and_skips_generated_canonical(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
