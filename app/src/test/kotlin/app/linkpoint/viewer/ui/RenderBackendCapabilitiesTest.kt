@@ -85,14 +85,14 @@ class RenderBackendCapabilitiesTest {
         assertTrue(cap.isGlesActive)
         assertFalse(cap.isGles2Only)
         assertTrue(cap.sunMoonEnabled)
-        assertFalse(cap.projectorsEnabled)
+        assertTrue(cap.projectorsEnabled)
         assertTrue(cap.dynamicResolutionEnabled)
         assertFalse(cap.dynamicSkyIblEnabled)
         assertTrue(cap.auroraWeatherEnabled)
         assertTrue(cap.cinematicLookEnabled)
 
         assertNull(cap.sunMoonBadge)
-        assertEquals("Filament only", cap.projectorsBadge)
+        assertNull(cap.projectorsBadge)
         assertNull(cap.dynamicResolutionBadge)
         assertEquals("Filament only", cap.dynamicSkyIblBadge)
         assertNull(cap.auroraWeatherBadge)
@@ -100,10 +100,10 @@ class RenderBackendCapabilitiesTest {
         assertNull(cap.dynamicResolutionUnsupportedSummary)
         assertNotNull(cap.dynamicSkyIblUnsupportedSummary)
         assertEquals(
-            "OpenGL ES active · Sky IBL and spot projectors require Filament PBR",
+            "OpenGL ES active · Sky IBL and anti-aliasing require Filament PBR",
             cap.phototoolsGlesNotice,
         )
-        assertEquals(1, cap.effectiveSelectedDetail(2))
+        assertEquals(2, cap.effectiveSelectedDetail(2))
     }
 
     @Test
@@ -126,13 +126,14 @@ class RenderBackendCapabilitiesTest {
         assertTrue(cap.auroraWeatherEnabled)
         assertFalse(cap.cinematicLookEnabled)
         assertEquals("ES 3.0+", cap.sunMoonBadge)
+        assertEquals("ES 3.0+", cap.projectorsBadge)
         assertEquals("ES 3.0+", cap.dynamicResolutionBadge)
         assertNotNull(cap.dynamicResolutionUnsupportedSummary)
         assertEquals("Filament only", cap.dynamicSkyIblBadge)
         assertNull(cap.auroraWeatherBadge)
         assertEquals("ES 3.0+", cap.cinematicLookBadge)
         assertEquals(
-            "OpenGL ES 2.0 active · Dynamic resolution requires ES 3.0+; Sky IBL and spot projectors require Filament PBR",
+            "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, and post-FX require ES 3.0+; Sky IBL and anti-aliasing require Filament PBR",
             cap.phototoolsGlesNotice,
         )
         assertEquals(0, cap.effectiveSelectedDetail(2))
@@ -334,6 +335,14 @@ class RenderBackendCapabilitiesTest {
         assertEquals(DynamicResolutionSummaryKey.UNSUPPORTED_ES2, gles2Cap.dynamicResolutionSummaryKey(true))
         assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Cap.antiAliasingBadgeKey)
         assertFalse(gles2Cap.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
+        assertFalse(gles2Cap.postProcessingQualityEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Cap.filamentBloomOptionsBadgeKey)
+        assertFalse(gles2Cap.isFilamentBloomOptionsEnabled(rawGlowOn = true))
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Cap.ssaoBadgeKey)
+        assertEquals(SsaoSummaryKey.UNSUPPORTED_ES2, gles2Cap.ssaoSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Cap.ssrBadgeKey)
+        assertEquals(SsrSummaryKey.UNSUPPORTED_ES2, gles2Cap.ssrSummaryKey(rawSsrEnabled = true, dynamicSkyIbl = true))
+        assertEquals(PhototoolsQualityNoteKey.UNSUPPORTED_ES2, gles2Cap.phototoolsQualityNoteKey)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, gles2Cap.glowBloomBadgeKey)
 
         val filamentStatus = RenderBackendStatus(
@@ -470,7 +479,7 @@ class RenderBackendCapabilitiesTest {
             assertEquals(0, cap.effectiveShadowDetail(0))
         }
 
-        // Filament CONSTRAINED (no Battery Saver): preload and projectors gated; Sun / Moon stays enabled.
+        // Filament CONSTRAINED (no Battery Saver): preload and projectors gated; Sun / Moon stays enabled (1 cascade) with CONSTRAINED_TIER badge.
         val filamentConstrained = resolveGraphicsControlCapabilities(
             status = filamentStatus,
             deviceTier = DeviceTier.CONSTRAINED,
@@ -481,8 +490,8 @@ class RenderBackendCapabilitiesTest {
         assertFalse(filamentConstrained.effectivePredictivePreloadChecked(true))
         assertEquals(PredictivePreloadSummaryKey.CONSTRAINED_TIER, filamentConstrained.predictivePreloadSummaryKey(true))
         assertTrue(filamentConstrained.sunMoonShadowEnabled)
-        assertNull(filamentConstrained.sunMoonShadowBadgeKey)
-        assertEquals(SunMoonShadowSummaryKey.AVAILABLE, filamentConstrained.sunMoonShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, filamentConstrained.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.CONSTRAINED_TIER, filamentConstrained.sunMoonShadowSummaryKey)
         assertFalse(filamentConstrained.projectorsShadowEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, filamentConstrained.projectorsShadowBadgeKey)
         assertEquals(ProjectorsShadowSummaryKey.CONSTRAINED_TIER, filamentConstrained.projectorsShadowSummaryKey)
@@ -490,7 +499,7 @@ class RenderBackendCapabilitiesTest {
         assertEquals(1, filamentConstrained.effectiveShadowDetail(1))
         assertEquals(0, filamentConstrained.effectiveShadowDetail(0))
 
-        // Filament CONSTRAINED + Battery Saver: Battery Saver takes precedence over CONSTRAINED_TIER; Sun / Moon stays enabled.
+        // Filament CONSTRAINED + Battery Saver: Battery Saver takes precedence over CONSTRAINED_TIER and pauses Sun / Moon shadows.
         val filamentBatteryConstrained = resolveGraphicsControlCapabilities(
             status = filamentStatus,
             deviceTier = DeviceTier.CONSTRAINED,
@@ -500,15 +509,15 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, filamentBatteryConstrained.predictivePreloadBadgeKey)
         assertFalse(filamentBatteryConstrained.effectivePredictivePreloadChecked(true))
         assertEquals(PredictivePreloadSummaryKey.BATTERY_SAVER, filamentBatteryConstrained.predictivePreloadSummaryKey(true))
-        assertTrue(filamentBatteryConstrained.sunMoonShadowEnabled)
-        assertNull(filamentBatteryConstrained.sunMoonShadowBadgeKey)
-        assertEquals(SunMoonShadowSummaryKey.AVAILABLE, filamentBatteryConstrained.sunMoonShadowSummaryKey)
+        assertFalse(filamentBatteryConstrained.sunMoonShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, filamentBatteryConstrained.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.BATTERY_SAVER, filamentBatteryConstrained.sunMoonShadowSummaryKey)
         assertFalse(filamentBatteryConstrained.projectorsShadowEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, filamentBatteryConstrained.projectorsShadowBadgeKey)
         assertEquals(ProjectorsShadowSummaryKey.BATTERY_SAVER, filamentBatteryConstrained.projectorsShadowSummaryKey)
-        assertEquals(1, filamentBatteryConstrained.effectiveShadowDetail(2))
+        assertEquals(0, filamentBatteryConstrained.effectiveShadowDetail(2))
 
-        // OpenGL ES 3.0 STANDARD without Battery Saver: preload and Sun / Moon enabled; Projectors Filament-only.
+        // OpenGL ES 3.0 STANDARD without Battery Saver: preload, Sun / Moon, Projectors, bloom options, SSAO, and SSR enabled; AA stays Filament-only.
         val gles3Standard = resolveGraphicsControlCapabilities(
             status = gles3Status,
             deviceTier = DeviceTier.STANDARD,
@@ -519,12 +528,34 @@ class RenderBackendCapabilitiesTest {
         assertTrue(gles3Standard.sunMoonShadowEnabled)
         assertNull(gles3Standard.sunMoonShadowBadgeKey)
         assertEquals(SunMoonShadowSummaryKey.AVAILABLE, gles3Standard.sunMoonShadowSummaryKey)
-        assertFalse(gles3Standard.projectorsShadowEnabled)
-        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Standard.projectorsShadowBadgeKey)
-        assertEquals(ProjectorsShadowSummaryKey.GLES, gles3Standard.projectorsShadowSummaryKey)
-        assertEquals(1, gles3Standard.effectiveShadowDetail(2))
+        assertTrue(gles3Standard.projectorsShadowEnabled)
+        assertNull(gles3Standard.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.AVAILABLE, gles3Standard.projectorsShadowSummaryKey)
+        assertEquals(2, gles3Standard.effectiveShadowDetail(2))
+        assertFalse(gles3Standard.filamentQualityEnabled)
+        assertTrue(gles3Standard.postProcessingQualityEnabled)
+        assertTrue(gles3Standard.heavyPostAndAaEnabled)
+        assertTrue(gles3Standard.isFilamentBloomOptionsEnabled(rawGlowOn = true))
+        assertNull(gles3Standard.filamentBloomOptionsBadgeKey)
+        assertTrue(gles3Standard.effectiveBloomLensFlareChecked(rawGlowOn = true, rawLensFlare = true))
+        assertTrue(gles3Standard.ssaoEnabled)
+        assertNull(gles3Standard.ssaoBadgeKey)
+        assertEquals(SsaoSummaryKey.AVAILABLE, gles3Standard.ssaoSummaryKey)
+        assertEquals(SsaoQuality.HIGH, gles3Standard.effectiveSsaoQuality(SsaoQuality.HIGH))
+        assertTrue(gles3Standard.isSsrEnabled(dynamicSkyIbl = true))
+        assertFalse(gles3Standard.isSsrEnabled(dynamicSkyIbl = false))
+        assertNull(gles3Standard.ssrBadgeKey)
+        assertEquals(SsrSummaryKey.ENABLED, gles3Standard.ssrSummaryKey(rawSsrEnabled = true, dynamicSkyIbl = true))
+        assertEquals(SsrSummaryKey.NEEDS_IBL, gles3Standard.ssrSummaryKey(rawSsrEnabled = true, dynamicSkyIbl = false))
+        assertEquals(PhototoolsQualityNoteKey.GLES, gles3Standard.phototoolsQualityNoteKey)
+        for (mode in AntiAliasingMode.entries) {
+            assertFalse(gles3Standard.isAntiAliasingModeEnabled(mode))
+            assertEquals(AntiAliasingMode.NONE, gles3Standard.effectiveAntiAliasingMode(mode))
+        }
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Standard.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.GLES, gles3Standard.antiAliasingSummaryKey)
 
-        // OpenGL ES 3.0 CONSTRAINED without Battery Saver: Sun / Moon also disabled with CONSTRAINED_TIER; Projectors stays FILAMENT_ONLY.
+        // OpenGL ES 3.0 CONSTRAINED without Battery Saver: Sun / Moon and Projectors disabled with CONSTRAINED_TIER.
         val gles3Constrained = resolveGraphicsControlCapabilities(
             status = gles3Status,
             deviceTier = DeviceTier.CONSTRAINED,
@@ -536,12 +567,12 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.sunMoonShadowBadgeKey)
         assertEquals(SunMoonShadowSummaryKey.CONSTRAINED_TIER, gles3Constrained.sunMoonShadowSummaryKey)
         assertFalse(gles3Constrained.projectorsShadowEnabled)
-        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Constrained.projectorsShadowBadgeKey)
-        assertEquals(ProjectorsShadowSummaryKey.GLES, gles3Constrained.projectorsShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.CONSTRAINED_TIER, gles3Constrained.projectorsShadowSummaryKey)
         assertEquals(0, gles3Constrained.effectiveShadowDetail(2))
         assertEquals(0, gles3Constrained.effectiveShadowDetail(1))
 
-        // OpenGL ES 3.0 CONSTRAINED + Battery Saver: BATTERY_SAVER > CONSTRAINED_TIER on Sun / Moon; FILAMENT_ONLY > BATTERY_SAVER on Projectors.
+        // OpenGL ES 3.0 CONSTRAINED + Battery Saver: BATTERY_SAVER > CONSTRAINED_TIER on both Sun / Moon and Projectors.
         val gles3BatteryConstrained = resolveGraphicsControlCapabilities(
             status = gles3Status,
             deviceTier = DeviceTier.CONSTRAINED,
@@ -553,11 +584,11 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, gles3BatteryConstrained.sunMoonShadowBadgeKey)
         assertEquals(SunMoonShadowSummaryKey.BATTERY_SAVER, gles3BatteryConstrained.sunMoonShadowSummaryKey)
         assertFalse(gles3BatteryConstrained.projectorsShadowEnabled)
-        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3BatteryConstrained.projectorsShadowBadgeKey)
-        assertEquals(ProjectorsShadowSummaryKey.GLES, gles3BatteryConstrained.projectorsShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, gles3BatteryConstrained.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.BATTERY_SAVER, gles3BatteryConstrained.projectorsShadowSummaryKey)
         assertEquals(0, gles3BatteryConstrained.effectiveShadowDetail(2))
 
-        // OpenGL ES 2.0 CONSTRAINED + Battery Saver: ES_3_0_PLUS > BATTERY_SAVER on Sun / Moon; FILAMENT_ONLY > BATTERY_SAVER on Projectors.
+        // OpenGL ES 2.0 CONSTRAINED + Battery Saver: ES_3_0_PLUS > BATTERY_SAVER on both Sun / Moon and Projectors.
         val gles2BatteryConstrained = resolveGraphicsControlCapabilities(
             status = gles2Status,
             deviceTier = DeviceTier.CONSTRAINED,
@@ -569,8 +600,8 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2BatteryConstrained.sunMoonShadowBadgeKey)
         assertEquals(SunMoonShadowSummaryKey.UNSUPPORTED_ES2, gles2BatteryConstrained.sunMoonShadowSummaryKey)
         assertFalse(gles2BatteryConstrained.projectorsShadowEnabled)
-        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2BatteryConstrained.projectorsShadowBadgeKey)
-        assertEquals(ProjectorsShadowSummaryKey.GLES, gles2BatteryConstrained.projectorsShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2BatteryConstrained.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.UNSUPPORTED_ES2, gles2BatteryConstrained.projectorsShadowSummaryKey)
         assertEquals(0, gles2BatteryConstrained.effectiveShadowDetail(2))
         assertEquals(0, gles2BatteryConstrained.effectiveShadowDetail(1))
     }
@@ -785,7 +816,7 @@ class RenderBackendCapabilitiesTest {
         )
 
         // Filament STANDARD + thermalProtectionActive: locks dynamic res on, disables preload,
-        // projector shadows, optional post-FX, and heavy AA/SSAO/SSR while keeping Sun/Moon and FXAA.
+        // Sun/Moon and projector shadows, optional post-FX, and heavy AA/SSAO/SSR while keeping FXAA.
         val filamentThermal = resolveGraphicsControlCapabilities(
             status = filamentStatus,
             deviceTier = DeviceTier.STANDARD,
@@ -804,13 +835,13 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.predictivePreloadBadgeKey)
         assertEquals(PredictivePreloadSummaryKey.THERMAL_THROTTLING, filamentThermal.predictivePreloadSummaryKey(true))
 
-        assertTrue(filamentThermal.sunMoonShadowEnabled)
-        assertNull(filamentThermal.sunMoonShadowBadgeKey)
-        assertEquals(SunMoonShadowSummaryKey.AVAILABLE, filamentThermal.sunMoonShadowSummaryKey)
+        assertFalse(filamentThermal.sunMoonShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.THERMAL_THROTTLING, filamentThermal.sunMoonShadowSummaryKey)
         assertFalse(filamentThermal.projectorsShadowEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.projectorsShadowBadgeKey)
         assertEquals(ProjectorsShadowSummaryKey.THERMAL_THROTTLING, filamentThermal.projectorsShadowSummaryKey)
-        assertEquals(1, filamentThermal.effectiveShadowDetail(2))
+        assertEquals(0, filamentThermal.effectiveShadowDetail(2))
 
         assertFalse(filamentThermal.optionalPostFxEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.optionalPostFxBadgeKey)
@@ -863,7 +894,7 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryAndThermal.glowBloomBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryAndThermal.antiAliasingBadgeKey)
 
-        // GLES 3.0 + thermalProtectionActive: Sun/Moon shadows disabled with THERMAL_THROTTLING; Projectors stays FILAMENT_ONLY.
+        // GLES 3.0 + thermalProtectionActive: Sun/Moon and Projectors shadows disabled with THERMAL_THROTTLING.
         val gles3Thermal = resolveGraphicsControlCapabilities(
             status = gles3Status,
             deviceTier = DeviceTier.STANDARD,
@@ -873,11 +904,15 @@ class RenderBackendCapabilitiesTest {
         assertFalse(gles3Thermal.sunMoonShadowEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles3Thermal.sunMoonShadowBadgeKey)
         assertEquals(SunMoonShadowSummaryKey.THERMAL_THROTTLING, gles3Thermal.sunMoonShadowSummaryKey)
-        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Thermal.projectorsShadowBadgeKey)
-        assertEquals(ProjectorsShadowSummaryKey.GLES, gles3Thermal.projectorsShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles3Thermal.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.THERMAL_THROTTLING, gles3Thermal.projectorsShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles3Thermal.ssaoBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles3Thermal.ssrBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Thermal.antiAliasingBadgeKey)
+        assertEquals(PhototoolsQualityNoteKey.THERMAL_THROTTLING, gles3Thermal.phototoolsQualityNoteKey)
         assertEquals(0, gles3Thermal.effectiveShadowDetail(2))
 
-        // GLES 2.0 + thermalProtectionActive: ES_3_0_PLUS > THERMAL_THROTTLING on dynamic res and Sun/Moon.
+        // GLES 2.0 + thermalProtectionActive: ES_3_0_PLUS > THERMAL_THROTTLING on dynamic res, shadows, and post-processing.
         val gles2Thermal = resolveGraphicsControlCapabilities(
             status = gles2Status,
             deviceTier = DeviceTier.STANDARD,
@@ -888,6 +923,11 @@ class RenderBackendCapabilitiesTest {
         assertEquals(DynamicResolutionSummaryKey.UNSUPPORTED_ES2, gles2Thermal.dynamicResolutionSummaryKey(true))
         assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Thermal.sunMoonShadowBadgeKey)
         assertEquals(SunMoonShadowSummaryKey.UNSUPPORTED_ES2, gles2Thermal.sunMoonShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Thermal.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.UNSUPPORTED_ES2, gles2Thermal.projectorsShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Thermal.ssaoBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Thermal.ssrBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Thermal.antiAliasingBadgeKey)
     }
 
     @Test

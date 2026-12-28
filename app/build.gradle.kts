@@ -110,6 +110,8 @@ val hasCoreTestFixtures =
     !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
 val hasWorldTestFixtures =
     !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
+val hasViewerUiStateTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-ui-state/src/testFixtures").asFile.isDirectory
 val hasAppTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasAppBenchmarkTestSources =
@@ -909,6 +911,9 @@ dependencies {
         }
         if (hasWorldTestFixtures) {
             testImplementation(testFixtures(project(":world")))
+        }
+        if (hasViewerUiStateTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-ui-state")))
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.robolectric)

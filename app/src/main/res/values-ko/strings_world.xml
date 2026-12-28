@@ -3,12 +3,14 @@
     <string name="alpha_body_map_action_next_zone">다음 신체 부위</string>
     <string name="alpha_body_map_action_previous_zone">이전 신체 부위</string>
     <string name="alpha_body_map_action_toggle_zone">%1$s 전환</string>
-    <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵</string>
+    <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵(%1$s 보기, %2$s). 키보드나 스위치 제어는 아래 신체 부위 목록을 사용하세요.</string>
     <string name="alpha_body_map_channel_eyes">눈 알파</string>
     <string name="alpha_body_map_channel_hair">머리카락 알파</string>
     <string name="alpha_body_map_channel_head">머리 알파</string>
     <string name="alpha_body_map_channel_lower">하체 알파</string>
     <string name="alpha_body_map_channel_upper">상체 알파</string>
+    <string name="alpha_body_map_chip_state_hidden">숨김</string>
+    <string name="alpha_body_map_chip_state_visible">표시</string>
     <string name="alpha_body_map_close_cd">알파 바디 맵 닫기</string>
     <string name="alpha_body_map_confirm_title">알파 마스크 저장 및 착용</string>
     <string name="alpha_body_map_confirm_upload_action">업로드 및 착용</string>
@@ -64,6 +66,10 @@
     <string name="alpha_body_map_zone_thigh_right">오른쪽 허벅지</string>
     <string name="alpha_body_map_zone_upper_arm_left">왼쪽 위팔</string>
     <string name="alpha_body_map_zone_upper_arm_right">오른쪽 위팔</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="other">%1$d개 부위 숨김</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">신체 부위</string>
     <string name="automation_add_step_button">루틴에 단계 추가</string>
     <string name="automation_add_step_section_title">단계 추가</string>
     <string name="automation_back_cd">뒤로</string>
@@ -4284,7 +4290,6 @@
     <string name="world_phototools_fog_density">Fog 조밀도</string>
     <string name="world_phototools_force_sky_aurora_preview">포스 스카이 오로라 미리보기</string>
     <string name="world_phototools_fov">시계 (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES 활성 · 동적 해상도, 스카이 IBL, 스팟 프로젝터는 Filament PBR가 필요합니다.</string>
     <string name="world_phototools_god_rays">신의 Rays</string>
     <string name="world_phototools_highlights">밝은 영역</string>
     <string name="world_phototools_indoor_shelter_summary">단단한 천장 아래 및 수중에서 강수를 숨깁니다</string>
@@ -4311,7 +4316,8 @@
     <string name="world_phototools_precipitation_intensity">감사의 인사</string>
     <string name="world_phototools_quality_aa_label">안티 - 알로이징</string>
     <string name="world_phototools_quality_battery_saver_note">배터리 절약 모드가 활성화되어 있는 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR는 SSAO, TAA/MSAA 및 SSR overrides에 필요합니다.</string>
+    <string name="world_phototools_quality_es2_note">SSAO와 SSR은 OpenGL ES 3.0+가 필요하며, 안티앨리어싱은 Filament PBR이 필요합니다.</string>
+    <string name="world_phototools_quality_gles_note">안티앨리어싱 재정의에는 Filament PBR이 필요하며, SSAO와 SSR은 OpenGL ES 3.0에서 계속 활성화됩니다.</string>
     <string name="world_phototools_quality_overrides">Snapshot 품질 보증</string>
     <string name="world_phototools_quality_ssao_label">주변 불 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">스냅 샷에 대한 부스트 반사 (동적 스카이 IBL 필요)</string>
