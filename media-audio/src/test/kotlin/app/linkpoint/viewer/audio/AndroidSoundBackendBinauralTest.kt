@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import android.media.AudioTrack
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.ChannelSpatialState
@@ -878,12 +879,256 @@ class AndroidSoundBackendBinauralTest {
         }
     }
 
+    @Test
+    fun `binaural render loop recreates AudioTrack sink on ERROR_DEAD_OBJECT and resumes playback`() {
+        val sink1 = FakeStereoAudioSink()
+        val sink2 = FakeStereoAudioSink()
+        val created = CopyOnWriteArrayList<FakeStereoAudioSink>()
+        val harness = BinauralHarness(
+            sinkFactoryOverride = { call ->
+                val chosen = if (call == 1) sink1 else sink2
+                created += chosen
+                chosen
+            },
+        )
+        try {
+            val soundId = UUID.randomUUID()
+            val tone = FloatArray(4096) { i ->
+                (0.75 * sin(2.0 * PI * 1_500.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(soundId, fakeOggVorbis(), tone)
+            val listener = Listener(Vec3.ZERO, Vec3(1f, 0f, 0f), Vec3(0f, 0f, 1f))
+            harness.backend.setListenerPose(listener)
+            harness.backend.play(channel = 1, soundId = soundId, loop = true, left = 0.9f, right = 0.9f)
+
+            sink1.awaitBlocks(minBlocks = 3, what = "initial sink to write blocks")
+            sink1.writeReturnOverride.set(AudioTrack.ERROR_DEAD_OBJECT)
+
+            sink1.releasedSignal.awaitConditionBlocking(timeoutMs = 3_000L, what = "dead sink1 to be released") {
+                sink1.released.get()
+            }
+            sink2.awaitBlocks(minBlocks = 4, what = "recreated sink2 to resume writing blocks")
+
+            assertEquals("Expected two sink factory invocations", 2, harness.sinkFactoryCalls.get())
+            assertTrue("Dead sink1 must be released", sink1.released.get())
+            assertTrue("Recreated sink2 must have play() called", sink2.playCount.get() >= 1)
+            val (l, r) = sink2.latestChannelRms(blocks = 3)
+            assertTrue("Recreated sink2 should output audible stereo PCM (L=$l, R=$r)", l > 0.05f && r > 0.05f)
+
+            // Verify audioSink was published under lock by checking suspend() flushes sink2.
+            harness.backend.suspend()
+            harness.awaitRenderThreadParked()
+            assertTrue("suspend() should flush the recreated sink2", sink2.pauseAndFlushCount.get() >= 1)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `binaural sink recreation backs off exponentially on transient factory failures and resets after successful write`() {
+        val sink1 = FakeStereoAudioSink()
+        val sink2 = FakeStereoAudioSink()
+        val sink3 = FakeStereoAudioSink()
+        val harness = BinauralHarness(
+            sinkFactoryOverride = { call ->
+                when (call) {
+                    1 -> sink1
+                    2, 3 -> error("transient AudioTrack build failure #$call")
+                    4 -> sink2
+                    5 -> error("transient AudioTrack build failure #$call")
+                    else -> sink3
+                }
+            },
+        )
+        val backoffDelaysNs = CopyOnWriteArrayList<Long>()
+        harness.backend.onSinkRecoveryBackoff = { delayNs ->
+            backoffDelaysNs += delayNs
+        }
+        try {
+            val soundId = UUID.randomUUID()
+            val tone = FloatArray(4096) { i ->
+                (0.7 * sin(2.0 * PI * 900.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(soundId, fakeOggVorbis(), tone)
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+            harness.backend.play(channel = 1, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+
+            sink1.awaitBlocks(minBlocks = 2, what = "sink1 to write before ERROR_DEAD_OBJECT")
+            sink1.writeReturnOverride.set(AudioTrack.ERROR_DEAD_OBJECT)
+
+            sink2.awaitBlocks(minBlocks = 3, what = "sink2 to recover after two transient factory failures")
+            assertEquals(
+                "Expected exponential backoff [50ms, 100ms] for two consecutive factory failures",
+                listOf(
+                    AndroidSoundBackend.SINK_RECOVERY_INITIAL_BACKOFF_NS,
+                    AndroidSoundBackend.SINK_RECOVERY_INITIAL_BACKOFF_NS * 2L,
+                ),
+                backoffDelaysNs.toList(),
+            )
+
+            // After sink2 writes successfully, backoff must reset to the initial 50ms delay on a future failure.
+            sink2.writeReturnOverride.set(AudioTrack.ERROR_DEAD_OBJECT)
+            sink3.awaitBlocks(minBlocks = 2, what = "sink3 to recover after backoff reset")
+            assertEquals(
+                "Expected backoff to reset to initial 50ms after successful writes on sink2",
+                listOf(
+                    AndroidSoundBackend.SINK_RECOVERY_INITIAL_BACKOFF_NS,
+                    AndroidSoundBackend.SINK_RECOVERY_INITIAL_BACKOFF_NS * 2L,
+                    AndroidSoundBackend.SINK_RECOVERY_INITIAL_BACKOFF_NS,
+                ),
+                backoffDelaysNs.toList(),
+            )
+            assertTrue("sink1 must be released", sink1.released.get())
+            assertTrue("sink2 must be released", sink2.released.get())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `suspend wakes sink recovery backoff and resume recreates sink for playback`() {
+        val sink1 = FakeStereoAudioSink()
+        val sink2 = FakeStereoAudioSink()
+        val backoffEntered = CountDownLatch(1)
+        val allowRecovery = AtomicBoolean(false)
+        val harness = BinauralHarness(
+            sinkFactoryOverride = { call ->
+                when {
+                    call == 1 -> sink1
+                    !allowRecovery.get() -> error("audioserver restarting")
+                    else -> sink2
+                }
+            },
+        )
+        harness.backend.onSinkRecoveryBackoff = { _ ->
+            backoffEntered.countDown()
+        }
+        try {
+            val soundId = UUID.randomUUID()
+            val tone = FloatArray(4096) { i ->
+                (0.7 * sin(2.0 * PI * 1_100.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(soundId, fakeOggVorbis(), tone)
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+            harness.backend.play(channel = 1, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+
+            sink1.awaitBlocks(minBlocks = 2, what = "sink1 to write before ERROR_DEAD_OBJECT")
+            sink1.writeReturnOverride.set(AudioTrack.ERROR_DEAD_OBJECT)
+
+            assertTrue("Expected render thread to enter recovery backoff", backoffEntered.await(3, TimeUnit.SECONDS))
+            harness.backend.suspend()
+            harness.awaitRenderThreadParked()
+
+            // Re-enable sink creation, resume, and verify playback recovers on sink2.
+            allowRecovery.set(true)
+            harness.backend.resume()
+            harness.backend.play(channel = 2, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+            sink2.awaitBlocks(minBlocks = 3, what = "sink2 to resume after suspend/resume")
+            assertTrue("Dead sink1 must be released", sink1.released.get())
+            assertTrue("Recreated sink2 must be playing", sink2.playCount.get() >= 1)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `suspend during sink recreation releases newly built sink immediately without publishing`() {
+        val sink1 = FakeStereoAudioSink()
+        val sink2 = FakeStereoAudioSink()
+        val sink3 = FakeStereoAudioSink()
+        val factoryEntered = CountDownLatch(1)
+        val allowFactoryReturn = CountDownLatch(1)
+        val harness = BinauralHarness(
+            sinkFactoryOverride = { call ->
+                when (call) {
+                    1 -> sink1
+
+                    2 -> {
+                        factoryEntered.countDown()
+                        val _ = allowFactoryReturn.await(5, TimeUnit.SECONDS)
+                        sink2
+                    }
+
+                    else -> sink3
+                }
+            },
+        )
+        try {
+            val soundId = UUID.randomUUID()
+            val tone = FloatArray(4096) { i ->
+                (0.7 * sin(2.0 * PI * 1_000.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(soundId, fakeOggVorbis(), tone)
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+            harness.backend.play(channel = 1, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+
+            sink1.awaitBlocks(minBlocks = 2, what = "sink1 to write before ERROR_DEAD_OBJECT")
+            sink1.writeReturnOverride.set(AudioTrack.ERROR_DEAD_OBJECT)
+
+            assertTrue("Expected sink recreation factory to be entered", factoryEntered.await(3, TimeUnit.SECONDS))
+            harness.backend.suspend()
+            allowFactoryReturn.countDown()
+
+            sink2.releasedSignal.awaitConditionBlocking(timeoutMs = 3_000L, what = "sink2 built during suspend to be released") {
+                sink2.released.get()
+            }
+            harness.awaitRenderThreadParked()
+            assertEquals("sink2 built during suspend must never play()", 0, sink2.playCount.get())
+            assertEquals("sink2 built during suspend must never receive writes", 0, sink2.writtenBlocks.get())
+
+            harness.backend.resume()
+            harness.backend.play(channel = 2, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+            sink3.awaitBlocks(minBlocks = 3, what = "sink3 to play after resume")
+        } finally {
+            allowFactoryReturn.countDown()
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `release wakes sink recovery backoff promptly and shuts down cleanly`() {
+        val sink1 = FakeStereoAudioSink()
+        val backoffEntered = CountDownLatch(1)
+        val harness = BinauralHarness(
+            sinkFactoryOverride = { call ->
+                if (call == 1) {
+                    sink1
+                } else {
+                    error("audioserver unavailable")
+                }
+            },
+        )
+        harness.backend.onSinkRecoveryBackoff = { _ ->
+            backoffEntered.countDown()
+        }
+        try {
+            val soundId = UUID.randomUUID()
+            val tone = FloatArray(4096) { i ->
+                (0.7 * sin(2.0 * PI * 800.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(soundId, fakeOggVorbis(), tone)
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+            harness.backend.play(channel = 1, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+
+            sink1.awaitBlocks(minBlocks = 2, what = "sink1 to write before ERROR_DEAD_OBJECT")
+            sink1.writeReturnOverride.set(AudioTrack.ERROR_DEAD_OBJECT)
+
+            assertTrue("Expected render thread to enter recovery backoff", backoffEntered.await(3, TimeUnit.SECONDS))
+            harness.backend.release()
+            harness.awaitShutdown()
+            assertTrue("Dead sink1 must be released", sink1.released.get())
+        } finally {
+            harness.close()
+        }
+    }
+
     private class BinauralHarness(
         maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
         maxBinauralSources: Int = AndroidSoundBackend.MAX_STREAMS,
         private val beforeDecode: (UUID?) -> Unit = {},
         spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
         spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
+        private val sinkFactoryOverride: ((Int) -> AndroidSoundBackend.StereoAudioSink)? = null,
     ) {
         val dir: File = Files.createTempDirectory("android-sound-binaural-test").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -951,8 +1196,8 @@ class AndroidSoundBackendBinauralTest {
                 decodedClips[key]
             },
             audioSinkFactory = {
-                sinkFactoryCalls.incrementAndGet()
-                sink
+                val call = sinkFactoryCalls.incrementAndGet()
+                sinkFactoryOverride?.invoke(call) ?: sink
             },
             headTrackerFactory = { onDelta ->
                 headTrackerFactoryCalls.incrementAndGet()
@@ -1055,6 +1300,8 @@ class AndroidSoundBackendBinauralTest {
         val writtenBlocks = AtomicInteger(0)
         val writtenSignal = TestSignal()
         val released = AtomicBoolean(false)
+        val releasedSignal = TestSignal()
+        val writeReturnOverride = AtomicReference<Int?>(null)
         private val history = ArrayDeque<ShortArray>(32)
 
         override fun play() {
@@ -1066,6 +1313,10 @@ class AndroidSoundBackendBinauralTest {
         }
 
         override fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int {
+            val override = writeReturnOverride.get()
+            if (override != null) {
+                return override
+            }
             val copy = pcm16Interleaved.copyOfRange(offset, offset + count)
             synchronized(history) {
                 if (history.size >= 32) {
@@ -1084,6 +1335,17 @@ class AndroidSoundBackendBinauralTest {
 
         override fun stopAndRelease() {
             released.set(true)
+            releasedSignal.signal()
+        }
+
+        fun awaitBlocks(
+            minBlocks: Int,
+            timeoutMs: Long = 3_000L,
+            what: String = "$minBlocks audio blocks",
+        ) {
+            writtenSignal.awaitConditionBlocking(timeoutMs = timeoutMs, what = what) {
+                writtenBlocks.get() >= minBlocks
+            }
         }
 
         fun latestChannelRms(blocks: Int): Pair<Float, Float> {

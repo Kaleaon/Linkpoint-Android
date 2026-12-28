@@ -2,6 +2,7 @@ package app.linkpoint.viewer.audio
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioTrack
 import android.media.SoundPool
 import android.os.Process
 import android.util.Log
@@ -290,6 +291,8 @@ class AndroidSoundBackend private constructor(
 
     @Volatile internal var onRenderThreadIdleParked: (() -> Unit)? = null
 
+    @Volatile internal var onSinkRecoveryBackoff: ((Long) -> Unit)? = null
+
     @Volatile private var binauralEnabled = pcmDecoder != null && audioSinkFactory != null
 
     @Volatile private var pool: PoolHandle? = null
@@ -531,18 +534,23 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    private fun runBinauralRenderLoop(activeMixer: BinauralHrtfMixer, sink: StereoAudioSink) {
+    private fun runBinauralRenderLoop(activeMixer: BinauralHrtfMixer, initialSink: StereoAudioSink) {
         val _ = runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
         val pcm16Scratch = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+        var currentSink: StereoAudioSink? = initialSink
         var playing = false
         var idleSinceNs = 0L
+        var recoveryBackoffNs = SINK_RECOVERY_INITIAL_BACKOFF_NS
+        var consecutiveDeadSinkFailures = 0
 
         try {
             while (!renderStopped.get()) {
                 if (renderSuspended.get()) {
                     if (playing) {
                         if (!renderSinkPaused.getAndSet(true)) {
-                            val _ = runCatching { sink.pauseAndFlush() }
+                            currentSink?.let { activeSink ->
+                                val _ = runCatching { activeSink.pauseAndFlush() }
+                            }
                         }
                         playing = false
                         idleSinceNs = 0L
@@ -567,7 +575,9 @@ class AndroidSoundBackend private constructor(
                             idleSinceNs = now
                         } else if (now - idleSinceNs >= IDLE_PAUSE_NS) {
                             renderSinkPaused.set(true)
-                            val _ = runCatching { sink.pauseAndFlush() }
+                            currentSink?.let { activeSink ->
+                                val _ = runCatching { activeSink.pauseAndFlush() }
+                            }
                             playing = false
                             idleSinceNs = 0L
                         }
@@ -587,10 +597,42 @@ class AndroidSoundBackend private constructor(
                     }
                 } else {
                     idleSinceNs = 0L
-                    if (!playing || renderSinkPaused.getAndSet(false)) {
-                        val _ = runCatching { sink.play() }
-                        playing = true
+                }
+
+                var sink = currentSink
+                if (sink == null) {
+                    val factory = audioSinkFactory ?: break
+                    val recreated = runCatching { factory() }.getOrElse { e ->
+                        Log.w(TAG, "Binaural AudioTrack sink recreation failed (${e.message}); retrying in ${recoveryBackoffNs / 1_000_000L} ms")
+                        val delayNs = recoveryBackoffNs
+                        recoveryBackoffNs = (recoveryBackoffNs * 2L).coerceAtMost(SINK_RECOVERY_MAX_BACKOFF_NS)
+                        awaitRenderWakeNanos(delayNs, notifyBackoff = true)
+                        null
+                    } ?: continue
+
+                    val published = synchronized(lock) {
+                        if (released || suspended || renderStopped.get() || renderSuspended.get()) {
+                            false
+                        } else {
+                            audioSink = recreated
+                            true
+                        }
                     }
+                    if (!published) {
+                        val _ = runCatching { recreated.stopAndRelease() }
+                        continue
+                    }
+                    currentSink = recreated
+                    sink = recreated
+                    playing = false
+                    idleSinceNs = 0L
+                    renderSinkPaused.set(false)
+                }
+
+                if (renderStopped.get() || renderSuspended.get()) continue
+                if (activeMixer.activeSourceCount > 0 && (!playing || renderSinkPaused.getAndSet(false))) {
+                    val _ = runCatching { sink.play() }
+                    playing = true
                 }
 
                 val _ = activeMixer.renderBlock(pcm16Scratch, BinauralHrtfMixer.BLOCK_FRAMES)
@@ -598,14 +640,57 @@ class AndroidSoundBackend private constructor(
                 val written = runCatching {
                     sink.write(pcm16Scratch, 0, pcm16Scratch.size)
                 }.getOrDefault(-1)
-                if (written < 0 && !renderStopped.get() && !renderSuspended.get()) {
-                    val _ = runCatching { Thread.sleep(10L) }
+                when {
+                    written >= 0 -> {
+                        recoveryBackoffNs = SINK_RECOVERY_INITIAL_BACKOFF_NS
+                        consecutiveDeadSinkFailures = 0
+                    }
+
+                    written == AudioTrack.ERROR_DEAD_OBJECT -> {
+                        Log.w(TAG, "Binaural AudioTrack write returned ERROR_DEAD_OBJECT; releasing dead sink for recreation")
+                        currentSink = null
+                        playing = false
+                        idleSinceNs = 0L
+                        synchronized(lock) {
+                            if (audioSink === sink) audioSink = null
+                        }
+                        val _ = runCatching { sink.stopAndRelease() }
+                        val priorDeadFailures = consecutiveDeadSinkFailures++
+                        if (priorDeadFailures > 0 && !renderStopped.get() && !renderSuspended.get()) {
+                            val delayNs = recoveryBackoffNs
+                            recoveryBackoffNs = (recoveryBackoffNs * 2L).coerceAtMost(SINK_RECOVERY_MAX_BACKOFF_NS)
+                            awaitRenderWakeNanos(delayNs, notifyBackoff = true)
+                        }
+                    }
+
+                    !renderStopped.get() && !renderSuspended.get() -> {
+                        awaitRenderWakeNanos(WRITE_ERROR_RETRY_DELAY_NS)
+                    }
                 }
             }
         } finally {
             renderThreadParked.set(false)
             renderThreadIdleParked.set(false)
-            val _ = runCatching { sink.stopAndRelease() }
+            val sinkToRelease = currentSink
+            currentSink = null
+            if (sinkToRelease != null) {
+                synchronized(lock) {
+                    if (audioSink === sinkToRelease) audioSink = null
+                }
+                val _ = runCatching { sinkToRelease.stopAndRelease() }
+            }
+        }
+    }
+
+    private fun awaitRenderWakeNanos(timeoutNs: Long, notifyBackoff: Boolean = false) {
+        var remainingNs = timeoutNs
+        renderWakeLock.withLock {
+            if (notifyBackoff && remainingNs > 0L && !renderStopped.get() && !renderSuspended.get()) {
+                onSinkRecoveryBackoff?.invoke(timeoutNs)
+            }
+            while (remainingNs > 0L && !renderStopped.get() && !renderSuspended.get()) {
+                remainingNs = runCatching { renderWakeCondition.awaitNanos(remainingNs) }.getOrDefault(0L)
+            }
         }
     }
 
@@ -2528,6 +2613,9 @@ class AndroidSoundBackend private constructor(
 
         private const val IDLE_PAUSE_NS = 200_000_000L
         private const val RENDER_JOIN_TIMEOUT_MS = 500L
+        internal const val SINK_RECOVERY_INITIAL_BACKOFF_NS = 50_000_000L
+        internal const val SINK_RECOVERY_MAX_BACKOFF_NS = 1_000_000_000L
+        private const val WRITE_ERROR_RETRY_DELAY_NS = 10_000_000L
 
         /**
          * Derive the legacy `SoundPool` sample cache cap from [totalMaxPcmCacheBytes] using

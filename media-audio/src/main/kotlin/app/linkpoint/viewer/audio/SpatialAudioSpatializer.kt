@@ -439,6 +439,29 @@ class NoOpSpatialAudioEngine : SpatialAudioEngine {
     override fun release() = Unit
 }
 
+internal interface SpatialAudioTrackHandle {
+    fun play()
+    fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int
+    fun stopAndRelease()
+}
+
+private class PlatformSpatialAudioTrackHandle(
+    private val track: AudioTrack,
+) : SpatialAudioTrackHandle {
+    override fun play() {
+        track.play()
+    }
+
+    override fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int = track.write(pcm16Interleaved, offset, count, AudioTrack.WRITE_BLOCKING)
+
+    override fun stopAndRelease() {
+        val _ = runCatching { track.pause() }
+        val _ = runCatching { track.flush() }
+        val _ = runCatching { track.stop() }
+        val _ = runCatching { track.release() }
+    }
+}
+
 /**
  * Decodes staged Second Life `.ogg` Vorbis assets to 48 kHz mono 16-bit PCM and mixes up to
  * [maxVoices] active 3D voices into an Android `CHANNEL_OUT_5POINT1` [AudioTrack] configured with
@@ -450,6 +473,23 @@ class AndroidSpatialAudioEngine(
     private val decodeOgg: (File) -> ShortArray? = ::decodeOggToMono48kPlatform,
     private val enableRenderThread: Boolean = true,
 ) : SpatialAudioEngine {
+    private var trackFactoryOverride: (() -> SpatialAudioTrackHandle?)? = null
+
+    internal constructor(
+        maxVoices: Int = DEFAULT_MAX_VOICES,
+        maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
+        decodeOgg: (File) -> ShortArray? = ::decodeOggToMono48kPlatform,
+        enableRenderThread: Boolean = true,
+        trackFactory: () -> SpatialAudioTrackHandle?,
+    ) : this(
+        maxVoices = maxVoices,
+        maxPcmCacheBytes = maxPcmCacheBytes,
+        decodeOgg = decodeOgg,
+        enableRenderThread = enableRenderThread,
+    ) {
+        trackFactoryOverride = trackFactory
+    }
+
     @Volatile
     var maxPcmCacheBytesLimit: Long = maxPcmCacheBytes.coerceAtLeast(0L)
 
@@ -659,13 +699,22 @@ class AndroidSpatialAudioEngine(
     }
 
     private fun runRenderLoop() {
-        val track = createSpatialAudioTrack()
+        val track =
+            if (trackFactoryOverride != null) {
+                runCatching { trackFactoryOverride?.invoke() }
+                    .onFailure { e -> Log.w(TAG, "Could not create 5.1 spatial AudioTrack: ${e.message}") }
+                    .getOrNull()
+            } else {
+                createSpatialAudioTrack()?.let(::PlatformSpatialAudioTrackHandle)
+            }
         if (track == null) {
             val dropped =
                 synchronized(lock) {
                     val ids = voices.keys.toList()
                     voices.clear()
-                    renderThread = null
+                    if (renderThread === Thread.currentThread()) {
+                        renderThread = null
+                    }
                     ids
                 }
             for (ch in dropped) onVoiceFinished(ch)
@@ -675,6 +724,7 @@ class AndroidSpatialAudioEngine(
         val mixFloat = FloatArray(MIX_BUFFER_SAMPLES)
         val outPcm = ShortArray(MIX_BUFFER_SAMPLES)
         var idleBlocks = 0
+        var drainOrphanedVoices = false
 
         try {
             track.play()
@@ -705,26 +755,35 @@ class AndroidSpatialAudioEngine(
                     }
                 }
 
-                val written = track.write(outPcm, 0, outPcm.size, AudioTrack.WRITE_BLOCKING)
+                val written = track.write(outPcm, 0, outPcm.size)
                 if (written < 0) {
                     Log.w(TAG, "Spatial AudioTrack write failed ($written); stopping mixer")
+                    drainOrphanedVoices = true
                     break
                 }
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
+            drainOrphanedVoices = true
         } catch (e: Exception) {
             Log.w(TAG, "Spatial 5.1 render loop stopped: ${e.message}")
+            drainOrphanedVoices = true
         } finally {
-            val _ = runCatching { track.pause() }
-            val _ = runCatching { track.flush() }
-            val _ = runCatching { track.stop() }
-            val _ = runCatching { track.release() }
-            synchronized(lock) {
-                if (renderThread === Thread.currentThread()) {
-                    renderThread = null
+            val _ = runCatching { track.stopAndRelease() }
+            val dropped =
+                synchronized(lock) {
+                    if (renderThread === Thread.currentThread()) {
+                        renderThread = null
+                    }
+                    if (drainOrphanedVoices && !released) {
+                        val ids = voices.keys.toList()
+                        voices.clear()
+                        ids
+                    } else {
+                        emptyList()
+                    }
                 }
-            }
+            for (ch in dropped) onVoiceFinished(ch)
         }
     }
 
