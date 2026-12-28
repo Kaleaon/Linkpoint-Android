@@ -58,7 +58,9 @@ internal class AttachmentStateReconciler(
         val completed: Boolean = false,
         val prunedItemIds: Set<UUID> = emptySet(),
         val rlvaReleaseIds: Set<UUID> = emptySet(),
-        val cofRemovalItemIds: Set<UUID> = emptySet(),
+        // Evidence of deferred simulator detaches, not permission to delete COF links asynchronously.
+        val deferredCofRemovalCandidates: Set<UUID> = emptySet(),
+        val completedEpoch: Long? = null,
     )
 
     private val attachedItemIds = ConcurrentHashMap.newKeySet<UUID>()
@@ -969,8 +971,18 @@ internal class AttachmentStateReconciler(
         return finalizeTransition(readyToComplete, scene, selfLocalId, expandIds)
     }
 
+    /** True only while this completed result still belongs to the latest region transition. */
+    fun isCurrentCompletedTransition(epoch: Long): Boolean = synchronized(transitionLock) {
+        activeTransition == null && transitionEpoch == epoch
+    }
+
     /** Clear all tracked attachment, fallback, optimistic COF, and transition state (connect reset / teardown). */
     fun clearAll() {
+        synchronized(transitionLock) {
+            transitionEpoch++
+            activeTransition = null
+            _regionTransitionActive.value = false
+        }
         attachedItemIds.clear()
         pendingUnknownPointItemIds.clear()
         tracker.clear()
@@ -984,10 +996,6 @@ internal class AttachmentStateReconciler(
         }
         recentOptimisticCofRemovals.clear()
         recentOptimisticDetaches.clear()
-        synchronized(transitionLock) {
-            activeTransition = null
-            _regionTransitionActive.value = false
-        }
         syncWornAttachmentIds()
     }
 
@@ -1032,7 +1040,7 @@ internal class AttachmentStateReconciler(
             }
         }
         val prunedExpanded = expandIds(prunedRaw).filterNotTo(LinkedHashSet()) { it in survivingIds }
-        val cofRemovalItemIds = expandIds(transition.simulatorDetachedDuringTransition)
+        val deferredCofRemovalCandidates = expandIds(transition.simulatorDetachedDuringTransition)
             .filterNotTo(LinkedHashSet()) { it in survivingIds }
 
         val rlvaReleaseIds = LinkedHashSet<UUID>()
@@ -1084,7 +1092,8 @@ internal class AttachmentStateReconciler(
             completed = true,
             prunedItemIds = prunedExpanded,
             rlvaReleaseIds = rlvaReleaseIds,
-            cofRemovalItemIds = cofRemovalItemIds,
+            deferredCofRemovalCandidates = deferredCofRemovalCandidates,
+            completedEpoch = transition.epoch,
         )
     }
 
