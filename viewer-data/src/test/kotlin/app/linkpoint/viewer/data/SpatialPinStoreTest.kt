@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
@@ -10,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.UUID
 
 class SpatialPinStoreTest {
@@ -153,5 +155,77 @@ class SpatialPinStoreTest {
         val stored = store.loadPins(scope)
         assertEquals(3, stored.size)
         assertEquals(listOf("Pin 5", "Pin 4", "Pin 3"), stored.map { it.title })
+    }
+
+    @Test
+    fun perGridBytesOnDiskGroupsByCanonicalGridIgnoresTmpAndZeroesAfterClear() {
+        val missingRoot = File(tempFolder.root, "missing_spatial_pins")
+        assertEquals(emptyMap<String, Long>(), SpatialPinStore(missingRoot).perGridBytesOnDisk())
+
+        val nonDirRoot = tempFolder.newFile("spatial_pins_not_a_dir")
+        assertEquals(emptyMap<String, Long>(), SpatialPinStore(nonDirRoot).perGridBytesOnDisk())
+
+        val root = tempFolder.newFolder("spatial_pins_bytes")
+        val store = SpatialPinStore(root)
+        val agniAlice = "agni_${AccountKey.of("agni", "alice.resident")}"
+        val agniBob = "agni_${AccountKey.of("agni", "bob.resident")}"
+        val osGridCarol = "osgrid_${AccountKey.of("osgrid", "carol.resident")}"
+
+        val _ = store.upsertPin(
+            accountScope = agniAlice,
+            pin = SpatialPin(
+                gridScope = "agni",
+                regionName = "Ahern",
+                x = 10f,
+                y = 20f,
+                z = 25f,
+                title = "Alice Pin",
+            ),
+        )
+        val _ = store.upsertPin(
+            accountScope = agniBob,
+            pin = SpatialPin(
+                gridScope = "agni",
+                regionName = "Nautilus City",
+                x = 30f,
+                y = 40f,
+                z = 25f,
+                title = "Bob Pin",
+            ),
+        )
+        val _ = store.upsertPin(
+            accountScope = osGridCarol,
+            pin = SpatialPin(
+                gridScope = "osgrid",
+                regionName = "Wright Plaza",
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                title = "Carol Pin",
+            ),
+        )
+
+        // Seed edge-case artifacts that must be ignored: empty dir, zero-byte pins.tsv, .tmp file, root file.
+        val emptyDir = File(root, "aditi_empty").apply { val _ = mkdirs() }
+        assertTrue(emptyDir.isDirectory)
+        val zeroDir = File(root, "aditi_zero").apply { val _ = mkdirs() }
+        File(zeroDir, SpatialPinStore.INDEX_FILE_NAME).writeBytes(ByteArray(0))
+        File(store.accountDirectory(agniAlice), "${SpatialPinStore.INDEX_FILE_NAME}.tmp")
+            .writeText("orphan tmp payload", Charsets.UTF_8)
+        File(root, "stray.txt").writeText("ignore me", Charsets.UTF_8)
+
+        val expectedAgniBytes = store.indexFile(agniAlice).length() + store.indexFile(agniBob).length()
+        val expectedOsGridBytes = store.indexFile(osGridCarol).length()
+        assertTrue(expectedAgniBytes > 0L)
+        assertTrue(expectedOsGridBytes > 0L)
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(mapOf("agni" to expectedAgniBytes, "osgrid" to expectedOsGridBytes), perGrid)
+
+        assertEquals(2, store.clearGrid("agni"))
+        assertEquals(mapOf("osgrid" to expectedOsGridBytes), store.perGridBytesOnDisk())
+
+        assertTrue(store.clearAccount(osGridCarol))
+        assertEquals(emptyMap<String, Long>(), store.perGridBytesOnDisk())
     }
 }
