@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -322,38 +323,26 @@ fun ContactSheetStudioSheet(
                     ),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
-                if (sheetSpec.twoColumn) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
-                        verticalAlignment = Alignment.Top,
-                    ) {
+                MovableTwoPaneLayout(
+                    primaryContent = { paneModifier ->
+                        ContactSheetGridPreview(
+                            tiles = tiles,
+                            preset = preset,
+                            studioBackdrop = studioBackdrop,
+                            showAngleLabels = showAngleLabels,
+                            selectedTileIndex = selectedTileIndex,
+                            swapSourceIndex = swapSourceIndex,
+                            retakingTileIndex = retakingTileIndex,
+                            controlsEnabled = !isBusy,
+                            onTileTap = handleTileTap,
+                            onRetakeTile = handleRetakeTile,
+                            onToggleSwapTile = handleToggleSwapTile,
+                            modifier = paneModifier,
+                        )
+                    },
+                    secondaryContent = { paneModifier ->
                         Column(
-                            modifier = Modifier.weight(1.1f),
-                            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                        ) {
-                            ContactSheetGridPreview(
-                                tiles = tiles,
-                                preset = preset,
-                                studioBackdrop = studioBackdrop,
-                                showAngleLabels = showAngleLabels,
-                                selectedTileIndex = selectedTileIndex,
-                                swapSourceIndex = swapSourceIndex,
-                                retakingTileIndex = retakingTileIndex,
-                                controlsEnabled = !isBusy,
-                                onTileTap = handleTileTap,
-                            )
-                            ContactSheetSelectedTileActionBar(
-                                tiles = tiles,
-                                selectedTileIndex = selectedTileIndex,
-                                swapSourceIndex = swapSourceIndex,
-                                controlsEnabled = !isBusy,
-                                onRetakeTile = handleRetakeTile,
-                                onToggleSwapTile = handleToggleSwapTile,
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(0.9f),
+                            modifier = paneModifier,
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
                             ContactSheetControlsPanel(
@@ -376,46 +365,22 @@ fun ContactSheetStudioSheet(
                                 onIncludePostcardFooterChange = { includePostcardFooter = it },
                             )
                         }
+                    },
+                    layoutKey = sheetSpec.twoColumn,
+                ) { movablePreview, movableControls ->
+                    if (sheetSpec.twoColumn) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            movablePreview(Modifier.weight(1.1f))
+                            movableControls(Modifier.weight(0.9f))
+                        }
+                    } else {
+                        movablePreview(Modifier.fillMaxWidth())
+                        movableControls(Modifier.fillMaxWidth())
                     }
-                } else {
-                    ContactSheetGridPreview(
-                        tiles = tiles,
-                        preset = preset,
-                        studioBackdrop = studioBackdrop,
-                        showAngleLabels = showAngleLabels,
-                        selectedTileIndex = selectedTileIndex,
-                        swapSourceIndex = swapSourceIndex,
-                        retakingTileIndex = retakingTileIndex,
-                        controlsEnabled = !isBusy,
-                        onTileTap = handleTileTap,
-                    )
-                    ContactSheetSelectedTileActionBar(
-                        tiles = tiles,
-                        selectedTileIndex = selectedTileIndex,
-                        swapSourceIndex = swapSourceIndex,
-                        controlsEnabled = !isBusy,
-                        onRetakeTile = handleRetakeTile,
-                        onToggleSwapTile = handleToggleSwapTile,
-                    )
-                    ContactSheetControlsPanel(
-                        preset = preset,
-                        tiles = tiles,
-                        showAngleLabels = showAngleLabels,
-                        transparentCutout = transparentCutout,
-                        chromaKeyAvailable = chromaKeyAvailable,
-                        includePostcardFooter = includePostcardFooter,
-                        swapSourceIndex = swapSourceIndex,
-                        inlineStatus = inlineStatus,
-                        inlineStatusIsError = inlineStatusIsError,
-                        controlsEnabled = !isBusy,
-                        onSelectPreset = { next ->
-                            swapSourceIndex = null
-                            onSelectGridPreset(next)
-                        },
-                        onShowAngleLabelsChange = { showAngleLabels = it },
-                        onTransparentCutoutChange = { transparentCutout = it },
-                        onIncludePostcardFooterChange = { includePostcardFooter = it },
-                    )
                 }
             }
 
