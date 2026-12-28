@@ -2,6 +2,8 @@ package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.SessionNoticeReason
@@ -85,7 +87,7 @@ class RlvaSessionSecurityGatesTest {
                         }
                     }
 
-                    Msg.StartLure, Msg.ActivateGroup -> {
+                    Msg.StartLure, Msg.ActivateGroup, Msg.GroupTitleUpdate, Msg.LeaveGroupRequest -> {
                         signal.signal()
                     }
 
@@ -238,18 +240,135 @@ class RlvaSessionSecurityGatesTest {
                 val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=n")
 
                 val noticeDeferred = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
-                session.activateGroup(groupId)
+                assertFalse(session.activateGroup(groupId))
                 val notice = noticeDeferred.await() as ViewerNotice.Error
+                assertEquals(SessionNoticeReason.RlvaSetGroupRestricted, notice.typedReason)
                 assertTrue(notice.text.contains("RLVa", ignoreCase = true))
                 assertNull(session.activeGroupId.value)
                 assertTrue(sim.sentMessageIds.none { it == Msg.ActivateGroup })
 
                 // Release @setgroup=y and verify activation succeeds.
                 val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=y")
-                session.activateGroup(groupId)
+                assertTrue(session.activateGroup(groupId))
                 assertEquals(groupId, session.activeGroupId.value)
                 sim.signal.awaitCondition(2_000L, "ActivateGroup packet") {
                     sim.sentMessageIds.any { it == Msg.ActivateGroup }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateGroupTitleEnforcesSetGroupRestrictionAndSkipsLocalCacheUpdates() = runBlocking {
+        FakeSecuritySim().use { sim ->
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(sim.loginResult())
+                val _ = session.state.first { it == ConnectionState.CONNECTED }
+                session.setRlvaEnabled(true)
+
+                val collarId = UUID.randomUUID()
+                val groupId = UUID.randomUUID()
+                val initialRoleId = UUID.randomUUID()
+                val targetRoleId = UUID.randomUUID()
+
+                synchronized(session.groupTitlesLock) {
+                    session.groupTitlesBacking[groupId] = listOf(
+                        GroupTitle(roleId = initialRoleId, title = "Member", selected = true),
+                        GroupTitle(roleId = targetRoleId, title = "Officer", selected = false),
+                    )
+                    session._groupTitles.value = session.groupTitlesBacking.toMap()
+                }
+                synchronized(session.groupProfilesLock) {
+                    session.groupProfilesBacking[groupId] = GroupProfile(
+                        groupId = groupId,
+                        name = "Builders",
+                        charter = "",
+                        memberTitle = "Member",
+                        founderId = Messages.NULL_UUID,
+                        insigniaId = Messages.NULL_UUID,
+                        membershipFee = 0,
+                        openEnrollment = true,
+                        memberCount = 1,
+                        roleCount = 2,
+                    )
+                    session._groupProfiles.value = session.groupProfilesBacking.toMap()
+                }
+
+                val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=n")
+
+                val noticeDeferred = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                session.updateGroupTitle(groupId, targetRoleId)
+                val notice = noticeDeferred.await() as ViewerNotice.Error
+                assertEquals(SessionNoticeReason.RlvaSetGroupRestricted, notice.typedReason)
+                assertTrue(sim.sentMessageIds.none { it == Msg.GroupTitleUpdate })
+                assertEquals(
+                    initialRoleId,
+                    session.groupTitles.value[groupId]?.firstOrNull { it.selected }?.roleId,
+                )
+                assertEquals("Member", session.groupProfiles.value[groupId]?.memberTitle)
+
+                // Release @setgroup=y and verify title update dispatches and updates caches.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=y")
+                session.updateGroupTitle(groupId, targetRoleId)
+                sim.signal.awaitCondition(2_000L, "GroupTitleUpdate packet") {
+                    sim.sentMessageIds.any { it == Msg.GroupTitleUpdate }
+                }
+                assertEquals(
+                    targetRoleId,
+                    session.groupTitles.value[groupId]?.firstOrNull { it.selected }?.roleId,
+                )
+                assertEquals("Officer", session.groupProfiles.value[groupId]?.memberTitle)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun leaveGroupBlocksActiveGroupUnderSetGroupWhileAllowingNonActiveGroup() = runBlocking {
+        FakeSecuritySim().use { sim ->
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(sim.loginResult())
+                val _ = session.state.first { it == ConnectionState.CONNECTED }
+                session.setRlvaEnabled(true)
+
+                val collarId = UUID.randomUUID()
+                val activeGroupId = UUID.randomUUID()
+                val otherGroupId = UUID.randomUUID()
+
+                assertTrue(session.activateGroup(activeGroupId))
+                assertEquals(activeGroupId, session.activeGroupId.value)
+
+                val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=n")
+
+                // Leaving the active group must be blocked and emit RlvaSetGroupRestricted.
+                val noticeDeferred = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                session.leaveGroup(activeGroupId)
+                val notice = noticeDeferred.await() as ViewerNotice.Error
+                assertEquals(SessionNoticeReason.RlvaSetGroupRestricted, notice.typedReason)
+                assertTrue(sim.sentMessageIds.none { it == Msg.LeaveGroupRequest })
+
+                // Leaving a non-active group remains permitted under @setgroup=n.
+                session.leaveGroup(otherGroupId)
+                sim.signal.awaitCondition(2_000L, "LeaveGroupRequest for non-active group") {
+                    sim.sentMessageIds.count { it == Msg.LeaveGroupRequest } == 1
+                }
+
+                // After release, leaving the active group is permitted.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=y")
+                session.leaveGroup(activeGroupId)
+                sim.signal.awaitCondition(2_000L, "LeaveGroupRequest for active group after release") {
+                    sim.sentMessageIds.count { it == Msg.LeaveGroupRequest } == 2
                 }
             } finally {
                 session.logout()

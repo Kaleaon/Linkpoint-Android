@@ -454,6 +454,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">RLVa 制限により %1$s のロックされた装着物を置き換えられません。</string>
     <string name="core_notice_rlva_replace_point_restricted">%1$s の装着物の置き換えは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_rez_restricted">オブジェクトのレズは RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_setgroup_restricted">アクティブなグループやグループタイトルの変更は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_shape_restricted">シェイプの編集は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_share_restricted">インベントリの共有は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">遠すぎて座れません（RLVa 上限: %1$s）。</string>

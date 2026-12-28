@@ -529,6 +529,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">لا يمكن استبدال الملحق المقفل على %1$s بسبب قيود RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">استبدال الملحقات على %1$s محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">وضع الكائنات في العالم محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">تغيير المجموعة النشطة أو لقب المجموعة محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">تعديل الشكل محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_share_restricted">مشاركة المخزون محظورة بقيود RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">بعيد جداً للجلوس (حد RLVa: %1$s).</string>

@@ -454,6 +454,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">受 RLVa 限制，无法替换 %1$s 上已锁定的附件。</string>
     <string name="core_notice_rlva_replace_point_restricted">替换 %1$s 上的附件已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_rez_restricted">放置对象已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_setgroup_restricted">更改当前群组或群组头衔已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_shape_restricted">编辑体型已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_share_restricted">共享库存已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">距离太远无法坐下（RLVa 限制：%1$s）。</string>

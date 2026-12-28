@@ -499,6 +499,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Нельзя заменить заблокированное вложение на «%1$s» из-за ограничений RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Замена вложений на «%1$s» заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">Размещение объектов заблокировано ограничениями RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">Смена активной группы или титула группы заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">Изменение формы тела заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_share_restricted">Передача предметов инвентаря заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Слишком далеко, чтобы сесть (ограничение RLVa: %1$s).</string>

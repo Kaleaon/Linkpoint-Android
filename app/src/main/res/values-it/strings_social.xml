@@ -1843,6 +1843,7 @@
     <string name="social_rlva_desc_sendgesture">Blocca gesti</string>
     <string name="social_rlva_desc_sendim">Blocca IM in uscita</string>
     <string name="social_rlva_desc_setenv">Blocca ambiente</string>
+    <string name="social_rlva_desc_setgroup">Blocca il cambio del gruppo attivo, del titolo o l\'uscita dal gruppo attivo</string>
     <string name="social_rlva_desc_setsphere">Sfera visiva attiva</string>
     <string name="social_rlva_desc_share">Blocca condivisione</string>
     <string name="social_rlva_desc_showhud">Nascondi HUD</string>
@@ -1878,6 +1879,7 @@
     <string name="social_rlva_flag_location_hidden">Posizione nascosta</string>
     <string name="social_rlva_flag_minimap_hidden">Minimappa nascosta</string>
     <string name="social_rlva_flag_names_hidden">Nomi nascosti</string>
+    <string name="social_rlva_flag_setgroup_locked">Tag di gruppo bloccato</string>
     <string name="social_rlva_flag_sit_locked">Seduta bloccata</string>
     <string name="social_rlva_flag_sprint_locked">Scatto bloccato</string>
     <string name="social_rlva_flag_tp_lures_blocked">Esche TP bloccate</string>

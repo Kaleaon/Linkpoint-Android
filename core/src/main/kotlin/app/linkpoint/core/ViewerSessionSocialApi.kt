@@ -392,7 +392,7 @@ interface ViewerSessionSocialApi {
     fun payObject(targetId: UUID, amount: Int, isResident: Boolean = false, description: String = "")
     fun updateAgentLanguage(language: String, isPublic: Boolean)
     suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating>
-    fun activateGroup(groupId: UUID?)
+    fun activateGroup(groupId: UUID?): Boolean
     fun requestGroupProfile(groupId: UUID)
     suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile?
     suspend fun joinGroup(groupId: UUID): Boolean

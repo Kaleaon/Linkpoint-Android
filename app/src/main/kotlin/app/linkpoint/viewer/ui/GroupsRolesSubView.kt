@@ -59,6 +59,7 @@ internal fun GroupsRolesSubView(
     onBackToGroups: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val canSetGroup = rememberRlvaCanSetGroup(host)
     val roleGroup = groups.firstOrNull { it.id == rolesGroupId }
         ?: current
         ?: groups.firstOrNull { it.id == activeGroupId }
@@ -239,8 +240,10 @@ internal fun GroupsRolesSubView(
                             roleTitles.forEach { roleTitle ->
                                 ThemedChip(
                                     label = roleTitle.title.ifBlank { "—" },
-                                    icon = LinkpointIcons.Avatar.Badge,
+                                    icon = if (canSetGroup) LinkpointIcons.Avatar.Badge else LinkpointIcons.System.Locked,
                                     selected = roleTitle.selected,
+                                    enabled = canSetGroup,
+                                    stateDescription = if (!canSetGroup) stringResource(R.string.world_rlva_locked_state) else null,
                                     onClick = {
                                         runGroupInlineSessionAction(titleUpdateFailedMsg) {
                                             host.session.updateGroupTitle(roleGroup.id, roleTitle.roleId)

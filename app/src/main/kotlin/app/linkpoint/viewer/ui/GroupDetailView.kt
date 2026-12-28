@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -410,6 +412,8 @@ internal fun GroupDetailView(
             contentModifier = Modifier.testTag("group_detail_content"),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val canSetGroup = rememberRlvaCanSetGroup(host)
+                val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
                 val foldBottomActionsIntoList = shouldFoldGroupDetailBottomActionsIntoList(maxHeight)
                 val bottomActionsBar: @Composable () -> Unit = {
                     ThemedHorizontalDivider()
@@ -439,12 +443,19 @@ internal fun GroupDetailView(
                         secondaryAction = { actionModifier ->
                             CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
                                 ThemedButton(
-                                    onClick = { host.session.activateGroup(if (isActive) null else current.id) },
+                                    enabled = canSetGroup,
+                                    onClick = { val _ = host.session.activateGroup(if (isActive) null else current.id) },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = actionModifier.testTag("group_activate_tag"),
+                                    modifier = actionModifier
+                                        .semantics { if (!canSetGroup) stateDescription = rlvaLockedState }
+                                        .testTag("group_activate_tag"),
                                 ) {
                                     Icon(
-                                        if (isActive) Icons.AutoMirrored.Filled.LabelOff else LinkpointIcons.Avatar.Badge,
+                                        when {
+                                            !canSetGroup -> LinkpointIcons.System.Locked
+                                            isActive -> Icons.AutoMirrored.Filled.LabelOff
+                                            else -> LinkpointIcons.Avatar.Badge
+                                        },
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -637,7 +648,7 @@ internal fun GroupDetailView(
                                 titleUpdateFailedMsg = titleUpdateFailedMsg,
                                 prefUpdateFailedMsg = prefUpdateFailedMsg,
                                 runGroupInlineSessionAction = runGroupInlineSessionAction,
-                                modals = modals, cs = cs,
+                                modals = modals, cs = cs, canSetGroup = canSetGroup,
                             )
 
                             GroupDetailTab.NOTICES -> groupDetailNoticesItems(

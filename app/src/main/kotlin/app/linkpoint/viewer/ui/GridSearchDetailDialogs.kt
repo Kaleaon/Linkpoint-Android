@@ -9,12 +9,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -319,6 +322,7 @@ internal fun GridSearchGroupDetailDialog(
     onStartGroupChat: () -> Unit,
     onDispatchJoin: () -> Unit,
     onDismiss: () -> Unit,
+    canSetGroup: Boolean = true,
 ) {
     val membersCountText = pluralStringResource(
         R.plurals.commerce_grid_search_members_count,
@@ -366,14 +370,20 @@ internal fun GridSearchGroupDetailDialog(
                     }
                 }
                 if (isMember) {
+                    val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
                     ThemedButton(
-                        enabled = isConnected,
+                        enabled = isConnected && canSetGroup,
                         onClick = onActivateTag,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
+                            .semantics { if (!canSetGroup) stateDescription = rlvaLockedState }
                             .testTag("grid_search_group_activate"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
+                        if (!canSetGroup) {
+                            Icon(LinkpointIcons.System.Locked, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                        }
                         Text(stringResource(R.string.commerce_grid_search_activate_tag))
                     }
                 }

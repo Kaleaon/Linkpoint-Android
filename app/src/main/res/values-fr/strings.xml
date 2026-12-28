@@ -484,6 +484,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Impossible de remplacer l\'accessoire verrouillé sur %1$s en raison des restrictions RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Le remplacement d\'accessoires sur %1$s est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">Le rez d\'objets est bloqué par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">Le changement de groupe actif ou de titre de groupe est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">La modification de votre silhouette est bloquée par les restrictions RLVa.</string>
     <string name="core_notice_rlva_share_restricted">Le partage d\'inventaire est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Trop loin pour s\'asseoir (limite RLVa : %1$s).</string>
