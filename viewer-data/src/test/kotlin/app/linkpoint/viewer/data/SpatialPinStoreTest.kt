@@ -72,6 +72,32 @@ class SpatialPinStoreTest {
     }
 
     @Test
+    fun regionReadRejectsWrongGridEvenIfPinWasStoredInSameAccountScope() {
+        val store = SpatialPinStore(tempFolder.newFolder("spatial_pin_grid_guard"))
+        val scope = "agni::alice"
+        val local = SpatialPin(
+            gridScope = "agni",
+            regionName = "Ahern",
+            x = 100f,
+            y = 100f,
+            z = 25f,
+            title = "Correct grid",
+        )
+        val foreign = local.copy(
+            id = UUID.randomUUID(),
+            gridScope = "aditi",
+            title = "Wrong grid",
+        )
+        store.upsertPin(scope, local)
+        store.upsertPin(scope, foreign)
+        store.upsertPin("agni::bob", local.copy(id = UUID.randomUUID(), title = "Other account"))
+
+        assertEquals(listOf(local.id), store.loadPinsForRegion(scope, "ahern", gridScope = "agni").map { it.id })
+        assertEquals(listOf(foreign.id), store.loadPinsForRegion(scope, "ahern", gridScope = "aditi").map { it.id })
+        assertTrue(store.loadPinsForRegion(scope, "ahern", gridScope = "unknown").isEmpty())
+    }
+
+    @Test
     fun accountAndGridIsolationAndRegionFiltering() {
         val root = tempFolder.newFolder("spatial_pins_isolation")
         val store = SpatialPinStore(root)
@@ -150,11 +176,29 @@ class SpatialPinStoreTest {
             gridScope = "agni",
             nowMs = 10_000L,
         )
-        assertEquals(5, imported.size)
+        assertEquals(3, imported.size)
+        assertEquals(listOf("Pin 3", "Pin 4", "Pin 5"), imported.map { it.title })
 
         val stored = store.loadPins(scope)
         assertEquals(3, stored.size)
         assertEquals(listOf("Pin 5", "Pin 4", "Pin 3"), stored.map { it.title })
+    }
+
+    @Test
+    fun failedImportDoesNotReportUnpersistedPinsOrAdvanceRevision() {
+        val blockedRoot = tempFolder.newFile("pins_blocked_root")
+        val store = SpatialPinStore(blockedRoot)
+        val scope = "agni::alice"
+        val before = store.revision.value
+        val imported = store.importPins(
+            accountScope = scope,
+            entries = listOf(SharedSpatialPinEntry("Sandbox", 128f, 128f, 25f, "Note")),
+            gridScope = "agni",
+        )
+        assertTrue(imported.isEmpty())
+        assertTrue(store.loadPins(scope).isEmpty())
+        assertEquals(before, store.revision.value)
+        assertTrue(blockedRoot.isFile)
     }
 
     @Test
