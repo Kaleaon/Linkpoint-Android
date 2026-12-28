@@ -986,7 +986,7 @@ class RlvaEngine(
         return store.hasRestriction(behaviour, normalizeOption(option))
     }
 
-    /** True if an explicit per-option exception (`@behaviour:option=add`) is registered. */
+    /** True if an explicit per-option exception (`@behaviour:option=add` or `=n`) is registered. */
     fun hasException(behaviour: String, option: String): Boolean {
         if (!enabled) return false
         return store.hasException(behaviour, normalizeOption(option))
@@ -995,7 +995,6 @@ class RlvaEngine(
     private fun canPerformExceptable(behaviour: String, targetId: UUID?): Boolean {
         if (!enabled) return true
         val targetKey = targetId?.toString()
-        if (targetKey != null && isRestrictedExact(behaviour, targetKey)) return false
         return !isRestricted(behaviour) || (targetKey != null && hasException(behaviour, targetKey))
     }
 
@@ -1031,8 +1030,7 @@ class RlvaEngine(
         if (!isRestricted("sendchannel")) return true
         val ch = channel.toString()
         return hasException("sendchannel", ch) ||
-            hasException("sendchannel_except", ch) ||
-            isRestrictedExact("sendchannel_except", ch)
+            hasException("sendchannel_except", ch)
     }
 
     fun canShout(): Boolean = !isRestricted("chatshout")
@@ -1120,25 +1118,24 @@ class RlvaEngine(
 
     /**
      * True if the user may touch/interact with the worn HUD identified by [hudObjectId].
-     * Blocked while `@showhud=n` is active, while `@touchthis:<uuid>=n` or
-     * `@touchhud:<uuid>=n` targets [hudObjectId], or while `@touchhud=n` / `@touchall=n`
-     * is active without a matching `@touchhud:<uuid>=add` exception.
+     * Blocked while `@showhud=n` is active, while `@touchthis:<uuid>=n` targets [hudObjectId],
+     * or while `@touchhud=n` / `@touchall=n` is active without a matching
+     * `@touchhud:<uuid>=add` / `=n` exception.
      */
     fun canTouchHud(hudObjectId: UUID? = null): Boolean {
         if (!enabled) return true
         if (!canShowHud()) return false
         if (!canTouchThis(hudObjectId)) return false
         val hudKey = hudObjectId?.toString()
-        if (hudKey != null && isRestrictedExact("touchhud", hudKey)) return false
         if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
         return hudKey != null && hasException("touchhud", hudKey)
     }
 
     /**
      * True if the user may touch a worn HUD prim identified by [childId] whose attachment root is
-     * [rootId]. Rejects exact per-HUD `@touchhud:<uuid>=n` and `@touchthis:<uuid>=n` restrictions
-     * targeting either prim before evaluating global `@touchhud=n` / `@touchall=n` locks and
-     * `@touchhud:<uuid>=add` exceptions.
+     * [rootId]. Rejects exact per-HUD `@touchthis:<uuid>=n` restrictions targeting either prim
+     * before evaluating global `@touchhud=n` / `@touchall=n` locks and
+     * `@touchhud:<uuid>=add` / `=n` exceptions.
      */
     fun canTouchHud(childId: UUID?, rootId: UUID?): Boolean {
         if (!enabled) return true
@@ -1148,8 +1145,6 @@ class RlvaEngine(
         if (hasDistinctRoot && !canTouchThis(rootId)) return false
         val childKey = childId?.toString()
         val rootKey = if (hasDistinctRoot) rootId.toString() else null
-        if (childKey != null && isRestrictedExact("touchhud", childKey)) return false
-        if (rootKey != null && isRestrictedExact("touchhud", rootKey)) return false
         if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
         return (childKey != null && hasException("touchhud", childKey)) ||
             (rootKey != null && hasException("touchhud", rootKey))

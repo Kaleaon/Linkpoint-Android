@@ -63,7 +63,8 @@ object RlvaImGate {
 
     /**
      * True if starting an ad-hoc conference session with [invitees] is allowed under [rlva].
-     * Blocked under bare `@sendim=n` and when any non-Linden invitee is targeted by `@sendim:<uuid>=n`.
+     * Blocked under bare `@sendim=n` (parameterized `@sendim:<uuid>=n` / `=add` registers a
+     * per-resident exception rather than a block).
      */
     fun canStartConference(
         rlva: RlvaEngine,
