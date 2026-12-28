@@ -1837,6 +1837,8 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approve L$%1$d upload fee</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Confirm spending L$%1$d to upload local textures and PBR materials before rezzing.</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Reconcile against matching local build</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Bind this imported file to existing build \"%1$s\" on this region instead of rezzing a new copy.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity" tools:ignore="PluralsCandidate">Not enough prim capacity: plan needs %1$d, parcel has %2$d remaining.</string>
@@ -1852,6 +1854,11 @@
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
+    <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">Approve the L$%1$d upload fee before rezzing.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
+        <item quantity="one">Quote upload fees for %1$d local asset before rezzing.</item>
+        <item quantity="other">Quote upload fees for %1$d local assets before rezzing.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Advisory estimate (~%1$d LI) exceeds target budget (%2$d LI) by %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancel</string>

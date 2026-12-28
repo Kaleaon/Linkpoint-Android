@@ -241,7 +241,8 @@ fun ContactSheetStudioSheet(
         scrimTestTag = "contact_sheet_backdrop",
     ) {
         val sheetSpec = LocalAdaptiveSheetSpec.current
-        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val useCompactUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val bodyScrollState = rememberScrollState()
         val handleTileTap: (Int) -> Unit = { idx ->
             val pendingSwap = swapSourceIndex
             if (pendingSwap != null) {
@@ -311,10 +312,10 @@ fun ContactSheetStudioSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (!unifiedScroll) {
+                        if (!useCompactUnifiedScroll) {
                             Modifier
                                 .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState())
+                                .verticalScroll(bodyScrollState)
                         } else {
                             Modifier
                         },
