@@ -11,7 +11,10 @@ import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import com.google.android.filament.*
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** What the 3D view reports about itself, for the overlay and diagnostics. */
@@ -344,9 +347,14 @@ object StaticInstancingPolicy {
         isWaterHidden: Boolean,
         isAnimesh: Boolean = o.isAnimesh,
         staticInstancingSupported: Boolean = true,
+        isJellyDolledAvatar: Boolean = false,
+        isSelfAvatar: Boolean = false,
     ): Boolean {
         if (!staticInstancingSupported) return false
-        if (o.isAvatar || (o.pcode != PCode.PRIM && !PCode.isFoliage(o.pcode))) return false
+        if (o.isAvatar) {
+            return isJellyDolledAvatar && !isSelfAvatar && !isWaterHidden
+        }
+        if (o.pcode != PCode.PRIM && !PCode.isFoliage(o.pcode)) return false
         if (hasOwnerAvatar || hasAttachRoot) return false
         if (o.flexible != null || isAnimesh) return false
         if (o.hasNonZeroKinematics()) return false
@@ -357,6 +365,46 @@ object StaticInstancingPolicy {
             if (o.mediaTextureIds[i] != FaceAppearance.NULL_ID) return false
         }
         return true
+    }
+
+    /**
+     * Resolves the uniform height scale factor for a JellyDoll silhouette mesh from [avatarScaleZ],
+     * matching [AvatarRig.computePoseInto]'s height clamping against [AvatarRig.REST_HEIGHT].
+     */
+    fun resolveJellyDollSilhouetteHeightScale(avatarScaleZ: Float): Float {
+        val baseH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) {
+            avatarScaleZ.coerceIn(0.6f, 4.0f)
+        } else {
+            AvatarRig.REST_HEIGHT
+        }
+        return baseH / AvatarRig.REST_HEIGHT
+    }
+
+    /**
+     * Extracts a pure Z-axis yaw quaternion from [rot] so standing JellyDoll silhouettes remain
+     * upright while matching avatar heading.
+     */
+    fun resolveJellyDollSilhouetteYaw(rot: Quat): Quat {
+        val sinyCosp = 2f * (rot.w * rot.z + rot.x * rot.y)
+        val cosyCosp = 1f - 2f * (rot.y * rot.y + rot.z * rot.z)
+        val yaw = atan2(sinyCosp, cosyCosp)
+        if (!yaw.isFinite()) return Quat.IDENTITY
+        val halfYaw = yaw * 0.5f
+        return Quat(0f, 0f, sin(halfYaw), cos(halfYaw))
+    }
+
+    /**
+     * Returns `true` only when a renderable should allocate a `SkinningBuffer` and bind avatar
+     * `MorphTargetBuffer` targets. JellyDolled avatars always return `false`.
+     */
+    fun shouldAllocateAvatarSkinningAndMorphs(
+        isAvatar: Boolean,
+        isGpuSkinned: Boolean,
+        boneCount: Int,
+        isJellyDolled: Boolean,
+    ): Boolean {
+        if (isAvatar && isJellyDolled) return false
+        return isGpuSkinned && boneCount > 0
     }
 
     /**

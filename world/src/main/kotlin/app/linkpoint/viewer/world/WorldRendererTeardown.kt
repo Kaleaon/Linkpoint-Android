@@ -90,6 +90,8 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             foliageCache.destroyAll { it.destroy(engine) }
             meshCache.destroyAll { it.destroy(engine) }
             riggedMeshCache.destroyAll { it.destroy(engine) }
+            jellyDollSilhouetteFaces?.forEach { it.destroy(engine) }
+            jellyDollSilhouetteFaces = null
             sharedAvatarMorphTargetBufferCache.destroyAll { engine.destroyMorphTargetBuffer(it) }
             riggedCompactedActiveJoints.clear()
             riggedCompactedJointBounds.clear()

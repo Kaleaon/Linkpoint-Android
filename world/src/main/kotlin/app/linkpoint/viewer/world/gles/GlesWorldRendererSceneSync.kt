@@ -1030,7 +1030,15 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             } else {
                 null
             }
-        val sig = objectSignature(o, lod, ownerAv?.localId ?: 0L, maxBonesSupported, attachRoot?.attachmentPoint ?: 0)
+        val isJellyAv = o.isAvatar && o.localId != selfLocalId && avatarTracker.isJellyDolled(o.localId)
+        val sig = objectSignature(
+            o = o,
+            lod = lod,
+            ownerKey = ownerAv?.localId ?: 0L,
+            maxBonesSupported = maxBonesSupported,
+            attachmentPoint = attachRoot?.attachmentPoint ?: 0,
+            isJellyDolled = isJellyAv,
+        )
 
         val existing = drawn[o.localId]
         val avatarStateForMorph = if (o.isAvatar) avatarTracker.stateFor(o.localId) else null

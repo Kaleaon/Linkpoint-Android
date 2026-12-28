@@ -404,6 +404,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     foliageCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
     meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
     riggedMeshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
+    jellyDollSilhouetteBufs = null
     sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
     waterPrimRenderer.resetAfterContextLoss()
     waterPrimSyncCache.markDirty()
@@ -1296,6 +1297,11 @@ internal fun GlesWorldRenderer.invalidateGeometryCachesMissingWireframeIndices()
     val _ = meshCache.evictMatchingFaces(lacksWireframeIndices)
     val _ = riggedMeshCache.evictMatchingFaces(lacksWireframeIndices)
     val activeBuffers = collectActiveMeshBuffers()
+    val currentJellyBufs = jellyDollSilhouetteBufs
+    if (currentJellyBufs != null && lacksWireframeIndices(currentJellyBufs) && currentJellyBufs.none { it in activeBuffers }) {
+        for (buf in currentJellyBufs) buf.destroy()
+        jellyDollSilhouetteBufs = null
+    }
     val _ = primCache.sweepPending(activeBuffers) { it.destroy() }
     val _ = foliageCache.sweepPending(activeBuffers) { it.destroy() }
     val _ = sculptCache.sweepPending(activeBuffers) { it.destroy() }
@@ -1313,6 +1319,7 @@ internal fun GlesWorldRenderer.evictWireframeBuffersAndIndices(
     foliageCache.collectAllFaces(allBuffers)
     meshCache.collectAllFaces(allBuffers)
     riggedMeshCache.collectAllFaces(allBuffers)
+    jellyDollSilhouetteBufs?.let { allBuffers.addAll(it) }
     sculptCache.collectAllFaces(allBuffers)
     for (buf in allBuffers) {
         buf.destroyWireframeBuffers()
@@ -1480,6 +1487,8 @@ internal fun GlesWorldRenderer.destroyImpl() {
         foliageCache.destroyAll { it.destroy() }
         meshCache.destroyAll { it.destroy() }
         riggedMeshCache.destroyAll { it.destroy() }
+        jellyDollSilhouetteBufs?.forEach { it.destroy() }
+        jellyDollSilhouetteBufs = null
         sculptCache.destroyAll { it.destroy() }
         waterPrimRenderer.destroy()
         parcelOverlayRenderer.destroy()
