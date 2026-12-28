@@ -382,9 +382,6 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
-const val LOCAL_GRID_BACKGROUND_START_MESSAGE =
-    "Local Region cannot start while Linkpoint is in the background. Return to the app to resume."
 
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
@@ -8388,84 +8385,15 @@ class ViewerHost(
         gridX: Int? = null,
         gridY: Int? = null,
         origin: PreTeleportOrigin = PreTeleportOrigin.TELEPORT_SCREEN,
-    ) {
-        if (session.state.value != ConnectionState.CONNECTED) return
-        val cachedResolved = session.resolvedLandmarks.value.values.firstOrNull { it.assetId == assetId }
-        val resolvedRegionName = regionName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: cachedResolved?.regionName?.trim()?.takeIf { it.isNotEmpty() }
-        val resolvedGridX = gridX ?: cachedResolved?.gridX
-        val resolvedGridY = gridY ?: cachedResolved?.gridY
-        val resolvedX = x ?: cachedResolved?.localX?.toInt()
-        val resolvedY = y ?: cachedResolved?.localY?.toInt()
-        val resolvedZ = z ?: cachedResolved?.localZ?.toInt()
-        preTeleportReadinessCoordinator.requestTeleport(
-            PreTeleportRequest(
-                displayTitle = landmarkName.trim().takeIf { it.isNotEmpty() } ?: (resolvedRegionName ?: "Landmark"),
-                regionName = resolvedRegionName,
-                x = resolvedX,
-                y = resolvedY,
-                z = resolvedZ,
-                gridX = resolvedGridX,
-                gridY = resolvedGridY,
-                origin = origin,
-                resolveTargetMetadata = if (resolvedRegionName == null && (resolvedGridX == null || resolvedGridY == null)) {
-                    {
-                        val parsed = session.fetchLandmarkAsset(assetId)
-                        if (parsed != null) {
-                            val gx = parsed.gridX.takeIf { parsed.regionHandle != 0L }
-                            val gy = parsed.gridY.takeIf { parsed.regionHandle != 0L }
-                            PreTeleportResolvedTarget(
-                                regionName = if (gx != null && gy != null) {
-                                    session.mapBlocks.value[gx to gy]?.name?.takeIf { it.isNotBlank() }
-                                } else {
-                                    null
-                                },
-                                x = parsed.localX.toInt(),
-                                y = parsed.localY.toInt(),
-                                z = parsed.localZ.toInt(),
-                                gridX = gx,
-                                gridY = gy,
-                            )
-                        } else {
-                            null
-                        }
-                    }
-                } else {
-                    null
-                },
-                executeTeleport = {
-                    session.teleportToLandmark(assetId, landmarkName)
-                },
-            ),
-        )
-    }
+    ) = requestPreTeleportLandmarkImpl(
+        assetId, landmarkName, regionName, x, y, z, gridX, gridY, origin,
+    )
 
     /** Route a teleport-history entry through the shared pre-teleport crowd readiness coordinator. */
     fun requestPreTeleportHistory(
         entry: TeleportHistoryEntry,
         origin: PreTeleportOrigin = PreTeleportOrigin.TELEPORT_SCREEN,
-    ) {
-        if (session.state.value != ConnectionState.CONNECTED) return
-        val gx = entry.gridX.takeIf { entry.regionHandle != 0L }
-        val gy = entry.gridY.takeIf { entry.regionHandle != 0L }
-        preTeleportReadinessCoordinator.requestTeleport(
-            PreTeleportRequest(
-                displayTitle = entry.regionName,
-                regionName = entry.regionName,
-                x = entry.x.toInt(),
-                y = entry.y.toInt(),
-                z = entry.z.toInt(),
-                gridX = gx,
-                gridY = gy,
-                origin = origin,
-                executeTeleport = {
-                    if (!session.teleportToHistoryEntry(entry)) {
-                        session.teleport(entry.regionName, entry.x, entry.y, entry.z)
-                    }
-                },
-            ),
-        )
-    }
+    ) = requestPreTeleportHistoryImpl(entry, origin)
 
     fun confirmPreTeleportSafeArrival(enableCrowdDiet: Boolean = false) {
         preTeleportReadinessCoordinator.confirmSafeArrival(enableCrowdDiet = enableCrowdDiet)
