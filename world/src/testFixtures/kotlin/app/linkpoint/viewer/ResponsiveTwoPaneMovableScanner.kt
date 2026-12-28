@@ -31,11 +31,11 @@ object ResponsiveTwoPaneMovableScanner {
     private val LINE_COMMENT_RE = Regex("""//[^\n]*""")
 
     private const val SPLIT_CONDITION_EXPR =
-        """(?:canUseInternalTwoPaneSplit(?:InPane)?|adaptiveSpec\.twoColumn|shouldStackPersistentBothHorizontally|isCompactHeight|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
+        """(?:canUseInternalTwoPaneSplit(?:InPane)?|\w+\.twoColumn|shouldStackPersistentBothHorizontally|isCompactHeight|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
 
     /**
      * Responsive split flag assignment or direct condition using `canUseInternalTwoPaneSplit*`,
-     * `adaptiveSpec.twoColumn`, `shouldStackPersistentBothHorizontally`, `isCompactHeight`, or
+     * `<spec>.twoColumn`, `shouldStackPersistentBothHorizontally`, `isCompactHeight`, or
      * posture-driven (`DevicePostureKind.BOOK` / `TABLETOP`) split expressions.
      */
     private val SPLIT_FLAG_DECL_RE = Regex(
