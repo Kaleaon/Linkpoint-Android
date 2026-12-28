@@ -529,6 +529,85 @@ class ThemedModalChromeContractTest {
         )
     }
 
+    private fun evaluateDirectThemedModalDialogContract(
+        fileSources: Map<String, String>,
+        allowlist: Set<String> = DIRECT_THEMED_MODAL_DIALOG_ALLOWLIST,
+    ): List<String> {
+        val modalDialogCallRegex = Regex("""\bThemedModalDialog\s*\(""")
+        val matchedAllowlist = mutableSetOf<String>()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, source) in fileSources.entries.sortedBy { it.key }) {
+            if (relPath.startsWith("components/")) continue
+            val masked = app.linkpoint.viewer.CompactChromeLazyScrollGuardrailScanner.maskCommentsAndStrings(source)
+            masked.lineSequence().forEachIndexed { idx, line ->
+                if (!modalDialogCallRegex.containsMatchIn(line)) return@forEachIndexed
+                if (relPath in allowlist) {
+                    matchedAllowlist += relPath
+                } else {
+                    violations += "$relPath:${idx + 1}: direct ThemedModalDialog(...) call outside components/ " +
+                        "(migrate to ThemedDialog or audit and allowlist full-screen host)"
+                }
+            }
+        }
+
+        for (relPath in allowlist.sorted()) {
+            if (relPath !in matchedAllowlist) {
+                violations += "$relPath: stale direct ThemedModalDialog allowlist entry " +
+                    "(0 remaining ThemedModalDialog calls; remove from allowlist)"
+            }
+        }
+
+        return violations
+    }
+
+    @Test
+    fun noUnallowlistedDirectThemedModalDialogCallsOutsideComponents() {
+        val uiDir = resolveUiDir()
+        val fileSources = listUiKotlinFiles(uiDir).associate { (relPath, file) ->
+            relPath to readSourceLines(file).joinToString("\n")
+        }
+        val violations = evaluateDirectThemedModalDialogContract(fileSources)
+
+        assertTrue(
+            "Found forbidden direct ThemedModalDialog calls outside viewer/ui/components/ " +
+                "or stale allowlist entries (use ThemedDialog instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun directThemedModalDialogContractRejectsUnallowlistedCallAndStaleAllowlistEntry() {
+        val allowlist = setOf("AllowedHost.kt", "StaleHost.kt")
+        val fixture = mapOf(
+            "components/ThemedBottomSheet.kt" to "fun Sheet() { ThemedModalDialog(onDismissRequest = {}, paneTitle = \"x\") {} }",
+            "AllowedHost.kt" to "fun Allowed() { ThemedModalDialog(onDismissRequest = {}, paneTitle = \"x\") {} }",
+            "StaleHost.kt" to "fun Migrated() { ThemedDialog(title = \"x\", onDismissRequest = {}) {} }",
+            "NewRegressionDialog.kt" to "fun Bad() { ThemedModalDialog(onDismissRequest = {}, paneTitle = \"x\") {} }",
+        )
+
+        val violations = evaluateDirectThemedModalDialogContract(fixture, allowlist)
+        assertEquals(2, violations.size)
+        assertTrue(
+            "Expected unallowlisted call violation, got: $violations",
+            violations.any { it.startsWith("NewRegressionDialog.kt:1: direct ThemedModalDialog") },
+        )
+        assertTrue(
+            "Expected stale allowlist violation, got: $violations",
+            violations.any { it.startsWith("StaleHost.kt: stale direct ThemedModalDialog allowlist entry") },
+        )
+    }
+
+    companion object {
+        private val DIRECT_THEMED_MODAL_DIALOG_ALLOWLIST: Set<String> = setOf(
+            "AutoReplaceSettingsDialogHost.kt",
+            "MaterialEditorDialog.kt",
+            "ArSpatialInspectorSheet.kt",
+            "OfflineDressingRoomSheet.kt",
+        )
+    }
+
     @Test
     fun noStructuralControlOverridesPackShapeWithCircleShape() {
         val uiDir = resolveUiDir()

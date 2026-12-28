@@ -1,23 +1,28 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -479,5 +485,137 @@ class ScriptDebugConsoleSheetRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("m_reset", removedMacroId)
         assertEquals(1, macros.size)
+    }
+
+    @Test
+    fun channelAndSaveMacroDialogsStayReachableUnderCompactViewportAndLargeFontScale() {
+        RuntimeEnvironment.setQualifiers("w360dp-h533dp-port")
+        val doorId = UUID.randomUUID()
+        val state = ScriptDebugState(
+            entries = listOf(
+                ScriptDebugEntry(
+                    id = 10L,
+                    objectId = doorId,
+                    objectName = "HUD Controller",
+                    ownerId = UUID.randomUUID(),
+                    position = Vec3(10f, 10f, 20f),
+                    message = "Ready",
+                    timestampMs = 1_700_000_000_000L,
+                    kind = ScriptDebugMessageKind.ERROR,
+                ),
+            ),
+            groups = emptyList(),
+            unreadCount = 1,
+        )
+        var macros by mutableStateOf<List<LslChannelMacro>>(emptyList())
+        val sentCommands = mutableListOf<Triple<Int, String, ChatType>>()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ScriptDebugConsoleSheet(
+                        state = state,
+                        selectedObjectId = null,
+                        onSelectObjectTab = {},
+                        canInspectObject = { false },
+                        onInspectObject = {},
+                        onMuteObject = { _, _ -> },
+                        onClearObject = {},
+                        onClearAll = {},
+                        onCopyText = {},
+                        mirrorObjectChatToLocal = true,
+                        onMirrorObjectChatToLocalChange = {},
+                        clearOnClose = false,
+                        onClearOnCloseChange = {},
+                        onClose = {},
+                        savedMacros = macros,
+                        onSendChannelCommand = { ch, msg, type -> sentCommands += Triple(ch, msg, type) },
+                        onAddMacro = { label, ch, payload, type ->
+                            macros = macros + LslChannelMacro(
+                                id = "m_${macros.size + 1}",
+                                label = label,
+                                channel = ch,
+                                payload = payload,
+                                chatType = type,
+                            )
+                        },
+                        onRemoveMacro = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open channel dialog at 200% font scale on a compact 360x533dp viewport
+        val _ = composeRule.onNodeWithTag("script_debug_channel_pill").performClick()
+        composeRule.waitForIdle()
+
+        val channelDialog = composeRule.onNodeWithTag("script_debug_channel_dialog")
+        val _ = channelDialog.assertIsDisplayed()
+        val channelInput = composeRule.onNodeWithTag("script_debug_channel_input")
+        val _ = channelInput.performScrollTo()
+        val _ = channelInput.assertIsDisplayed()
+        val _ = channelInput.assertHeightIsAtLeast(48.dp)
+        val channelCancel = composeRule.onNodeWithTag("script_debug_channel_cancel")
+        val channelApply = composeRule.onNodeWithTag("script_debug_channel_apply")
+        val _ = channelCancel.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = channelApply.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        val channelDialogBounds = channelDialog.getUnclippedBoundsInRoot()
+        val channelApplyBounds = channelApply.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Channel dialog Apply button must remain inside dialog bounds " +
+                "(dialog=$channelDialogBounds, apply=$channelApplyBounds)",
+            channelApplyBounds.bottom <= channelDialogBounds.bottom + 1.dp,
+        )
+
+        val _ = channelInput.performTextClearance()
+        val _ = channelInput.performTextInput("-99")
+        val _ = channelApply.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_channel_dialog").assertDoesNotExist()
+
+        // Open save macro dialog at 200% font scale on the same compact viewport
+        val _ = composeRule.onNodeWithTag("script_debug_macro_save_button").performClick()
+        composeRule.waitForIdle()
+
+        val macroDialog = composeRule.onNodeWithTag("script_debug_macro_dialog")
+        val _ = macroDialog.assertIsDisplayed()
+        val labelInput = composeRule.onNodeWithTag("script_debug_macro_label_input")
+        val _ = labelInput.performScrollTo()
+        val _ = labelInput.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = labelInput.performTextClearance()
+        val _ = labelInput.performTextInput("Compact Ping")
+
+        val payloadInput = composeRule.onNodeWithTag("script_debug_macro_payload_input")
+        val _ = payloadInput.performScrollTo()
+        val _ = payloadInput.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = payloadInput.performTextClearance()
+        val _ = payloadInput.performTextInput("ping_compact")
+
+        val macroCancel = composeRule.onNodeWithTag("script_debug_macro_cancel_save")
+        val macroConfirm = composeRule.onNodeWithTag("script_debug_macro_confirm_save")
+        val _ = macroCancel.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = macroConfirm.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsEnabled()
+
+        val macroDialogBounds = macroDialog.getUnclippedBoundsInRoot()
+        val macroConfirmBounds = macroConfirm.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Macro dialog Save button must remain inside dialog bounds " +
+                "(dialog=$macroDialogBounds, confirm=$macroConfirmBounds)",
+            macroConfirmBounds.bottom <= macroDialogBounds.bottom + 1.dp,
+        )
+
+        val _ = macroConfirm.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_macro_dialog").assertDoesNotExist()
+
+        assertEquals(1, macros.size)
+        assertEquals("Compact Ping", macros.single().label)
+        assertEquals("ping_compact", macros.single().payload)
+        assertEquals(-99, macros.single().channel)
     }
 }

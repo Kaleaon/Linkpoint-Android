@@ -10,6 +10,7 @@ import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -1796,13 +1797,14 @@ internal fun ParcelVideoPlayerDialog(
     url: String,
     volume: Float,
     onDismiss: () -> Unit,
+    initialErrorMessage: String? = null,
 ) {
     val ctx = LocalContext.current
     val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val streamingCacheGeneration by host.streamingCacheGeneration.collectAsStateWithLifecycle()
     val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
-    var errorMessage by remember(url, activeGridCacheKey, streamingCacheGeneration) {
-        mutableStateOf<String?>(null)
+    var errorMessage by remember(url, activeGridCacheKey, streamingCacheGeneration, initialErrorMessage) {
+        mutableStateOf(initialErrorMessage)
     }
     LaunchedEffect(Unit) {
         host.castCoordinator.initializeIfAvailable()
@@ -1932,23 +1934,38 @@ internal fun ParcelVideoPlayerDialog(
                 testTagPrefix = "parcel_video_cast_strip",
             )
         } else {
-            AndroidView(
-                factory = { context ->
-                    PlayerView(context).apply {
-                        player = exo
-                        useController = true
-                    }
-                },
-                update = { view ->
-                    if (view.player !== exo) {
-                        view.player = exo
-                    }
-                },
-                modifier =
-                Modifier
+            BoxWithConstraints(
+                modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-            )
+                    .weight(1f, fill = false)
+                    .testTag("parcel_video_player_container"),
+                contentAlignment = Alignment.Center,
+            ) {
+                val aspectRatio = 16f / 9f
+                val boundedWidth = if (constraints.hasBoundedHeight && maxHeight > 0.dp) {
+                    minOf(maxWidth, maxHeight * aspectRatio)
+                } else {
+                    maxWidth
+                }
+                AndroidView(
+                    factory = { context ->
+                        PlayerView(context).apply {
+                            player = exo
+                            useController = true
+                        }
+                    },
+                    update = { view ->
+                        if (view.player !== exo) {
+                            view.player = exo
+                        }
+                    },
+                    modifier =
+                    Modifier
+                        .width(boundedWidth)
+                        .aspectRatio(aspectRatio)
+                        .testTag("parcel_video_player_view"),
+                )
+            }
         }
     }
 }
