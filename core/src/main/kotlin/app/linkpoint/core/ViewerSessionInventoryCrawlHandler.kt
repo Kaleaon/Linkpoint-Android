@@ -6,8 +6,6 @@ import app.linkpoint.core.ViewerSession.Companion.MAX_INVENTORY_CRAWL_ATTEMPTS
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
-import java.util.PriorityQueue
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -22,6 +20,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.util.PriorityQueue
+import java.util.UUID
 
 private data class CrawlQueueEntry(
     val id: UUID,

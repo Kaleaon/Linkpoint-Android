@@ -11,8 +11,8 @@ import app.linkpoint.core.awaitStateValue
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.ensureInventoryFoldersLoaded
 import app.linkpoint.core.folderFetchCapWaitTimeoutMs
-import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.inventoryHttpFetchRetryBaseDelayMs
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap

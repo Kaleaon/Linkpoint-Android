@@ -222,7 +222,7 @@ internal fun ViewerSession.inventoryAssetId(item: Map<String, Any?>): UUID? {
         ?.takeUnless { it == Llsd.NIL_UUID }
 }
 
-private data class FetchedFolderMeta(
+internal data class FetchedFolderMeta(
     val version: Int?,
     val descendents: Int?,
     val returnedCount: Int,
@@ -1152,7 +1152,7 @@ private fun ViewerSession.preserveOmittedItemMetadata(
     )
 }
 
-private data class ApplyFolderBatchResult(
+internal data class ApplyFolderBatchResult(
     val addedFolders: List<InventoryFolder>,
     val skeletonStructureChanged: Boolean,
     val evictedFolderCount: Int = 0,
