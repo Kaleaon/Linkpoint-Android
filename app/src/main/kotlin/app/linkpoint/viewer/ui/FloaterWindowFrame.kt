@@ -217,6 +217,16 @@ internal fun shouldCollapseFloaterCaptionActions(
 }
 
 /**
+ * Resolves whether [FloaterWindowFrame]'s drag state overlay should stroke a flat interactive
+ * border. Suppresses flat borders for both sharp retro bevels and rounded Skeuomorph bevels,
+ * matching [FloaterCaptionButton].
+ */
+internal fun shouldDrawFloaterInteractiveDragBorder(
+    isSharpBevel: Boolean,
+    isRoundedBevel: Boolean,
+): Boolean = !isSharpBevel && !isRoundedBevel
+
+/**
  * Pure keyboard handler for floating window movement (`Arrow` keys), resizing (`Shift + Arrow`
  * keys), and closing (`Escape`).
  */
@@ -722,7 +732,10 @@ internal fun FloaterWindowFrame(
                         enabled = true,
                         dragged = isDraggingWindow,
                         borderWidth = look.emphasisBorderWidth((chrome.borderWidth + 1.dp).coerceAtLeast(2.dp)),
-                        drawBorder = !isSharpBevel,
+                        drawBorder = shouldDrawFloaterInteractiveDragBorder(
+                            isSharpBevel = isSharpBevel,
+                            isRoundedBevel = isRoundedBevel,
+                        ),
                     )
                     .then(
                         when {

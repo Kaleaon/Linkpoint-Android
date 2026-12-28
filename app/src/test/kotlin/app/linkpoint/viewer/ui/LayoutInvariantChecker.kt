@@ -105,7 +105,15 @@ object LayoutInvariantChecker {
     private val OVERLAY_OPT_OUT_SUBSTRINGS = listOf(
         "allow_overlap",
         "allow_sibling_overlap",
-        "overlay",
+        "pipboy_crt_scanline_overlay",
+        "world_lookat_crosshair_overlay",
+        "world_projected_label_overlay",
+        "world_hud_loupe_overlay",
+        "viewport_gizmo_overlay",
+        "viewport_look_compare_overlay",
+        "snapshot_preview_split_overlay",
+        "world_ar_passthrough_overlay",
+        "world_chat_fading_overlay",
         "badge",
         "floating",
         "fab",
@@ -545,6 +553,10 @@ object LayoutInvariantChecker {
             verifyWideSplitInvariants(
                 composeRule = composeRule,
                 viewportWidthDp = config.viewportWidthDp,
+                viewportHeightDp = config.viewportHeightDp,
+                imeBottomDp = config.imeBottomDp,
+                topInsetDp = config.activeTopInsetDp,
+                bottomInsetDp = config.navigationBarBottomDp,
                 primaryPaneTag = primaryPaneTag,
                 secondaryPaneTag = secondaryPaneTag,
                 addViolation = ::addViolation,
@@ -554,6 +566,8 @@ object LayoutInvariantChecker {
                 composeRule = composeRule,
                 viewportHeightDp = config.viewportHeightDp,
                 imeBottomDp = config.imeBottomDp,
+                topInsetDp = config.activeTopInsetDp,
+                bottomInsetDp = config.navigationBarBottomDp,
                 primaryPaneTag = primaryPaneTag,
                 secondaryPaneTag = secondaryPaneTag,
                 addViolation = ::addViolation,
@@ -2430,9 +2444,13 @@ object LayoutInvariantChecker {
         }
     }
 
-    private fun verifyWideSplitInvariants(
+    internal fun verifyWideSplitInvariants(
         composeRule: ComposeContentTestRule,
         viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        imeBottomDp: Float = 0f,
+        topInsetDp: Float = 0f,
+        bottomInsetDp: Float = 0f,
         primaryPaneTag: String,
         secondaryPaneTag: String,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
@@ -2462,11 +2480,17 @@ object LayoutInvariantChecker {
             .onNodeWithTag(secondaryPaneTag, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
-        if (primaryBounds.width.value <= 0f || secondaryBounds.width.value <= 0f) {
+        val activeBottomInsetDp = maxOf(imeBottomDp, bottomInsetDp).coerceAtLeast(0f)
+        val visibleHeightDp = (viewportHeightDp - activeBottomInsetDp).coerceAtLeast(0f)
+        val safeTopDp = topInsetDp.coerceAtLeast(0f)
+
+        if (primaryBounds.width.value <= 0f || secondaryBounds.width.value <= 0f ||
+            primaryBounds.height.value <= 0f || secondaryBounds.height.value <= 0f
+        ) {
             addViolation(
                 LayoutInvariantRule.COLLAPSED_NODE,
                 "tag='$primaryPaneTag'",
-                "wide split panes have zero width (primary=$primaryBounds, secondary=$secondaryBounds)",
+                "wide split panes have zero dimension (primary=$primaryBounds, secondary=$secondaryBounds)",
             )
         }
         val horizontalOverlapDp = minOf(primaryBounds.right.value, secondaryBounds.right.value) -
@@ -2496,17 +2520,40 @@ object LayoutInvariantChecker {
                 "wide split secondary pane overflows viewport (secondary=$secondaryBounds, viewportWidthDp=$viewportWidthDp)",
             )
         }
+        if (primaryBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
+            primaryBounds.bottom.value > visibleHeightDp + OVERFLOW_TOLERANCE_DP
+        ) {
+            addViolation(
+                LayoutInvariantRule.VERTICAL_CLIPPING,
+                "tag='$primaryPaneTag'",
+                "wide split primary pane overflows vertical inset-adjusted viewport " +
+                    "(primary=$primaryBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, " +
+                    "imeBottomDp=$imeBottomDp, topInsetDp=$safeTopDp, bottomInsetDp=$bottomInsetDp)",
+            )
+        }
+        if (secondaryBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
+            secondaryBounds.bottom.value > visibleHeightDp + OVERFLOW_TOLERANCE_DP
+        ) {
+            addViolation(
+                LayoutInvariantRule.VERTICAL_CLIPPING,
+                "tag='$secondaryPaneTag'",
+                "wide split secondary pane overflows vertical inset-adjusted viewport " +
+                    "(secondary=$secondaryBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, " +
+                    "imeBottomDp=$imeBottomDp, topInsetDp=$safeTopDp, bottomInsetDp=$bottomInsetDp)",
+            )
+        }
     }
 
-    private fun verifyPortraitStackedSplitInvariants(
+    internal fun verifyPortraitStackedSplitInvariants(
         composeRule: ComposeContentTestRule,
         viewportHeightDp: Float,
         imeBottomDp: Float = 0f,
+        topInsetDp: Float = 0f,
+        bottomInsetDp: Float = 0f,
         primaryPaneTag: String,
         secondaryPaneTag: String,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
-        val visibleHeightDp = (viewportHeightDp - imeBottomDp).coerceAtLeast(0f)
         val primaryNodes = composeRule.onAllNodesWithTag(primaryPaneTag, useUnmergedTree = true).fetchSemanticsNodes()
         if (primaryNodes.isEmpty()) {
             addViolation(
@@ -2532,6 +2579,10 @@ object LayoutInvariantChecker {
             .onNodeWithTag(secondaryPaneTag, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
+        val activeBottomInsetDp = maxOf(imeBottomDp, bottomInsetDp).coerceAtLeast(0f)
+        val visibleHeightDp = (viewportHeightDp - activeBottomInsetDp).coerceAtLeast(0f)
+        val safeTopDp = topInsetDp.coerceAtLeast(0f)
+
         if (primaryBounds.height.value <= 0f || secondaryBounds.height.value <= 0f) {
             addViolation(
                 LayoutInvariantRule.COLLAPSED_NODE,
@@ -2554,7 +2605,9 @@ object LayoutInvariantChecker {
             addViolation(
                 LayoutInvariantRule.VERTICAL_CLIPPING,
                 "tag='$primaryPaneTag'",
-                "PORTRAIT_STACKED primary pane overflows visible height (primary=$primaryBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, imeBottomDp=$imeBottomDp)",
+                "PORTRAIT_STACKED primary pane overflows inset-adjusted viewport " +
+                    "(primary=$primaryBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, " +
+                    "imeBottomDp=$imeBottomDp, topInsetDp=$safeTopDp, bottomInsetDp=$bottomInsetDp)",
             )
         }
         if (secondaryBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
@@ -2563,7 +2616,9 @@ object LayoutInvariantChecker {
             addViolation(
                 LayoutInvariantRule.VERTICAL_CLIPPING,
                 "tag='$secondaryPaneTag'",
-                "PORTRAIT_STACKED secondary pane overflows visible height (secondary=$secondaryBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, imeBottomDp=$imeBottomDp)",
+                "PORTRAIT_STACKED secondary pane overflows inset-adjusted viewport " +
+                    "(secondary=$secondaryBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, " +
+                    "imeBottomDp=$imeBottomDp, topInsetDp=$safeTopDp, bottomInsetDp=$bottomInsetDp)",
             )
         }
     }

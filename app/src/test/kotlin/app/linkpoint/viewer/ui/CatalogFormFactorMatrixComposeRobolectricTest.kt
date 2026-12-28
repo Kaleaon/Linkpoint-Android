@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
@@ -199,15 +200,21 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                     advanceDeterministicFrames(
                         expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${entry.id}",
                     )
-                    if (config.imeBottomDp > 0f) {
+                    if (config.hasDispatchedWindowInsets) {
                         val view = hostView
                         if (view != null) {
-                            val imeBottomPx = (config.imeBottomDp * view.resources.displayMetrics.density).toInt()
-                            val imeInsets = WindowInsetsCompat.Builder()
-                                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
-                                .build()
+                            val dispatchedInsets = CatalogScreenRegistry.buildWindowInsetsCompat(
+                                density = view.resources.displayMetrics.density,
+                                statusBarTopDp = config.statusBarTopDp,
+                                navigationBarBottomDp = config.navigationBarBottomDp,
+                                displayCutoutTopDp = config.displayCutoutTopDp,
+                                displayCutoutStartDp = config.displayCutoutStartDp,
+                                displayCutoutEndDp = config.displayCutoutEndDp,
+                                imeBottomDp = config.imeBottomDp,
+                                layoutDirection = config.layoutDirection,
+                            )
                             composeRule.runOnUiThread {
-                                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+                                val _ = ViewCompat.dispatchApplyWindowInsets(view, dispatchedInsets)
                             }
                             advanceDeterministicFrames()
                         }
@@ -225,11 +232,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 }
             }
         } finally {
-            if (config.imeBottomDp > 0f) {
+            if (config.hasDispatchedWindowInsets) {
                 hostView?.let { view ->
-                    val cleared = WindowInsetsCompat.Builder()
-                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
-                        .build()
+                    val cleared = CatalogScreenRegistry.clearedWindowInsetsCompat()
                     composeRule.runOnUiThread {
                         val _ = ViewCompat.dispatchApplyWindowInsets(view, cleared)
                     }
@@ -2219,6 +2224,182 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun tabletPortrait768dpAll23CanonicalScreensRenderWithinPortraitStackedSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_768dp",
+                viewportWidthDp = 768f,
+                viewportHeightDp = 1024f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun tabletPortrait800dpFontScale150All23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_800dp_font_scale_1.5x",
+                viewportWidthDp = 800f,
+                viewportHeightDp = 1280f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.5f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun tabletPortrait800dpFontScale200All23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_800dp_font_scale_2.0x",
+                viewportWidthDp = 800f,
+                viewportHeightDp = 1280f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun tabletPortrait800dpRtlAll23CanonicalScreensRenderWithoutOverflow() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w800dp-h1280dp-port")
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_800dp_rtl",
+                viewportWidthDp = 800f,
+                viewportHeightDp = 1280f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun tabletPortrait840dpFontScale150All23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_840dp_font_scale_1.5x",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.5f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun tabletPortrait840dpFontScale200All23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_840dp_font_scale_2.0x",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun tabletPortrait840dpRtlAll23CanonicalScreensRenderWithoutOverflow() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w840dp-h1200dp-port")
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_840dp_rtl",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpShellChromeImeOpenWithSystemInsetsAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_shell_chrome_ime_open",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                imeBottomDp = 280f,
+                statusBarTopDp = 24f,
+                navigationBarBottomDp = 24f,
+                displayCutoutTopDp = 24f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun tabletPortrait800dpShellChromeImeOpenWithSystemInsetsAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_800dp_shell_chrome_ime_open",
+                viewportWidthDp = 800f,
+                viewportHeightDp = 1280f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                imeBottomDp = 280f,
+                statusBarTopDp = 24f,
+                navigationBarBottomDp = 24f,
+                displayCutoutTopDp = 24f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun tabletPortrait840dpShellChromeImeOpenWithSystemInsetsAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_portrait_840dp_shell_chrome_ime_open",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                imeBottomDp = 280f,
+                statusBarTopDp = 24f,
+                navigationBarBottomDp = 24f,
+                displayCutoutTopDp = 24f,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
     fun tablet1280dpAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
         runMatrixAcrossAll23CanonicalScreens(
@@ -2861,6 +3042,45 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun flatTabletLandscape1024dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFlatTablet(
+            configNamePrefix = "tablet_1024dp_shell_chrome_pack",
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            screenIds = listOf("chat", "world", "inventory", "settings"),
+            statusBarTopDp = 24f,
+            navigationBarBottomDp = 24f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun flatTabletPortrait800dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFlatTablet(
+            configNamePrefix = "tablet_portrait_800dp_shell_chrome_pack",
+            viewportWidthDp = 800f,
+            viewportHeightDp = 1280f,
+            screenIds = listOf("chat", "world", "inventory", "settings"),
+            statusBarTopDp = 24f,
+            navigationBarBottomDp = 24f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun flatTabletPortrait840dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFlatTablet(
+            configNamePrefix = "tablet_portrait_840dp_shell_chrome_pack",
+            viewportWidthDp = 840f,
+            viewportHeightDp = 1200f,
+            screenIds = listOf("chat", "world", "inventory", "settings"),
+            statusBarTopDp = 24f,
+            navigationBarBottomDp = 24f,
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w600dp-h900dp-port")
     fun foldableBook600dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
@@ -2931,6 +3151,124 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 sidePaneVisible = true,
                 imeBottomDp = 280f,
             ),
+        )
+    }
+
+    private fun runAll21NavChromePacksOnFlatTablet(
+        configNamePrefix: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        screenIds: List<String>,
+        fontScale: Float = 1.0f,
+        imeBottomDp: Float = 0f,
+        statusBarTopDp: Float = 0f,
+        navigationBarBottomDp: Float = 0f,
+        displayCutoutTopDp: Float = 0f,
+        checkMidWordWrap: Boolean = false,
+    ) {
+        val packs = LayoutPacks.ALL
+        assertEquals("Expected all 21 NavChrome layout packs in LayoutPacks.ALL", 21, packs.size)
+        assertEquals(
+            "Expected LayoutPacks.ALL to cover every NavChrome enum value",
+            NavChrome.entries.toSet(),
+            packs.map { it.navChrome }.toSet(),
+        )
+        val entries = screenIds.map { id ->
+            requireNotNull(CatalogScreenRegistry.BY_ID[id]) {
+                "Expected canonical '$id' screen in CatalogScreenRegistry.BY_ID"
+            }
+        }
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+
+        var activeEntry by mutableStateOf(entries.first())
+        var activePack by mutableStateOf(packs.first())
+        var hostView: View? = null
+        activeEntry.setup(app)
+
+        fun buildConfig(pack: LayoutPack): FormFactorMatrixConfig = FormFactorMatrixConfig(
+            name = "${configNamePrefix}_${pack.key}",
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            postureKind = DevicePostureKind.FLAT,
+            fontScale = fontScale,
+            useSplitHost = true,
+            useShellChrome = true,
+            sidePaneVisible = true,
+            layoutPack = pack,
+            imeBottomDp = imeBottomDp,
+            statusBarTopDp = statusBarTopDp,
+            navigationBarBottomDp = navigationBarBottomDp,
+            displayCutoutTopDp = displayCutoutTopDp,
+            checkMidWordWrap = checkMidWordWrap,
+        )
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            key("${activeEntry.id}_${activePack.key}") {
+                CatalogScreenRegistry.MatrixScreenHost(
+                    host = app.host,
+                    entry = activeEntry,
+                    config = buildConfig(activePack),
+                )
+            }
+        }
+
+        val allViolations = mutableListOf<String>()
+        var isFirst = true
+        try {
+            for (entry in entries) {
+                for (pack in packs) {
+                    if (!isFirst) {
+                        composeRule.runOnUiThread {
+                            entry.setup(app)
+                            activeEntry = entry
+                            activePack = pack
+                        }
+                    }
+                    isFirst = false
+                    val config = buildConfig(pack)
+                    advanceDeterministicFrames(
+                        expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${entry.id}",
+                    )
+                    if (config.hasDispatchedWindowInsets) {
+                        hostView?.let { view ->
+                            val insets = CatalogScreenRegistry.buildWindowInsetsCompat(
+                                density = view.resources.displayMetrics.density,
+                                statusBarTopDp = config.statusBarTopDp,
+                                navigationBarBottomDp = config.navigationBarBottomDp,
+                                displayCutoutTopDp = config.displayCutoutTopDp,
+                                imeBottomDp = config.imeBottomDp,
+                                layoutDirection = config.layoutDirection,
+                            )
+                            composeRule.runOnUiThread {
+                                val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+                            }
+                            advanceDeterministicFrames()
+                        }
+                    }
+                    val violations = CatalogScreenRegistry.collectInvariantViolations(
+                        composeRule = composeRule,
+                        entry = entry,
+                        config = config,
+                    )
+                    for (v in violations) {
+                        allViolations += "[screen=${entry.id}, pack=${pack.key} (${pack.navChrome})] ${v.formatMessage()}"
+                    }
+                }
+            }
+        } finally {
+            hostView?.let { view ->
+                composeRule.runOnUiThread {
+                    val _ = ViewCompat.dispatchApplyWindowInsets(view, CatalogScreenRegistry.clearedWindowInsetsCompat())
+                }
+            }
+        }
+        assertTrue(
+            "Expected zero layout invariant violations across all ${packs.size} NavChrome packs on flat tablet " +
+                "(${viewportWidthDp.toInt()}x${viewportHeightDp.toInt()}dp, fontScale=${fontScale}x, screens=$screenIds); " +
+                "got ${allViolations.size}:\n" + allViolations.joinToString("\n"),
+            allViolations.isEmpty(),
         )
     }
 
@@ -3488,8 +3826,18 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "unfolded_foldable_768dp_font_scale_1.5x",
             "unfolded_foldable_768dp_shell_chrome_ime_open",
             "tablet_1024dp",
+            "tablet_portrait_768dp",
             "tablet_portrait_800dp",
+            "tablet_portrait_800dp_font_scale_1.5x",
+            "tablet_portrait_800dp_font_scale_2.0x",
+            "tablet_portrait_800dp_rtl",
             "tablet_portrait_840dp",
+            "tablet_portrait_840dp_font_scale_1.5x",
+            "tablet_portrait_840dp_font_scale_2.0x",
+            "tablet_portrait_840dp_rtl",
+            "tablet_1024dp_shell_chrome_ime_open",
+            "tablet_portrait_800dp_shell_chrome_ime_open",
+            "tablet_portrait_840dp_shell_chrome_ime_open",
             "tablet_1280dp",
             "tablet_1024dp_font_scale_1.5x",
             "tablet_1024dp_font_scale_2.0x",

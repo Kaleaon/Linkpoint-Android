@@ -81,6 +81,12 @@ import app.linkpoint.viewer.theme.computeInsetFocusOutline
 import app.linkpoint.viewer.theme.drawInsetFocusRing
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
+import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
+import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
+import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
+import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
+import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -975,6 +981,183 @@ class LinkpointFocusIndicationTest {
             assertEquals("$solidKey must use SOLID focusRingStyle", FocusRingStyle.SOLID, observedStyle)
             assertEquals("$solidKey must use 0.dp focusRingExtraInset", 0.dp, observedExtraInset)
         }
+    }
+
+    @Test
+    fun desktopChromeControlsUseRippleInsteadOfLocalIndicationToAvoidDuplicateFocusRings() {
+        var localIndicationNodesCreated = 0
+        val spyLocalIndication = object : IndicationNodeFactory {
+            override fun create(interactionSource: InteractionSource): DelegatableNode {
+                localIndicationNodesCreated++
+                return object : Modifier.Node() {}
+            }
+
+            override fun equals(other: Any?): Boolean = other === this
+            override fun hashCode(): Int = System.identityHashCode(this)
+        }
+
+        val triggerFocus = FocusRequester()
+        val toggleRowFocus = FocusRequester()
+        val actionRowFocus = FocusRequester()
+        val statusActionFocus = FocusRequester()
+        val windowPillFocus = FocusRequester()
+        val taskbarToggleFocus = FocusRequester()
+
+        var triggerClicks = 0
+        var dropdownChecked by mutableStateOf(false)
+        var actionRowClicks = 0
+        var statusActionClicks = 0
+        var chatText by mutableStateOf("hello")
+        var chatSubmits = 0
+        var windowPillClicks = 0
+        var taskbarToggleActive by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("win95")) {
+                CompositionLocalProvider(LocalIndication provides spyLocalIndication) {
+                    Column {
+                        DesktopMenuBarTrigger(
+                            label = "File",
+                            expanded = false,
+                            onClick = { triggerClicks++ },
+                            focusRequester = triggerFocus,
+                            modifier = Modifier.testTag("desktop_menu_trigger_test"),
+                        )
+
+                        DesktopDropdownMenuItemRow(
+                            id = "toggle_row",
+                            label = "Show HUD",
+                            shortcutLabel = "Ctrl+H",
+                            checked = dropdownChecked,
+                            isActive = false,
+                            enabled = true,
+                            minHeight = 48.dp,
+                            focusRequester = toggleRowFocus,
+                            onFocused = {},
+                            onClick = { dropdownChecked = !dropdownChecked },
+                            modifier = Modifier.testTag("desktop_dropdown_toggle_test"),
+                        )
+
+                        DesktopDropdownMenuItemRow(
+                            id = "action_row",
+                            label = "Preferences",
+                            shortcutLabel = "Ctrl+P",
+                            checked = null,
+                            isActive = false,
+                            enabled = true,
+                            minHeight = 48.dp,
+                            focusRequester = actionRowFocus,
+                            onFocused = {},
+                            onClick = { actionRowClicks++ },
+                            modifier = Modifier.testTag("desktop_dropdown_action_test"),
+                        )
+
+                        DesktopStatusActionButton(
+                            onClick = { statusActionClicks++ },
+                            modifier = Modifier
+                                .focusRequester(statusActionFocus)
+                                .testTag("desktop_status_action_test"),
+                        ) {
+                            Text("FPS")
+                        }
+
+                        DesktopInlineChatInput(
+                            value = chatText,
+                            onValueChange = { chatText = it },
+                            onSubmit = { chatSubmits++ },
+                            minWidth = 180.dp,
+                            maxWidth = 260.dp,
+                            height = 48.dp,
+                        )
+
+                        DesktopTaskbarWindowPill(
+                            title = "Inventory",
+                            isFocused = false,
+                            isMinimized = false,
+                            onClick = { windowPillClicks++ },
+                            modifier = Modifier
+                                .focusRequester(windowPillFocus)
+                                .testTag("desktop_window_pill_test"),
+                        )
+
+                        DesktopTaskbarToggleButton(
+                            accessibleLabel = "Camera HUD",
+                            active = taskbarToggleActive,
+                            enabled = true,
+                            onClick = { taskbarToggleActive = !taskbarToggleActive },
+                            modifier = Modifier
+                                .focusRequester(taskbarToggleFocus)
+                                .testTag("desktop_taskbar_toggle_test"),
+                        ) { _ ->
+                            Text("CAM")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(
+            "DesktopChromeControls must pass ripple() rather than LocalIndication.current",
+            0,
+            localIndicationNodesCreated,
+        )
+
+        composeRule.runOnUiThread { val _ = triggerFocus.requestFocus() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_trigger_test").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("desktop_menu_trigger_test").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, triggerClicks)
+
+        composeRule.runOnUiThread { val _ = toggleRowFocus.requestFocus() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_dropdown_toggle_test").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("desktop_dropdown_toggle_test").performClick()
+        composeRule.waitForIdle()
+        assertTrue(dropdownChecked)
+
+        composeRule.runOnUiThread { val _ = actionRowFocus.requestFocus() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_dropdown_action_test").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("desktop_dropdown_action_test").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, actionRowClicks)
+
+        composeRule.runOnUiThread { val _ = statusActionFocus.requestFocus() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_status_action_test").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("desktop_status_action_test").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, statusActionClicks)
+
+        val sayButton = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+        val _ = sayButton.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = sayButton.assertIsFocused()
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, chatSubmits)
+
+        composeRule.runOnUiThread { val _ = windowPillFocus.requestFocus() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_window_pill_test").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("desktop_window_pill_test").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, windowPillClicks)
+
+        composeRule.runOnUiThread { val _ = taskbarToggleFocus.requestFocus() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_toggle_test").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_toggle_test").performClick()
+        composeRule.waitForIdle()
+        assertTrue(taskbarToggleActive)
+
+        assertEquals(
+            "Interacting with DesktopChromeControls must never create LocalIndication nodes",
+            0,
+            localIndicationNodesCreated,
+        )
     }
 
     private data class RecordedRectStroke(
