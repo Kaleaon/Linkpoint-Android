@@ -178,6 +178,9 @@ data class InventoryFilterState(
     val hasActiveLinkFilter: Boolean
         get() = effectiveLinkFilter != InventoryLinkFilter.defaultFor(tab)
 
+    val hasActiveEmptyFolderFilter: Boolean
+        get() = emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW
+
     val hasActiveItemFilter: Boolean
         get() = assetFilter != InventoryAssetFilter.ALL ||
             permissionFilters.isNotEmpty() ||
@@ -198,7 +201,7 @@ data class InventoryChipFilterSelection(
      * Counts all active filter rules across category (`assetFilter` excluding [InventoryAssetFilter.ALL]),
      * additive extra asset types (`selectedAssetTypes`), permission toggles (`permissionFilters`),
      * Trash inclusion (`includeTrash`), Demo-only filtering (`demosOnly`), creation-date filtering (`dateFilter`),
-     * and non-default link visibility filtering (`linkFilter`).
+     * non-default link visibility filtering (`linkFilter`), and non-default empty-folder hiding (`emptyFolderVisibility`).
      */
     val activeFilterCount: Int
         get() = (if (filterState.assetFilter != InventoryAssetFilter.ALL) 1 else 0) +
@@ -207,7 +210,8 @@ data class InventoryChipFilterSelection(
             (if (filterState.includeTrash) 1 else 0) +
             (if (filterState.demosOnly) 1 else 0) +
             (if (filterState.dateFilter.isActive) 1 else 0) +
-            (if (filterState.hasActiveLinkFilter) 1 else 0)
+            (if (filterState.hasActiveLinkFilter) 1 else 0) +
+            (if (filterState.hasActiveEmptyFolderFilter) 1 else 0)
 
     /** True when at least one inventory filter rule is active. */
     val hasActiveFilters: Boolean

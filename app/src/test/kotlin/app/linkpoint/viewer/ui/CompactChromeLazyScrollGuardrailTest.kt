@@ -187,4 +187,82 @@ class CompactChromeLazyScrollGuardrailTest {
         assertTrue(CompactChromeLazyScrollGuardrailScanner.scanUiSource("GoodBranchSheet.kt", unifiedBranch).isEmpty())
         assertTrue(CompactChromeLazyScrollGuardrailScanner.scanUiSource("OptOutPanel.kt", optOutAdaptive).isEmpty())
     }
+
+    @Test
+    fun scannerFlagsUnguardedResponsiveLazyColumnAcrossCrossFileHelperChain() {
+        val sources = mapOf(
+            "PostDisconnectChatSheet.kt" to
+                """
+                @Composable
+                internal fun PostDisconnectChatSheet(onDismiss: () -> Unit) {
+                    ThemedBottomSheet(
+                        onDismissRequest = onDismiss,
+                        title = "Retained Chat",
+                        scrollableBody = false,
+                        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                    ) {
+                        TranscriptList(modifier = Modifier.fillMaxSize())
+                    }
+                }
+                """.trimIndent(),
+            "ChatTranscriptList.kt" to
+                """
+                @Composable
+                internal fun TranscriptList(modifier: Modifier = Modifier) {
+                    ResponsiveLazyColumn(modifier = Modifier.fillMaxSize()) {
+                        item { Text("Message") }
+                    }
+                }
+                """.trimIndent(),
+        )
+
+        val violations = CompactChromeLazyScrollGuardrailScanner.scanUiSources(sources)
+        assertFalse(
+            "Expected cross-file ResponsiveLazyColumn inside ThemedBottomSheet to fail",
+            violations.isEmpty(),
+        )
+        assertTrue(
+            "Expected violation to reference PostDisconnectChatSheet.kt and ChatTranscriptList.kt#TranscriptList; got: $violations",
+            violations.any {
+                it.contains("PostDisconnectChatSheet.kt") &&
+                    it.contains("ChatTranscriptList.kt#TranscriptList") &&
+                    it.contains("ResponsiveLazyColumn")
+            },
+        )
+    }
+
+    @Test
+    fun scannerIgnoresCrossFileHelperWhenShellOptsOutOfCompactHeightScrollAdaptive() {
+        val sources = mapOf(
+            "SafeDisconnectSheet.kt" to
+                """
+                @Composable
+                internal fun SafeDisconnectSheet(onDismiss: () -> Unit) {
+                    ThemedBottomSheet(
+                        onDismissRequest = onDismiss,
+                        title = "Retained Chat",
+                        scrollableBody = false,
+                        compactHeightScrollAdaptive = false,
+                    ) {
+                        TranscriptList(modifier = Modifier.fillMaxSize())
+                    }
+                }
+                """.trimIndent(),
+            "ChatTranscriptList.kt" to
+                """
+                @Composable
+                internal fun TranscriptList(modifier: Modifier = Modifier) {
+                    ResponsiveLazyColumn(modifier = Modifier.fillMaxSize()) {
+                        item { Text("Message") }
+                    }
+                }
+                """.trimIndent(),
+        )
+
+        val violations = CompactChromeLazyScrollGuardrailScanner.scanUiSources(sources)
+        assertTrue(
+            "Expected compactHeightScrollAdaptive = false to allow cross-file ResponsiveLazyColumn; got: $violations",
+            violations.isEmpty(),
+        )
+    }
 }

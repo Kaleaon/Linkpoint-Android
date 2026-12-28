@@ -170,6 +170,7 @@ internal fun OfflineBuildStudioViewport(
     trimEventFlow: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
     unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
+    prepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = null,
     preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision)? = null,
     rendererFactory: ((Context, BuildStudioPreFlightDecision) -> BuildStudioViewportRenderer)? = null,
     fallbackContent: @Composable () -> Unit = {},
@@ -209,6 +210,7 @@ internal fun OfflineBuildStudioViewport(
             null to false
         } else {
             try {
+                prepareHostEnginesForLaunch?.invoke(deviceTier, memoryBudgetProfile)
                 val created = if (rendererFactory != null) {
                     rendererFactory(context, preFlight)
                 } else {

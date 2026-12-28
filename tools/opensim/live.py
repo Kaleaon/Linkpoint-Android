@@ -7,6 +7,8 @@ Automated live tests against a REAL OpenSim, no manual steps.
     python3 tools/opensim/live.py --all-profiles       # run all four canonical workload profiles sequentially
     python3 tools/opensim/live.py --include-probes # also run experimental simulator probes (e.g. MaterialIdsOpenSimLiveTest)
     python3 tools/opensim/live.py --big            # also downloads (cached) and loads a real-world OAR, then runs the big-content test
+    python3 tools/opensim/live.py --resolve-dist     # print OpenSim distribution metadata (and write GITHUB_OUTPUT if set), then exit
+    python3 tools/opensim/live.py --prepare-dist     # download and SHA-256 verify the OpenSim distribution archive, then exit
     python3 tools/opensim/live.py --prepare-big-oar  # download/verify the big real-world OAR and generate its .ids sidecar, then exit
     python3 tools/opensim/live.py --prefetch-big-oar # alias for --prepare-big-oar
     python3 tools/opensim/live.py --check-big-oar-source # verify cached big OAR or reachable mirror/part URLs, then exit
@@ -686,7 +688,7 @@ class OpenSim:
         self.pos = 0
 
     def configure(self):
-        archive = download(DIST, os.path.join(self.cache, f"opensim-{VERSION}.zip"), expected_sha256=DIST_SHA256)
+        archive = download(DIST, dist_archive_path(cache=self.cache), expected_sha256=DIST_SHA256)
         safe_extract_zip(archive, self.work)
         if not os.path.exists(self.bin) and os.path.exists(os.path.join(self.work, "bin")):
             self.bin = os.path.join(self.work, "bin")
@@ -940,6 +942,55 @@ def check_big_oar_source(cache=None):
     all_checked = list(part_urls) + list(urls)
     sys.exit(_format_download_failure(dest, all_checked, errors, remediation=BIG_OAR_FAILURE_REMEDIATION))
 
+def dist_archive_path(cache=None):
+    """Return the canonical cached archive path for the pinned OpenSim distribution."""
+    target_cache = CACHE if cache is None else cache
+    return os.path.join(target_cache, f"opensim-{VERSION}.zip")
+
+def resolve_dist_metadata(cache=None, dist_url=None, dist_sha256=None):
+    """Resolve version, SHA-256, cache key, and archive path for the OpenSim distribution."""
+    url = DIST if dist_url is None else dist_url
+    expected = (DIST_SHA256 if dist_sha256 is None else dist_sha256).strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        sys.exit(
+            f"missing or invalid expected SHA-256 for {url}: {dist_sha256 if dist_sha256 is not None else DIST_SHA256!r} "
+            "(set OPENSIM_DIST_SHA256)"
+        )
+    match = re.search(r"/releases/download/([^/]+)/", url)
+    raw_tag = match.group(1) if match else "custom"
+    release_tag = re.sub(r"[^A-Za-z0-9._-]+", "-", raw_tag).strip("-") or "custom"
+    cache_key = f"opensim-dist-{VERSION}-{release_tag}-{expected[:8]}"
+    return {
+        "version": VERSION,
+        "sha256": expected,
+        "cache_key": cache_key,
+        "archive_path": dist_archive_path(cache=cache),
+    }
+
+def resolve_dist(cache=None, github_output=None):
+    """Print OpenSim distribution metadata and append it to GITHUB_OUTPUT when configured."""
+    meta = resolve_dist_metadata(cache=cache)
+    lines = [
+        f"version={meta['version']}",
+        f"sha256={meta['sha256']}",
+        f"cache_key={meta['cache_key']}",
+        f"archive_path={meta['archive_path']}",
+    ]
+    out_path = os.environ.get("GITHUB_OUTPUT", "") if github_output is None else github_output
+    if out_path:
+        with open(out_path, "a", encoding="utf-8") as fh:
+            for line in lines:
+                fh.write(line + "\n")
+    for line in lines:
+        print(line, flush=True)
+    return meta
+
+def prepare_dist(cache=None):
+    """Download and SHA-256 verify the pinned OpenSim distribution archive."""
+    archive = download(DIST, dist_archive_path(cache=cache), expected_sha256=DIST_SHA256)
+    log(f"OpenSim {VERSION} distribution ready: {archive}")
+    return archive
+
 def prepare_big_oar(cache=None):
     """Download, SHA-256 verify, and build the .ids asset index for the big real-world OAR."""
     oar_path = download_big_oar(cache=cache)
@@ -962,6 +1013,8 @@ def build_arg_parser():
     ap.add_argument("--strict-budgets", action="store_true", help="enforce strict LiveLatencyBudgets (sets OPENSIM_BUDGET_MODE=strict for :core:liveTest)")
     ap.add_argument("--include-probes", action="store_true", help="include experimental simulator probes (such as MaterialIdsOpenSimLiveTest) and set OPENSIM_PROBE_MATERIALS=1")
     ap.add_argument("--no-tests", action="store_true", help="only boot and populate OpenSim (implies --keep), for poking at it by hand")
+    ap.add_argument("--resolve-dist", action="store_true", help="print OpenSim distribution metadata (and write GITHUB_OUTPUT if set), then exit without booting OpenSim")
+    ap.add_argument("--prepare-dist", action="store_true", help="download and SHA-256 verify the OpenSim distribution archive, then exit without booting OpenSim")
     ap.add_argument("--prepare-big-oar", action="store_true", help="download/verify the big real-world OAR and generate its .ids sidecar, then exit")
     ap.add_argument("--check-big-oar-source", action="store_true", help="verify cached big OAR or reachable mirror/part URLs, then exit without booting OpenSim")
     ap.add_argument("--big", action="store_true")
@@ -1114,6 +1167,12 @@ def run_workload_profile(profile_name, args, work_dir=None):
 
 def main(argv=None):
     a = build_arg_parser().parse_args(argv)
+    if a.resolve_dist:
+        resolve_dist()
+        return 0
+    if a.prepare_dist:
+        prepare_dist()
+        return 0
     if a.check_big_oar_source:
         check_big_oar_source()
         return 0

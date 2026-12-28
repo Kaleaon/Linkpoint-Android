@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LcarsChromeTokens
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import kotlin.math.ceil
@@ -719,7 +720,7 @@ fun LcarsElbowHeader(
                                 .width(effectiveSpineWidth)
                                 .padding(
                                     horizontal = LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP.dp,
-                                    vertical = 4.dp,
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
                                 ),
                         )
                     }

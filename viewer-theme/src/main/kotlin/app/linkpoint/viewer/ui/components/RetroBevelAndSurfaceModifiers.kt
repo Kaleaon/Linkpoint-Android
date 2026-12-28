@@ -470,7 +470,10 @@ fun Modifier.retroInputWell(
             thickness = retroBevel.thickness,
             doubleBevel = retroBevel.doubleBevel,
         )
-        .padding(horizontal = 6.dp, vertical = 4.dp)
+        .padding(
+            horizontal = look.densityTokens.compactSpacing,
+            vertical = look.densityTokens.microSpacing,
+        )
     return if (testTag != null) styled.testTag(testTag) else styled
 }
 

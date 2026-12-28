@@ -158,7 +158,6 @@ import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.SculptFetcher
-import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBuildConflictResolution
@@ -454,42 +453,7 @@ class ViewerHost(
             prefs: Prefs,
             currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
             currentAppVersion: String = RenderBackendProbe.currentAppVersionToken(),
-        ): FilamentGraphicsApi? {
-            val attempt = RenderBackendProbe.interruptedRenderAttempt(
-                marker = prefs.renderAttemptMarker,
-                persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
-            )
-            val revertedApi = when {
-                attempt == null -> null
-
-                attempt.usedVulkan -> {
-                    RenderBackendProbe.recordVulkanAutoFallback(
-                        prefs = prefs,
-                        currentFingerprint = currentFingerprint,
-                        currentAppVersion = currentAppVersion,
-                        category = VulkanAutoFallbackLatchCategory.NATIVE_CRASH,
-                        detail = RenderBackendProbe.VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL,
-                    )
-                    prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
-                    if (attempt.apiPreference == FilamentGraphicsApi.VULKAN ||
-                        FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey) == FilamentGraphicsApi.VULKAN
-                    ) {
-                        prefs.filamentGraphicsApiKey = FilamentGraphicsApi.AUTO.key
-                    }
-                    null
-                }
-
-                else -> {
-                    prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
-                    prefs.renderCrashRecoveryNotice = RenderBackendProbe.encodeCrashRecoveryNotice(attempt.apiPreference)
-                    attempt.apiPreference
-                }
-            }
-            if (prefs.renderAttemptMarker.isNotEmpty()) {
-                prefs.renderAttemptMarker = ""
-            }
-            return revertedApi
-        }
+        ): FilamentGraphicsApi? = recoverInterruptedRenderAttemptImpl(prefs, currentFingerprint, currentAppVersion)
     }
 
     internal val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
@@ -2504,6 +2468,10 @@ class ViewerHost(
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     internal val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
     val desktopCameraHudVisible: StateFlow<Boolean> = _desktopCameraHudVisible.asStateFlow()
+    private val _showHudInSnapshot = MutableStateFlow(prefs.showHudInSnapshot)
+    val showHudInSnapshot: StateFlow<Boolean> = _showHudInSnapshot.asStateFlow()
+    private val _showUiInSnapshot = MutableStateFlow(prefs.showUiInSnapshot)
+    val showUiInSnapshot: StateFlow<Boolean> = _showUiInSnapshot.asStateFlow()
     val multiHudState = MultiHudState().apply {
         val initial = hudOverlayLayoutSettings.value
         val _ = setGlobalLayout(
@@ -3984,23 +3952,7 @@ class ViewerHost(
      */
     fun filterLocalAttachmentObjectProperties(
         allProperties: Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value,
-    ): Map<UUID, ObjectPropertiesInfo> {
-        if (allProperties.isEmpty()) return emptyMap()
-        val selfAvatar = session.selfId?.let { session.scene.findByFullId(it) } ?: return emptyMap()
-        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
-        val hudAttachments = session.scene.wornHudCandidates(selfAvatar.localId)
-        if (bodyAttachments.isEmpty() && hudAttachments.isEmpty()) return emptyMap()
-        val filtered = LinkedHashMap<UUID, ObjectPropertiesInfo>(bodyAttachments.size + hudAttachments.size)
-        for (obj in bodyAttachments) {
-            val fullId = obj.fullId ?: continue
-            allProperties[fullId]?.let { filtered[fullId] = it }
-        }
-        for (obj in hudAttachments) {
-            val fullId = obj.fullId ?: continue
-            allProperties[fullId]?.let { filtered[fullId] = it }
-        }
-        return filtered
-    }
+    ): Map<UUID, ObjectPropertiesInfo> = filterLocalAttachmentObjectPropertiesImpl(allProperties)
 
     /**
      * Scoped flow of [ObjectPropertiesInfo] containing only entries for the local avatar's live
@@ -4026,39 +3978,7 @@ class ViewerHost(
     fun resolveSelfAvatarComplexity(
         rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value,
         localAttachmentProps: Map<UUID, ObjectPropertiesInfo>? = null,
-    ): AvatarComplexityReport? {
-        val selfId = session.selfId
-        val selfAvatar = selfId?.let { session.scene.findByFullId(it) }
-        if (selfAvatar == null) {
-            return rendererReport
-        }
-        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
-        if (rendererReport != null &&
-            rendererReport.localId == selfAvatar.localId &&
-            rendererReport.attachmentCount == bodyAttachments.size
-        ) {
-            return rendererReport
-        }
-        val resolvedProps = localAttachmentProps ?: filterLocalAttachmentObjectProperties()
-        return AvatarComplexity.evaluate(
-            avatar = selfAvatar,
-            bodyAttachments = bodyAttachments,
-            triangleLookup = { obj ->
-                val sculpt = obj.sculpt
-                if (sculpt != null && sculpt.kind == SculptKind.MESH) {
-                    meshes.peekTriangleCount(sculpt.assetId) ?: AvatarComplexity.defaultTriangleEstimate(obj)
-                } else {
-                    AvatarComplexity.defaultTriangleEstimate(obj)
-                }
-            },
-            maxComplexity = maxAvatarComplexity.value,
-            isSelf = true,
-            nameLookup = { obj ->
-                obj.fullId?.let { resolvedProps[it]?.name }
-                    ?: session.objectPropertiesFor(obj.localId, obj.fullId)?.name
-            },
-        )
-    }
+    ): AvatarComplexityReport? = resolveSelfAvatarComplexityImpl(rendererReport, localAttachmentProps)
 
     fun registerActiveWorldRenderEngine(engine: WorldRenderEngine?) {
         val previous = _activeWorldRenderEngine.value
@@ -6092,6 +6012,8 @@ class ViewerHost(
         entries: List<CachedOutfitMetadata>,
         accountScope: String? = resolveActiveAccountScopeOrNull(),
         persistenceScope: SessionPersistenceScope? = null,
+        pruneMissing: Boolean = true,
+        excludedFolderIds: Set<UUID> = emptySet(),
     ): Job? {
         val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
@@ -6101,6 +6023,8 @@ class ViewerHost(
                 accountScope = targetScope,
                 entries = entries,
                 expectedEpoch = epoch,
+                pruneMissing = pruneMissing,
+                excludedFolderIds = excludedFolderIds,
             ) ?: return@trackLookbookWriteJob
             if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
             if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
@@ -9182,11 +9106,13 @@ class ViewerHost(
     fun setAppUpdatesTone(toneUri: String?) = toneRequestCoordinator.setAppUpdatesTone(toneUri)
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         prefs.auroraGodRaysEnabled = enabled
         auroraSettings.update { it.copy(godRaysEnabled = enabled).normalized() }
     }
 
     fun setAuroraGodRaysIntensity(intensity: Float) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         val clamped = intensity.coerceIn(0f, 1f)
         prefs.auroraGodRaysIntensity = clamped
         auroraSettings.update { it.copy(godRaysIntensity = clamped).normalized() }
@@ -9805,10 +9731,12 @@ class ViewerHost(
     }
 
     fun setAuroraSkyForcePreview(preview: Boolean) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         auroraSettings.update { it.copy(skyAuroraForcePreview = preview).normalized() }
     }
 
     fun setAuroraFogDensityMultiplier(multiplier: Float) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         val clamped = multiplier.coerceIn(0f, 2f)
         prefs.auroraFogDensityMultiplier = clamped
         auroraSettings.update { it.copy(fogDensityMultiplier = clamped).normalized() }
@@ -10583,6 +10511,18 @@ class ViewerHost(
     fun setDesktopCameraHudVisible(visible: Boolean) = setDesktopCameraHudVisibleImpl(visible)
 
     fun toggleDesktopCameraHudVisible() = setDesktopCameraHudVisible(!_desktopCameraHudVisible.value)
+
+    fun setShowHudInSnapshot(show: Boolean) {
+        if (_showHudInSnapshot.value == show) return
+        prefs.showHudInSnapshot = show
+        _showHudInSnapshot.value = show
+    }
+
+    fun setShowUiInSnapshot(show: Boolean) {
+        if (_showUiInSnapshot.value == show) return
+        prefs.showUiInSnapshot = show
+        _showUiInSnapshot.value = show
+    }
 
     fun setHudHopItineraryVisible(visible: Boolean) = setHudHopItineraryVisibleImpl(visible)
 

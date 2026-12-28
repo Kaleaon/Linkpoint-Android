@@ -2666,4 +2666,38 @@ class WindowPostureTest {
             ),
         )
     }
+
+    @Test
+    fun shouldFoldChatTopChromeIntoTranscript_scalesThresholdWithFontScale() {
+        // 1.0x behaviour is unchanged: fold only under 280.dp.
+        assertTrue(shouldFoldChatTopChromeIntoTranscript(availableHeight = 279.dp))
+        assertFalse(shouldFoldChatTopChromeIntoTranscript(availableHeight = 280.dp))
+        assertFalse(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 292.dp, effectiveFontScale = 1.0f),
+        )
+        // Foldable-tabletop split pane at 1.5x: ~292.dp left the transcript at
+        // 71.dp (under the 72.dp minimum); the scaled 420.dp threshold folds.
+        assertTrue(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 292.dp, effectiveFontScale = 1.5f),
+        )
+        assertTrue(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 419.dp, effectiveFontScale = 1.5f),
+        )
+        assertFalse(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 420.dp, effectiveFontScale = 1.5f),
+        )
+        assertTrue(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 559.dp, effectiveFontScale = 2.0f),
+        )
+        assertFalse(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 700.dp, effectiveFontScale = 2.0f),
+        )
+        // Small or invalid scales never shrink the 1.0x threshold.
+        assertTrue(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 279.dp, effectiveFontScale = 0.85f),
+        )
+        assertFalse(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 292.dp, effectiveFontScale = Float.NaN),
+        )
+    }
 }

@@ -3502,6 +3502,128 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 mocked_check.assert_called_once()
                 self.assertTrue(mocked_check.call_args.kwargs["strict_manifest_checks"])
 
+    def test_viewer_theme_ui_directory_is_scanned_and_isolated(self) -> None:
+        from ui_semantic_token_invariants import (
+            VIEWER_THEME_UI_KOTLIN_REL_PATH,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            viewer_theme_ui = root / VIEWER_THEME_UI_KOTLIN_REL_PATH / "components"
+            viewer_theme_ui.mkdir(parents=True, exist_ok=True)
+            (root / VIEWER_THEME_UI_KOTLIN_REL_PATH / "ShellChromePrimitivesCore.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import app.linkpoint.core.ForbiddenCoreType\n"
+                "val ok = 1\n",
+                encoding="utf-8",
+            )
+            (viewer_theme_ui / "SampleSurface.kt").write_text(
+                "package app.linkpoint.viewer.ui.components\n"
+                "fun sample() {\n"
+                "    val b = BorderStroke(1.dp, color)\n"
+                "    val m = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)\n"
+                "    drawRoundRect(color = color, cornerRadius = corner)\n"
+                "}\n",
+                encoding="utf-8",
+            )
+
+            violations, ui_count, _ = check_repo(root)
+            self.assertEqual(ui_count, 2)
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitivesCore.kt" in v
+                    and "ForbiddenCoreType" in v
+                    for v in violations
+                ),
+                msg=f"Expected ShellChromePrimitivesCore import isolation violation, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/SampleSurface.kt" in v
+                    and "BorderStroke" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme BorderStroke violation, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/SampleSurface.kt" in v
+                    and "literal >= 4.dp .padding" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme literal padding violation, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/SampleSurface.kt" in v
+                    and "unguarded drawRoundRect" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme unguarded drawRoundRect violation, got: {violations}",
+            )
+
+    def test_lcars_pill_and_checkbox_regexes_match_branches_and_flag_hardcoded_dp(self) -> None:
+        from ui_semantic_token_invariants import (
+            _HARDCODED_LCARS_GEOMETRY_DP_RE,
+            _LCARS_CONTEXT_HEADER_RE,
+            check_ui_semantic_token_invariants,
+            collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        settings_src = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt"
+        ).read_text(encoding="utf-8")
+        settings_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(settings_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        self.assertTrue(
+            settings_lines.issuperset({376, 378, 384}),
+            msg=f"Expected LCARS_PILL_CAP/LcarsPillCap lines in SettingsThemeStyle.kt, got: {sorted(settings_lines)}",
+        )
+
+        palettes_src = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt"
+        ).read_text(encoding="utf-8")
+        palettes_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(palettes_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        self.assertTrue(
+            palettes_lines.issuperset({266, 271, 283}),
+            msg=f"Expected LcarsCheckboxColors/resolveLcarsCheckboxColors lines in SkinNativeControlPalettes.kt, got: {sorted(palettes_lines)}",
+        )
+
+        self.assertIsNotNone(
+            _HARDCODED_LCARS_GEOMETRY_DP_RE.search("ControlStyle.LCARS_PILL -> 12.dp")
+        )
+        self.assertIsNotNone(
+            _HARDCODED_LCARS_GEOMETRY_DP_RE.search("PresetGroupHeaderIndicator.LCARS_PILL_CAP -> 8.dp")
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            synthetic = {
+                "SampleLcarsPill.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "fun sample(style: Style) {\n"
+                    "    when (style) {\n"
+                    "        Style.LCARS_PILL -> 12.dp\n"
+                    "        Style.LCARS_PILL_CAP -> 8.dp\n"
+                    "    }\n"
+                    "}\n"
+                ),
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                synthetic,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            dp_hits = [v for v in violations if "hardcoded LCARS geometry dp literal" in v]
+            self.assertEqual(len(dp_hits), 2, msg=f"Expected 2 LCARS pill dp violations, got: {violations}")
+
 
 if __name__ == "__main__":
     unittest.main()

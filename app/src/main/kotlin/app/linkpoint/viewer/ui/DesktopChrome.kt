@@ -49,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -609,7 +608,6 @@ internal fun DesktopMenuBar(
             when {
                 useFrostedGlass ->
                     Modifier
-                        .shadow(chromeElevation, barShape)
                         .themedLiquidGlass(
                             cornerRadius = barCornerRadius,
                             alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
@@ -620,10 +618,7 @@ internal fun DesktopMenuBar(
                         .clip(barShape)
                         .then(if (useFrostedCapsuleChrome) Modifier.consumeDesktopOverlayPointers() else Modifier)
 
-                useFrostedCapsuleChrome ->
-                    Modifier
-                        .clip(barShape)
-                        .consumeDesktopOverlayPointers()
+                useFrostedCapsuleChrome -> Modifier.consumeDesktopOverlayPointers()
 
                 isAquaPorcelain -> Modifier.macAquaPinstripe()
 
@@ -709,7 +704,7 @@ internal fun DesktopMenuBar(
                 border = barBorder,
                 useDefaultBorder = false,
                 tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
+                shadowElevation = chromeElevation,
                 applySurfaceTreatment = false,
                 allowNeutralCardFillNormalization = false,
                 content = menuBarContent,
@@ -1434,7 +1429,11 @@ internal fun DesktopTaskbar(
             .fillMaxWidth()
             .safeBottomBarOrImePadding()
     }
-    val taskbarShadowElevation = if (isAquaPorcelain) state.look.cardElevation else 0.dp
+    val taskbarShadowElevation = when {
+        isAquaPorcelain -> state.look.cardElevation
+        useFrostedCapsuleChrome -> chromeElevation
+        else -> 0.dp
+    }
     val controlShape = when {
         useFrostedCapsuleChrome -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
         isAquaPorcelain -> LookResolver.buttonShapeFor(state.layout)
@@ -1452,7 +1451,6 @@ internal fun DesktopTaskbar(
             when {
                 useFrostedGlass ->
                     Modifier
-                        .shadow(chromeElevation, dockShape)
                         .themedLiquidGlass(
                             cornerRadius = dockCornerRadius,
                             alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
@@ -1463,7 +1461,7 @@ internal fun DesktopTaskbar(
                         .clip(dockShape)
                         .then(if (useFrostedCapsuleChrome) Modifier.consumeDesktopOverlayPointers() else Modifier)
 
-                useFrostedCapsuleChrome -> Modifier.clip(dockShape).consumeDesktopOverlayPointers()
+                useFrostedCapsuleChrome -> Modifier.consumeDesktopOverlayPointers()
 
                 isAquaPorcelain -> Modifier.macAquaPorcelainSurface(cornerRadius = state.layout.cornerLarge)
 
@@ -1580,7 +1578,7 @@ internal fun DesktopTaskbar(
                                     .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                     .testTag("win95_start_button"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp), // guardrail-allow-literal-spacing: tight micro-gap between Start icon and label
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.hudChipIconGap),
                             ) {
                                 Icon(LinkpointIcons.Nav.TilesGrid, stringResource(R.string.shell_classic_start_menu), Modifier.size(14.dp), tint = cs.primary)
                                 Text(

@@ -2264,6 +2264,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">Color grading and bokeh are paused while Battery Saver is enabled. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
     <string name="phototools_offscreen_disabled_es2">Color grading and bokeh require OpenGL ES 3.0+. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
     <string name="phototools_offscreen_disabled_thermal">Color grading and bokeh are paused while thermal protection is active. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
+    <string name="phototools_show_hud_label">Show HUDs</string>
+    <string name="phototools_show_hud_summary">Include worn 3D HUD attachments in snapshots</string>
+    <string name="phototools_show_ui_label">Show UI</string>
+    <string name="phototools_show_ui_summary">Include viewer overlays and L$ balance in 2D snapshots</string>
     <string name="phototools_status_capturing_2d">Capturing 2D snapshot…</string>
     <string name="phototools_status_saved_2d">Saved %1$s to Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot failed</string>
@@ -2590,6 +2594,7 @@
     <string name="snapshot_preview_animated_webp_failed">Could not export animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_label">Animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_summary">Export 15 fps looping WebP (up to 3s, 5 MB max) for Discord and messaging</string>
+    <string name="snapshot_preview_capture_layers_title">Capture Layers</string>
     <string name="snapshot_preview_capturing">Capturing viewport…</string>
     <string name="snapshot_preview_close_cd">Close Snapshot Preview</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirm Upload (L$%1$d)</string>
@@ -2654,8 +2659,6 @@
     <string name="snapshot_preview_flickr_verify_action">Complete sign-in</string>
     <string name="snapshot_preview_freeze_frame_label">Freeze Frame</string>
     <string name="snapshot_preview_freeze_frame_summary">Pause local avatars, particles, water, and weather while framing</string>
-    <string name="snapshot_preview_hide_hud_label">Hide HUD before capture</string>
-    <string name="snapshot_preview_hide_hud_summary">Temporarily hides overlays when retaking a shot</string>
     <string name="snapshot_preview_image_cd">Frozen 3D viewport snapshot preview</string>
     <string name="snapshot_preview_include_location_label">Include location &amp; SLURL</string>
     <string name="snapshot_preview_include_location_summary">Embed region, parcel, and SLURL in photo metadata and share caption</string>
@@ -2698,6 +2701,11 @@
     <string name="snapshot_preview_share_chooser_title">Share snapshot</string>
     <string name="snapshot_preview_share_failed">Could not prepare snapshot for sharing.</string>
     <string name="snapshot_preview_sharing">Sharing…</string>
+    <string name="snapshot_preview_show_hud_label">Show worn HUDs</string>
+    <string name="snapshot_preview_show_hud_summary">Include 3D worn HUD attachments in snapshots</string>
+    <string name="snapshot_preview_show_ui_360_summary">Disabled for 360° panoramas</string>
+    <string name="snapshot_preview_show_ui_label">Show viewer UI</string>
+    <string name="snapshot_preview_show_ui_summary">Include viewer overlays and L$ balance</string>
     <string name="snapshot_preview_sticker_webp_failed">Could not export transparent WebP sticker</string>
     <string name="snapshot_preview_sticker_webp_format">Sticker WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Sticker WebP (512×512)</string>
@@ -2740,6 +2748,23 @@
         <item quantity="one">Met in %1$s · %2$d time</item>
         <item quantity="other">Met in %1$s · %2$d times</item>
     </plurals>
+    <string name="social_voice_mic_agc_helper_note">AGC is enabled and may auto-adjust levels. Turn off AGC in Audio Processing for fixed manual gain.</string>
+    <string name="social_voice_mic_check_start">Start Mic Check</string>
+    <string name="social_voice_mic_check_stop">Stop Mic Check</string>
+    <string name="social_voice_mic_gain_helper_note">Manual gain applies immediately without dropping voice</string>
+    <string name="social_voice_mic_gain_label">Microphone Gain</string>
+    <string name="social_voice_mic_input_level_label">Input Level</string>
+    <string name="social_voice_mic_input_title">Microphone Input</string>
+    <string name="social_voice_mic_meter_caption_active">Active · Speak to test before unmuting</string>
+    <string name="social_voice_mic_meter_caption_clipping">Clipping · Lower Microphone Gain to avoid distortion</string>
+    <string name="social_voice_mic_meter_caption_live">Live · Monitoring active microphone input</string>
+    <string name="social_voice_mic_meter_caption_paused">Paused · Tap Start Mic Check to test input</string>
+    <string name="social_voice_mic_meter_caption_permission">Microphone permission required · Tap Start Mic Check to allow</string>
+    <string name="social_voice_mic_meter_cd">Microphone input level</string>
+    <string name="social_voice_mic_meter_state_active">Active, %1$d%%</string>
+    <string name="social_voice_mic_meter_state_clipping">Clipping, %1$d%%</string>
+    <string name="social_voice_mic_meter_state_idle">Idle</string>
+    <string name="social_voice_mic_meter_state_permission">Microphone permission required</string>
     <string name="sound_notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Radar Presence</string>
     <string name="sound_spoken_readout_channel_group_chat">Group &amp; Conference</string>

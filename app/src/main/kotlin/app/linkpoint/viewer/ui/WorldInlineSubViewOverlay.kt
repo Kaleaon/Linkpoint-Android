@@ -445,7 +445,7 @@ internal fun WorldInlineSubViewOverlay(
         ) {
             ThemedFlowActionRow(
                 modifier = Modifier
-                    .padding(4.dp)
+                    .padding(LocalLinkpointDensity.current.microSpacing)
                     .selectableGroup(),
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
@@ -714,7 +714,10 @@ private fun WorldInlineGfxReadoutTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
-                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Column(
