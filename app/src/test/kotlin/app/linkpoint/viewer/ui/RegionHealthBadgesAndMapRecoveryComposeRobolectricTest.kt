@@ -626,6 +626,21 @@ class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
     }
 
     @Test
+    fun worldMapTileBadgeThresholdsScaleWithFontScale() {
+        // 1.0x keeps the historic declutter thresholds.
+        assertEquals(64f, worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_HEADER_MIN_SIZE_PX, 1.0f), 0.001f)
+        assertEquals(96f, worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_METADATA_MIN_SIZE_PX, 1.0f), 0.001f)
+        // At fontScale 2.0x a 112px catalog tile no longer fits the ONLINE
+        // pill whole, so both badges declutter instead of ellipsizing.
+        assertEquals(128f, worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_HEADER_MIN_SIZE_PX, 2.0f), 0.001f)
+        assertEquals(192f, worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_METADATA_MIN_SIZE_PX, 2.0f), 0.001f)
+        assertTrue(112f < worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_HEADER_MIN_SIZE_PX, 2.0f))
+        // Sub-1.0 scales never shrink the threshold; extreme scales cap.
+        assertEquals(64f, worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_HEADER_MIN_SIZE_PX, 0.85f), 0.001f)
+        assertEquals(160f, worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_HEADER_MIN_SIZE_PX, 3.0f), 0.001f)
+    }
+
+    @Test
     fun worldMapTileOmitsFabricatedResidentCountAndHidesMetadataBelowZoomThreshold() {
         val morrisBlock = block(1001, 1000, "Morris", access = 21, agents = 3)
         val tinyBlock = block(1002, 1000, "TinySim", access = 42, agents = 9)
