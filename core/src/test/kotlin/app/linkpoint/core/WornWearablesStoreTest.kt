@@ -17,9 +17,6 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -711,7 +708,7 @@ class WornWearablesStoreTest {
             )
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         WearablesFakeSim().use { sim ->
             val session = createTestViewerSession(
                 scope = scope,

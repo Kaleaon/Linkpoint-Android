@@ -944,4 +944,98 @@ class UiInteractionAudioAuditTest {
                 .map { it.modifierName },
         )
     }
+
+    @Test
+    fun scannerFlagsUnauditedBackHandlersWhileAllowingAudioWrappersAndMarkers() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.activity.compose.BackHandler
+            import androidx.activity.compose.PredictiveBackHandler
+            fun BackHandlerSample(performUiAudio: (UiInteractionSound) -> Unit, onClose: () -> Unit) {
+                BackHandler(onBack = onClose)
+                BackHandler(enabled = true) { onClose() }
+                PredictiveBackHandler(enabled = true) { flow ->
+                    flow.collect {}
+                    onClose()
+                }
+                androidx.activity.compose.BackHandler(onBack = onClose)
+                androidx.activity.compose.PredictiveBackHandler(enabled = true) { flow ->
+                    flow.collect {}
+                    onClose()
+                }
+                AudioBackHandler(onBack = onClose)
+                AudioPredictiveBackHandler(onCommit = onClose)
+                BackHandler(enabled = true) {
+                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                    onClose()
+                }
+                PredictiveBackHandler(enabled = true) { flow ->
+                    flow.collect {}
+                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                    onClose()
+                }
+                // ui-audio-quiet: observer emits close audio
+                BackHandler(onBack = onClose)
+                // ui-audio-quiet: delegates audio to caller
+                PredictiveBackHandler(enabled = true) { flow -> flow.collect {} }
+                // ui-audio-primitive: must not bypass outside primitive files
+                BackHandler(onBack = onClose)
+                // BackHandler(onBack = onClose)
+                val literal = "PredictiveBackHandler(enabled = true) {}"
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanSource("BackHandlerSample.kt", sample)
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.SILENT_BACK_HANDLER_VIOLATION,
+                UiInteractionAudioScanner.SILENT_BACK_HANDLER_VIOLATION,
+                UiInteractionAudioScanner.SILENT_PREDICTIVE_BACK_HANDLER_VIOLATION,
+                UiInteractionAudioScanner.SILENT_BACK_HANDLER_VIOLATION,
+                UiInteractionAudioScanner.SILENT_PREDICTIVE_BACK_HANDLER_VIOLATION,
+                UiInteractionAudioScanner.SILENT_BACK_HANDLER_VIOLATION,
+            ),
+            violations.map { it.modifierName },
+        )
+        assertTrue(
+            "BackHandler violation must point to AudioBackHandler: ${violations.first()}",
+            violations.first().toString().contains("AudioBackHandler"),
+        )
+        assertTrue(
+            "PredictiveBackHandler violation must point to AudioPredictiveBackHandler: ${violations[2]}",
+            violations[2].toString().contains("AudioPredictiveBackHandler"),
+        )
+
+        val wearViolations = UiInteractionAudioScanner.scanWearSource("WearBackSample.kt", sample)
+        assertEquals(
+            violations.map { it.modifierName },
+            wearViolations.map { it.modifierName },
+        )
+        assertTrue(
+            "Wear back handler violations must point to LocalWearUiAudioFeedback: $wearViolations",
+            wearViolations.all { it.toString().contains("LocalWearUiAudioFeedback") },
+        )
+
+        val primitiveSample =
+            """
+            package app.linkpoint.viewer.ui.components
+            fun AudioBackWrappers(onBack: () -> Unit) {
+                // ui-audio-primitive: wraps BackHandler with UI audio
+                BackHandler(onBack = onBack)
+                // ui-audio-primitive: wraps PredictiveBackHandler with UI audio
+                PredictiveBackHandler(enabled = true) { flow -> flow.collect {} }
+                BackHandler(onBack = onBack)
+            }
+            """.trimIndent()
+        val primitiveViolations = UiInteractionAudioScanner.scanSource(
+            "components/LinkpointUiAudio.kt",
+            primitiveSample,
+        )
+        assertEquals(
+            listOf(UiInteractionAudioScanner.SILENT_BACK_HANDLER_VIOLATION),
+            primitiveViolations.map { it.modifierName },
+        )
+        assertEquals(listOf(7), primitiveViolations.map { it.lineNumber })
+    }
 }

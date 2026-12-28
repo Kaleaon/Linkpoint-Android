@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureData
@@ -10,9 +11,11 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -591,5 +594,302 @@ class OfflineDressingRoomLegacyMaterialTest {
         assertEquals(DEFAULT_OFFLINE_FACE_APPEARANCE, bareInputs.faceApp)
         assertNull(bareInputs.pbr)
         assertNull(bareInputs.legacyMaterial)
+    }
+
+    @Test
+    fun resolveOfflineAttachmentFaceFollowsFourStepPbrPrecedenceAndSkinRoughnessFallback() {
+        val diffuseTexId = UUID.randomUUID()
+        val bakedUpperId = UUID.randomUUID()
+        val bakedSlotTextures = mapOf(AvatarTextureSlots.UPPER_BAKED to bakedUpperId)
+
+        val baseFace = FaceAppearance(
+            textureId = diffuseTexId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            shininess = 2,
+        )
+        val legacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.NONE,
+            specExp = 180,
+            envIntensity = 40,
+        )
+        val gltfPbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0.75f,
+            roughness = 0.25f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = emptyMap(),
+            transforms = emptyMap(),
+        )
+
+        // 1. Explicit glTF PBR beats LegacyMaterial, FaceAppearance.shininess, and skin fallback.
+        val pbrDecision = resolveOfflineAttachmentFace(
+            faceApp = baseFace.copy(textureId = AvatarTextureSlots.BOM_UPPER),
+            pbr = gltfPbr,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            bakedSlotTextures = bakedSlotTextures,
+            legacyMaterial = legacyMat,
+            isRigged = true,
+        )
+        assertEquals(gltfPbr, pbrDecision.effectivePbr)
+
+        // 2. LegacyMaterial beats FaceAppearance.shininess and skin fallback.
+        val expectedLegacyPbr = legacyMat.toDielectricPbr()
+        val legacyDecision = resolveOfflineAttachmentFace(
+            faceApp = baseFace.copy(textureId = AvatarTextureSlots.BOM_UPPER),
+            pbr = null,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            bakedSlotTextures = bakedSlotTextures,
+            legacyMaterial = legacyMat,
+            isRigged = true,
+        )
+        assertNotNull(legacyDecision.effectivePbr)
+        assertEquals(expectedLegacyPbr.metallic, legacyDecision.effectivePbr!!.metallic, 1e-6f)
+        assertEquals(expectedLegacyPbr.roughness, legacyDecision.effectivePbr.roughness, 1e-6f)
+        assertEquals(expectedLegacyPbr.legacySpecular, legacyDecision.effectivePbr.legacySpecular)
+
+        // 3. FaceAppearance.shininess (1..3) maps via LegacySurfaceMaterial and beats skin/prim fallback.
+        for (shininess in 1..3) {
+            val expectedShinyPbr = LegacySurfaceMaterial.toDielectricPbr(shininess)!!
+            val shinyDecision = resolveOfflineAttachmentFace(
+                faceApp = baseFace.copy(textureId = AvatarTextureSlots.BOM_UPPER, shininess = shininess),
+                pbr = null,
+                appearance = null,
+                avatarObjectTextures = null,
+                decodedTextures = emptyMap(),
+                bakedSlotTextures = bakedSlotTextures,
+                legacyMaterial = null,
+                isRigged = true,
+            )
+            assertNotNull(shinyDecision.effectivePbr)
+            assertEquals(expectedShinyPbr.metallic, shinyDecision.effectivePbr!!.metallic, 1e-6f)
+            assertEquals(expectedShinyPbr.roughness, shinyDecision.effectivePbr.roughness, 1e-6f)
+            assertNull(shinyDecision.effectivePbr.legacySpecular)
+        }
+
+        // 4a. Non-PBR BoM face with shininess = 0 falls back to AVATAR_SKIN_PBR (roughness = 0.78f).
+        val bomFallbackDecision = resolveOfflineAttachmentFace(
+            faceApp = baseFace.copy(textureId = AvatarTextureSlots.BOM_UPPER, shininess = 0),
+            pbr = null,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            bakedSlotTextures = bakedSlotTextures,
+            legacyMaterial = null,
+            isRigged = false,
+        )
+        assertEquals(LitMaterial.AVATAR_SKIN_PBR, bomFallbackDecision.effectivePbr)
+
+        // 4b. Non-PBR rigged non-BoM face with shininess = 0 falls back to AVATAR_SKIN_PBR.
+        val riggedFallbackDecision = resolveOfflineAttachmentFace(
+            faceApp = baseFace.copy(textureId = diffuseTexId, shininess = 0),
+            pbr = null,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            legacyMaterial = null,
+            isRigged = true,
+        )
+        assertEquals(LitMaterial.AVATAR_SKIN_PBR, riggedFallbackDecision.effectivePbr)
+
+        // 4c. Static non-PBR non-BoM face with shininess = 0 falls back to LEGACY_PRIM_PBR (roughness = 0.85f).
+        val staticFallbackDecision = resolveOfflineAttachmentFace(
+            faceApp = baseFace.copy(textureId = diffuseTexId, shininess = 0),
+            pbr = null,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            legacyMaterial = null,
+            isRigged = false,
+        )
+        assertEquals(LitMaterial.LEGACY_PRIM_PBR, staticFallbackDecision.effectivePbr)
+    }
+
+    @Test
+    fun resolveOfflineAttachmentFaceComputesUseBomSkinSubsurfaceAcrossSlotsAndExclusions() {
+        val bakedTexId = UUID.randomUUID()
+        val bakedSlots = mapOf(
+            AvatarTextureSlots.HEAD_BAKED to bakedTexId,
+            AvatarTextureSlots.UPPER_BAKED to bakedTexId,
+            AvatarTextureSlots.LOWER_BAKED to bakedTexId,
+            AvatarTextureSlots.LEFTARM_BAKED to bakedTexId,
+            AvatarTextureSlots.LEFTLEG_BAKED to bakedTexId,
+            AvatarTextureSlots.EYES_BAKED to bakedTexId,
+            AvatarTextureSlots.HAIR_BAKED to bakedTexId,
+            AvatarTextureSlots.SKIRT_BAKED to bakedTexId,
+            AvatarTextureSlots.AUX1_BAKED to bakedTexId,
+        )
+
+        fun faceFor(
+            textureId: UUID,
+            fullbright: Boolean = false,
+            shininess: Int = 0,
+        ): FaceAppearance = FaceAppearance(
+            textureId = textureId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            fullbright = fullbright,
+            shininess = shininess,
+        )
+
+        val skinBomUuids = listOf(
+            AvatarTextureSlots.BOM_HEAD,
+            AvatarTextureSlots.BOM_UPPER,
+            AvatarTextureSlots.BOM_LOWER,
+            AvatarTextureSlots.BOM_LEFTARM,
+            AvatarTextureSlots.BOM_LEFTLEG,
+        )
+        for (bomUuid in skinBomUuids) {
+            val decision = resolveOfflineAttachmentFace(
+                faceApp = faceFor(bomUuid),
+                pbr = null,
+                appearance = null,
+                avatarObjectTextures = null,
+                decodedTextures = emptyMap(),
+                bakedSlotTextures = bakedSlots,
+                isRigged = true,
+            )
+            assertTrue("Expected useBomSkinSubsurface=true for skin BoM slot $bomUuid", decision.useBomSkinSubsurface)
+        }
+
+        val nonSkinBomUuids = listOf(
+            AvatarTextureSlots.BOM_EYES,
+            AvatarTextureSlots.BOM_HAIR,
+            AvatarTextureSlots.BOM_SKIRT,
+            AvatarTextureSlots.BOM_AUX1,
+        )
+        for (bomUuid in nonSkinBomUuids) {
+            val decision = resolveOfflineAttachmentFace(
+                faceApp = faceFor(bomUuid),
+                pbr = null,
+                appearance = null,
+                avatarObjectTextures = null,
+                decodedTextures = emptyMap(),
+                bakedSlotTextures = bakedSlots,
+                isRigged = true,
+            )
+            assertFalse("Expected useBomSkinSubsurface=false for non-skin BoM slot $bomUuid", decision.useBomSkinSubsurface)
+        }
+
+        // Non-BoM rigged face must not enable BoM skin subsurface.
+        assertFalse(
+            resolveOfflineAttachmentFace(
+                faceApp = faceFor(UUID.randomUUID()),
+                pbr = null,
+                appearance = null,
+                avatarObjectTextures = null,
+                decodedTextures = emptyMap(),
+                bakedSlotTextures = bakedSlots,
+                isRigged = true,
+            ).useBomSkinSubsurface,
+        )
+
+        // Fullbright, glossy shininess, explicit PBR, and LegacyMaterial must all disable BoM skin subsurface.
+        assertFalse(
+            resolveOfflineAttachmentFace(
+                faceApp = faceFor(AvatarTextureSlots.BOM_HEAD, fullbright = true),
+                pbr = null,
+                appearance = null,
+                avatarObjectTextures = null,
+                decodedTextures = emptyMap(),
+                bakedSlotTextures = bakedSlots,
+                isRigged = true,
+            ).useBomSkinSubsurface,
+        )
+        assertFalse(
+            resolveOfflineAttachmentFace(
+                faceApp = faceFor(AvatarTextureSlots.BOM_HEAD, shininess = 1),
+                pbr = null,
+                appearance = null,
+                avatarObjectTextures = null,
+                decodedTextures = emptyMap(),
+                bakedSlotTextures = bakedSlots,
+                isRigged = true,
+            ).useBomSkinSubsurface,
+        )
+        assertFalse(
+            resolveOfflineAttachmentFace(
+                faceApp = faceFor(AvatarTextureSlots.BOM_HEAD),
+                pbr = LitMaterial.AVATAR_SKIN_PBR,
+                appearance = null,
+                avatarObjectTextures = null,
+                decodedTextures = emptyMap(),
+                bakedSlotTextures = bakedSlots,
+                isRigged = true,
+            ).useBomSkinSubsurface,
+        )
+        assertFalse(
+            resolveOfflineAttachmentFace(
+                faceApp = faceFor(AvatarTextureSlots.BOM_HEAD),
+                pbr = null,
+                appearance = null,
+                avatarObjectTextures = null,
+                decodedTextures = emptyMap(),
+                bakedSlotTextures = bakedSlots,
+                legacyMaterial = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.NONE),
+                isRigged = true,
+            ).useBomSkinSubsurface,
+        )
+    }
+
+    @Test
+    fun selectDressingRoomAvatarSkinSubsurfaceMaterialNamesRespectsTierLitSupportAndLoadedSet() {
+        val expectedBoth = listOf(
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+        )
+
+        assertTrue(
+            selectDressingRoomAvatarSkinSubsurfaceMaterialNames(
+                deviceTier = DeviceTier.CONSTRAINED,
+                allowLit = true,
+            ).isEmpty(),
+        )
+        assertEquals(
+            expectedBoth,
+            selectDressingRoomAvatarSkinSubsurfaceMaterialNames(
+                deviceTier = DeviceTier.STANDARD,
+                allowLit = true,
+            ),
+        )
+        assertEquals(
+            expectedBoth,
+            selectDressingRoomAvatarSkinSubsurfaceMaterialNames(
+                deviceTier = DeviceTier.HIGH_END,
+                allowLit = true,
+            ),
+        )
+        assertTrue(
+            selectDressingRoomAvatarSkinSubsurfaceMaterialNames(
+                deviceTier = DeviceTier.HIGH_END,
+                allowLit = false,
+            ).isEmpty(),
+        )
+        assertEquals(
+            listOf(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK),
+            selectDressingRoomAvatarSkinSubsurfaceMaterialNames(
+                deviceTier = DeviceTier.STANDARD,
+                allowLit = true,
+                loadedMaterialNames = setOf(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS),
+            ),
+        )
+        assertTrue(
+            selectDressingRoomAvatarSkinSubsurfaceMaterialNames(
+                deviceTier = DeviceTier.HIGH_END,
+                allowLit = true,
+                loadedMaterialNames = expectedBoth.toSet(),
+            ).isEmpty(),
+        )
     }
 }

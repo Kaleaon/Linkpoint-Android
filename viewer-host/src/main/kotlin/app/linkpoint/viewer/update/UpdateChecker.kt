@@ -114,6 +114,11 @@ class UpdateChecker(
         .addNetworkInterceptor(peerIpInterceptor)
         .build()
 
+    /** Evicts idle sockets from the update HTTP client without interrupting active requests. */
+    fun evictIdleConnections() {
+        val _ = runCatching { policyClient.connectionPool.evictAll() }
+    }
+
     companion object {
         const val LATEST_RELEASE_URL =
             "https://api.github.com/repos/Kaleaon/Linkpoint-Android/releases/latest"
