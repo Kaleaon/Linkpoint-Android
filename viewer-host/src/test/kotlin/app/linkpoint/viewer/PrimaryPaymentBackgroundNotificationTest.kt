@@ -450,9 +450,24 @@ class PrimaryPaymentBackgroundNotificationTest {
                 targetId = mutedSenderId,
                 targetName = "Spam.Payer",
                 isResident = true,
-                amount = 1,
+                amount = 100,
                 description = "Spam",
                 timestampMs = nowMs,
+            ),
+        )
+        assertEquals(0, poster.postEvents.size)
+
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 62L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = mutedSenderId,
+                targetName = "Spam.Payer",
+                isResident = true,
+                amount = 1,
+                description = "Small spam",
+                timestampMs = nowMs + 500L,
             ),
         )
         assertEquals(0, poster.postEvents.size)
@@ -586,5 +601,103 @@ class PrimaryPaymentBackgroundNotificationTest {
         )
         manager.onIncomingPaymentNotice(receivedSameId)
         assertEquals(2, poster.postEvents.size)
+    }
+
+    @Test
+    fun postsSmallAmountReceivedAndConfirmedPaymentsBelowDefaultSoundThreshold() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val nowMs = 1_700_000_000_000L
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(false),
+            poster = poster,
+            clock = { nowMs },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 110L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = UUID.randomUUID(),
+                targetName = "Tip.Resident",
+                isResident = true,
+                amount = 1,
+                description = "Tip jar",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(1, poster.postEvents.size)
+        assertEquals("L\$1 received from Tip.Resident — Tip jar", poster.postEvents[0].first.latestLine)
+
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 111L,
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = UUID.randomUUID(),
+                targetName = "Demo.Vendor",
+                isResident = false,
+                amount = 1,
+                description = "Demo pack",
+                timestampMs = nowMs + 1_000L,
+            ),
+        )
+        assertEquals(2, poster.postEvents.size)
+        assertEquals("L\$1 paid to Demo.Vendor — Demo pack", poster.postEvents[1].first.latestLine)
+
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 112L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = UUID.randomUUID(),
+                targetName = "Small.Buyer",
+                isResident = true,
+                amount = 9,
+                description = "Sticker",
+                timestampMs = nowMs + 2_000L,
+            ),
+        )
+        assertEquals(3, poster.postEvents.size)
+        assertEquals("L\$9 received from Small.Buyer — Sticker", poster.postEvents[2].first.latestLine)
+
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 113L,
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.SENT,
+                targetId = UUID.randomUUID(),
+                targetName = "Pending.Vendor",
+                isResident = false,
+                amount = 1,
+                timestampMs = nowMs + 3_000L,
+            ),
+        )
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 114L,
+                direction = PaymentDirection.SYSTEM,
+                status = PaymentStatus.FAILED,
+                targetId = null,
+                targetName = "—",
+                isResident = true,
+                amount = 1,
+                simulatorMessage = "Insufficient funds",
+                timestampMs = nowMs + 4_000L,
+            ),
+        )
+        assertEquals(3, poster.postEvents.size)
     }
 }

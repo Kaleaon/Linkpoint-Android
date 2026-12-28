@@ -251,11 +251,20 @@ fun PoseStandControlCard(
             }
 
             if (poseStand.active && aoRuntime.hudAoConflictDetected) {
+                val fallbackExternalName = when (aoRuntime.externalAoConflictKind) {
+                    app.linkpoint.core.tools.ExternalAoConflictKind.BODY_ATTACHMENT ->
+                        stringResource(R.string.world_ao_body_attachment_fallback)
+
+                    app.linkpoint.core.tools.ExternalAoConflictKind.SERVER_OVERRIDE ->
+                        stringResource(R.string.world_ao_server_override_fallback)
+
+                    app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null ->
+                        stringResource(R.string.world_pose_stand_hud_ao_default_name)
+                }
                 Text(
                     text = stringResource(
                         R.string.world_pose_stand_hud_ao_hint,
-                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.world_pose_stand_hud_ao_default_name),
+                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: fallbackExternalName,
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.tertiary,

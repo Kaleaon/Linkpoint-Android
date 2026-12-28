@@ -514,6 +514,7 @@ internal fun PipBoyInventoryCommandBar(
                 value = filterQuery,
                 onValueChange = onFilterQueryChange,
                 enabled = !mutationBusy,
+                accessibilityLabel = stringResource(R.string.offline_hub_inventory_search_label),
                 placeholder = {
                     val allFoldersIndexed = !crawlProgress.isCrawling &&
                         crawlProgress.totalFolders > 0 &&
@@ -2730,6 +2731,7 @@ internal fun InventorySearchInputAndUtilityRow(
                 onFilterQueryChange(it)
             },
             enabled = !mutationBusy,
+            accessibilityLabel = stringResource(R.string.offline_hub_inventory_search_label),
             placeholder = {
                 val allFoldersIndexed = !crawlProgress.isCrawling &&
                     crawlProgress.totalFolders > 0 &&

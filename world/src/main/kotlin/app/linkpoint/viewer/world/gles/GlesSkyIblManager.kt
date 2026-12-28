@@ -328,9 +328,14 @@ internal object GlesCubemapPacker {
 internal fun shouldAllowGlesDynamicSkyIblRebuild(
     dynamicSkyIbl: Boolean,
     batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
     budgetAllowsDynamicIblRebuilds: Boolean,
     isGpuOverloaded: Boolean,
-): Boolean = dynamicSkyIbl && !batterySaverEnabled && budgetAllowsDynamicIblRebuilds && !isGpuOverloaded
+): Boolean = dynamicSkyIbl &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    budgetAllowsDynamicIblRebuilds &&
+    !isGpuOverloaded
 
 /**
  * Thin GL operations adapter for [GlesSkyIblManager], defaulting to [GLES20]/[GLES30] on device
@@ -994,8 +999,8 @@ class GlesSkyIblManager internal constructor(
      * - When [dynamicEnabled] is `false`, tears down dynamic cubemap resources, clears scratch
      *   buffers, invalidates worker state, and shuts down the idle lazy worker thread.
      * - When [dynamicEnabled] is `true` and [allowRebuild] is `false` (e.g. battery saver,
-     *   `CONSERVE` budget, or GPU overload), pauses new background rebuilds while keeping the
-     *   last uploaded cubemap bound.
+     *   thermal throttling, `CONSERVE` budget, or GPU overload), pauses new background rebuilds
+     *   while keeping the last uploaded cubemap bound.
      * - When both are `true`, triggers one-time async bootstrap (BRDF LUT + neutral cubemap) if
      *   not yet uploaded and dispatches dynamic cubemap prefiltering when the sky fingerprint moves.
      */

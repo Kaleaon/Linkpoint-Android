@@ -346,6 +346,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
             ThemedTextField(
                 value = noticeSearch,
                 onValueChange = { onNoticeSearchChange(it) },
+                accessibilityLabel = stringResource(R.string.group_notices_search_placeholder),
                 placeholder = {
                     Text(stringResource(R.string.group_notices_search_placeholder))
                 },
@@ -748,6 +749,7 @@ internal fun LazyListScope.groupDetailMembersItems(
             ThemedTextField(
                 value = memberSearch,
                 onValueChange = { onMemberSearchChange(it) },
+                accessibilityLabel = stringResource(R.string.group_search_members_generic),
                 placeholder = { Text(searchHint) },
                 leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = {
