@@ -3901,8 +3901,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        # app-checks runs app/library checks plus the non-dry-run Gradle Project Isolation
-        # and Android module Spotless verification step;
+        # app-checks runs app/library checks, the non-PR verification dependency cache
+        # warmup, and the non-dry-run Gradle Project Isolation verification step;
         # app-build assembles the release APK and runs an ARM64 instrumentation/benchmark APK
         # task-graph --dry-run guard;
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
@@ -3912,7 +3912,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
         # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
-            "app-checks": 2,
+            "app-checks": 3,
             "app-build": 2,
             "app-macrobenchmark": 2,
             "benchmarks": 2,
@@ -4057,14 +4057,14 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertEqual(sensitive_gate_job.get("name"), "Sensitive Path Gate")
 
         self.assertIn("app-compile-debug", jobs, "Expected dedicated 'app-compile-debug' warm-up job in reusable-verify.yml")
-        self.assertEqual(jobs["app-compile-debug"].get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(jobs["app-compile-debug"].get("needs"), ["detect-changes"])
         self.assertEqual(
             jobs["app-compile-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
         )
 
         self.assertIn("app-lint-debug", jobs, "Expected dedicated parallel 'app-lint-debug' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
+        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(
             jobs["app-lint-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
@@ -4088,7 +4088,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             self.assertNotIn(lib_task, debug_lint_run)
 
         self.assertIn("lib-lint-debug", jobs, "Expected dedicated parallel 'lib-lint-debug' job in reusable-verify.yml")
-        self.assertEqual(jobs["lib-lint-debug"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
+        self.assertEqual(jobs["lib-lint-debug"].get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(
             jobs["lib-lint-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
@@ -4355,7 +4355,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         wear_job = jobs.get("wear-test-and-lint")
         self.assertIsInstance(wear_job, dict)
         assert isinstance(wear_job, dict)
-        self.assertEqual(wear_job.get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(wear_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             wear_job.get("if"),
             "needs.detect-changes.outputs.wear == 'true'",
