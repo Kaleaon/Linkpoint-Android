@@ -28,6 +28,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
@@ -79,6 +80,7 @@ class CompactDockShellComposeRobolectricTest {
     private fun CompactDockFixture(
         isWide: Boolean,
         isCompactHeight: Boolean = false,
+        isUltraCompactWidth: Boolean = false,
         highContrast: Boolean = false,
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
@@ -99,6 +101,7 @@ class CompactDockShellComposeRobolectricTest {
                 balance = "L$ 1,250",
                 isWide = isWide,
                 isCompactHeight = isCompactHeight,
+                isUltraCompactWidth = isUltraCompactWidth,
                 snack = remember { SnackbarHostState() },
                 host = testHost(),
                 destinationBadges = destinationBadges,
@@ -141,6 +144,9 @@ class CompactDockShellComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("shell_compact_topbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Local Chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Ahern · 128, 128").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("shell_compact_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
 
@@ -199,6 +205,9 @@ class CompactDockShellComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("shell_compact_topbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Local Chat").assertIsDisplayed()
+        composeRule.onNodeWithText("Ahern · 128, 128").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_compact_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
 
@@ -222,6 +231,27 @@ class CompactDockShellComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, lastSelected)
         val _ = composeRule.onNodeWithTag(moreTabTag).assertIsSelected()
+    }
+
+    @Test
+    fun ultraCompactWidthCollapsesTopBarHeaderToSingleLine() {
+        RuntimeEnvironment.setQualifiers("w320dp-h800dp")
+        composeRule.setContent {
+            var selected by remember { mutableStateOf(NavDestination.WORLD) }
+            CompactDockFixture(
+                isWide = false,
+                isUltraCompactWidth = true,
+                selected = selected,
+                onSelect = { selected = it },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_compact_topbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Local Chat").assertIsDisplayed()
+        composeRule.onNodeWithText("Ahern · 128, 128").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_compact_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
     }
 
     @Test

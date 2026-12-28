@@ -22,9 +22,6 @@ import app.linkpoint.core.scene.FollowCamParams
 import app.linkpoint.core.scene.FollowCamSourceStack
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -1079,7 +1076,7 @@ class FollowCamTest {
     // ---- ViewerSession integration --------------------------------------------------------------
 
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
     private fun login(sim: FakeSim) = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),

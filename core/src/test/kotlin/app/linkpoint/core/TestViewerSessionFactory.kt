@@ -11,11 +11,14 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.tools.PresenceNoticeFormatter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeout
+import java.net.InetAddress
+import java.net.InetSocketAddress
 
 internal const val DEFAULT_TEST_UDP_LINK_REPLY_TIMEOUT_MS: Long = 100L
 internal const val DEFAULT_TEST_UDP_FOLDER_FETCH_TIMEOUT_MS: Long = 100L
@@ -74,6 +77,30 @@ internal class FakeMonotonicClock(initialMs: Long) {
             waiters.first { it == 0 }
         }
     }
+}
+
+/**
+ * Seeds the live-circuit half of a faked connected session. The paid-upload
+ * scope gate (ViewerSessionAssetUploadScope.currentUploadScope) requires
+ * CONNECTED + session identity + a non-null circuit, so helpers that fake
+ * only agent/session/state/caps now fail requestAssetUploadQuote with
+ * "Upload quote requires an active session" before reaching the behaviour
+ * under test. The circuit is never started and sends nothing; it exists so
+ * the scope identity is real, and it closes when [scope] completes.
+ * Idempotent: re-seeding a session that already has a circuit is a no-op.
+ */
+internal fun ViewerSession.seedActiveUploadCircuitForTest(scope: CoroutineScope) {
+    if (circuit != null) return
+    val seeded = Circuit(
+        scope,
+        InetSocketAddress(
+            InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34)),
+            9000,
+        ),
+        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+    )
+    circuit = seeded
+    scope.coroutineContext[Job]?.invokeOnCompletion { seeded.close() }
 }
 
 /**

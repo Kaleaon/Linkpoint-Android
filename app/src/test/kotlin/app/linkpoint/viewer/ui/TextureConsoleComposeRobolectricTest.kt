@@ -198,6 +198,8 @@ class TextureConsoleComposeRobolectricTest {
         // Resume restores live updates and shows the newly added texture
         composeRule.onNodeWithTag("texture_console_freeze_button").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("texture_console_list")
+            .performScrollToNode(hasTestTag("texture_console_row_$liveAddedId"))
         composeRule.onNodeWithTag("texture_console_row_$liveAddedId").assertIsDisplayed()
     }
 

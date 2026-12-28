@@ -38,7 +38,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -292,7 +291,7 @@ class AppearanceBakeCoordinatorTest {
         assertTrue("Caps.WANTED must include UploadBakedTexture", "UploadBakedTexture" in Caps.WANTED)
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
@@ -360,7 +359,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun fetchInventoryFolderPersistsRequestedFolderVersionForCof() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
@@ -459,7 +458,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun allWearAndTakeOffPathsCompleteCofMutationsBeforePostingUpdateAvatarAppearance() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val cofVersionCounter = AtomicInteger(10)
             val events = CopyOnWriteArrayList<String>()
             val eventSignal = TestSignal()
@@ -649,7 +648,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun rapidConsecutiveMutationsCoalesceIntoSingleBakeRequest() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val cofVersionCounter = AtomicInteger(20)
             val bakeVersions = CopyOnWriteArrayList<Int>()
             val bakeSignal = TestSignal()
@@ -757,7 +756,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun versionMismatchAnd5xxTriggerCofRefreshAndBoundedRetry() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val currentVersion = AtomicInteger(5)
         val refreshCount = AtomicInteger(0)
         val postedVersions = CopyOnWriteArrayList<Int>()
@@ -822,7 +821,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun persistent5xxStopsAtBoundedMaxRetriesAndRegionSwitchCancelsInFlightRetry() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val region1Posts = AtomicInteger(0)
         val region1Signal = TestSignal()
         val http = object : Http {
@@ -895,7 +894,7 @@ class AppearanceBakeCoordinatorTest {
     fun nonSsaAndCentralBakeVersionZeroFallBackToLegacyUdpAndRebakePaths() = runBlocking {
         // 1. Region without UpdateAvatarAppearance cap -> legacy UDP AgentSetAppearance & rebake
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
@@ -934,7 +933,7 @@ class AppearanceBakeCoordinatorTest {
 
         // 2. Region WITH UpdateAvatarAppearance cap, but CentralBakeVersion == 0 -> legacy UDP fallback
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val ssaPosts = AtomicInteger(0)
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
@@ -983,7 +982,7 @@ class AppearanceBakeCoordinatorTest {
 
         // 3. SSA-enabled region: rebakeAvatarTextures POSTs UpdateAvatarAppearance instead of legacy UDP
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val ssaVersions = CopyOnWriteArrayList<Int>()
             val ssaSignal = TestSignal()
             val http = object : Http {
@@ -1037,7 +1036,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun udpCofFallbackRefreshesCofVersionBeforeUpdateAvatarAppearance() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val invFetches = AtomicInteger(0)
             val ssaVersions = CopyOnWriteArrayList<Int>()
             val ssaSignal = TestSignal()
@@ -1130,7 +1129,7 @@ class AppearanceBakeCoordinatorTest {
 
         // End-to-end ViewerSession Incoming.AvatarAppearance + disconnect watermark reset
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
@@ -1189,7 +1188,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun singleBakeForSaveWornShapeAsSaveWearableAsCopyDetachAndRlvaSharedAttachDetach() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val cofVersionCounter = AtomicInteger(30)
             val bakePosts = CopyOnWriteArrayList<Int>()
             val bakePostsSignal = TestSignal()
@@ -1482,7 +1481,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun centralBakeVersionZeroDisablesSsaAcrossAllViewerSessionDecisionPoints() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val ssaPosts = AtomicInteger(0)
             val copyShirtItemId = UUID.randomUUID()
             val copyShirtAssetId = UUID.randomUUID()
@@ -1665,7 +1664,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun eventQueueMaxFailuresRecoveryRefreshesAppearanceBakeCoordinatorRegionConfig() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val seedCall = AtomicInteger(0)
             val bakeUrls = CopyOnWriteArrayList<String>()
             val triggerFirstEqFailure = CompletableDeferred<Unit>()
@@ -1759,7 +1758,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun requestBakeAndAwaitSerializesWithCofMutationAndRefreshesCofWithoutDeadlock() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val cofVersion = AtomicInteger(10)
         val events = CopyOnWriteArrayList<String>()
         val mutationStarted = CompletableDeferred<Unit>()
@@ -1834,7 +1833,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun immediateLegacySyncCancelsPendingDebouncedLegacyBake() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -1882,7 +1881,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun legacyEnqueueCofMutationRunsAppearanceSyncStrictlyAfterMutationCompletes() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val events = CopyOnWriteArrayList<String>()
         val eventsSignal = TestSignal()
         val http = object : Http {
@@ -1935,7 +1934,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun requestLegacySyncIfNotSsaSkipsWhenSsaEnabledAndDispatchesWhenDisabled() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val ssaPosts = AtomicInteger(0)
         val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
         val http = object : Http {
@@ -1991,7 +1990,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun onRegionChangingAndDisconnectCancelInFlightBakeAndEmitIdle() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val states = CopyOnWriteArrayList<AppearanceSyncState>()
         val postStarted = CompletableDeferred<Unit>()
         val postCancelled = CompletableDeferred<Unit>()
@@ -2128,7 +2127,7 @@ class AppearanceBakeCoordinatorTest {
 
         for ((label, triggerOptimistic) in paths) {
             FakeSim().use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val scope = liveIoTestScope()
                 val http = object : Http {
                     override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
                     override suspend fun post(
@@ -2179,7 +2178,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun requestSyncRacingWithMutationCompletionNeverDropsDeferredBake() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val bakeCount = AtomicInteger(0)
         val bakeSignal = TestSignal()
         val http = object : Http {
@@ -2251,7 +2250,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun debouncedBakeJobRacingWithMutationCompletionNeverDropsDeferredBake() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val bakeCount = AtomicInteger(0)
         val bakeSignal = TestSignal()
         val http = object : Http {
@@ -2313,7 +2312,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun refreshCofForcesFreshFetchWhenAnotherCofFetchIsInFlight() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val invFetchCount = AtomicInteger(0)
             val bakeAttempts = AtomicInteger(0)
             val postedVersions = CopyOnWriteArrayList<Int>()
@@ -2463,7 +2462,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun capabilitiesPublishedBeforeSsaRegionConfigSignalsReadiness() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val httpFetchCount = AtomicInteger(0)
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
@@ -2555,7 +2554,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun completeTeleportRunsBeforeMovementDoneAndEarlyWearablesUpdateTriggersLegacySync() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
                 override suspend fun post(
@@ -2624,7 +2623,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun onCancelLegacyBakeInvokedOnAllBakeCancellationPaths() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val cancelCalls = AtomicInteger(0)
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
@@ -2701,7 +2700,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun requestLegacySyncIfNotSsaDefersBeforeConfigureRegionAndFlushesCoalescedOnNonSsa() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
         val cancelCalls = AtomicInteger(0)
         val http = object : Http {
@@ -2746,7 +2745,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun requestLegacySyncIfNotSsaDiscardedWhenConfigureRegionEnablesSsa() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
         val ssaPosts = AtomicInteger(0)
         val http = object : Http {
@@ -2794,7 +2793,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun asyncCentralBakeVersionZeroCancelsSsaAndFlushesDeferredLegacySync() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
         val ssaStarted = CompletableDeferred<Unit>()
         val ssaCancelled = CompletableDeferred<Unit>()
@@ -2864,7 +2863,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun nonSsaLoginWithEarlyWearablesUpdateCompletesLegacyBakeAndReachesSucceeded() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val releaseSeed = CompletableDeferred<Unit>()
             val seedRequested = CompletableDeferred<Unit>()
             val http = object : Http {
@@ -2958,7 +2957,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun ssaLoginWithEarlyWearablesUpdateStartsZeroLegacyBakesAndStaysIdle() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val releaseSeed = CompletableDeferred<Unit>()
             val seedRequested = CompletableDeferred<Unit>()
             val http = object : Http {
@@ -3027,7 +3026,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun seedlessLoginConfiguresNonSsaAndCompletesInitialLegacyBake() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
                 override suspend fun post(
@@ -3099,7 +3098,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun cancelledScheduleLegacyBakeResetsStateToIdleUnlessSuperseded() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
                 override suspend fun post(
@@ -3171,7 +3170,7 @@ class AppearanceBakeCoordinatorTest {
     fun teleportFromSsaToNonSsaCancelsSsaAndAllowsDestinationLegacyBake() = runBlocking {
         FakeSim().use { ssaSim ->
             FakeSim().use { legacySim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val scope = liveIoTestScope()
                 val ssaBakeStarted = CompletableDeferred<Unit>()
                 val ssaBakeCancelled = CompletableDeferred<Unit>()
                 val releaseDestSeed = CompletableDeferred<Unit>()
@@ -3290,7 +3289,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun refreshCofInventoryFetchExceptionLogsStructuredSsaBakeTelemetry(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // 1. resolveInitialCofVersion logs InventoryFetchException through onBakeEvent.
             val initialEvents = CopyOnWriteArrayList<String>()
@@ -3378,7 +3377,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun cancellingInFlightBackgroundSsaBakeViaRequestBakeAndAwaitEmitsNoStaleCallbacks(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val states = CopyOnWriteArrayList<AppearanceSyncState>()
             val firstBakeStarted = CompletableDeferred<Unit>()
@@ -3444,7 +3443,7 @@ class AppearanceBakeCoordinatorTest {
 
     @Test
     fun supersedingBackgroundSsaBakeEmitsNoIntermediateIdleFlash(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val states = CopyOnWriteArrayList<AppearanceSyncState>()
             val firstBakeStarted = CompletableDeferred<Unit>()
@@ -3515,7 +3514,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun uncontestedBackgroundSsaBakeEmitsLifecycleAndResetsToIdleWhenCancelledWithoutReplacement(): Unit = runBlocking {
         // 1. Uncontested success emits Baking -> Succeeded.
-        val successScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val successScope = liveIoTestScope()
         try {
             val states = CopyOnWriteArrayList<AppearanceSyncState>()
             val done = CompletableDeferred<Unit>()
@@ -3555,7 +3554,7 @@ class AppearanceBakeCoordinatorTest {
         }
 
         // 2. Uncontested failure emits Baking -> Failed.
-        val failScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val failScope = liveIoTestScope()
         try {
             val states = CopyOnWriteArrayList<AppearanceSyncState>()
             val done = CompletableDeferred<Unit>()
@@ -3595,7 +3594,7 @@ class AppearanceBakeCoordinatorTest {
         }
 
         // 3. Cancellation without replacement (scope cancelled) resets Baking -> Idle.
-        val cancelScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val cancelScope = liveIoTestScope()
         val cancelStates = CopyOnWriteArrayList<AppearanceSyncState>()
         val bakeStarted = CompletableDeferred<Unit>()
         val idleEmitted = CompletableDeferred<Unit>()
@@ -4353,7 +4352,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun saveAndSyncShapeFallsBackToLegacyBakeWhenLateSimulatorFeaturesReportsCentralBakeVersionZero() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val shapeItemId = UUID.fromString("44444444-0000-4000-8000-000000000001")
             val shapeAssetId = UUID.fromString("55555555-0000-4000-8000-000000000001")
             val bodyPartsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000013")

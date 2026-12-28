@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,6 +42,7 @@ import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -54,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import java.util.Locale
 
 @StringRes
@@ -220,77 +224,79 @@ private fun QuickPrefsEditPinnedRow(
             .fillMaxWidth()
             .testTag("quick_prefs_edit_pinned_row_${pinned.prefKey}"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedIconButton(
-                onClick = onMoveUp,
-                enabled = canMoveUp,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("quick_prefs_edit_pinned_up_${pinned.prefKey}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronUp,
-                    contentDescription = stringResource(R.string.world_quick_prefs_edit_move_up_cd, title),
-                    tint = if (canMoveUp) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
-                )
-            }
-            ThemedIconButton(
-                onClick = onMoveDown,
-                enabled = canMoveDown,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("quick_prefs_edit_pinned_down_${pinned.prefKey}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronDown,
-                    contentDescription = stringResource(R.string.world_quick_prefs_edit_move_down_cd, title),
-                    tint = if (canMoveDown) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedIconButton(
-                onClick = onRename,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("quick_prefs_edit_pinned_rename_${pinned.prefKey}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Edit,
-                    contentDescription = stringResource(R.string.world_quick_prefs_edit_rename_cd, title),
-                    tint = cs.onSurfaceVariant,
-                )
-            }
-            ThemedIconButton(
-                onClick = onRemove,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("quick_prefs_edit_pinned_remove_${pinned.prefKey}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.world_quick_prefs_edit_remove_cd, title),
-                    tint = cs.onSurfaceVariant,
-                )
-            }
-        }
+        val stateTokens = rememberThemedControlStateTokens()
+        AdaptiveContentActionRow(
+            content = {
+                ThemedIconButton(
+                    onClick = onMoveUp,
+                    enabled = canMoveUp,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("quick_prefs_edit_pinned_up_${pinned.prefKey}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronUp,
+                        contentDescription = stringResource(R.string.world_quick_prefs_edit_move_up_cd, title),
+                        tint = if (canMoveUp) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onMoveDown,
+                    enabled = canMoveDown,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("quick_prefs_edit_pinned_down_${pinned.prefKey}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                        contentDescription = stringResource(R.string.world_quick_prefs_edit_move_down_cd, title),
+                        tint = if (canMoveDown) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            actions = {
+                ThemedIconButton(
+                    onClick = onRename,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("quick_prefs_edit_pinned_rename_${pinned.prefKey}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Edit,
+                        contentDescription = stringResource(R.string.world_quick_prefs_edit_rename_cd, title),
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onRemove,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("quick_prefs_edit_pinned_remove_${pinned.prefKey}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.world_quick_prefs_edit_remove_cd, title),
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -318,6 +324,7 @@ private fun QuickPrefsEditSectionRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             ThemedIconButton(
                 onClick = onMoveUp,
                 enabled = canMoveUp,
@@ -327,7 +334,7 @@ private fun QuickPrefsEditSectionRow(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = stringResource(R.string.world_quick_prefs_edit_move_up_cd, title),
-                    tint = if (canMoveUp) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                    tint = if (canMoveUp) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             ThemedIconButton(
@@ -339,7 +346,7 @@ private fun QuickPrefsEditSectionRow(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = stringResource(R.string.world_quick_prefs_edit_move_down_cd, title),
-                    tint = if (canMoveDown) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                    tint = if (canMoveDown) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             Text(
@@ -739,7 +746,8 @@ internal fun QuickPrefsAddSettingSheet(
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("quick_prefs_catalog_pin_${entry.prefKey}"),
+                                    .testTag("quick_prefs_catalog_pin_${entry.prefKey}")
+                                    .semantics { selected = isPinned },
                             ) {
                                 Text(
                                     stringResource(

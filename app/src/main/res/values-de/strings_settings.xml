@@ -181,8 +181,14 @@
     <string name="debug_settings_error_invalid_translation_lang">Gib einen unterstützten Übersetzungssprachcode ein oder lass das Feld leer.</string>
     <string name="debug_settings_error_non_finite_float">NaN- und Infinity-Werte sind nicht zulässig.</string>
     <string name="debug_settings_error_type_mismatch">Der Wert stimmt nicht mit diesem Einstellungstyp überein.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d Schlüssel</string>
-    <string name="debug_settings_key_count">%1$d Schlüssel</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="one">%1$d / %2$d Schlüssel</item>
+        <item quantity="other">%1$d / %2$d Schlüssel</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="one">%1$d Schlüssel</item>
+        <item quantity="other">%1$d Schlüssel</item>
+    </plurals>
     <string name="debug_settings_modified_badge">Geändert</string>
     <string name="debug_settings_open_btn">Debug-Einstellungen</string>
     <string name="debug_settings_open_cd">Durchsuchbaren Debug-Einstellungs-Inspektor öffnen</string>
@@ -687,6 +693,7 @@
     <string name="settings_auto_replace_new_list">Neue Liste</string>
     <string name="settings_auto_replace_new_list_dialog_title">Neue Ersetzungsliste</string>
     <string name="settings_auto_replace_no_entries">Noch keine Einträge. Tippe auf Eintrag hinzufügen, um eine Ersetzung anzulegen.</string>
+    <string name="settings_auto_replace_no_entries_title">Keine Ersetzungseinträge</string>
     <string name="settings_auto_replace_no_lists">Keine Ersetzungslisten konfiguriert. Tippe auf Neue Liste oder Liste importieren.</string>
     <string name="settings_auto_replace_replacement_empty_error">Der Ersetzungstext darf nicht leer sein.</string>
     <string name="settings_auto_replace_replacement_label">Ersetzung</string>
@@ -2134,7 +2141,10 @@
     <string name="settings_nav_layout_hide_cd">%1$s ausblenden</string>
     <string name="settings_nav_layout_move_down_cd">%1$s nach unten verschieben</string>
     <string name="settings_nav_layout_move_up_cd">%1$s nach oben verschieben</string>
-    <string name="settings_nav_layout_panel_subtitle">%1$d von %2$d sichtbar · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="one">%1$d von %2$d sichtbar · %3$s</item>
+        <item quantity="other">%1$d von %2$d sichtbar · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">Navigationslayout</string>
     <string name="settings_nav_layout_preset_builder">Erbauer</string>
     <string name="settings_nav_layout_preset_custom">Benutzerdefiniert</string>
@@ -2234,6 +2244,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Aktualisiert die Pass-Mesh-Kollisionsvolumen lokal und synchronisiert VisualParams mit dem Netz</string>
     <string name="settings_outfits_appearance_loading_wearable">Tragbares Beladen…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">Noch keine Texturen im Inventar geladen. Öffnen Sie den Texturen-Ordner oder fügen Sie eine Textur UUID unten ein.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">Keine Texturen geladen</string>
     <string name="settings_outfits_appearance_no_modify_hint">Nicht veränderbares Objekt — „Als Kopie speichern“ verwenden</string>
     <string name="settings_outfits_appearance_outfits">Outfits</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Bauch-Wippen</string>
@@ -2291,6 +2302,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">Körperform konnte nicht gespeichert werden.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Klare Suche</string>
     <string name="settings_outfits_appearance_shape_search_empty">Keine Formschieber passen zu \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">Keine passenden Regler</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Suche %1$d Shape Slider…</item>
         <item quantity="other">Suchen Sie %1$d Shape Slider…</item>
@@ -2523,6 +2535,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Ersatztextur auswählen</string>
     <string name="settings_parcel_admin_media_width">Breite (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Noch keine Objekte auf dieser Parzelle gemeldet.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">Keine Parzellenobjekte</string>
     <string name="settings_parcel_admin_not_authorized">Sie haben keine Berechtigung, dieses Paket zu bearbeiten.</string>
     <string name="settings_parcel_admin_object_owners_title">Objekteigentümer</string>
     <string name="settings_parcel_admin_objects_section_title">Parzellenobjekte &amp; automatische Rückgabe</string>

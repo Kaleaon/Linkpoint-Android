@@ -62,11 +62,15 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
     }
 
     private fun reflectBalanceReplySequenceFlow(app: TestLinkpointApp): MutableStateFlow<Long> {
-        val field = app.host.session.javaClass.getDeclaredField("_balanceReplySequence").apply {
+        val socialField = app.host.session.javaClass.getDeclaredField("socialState").apply {
+            isAccessible = true
+        }
+        val socialState = checkNotNull(socialField.get(app.host.session))
+        val field = socialState.javaClass.getDeclaredField("_balanceReplySequence").apply {
             isAccessible = true
         }
         @Suppress("UNCHECKED_CAST")
-        return field.get(app.host.session) as MutableStateFlow<Long>
+        return field.get(socialState) as MutableStateFlow<Long>
     }
 
     @Test

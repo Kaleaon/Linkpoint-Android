@@ -66,9 +66,12 @@ class ViewerHostTeardownAndCacheClearTest {
     }
 
     private fun landmarkCache(host: ViewerHost): Any {
-        val field = host.session.javaClass.getDeclaredField("landmarkAssetCache")
-        field.isAccessible = true
-        return checkNotNull(field.get(host.session))
+        val delegateField = host.session.javaClass.getDeclaredField("inventoryState")
+            .apply { isAccessible = true }
+        val delegate = checkNotNull(delegateField.get(host.session))
+        val field = delegate.javaClass.getDeclaredField("landmarkAssetCache")
+            .apply { isAccessible = true }
+        return checkNotNull(field.get(delegate))
     }
 
     private fun putLandmarkCacheEntry(cache: Any, assetId: UUID, entry: ParsedLandmarkAsset) {
@@ -145,9 +148,13 @@ class ViewerHostTeardownAndCacheClearTest {
         val notice = DisconnectNotice(reason = "Simulator stopped responding", regionName = "Sandbox")
         host.lastDisconnectNotice.value = notice
 
-        val method = ViewerHost::class.java.getDeclaredMethod("clearSessionTransientState", Boolean::class.javaPrimitiveType)
+        val method = ViewerHost::class.java.getDeclaredMethod(
+            "clearSessionTransientState",
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+        )
         method.isAccessible = true
-        val _ = method.invoke(host, false)
+        val _ = method.invoke(host, false, false)
 
         assertAllSixTransientUiFlowsCleared(host)
         assertEquals(notice, host.lastDisconnectNotice.value)
@@ -185,9 +192,17 @@ class ViewerHostTeardownAndCacheClearTest {
         )
         assertNotNull(getLandmarkCacheEntry(cache, assetId))
 
-        val method = ViewerHost::class.java.getDeclaredMethod("clearInMemoryAssetCaches", Boolean::class.javaPrimitiveType)
-        method.isAccessible = true
-        val _ = method.invoke(host, false)
+        // clearInMemoryAssetCaches is an internal ViewerHost extension: it
+        // compiles to a static method with a mangled name on the file class.
+        val method = Class.forName(
+            "app.linkpoint.viewer.ViewerHostCacheTopologyExtensionsKt",
+        ).declaredMethods.first {
+            it.name.startsWith("clearInMemoryAssetCaches") &&
+                it.parameterTypes.contentEquals(
+                    arrayOf(ViewerHost::class.java, Boolean::class.javaPrimitiveType),
+                )
+        }.apply { isAccessible = true }
+        val _ = method.invoke(null, host, false)
 
         assertNull(getLandmarkCacheEntry(cache, assetId))
     }
@@ -274,9 +289,10 @@ class ViewerHostTeardownAndCacheClearTest {
         val clearMethod = ViewerHost::class.java.getDeclaredMethod(
             "clearSessionTransientState",
             Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
         )
         clearMethod.isAccessible = true
-        val _ = clearMethod.invoke(host, false)
+        val _ = clearMethod.invoke(host, false, false)
         assertVoiceLiveCaptionsClearedPreservingEnabled(host)
 
         seedVoiceLiveCaptions(host)
@@ -816,9 +832,10 @@ class ViewerHostTeardownAndCacheClearTest {
         val clearMethod = ViewerHost::class.java.getDeclaredMethod(
             "clearSessionTransientState",
             Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
         )
         clearMethod.isAccessible = true
-        val _ = clearMethod.invoke(host, false)
+        val _ = clearMethod.invoke(host, false, false)
         assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilterStore.state.value)
         assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilter.value)
     }

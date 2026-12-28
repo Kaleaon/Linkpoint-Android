@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,7 +39,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +71,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -226,9 +228,9 @@ internal fun DebugSettingsScreen(
                             modifier = Modifier.weight(1f),
                         )
                         val countLabel = if (filteredEntries.size == allEntries.size) {
-                            stringResource(R.string.debug_settings_key_count, allEntries.size)
+                            pluralStringResource(R.plurals.debug_settings_key_count, allEntries.size, allEntries.size)
                         } else {
-                            stringResource(R.string.debug_settings_filtered_count, filteredEntries.size, allEntries.size)
+                            pluralStringResource(R.plurals.debug_settings_filtered_count, allEntries.size, filteredEntries.size, allEntries.size)
                         }
                         Text(
                             text = countLabel,
@@ -284,10 +286,8 @@ internal fun DebugSettingsScreen(
                     )
 
                     val categoryChipsStrip: @Composable (Modifier) -> Unit = { stripModifier ->
-                        Row(
-                            modifier = stripModifier
-                                .horizontalScroll(rememberScrollState())
-                                .testTag("debug_settings_category_strip"),
+                        LinkpointHorizontalScrollStrip(
+                            modifier = stripModifier.testTag("debug_settings_category_strip"),
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -309,6 +309,7 @@ internal fun DebugSettingsScreen(
                                     Text(
                                         text = stringResource(R.string.debug_settings_category_all),
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 modifier = Modifier.testTag("debug_settings_cat_all"),
@@ -333,6 +334,7 @@ internal fun DebugSettingsScreen(
                                         Text(
                                             text = categoryLabels[category] ?: category.wireKey,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     modifier = Modifier.testTag("debug_settings_cat_${category.wireKey}"),
@@ -347,8 +349,9 @@ internal fun DebugSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                         ) {
+                            val changedOnlyLabel = stringResource(R.string.debug_settings_changed_only)
                             Text(
-                                text = stringResource(R.string.debug_settings_changed_only),
+                                text = changedOnlyLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -358,7 +361,9 @@ internal fun DebugSettingsScreen(
                             ThemedSwitch(
                                 checked = changedOnly,
                                 onCheckedChange = { changedOnly = it },
-                                modifier = Modifier.testTag("debug_settings_changed_only_switch"),
+                                modifier = Modifier
+                                    .testTag("debug_settings_changed_only_switch")
+                                    .semantics { contentDescription = changedOnlyLabel },
                             )
                         }
                     }

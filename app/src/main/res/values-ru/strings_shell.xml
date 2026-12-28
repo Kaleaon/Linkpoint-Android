@@ -245,6 +245,7 @@
         <item quantity="other">%1$s друзей</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">Нет доступных друзей</string>
+    <string name="event_ready_kit_friends_empty_title">Нет друзей для приглашения</string>
     <string name="event_ready_kit_friends_label">Пригласить друзей</string>
     <string name="event_ready_kit_friends_picker_subtitle">Выбрано %1$s / %2$s</string>
     <string name="event_ready_kit_friends_picker_title">Выберите друзей для приглашения</string>
@@ -1743,6 +1744,7 @@
     <string name="shell_help_live_grid_status_title">Статус грида в реальном времени</string>
     <string name="shell_help_no_region">Нет региона</string>
     <string name="shell_help_no_support_links">Этот грид не публикует внешние ссылки поддержки.</string>
+    <string name="shell_help_no_support_links_title">Нет ссылок поддержки</string>
     <string name="shell_help_open_diagnostics">Открыть диагностику и отчёты об ошибках</string>
     <string name="shell_help_support_links_title">Ссылки поддержки и грида</string>
     <string name="shell_help_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
@@ -2345,7 +2347,6 @@
     <string name="split_detail_object_sit_failed">Не удалось сесть на «%1$s»</string>
     <string name="split_detail_object_take_failed">Не удалось забрать «%1$s»</string>
     <string name="split_detail_object_take_requested_notice">Отправлен запрос на перенос «%1$s» в инвентарь</string>
-    <string name="split_detail_object_taken_notice">«%1$s» взято в инвентарь</string>
     <string name="split_detail_object_task_inventory_empty">В этом объекте нет содержимого.</string>
     <string name="split_detail_object_task_inventory_loading">Загрузка содержимого объекта…</string>
     <string name="split_detail_object_task_inventory_refresh">Обновить</string>

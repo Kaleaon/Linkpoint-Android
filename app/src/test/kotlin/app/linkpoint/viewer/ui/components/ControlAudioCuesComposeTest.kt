@@ -238,7 +238,7 @@ class ControlAudioCuesComposeTest {
 
         // Collapsing emits only DRAWER_CLOSE (no duplicate BUTTON_TAP from ToolPanelCloseButton).
         captured.clear()
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("split_cockpit_collapse").performClick()
         composeRule.waitForIdle()
         assertTrue(collapsed)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
@@ -276,7 +276,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
         // Closing via ToolPanelCloseButton emits only DRAWER_CLOSE (no BUTTON_TAP).
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("test_sheet_close").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(showSheet)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -319,7 +319,7 @@ class ControlAudioCuesComposeTest {
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("test_dialog_close").performClick()
         composeRule.waitForIdle()
         assertFalse(showDialog)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -391,7 +391,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
         // Closing via ToolPanelCloseButton emits only DRAWER_CLOSE (no BUTTON_TAP).
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("modal_panel_close").performClick()
         composeRule.waitForIdle()
         assertFalse(showDialog)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -574,7 +574,7 @@ class ControlAudioCuesComposeTest {
         showPlaces = true
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("places_drawer_close").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
 
@@ -701,7 +701,7 @@ class ControlAudioCuesComposeTest {
         val _ = composeRule.onNodeWithTag("sim_cam_chip").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("sim_cam_close").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
     }
@@ -811,7 +811,7 @@ class ControlAudioCuesComposeTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("standalone_panel_close").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
@@ -954,7 +954,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
         // Closing via embedded panel close button emits DRAWER_CLOSE once (no duplicate and no BUTTON_TAP).
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("sim_modal_tool_close").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(sheetOpen)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
