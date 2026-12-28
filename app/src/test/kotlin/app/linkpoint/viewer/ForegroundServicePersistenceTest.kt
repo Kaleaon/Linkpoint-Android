@@ -718,6 +718,112 @@ class ForegroundServicePersistenceTest {
     }
 
     @Test
+    fun acquireHandshakeWakeLockReturnsStatusAndFailedOverlappingCallerDoesNotDropActiveLock() = runBlocking {
+        // Null factory returns false and leaves active reasons empty.
+        val nullFactoryManager = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = { null },
+        )
+        assertFalse(nullFactoryManager.acquireHandshakeWakeLock("login_handshake"))
+        assertTrue(nullFactoryManager.activeWakeLockReasons.isEmpty())
+
+        class FakeWakeLock : WakeLockHandle {
+            override var isHeld: Boolean = false
+            var failAcquire: Boolean = false
+            var acquireCalls = 0
+            var releaseCalls = 0
+            override fun acquire(timeoutMs: Long) {
+                acquireCalls++
+                if (failAcquire) throw IllegalStateException("wake lock acquire failed")
+                isHeld = true
+            }
+
+            override fun release() {
+                releaseCalls++
+                isHeld = false
+            }
+        }
+
+        val fakeWake = FakeWakeLock()
+        var nowMs = 1_000L
+        val manager = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = { fakeWake },
+            clockMs = { nowMs },
+        )
+
+        // Throwing acquire while !isHeld returns false.
+        fakeWake.failAcquire = true
+        assertFalse(manager.acquireHandshakeWakeLock("login_handshake"))
+        assertTrue(manager.activeWakeLockReasons.isEmpty())
+
+        // Caller A acquires "network_handover" successfully.
+        fakeWake.failAcquire = false
+        assertTrue(manager.acquireHandshakeWakeLock("network_handover", timeoutMs = 30_000L))
+        assertTrue(manager.isWakeLockHeld)
+        assertEquals(setOf("network_handover"), manager.activeWakeLockReasons)
+
+        // Simulate native lock expiry followed by a failing overlapping withWakeLock caller B
+        // on the same reason: B fails to acquire, so B's finally must NOT drop A's reference.
+        fakeWake.isHeld = false
+        fakeWake.failAcquire = true
+        var innerRan = false
+        manager.withWakeLock("network_handover", timeoutMs = 30_000L) {
+            innerRan = true
+        }
+        assertTrue(innerRan)
+        assertEquals(setOf("network_handover"), manager.activeWakeLockReasons)
+        assertEquals(0, fakeWake.releaseCalls)
+
+        // A releasing its own reference now clears the reason cleanly.
+        manager.releaseHandshakeWakeLock("network_handover")
+        assertTrue(manager.activeWakeLockReasons.isEmpty())
+
+        // Overlapping login_handshake pattern (matching ViewerHost): caller 1 acquires,
+        // native lock expires and caller 2's acquire fails -> caller 2 skips release and
+        // preserves caller 1's tracked reference.
+        fakeWake.failAcquire = false
+        val caller1Held = manager.acquireHandshakeWakeLock("login_handshake", timeoutMs = 30_000L)
+        assertTrue(caller1Held)
+        fakeWake.isHeld = false
+        fakeWake.failAcquire = true
+        val caller2Held = manager.acquireHandshakeWakeLock("login_handshake", timeoutMs = 30_000L)
+        assertFalse(caller2Held)
+        if (caller2Held) {
+            manager.releaseHandshakeWakeLock("login_handshake")
+        }
+        assertEquals(setOf("login_handshake"), manager.activeWakeLockReasons)
+        if (caller1Held) {
+            manager.releaseHandshakeWakeLock("login_handshake")
+        }
+        assertTrue(manager.activeWakeLockReasons.isEmpty())
+
+        // Edge case: when handle.isHeld is already true and extending the deadline throws,
+        // acquireHandshakeWakeLock still returns true and increments the ref-count so the
+        // overlapping caller releases only its own reference without dropping the first caller's lock.
+        fakeWake.failAcquire = false
+        nowMs = 10_000L
+        assertTrue(manager.acquireHandshakeWakeLock("login_handshake", timeoutMs = 10_000L))
+        assertTrue(manager.isWakeLockHeld)
+        fakeWake.failAcquire = true
+        nowMs = 15_000L
+        manager.withWakeLock("login_handshake", timeoutMs = 60_000L) {
+            assertTrue(manager.isWakeLockHeld)
+            assertEquals(setOf("login_handshake"), manager.activeWakeLockReasons)
+        }
+        // First caller's reference and underlying wake lock must still be held.
+        assertTrue(manager.isWakeLockHeld)
+        assertEquals(setOf("login_handshake"), manager.activeWakeLockReasons)
+        assertEquals(0, fakeWake.releaseCalls)
+
+        // First caller releases -> underlying wake lock is now released once.
+        manager.releaseHandshakeWakeLock("login_handshake")
+        assertFalse(manager.isWakeLockHeld)
+        assertTrue(manager.activeWakeLockReasons.isEmpty())
+        assertEquals(1, fakeWake.releaseCalls)
+    }
+
+    @Test
     fun connectivityObserverRegistersAndUnregistersIdempotentlyAndSignalsHandovers() {
         var registerCount = 0
         var unregisterCount = 0

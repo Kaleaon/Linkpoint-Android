@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -103,7 +106,16 @@ class InlineTranscriptSearchComposeRobolectricTest {
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
 
         composeRule.setContent {
-            ChatScreen(host)
+            Column(Modifier.fillMaxSize()) {
+                SubViewBarHost(
+                    host = host,
+                    screenKey = ScreenSubViewRegistry.SCREEN_CHAT,
+                    bookMaxWidthDp = 600.dp,
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    ChatScreen(host)
+                }
+            }
         }
 
         val searchBtn = composeRule.onNodeWithTag("local_chat_search_button")
@@ -403,7 +415,16 @@ class InlineTranscriptSearchComposeRobolectricTest {
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
 
         composeRule.setContent {
-            ChatScreen(host)
+            Column(Modifier.fillMaxSize()) {
+                SubViewBarHost(
+                    host = host,
+                    screenKey = ScreenSubViewRegistry.SCREEN_CHAT,
+                    bookMaxWidthDp = 600.dp,
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    ChatScreen(host)
+                }
+            }
         }
 
         val _ = composeRule.onNodeWithTag("local_chat_search_button").performClick()
@@ -438,7 +459,16 @@ class InlineTranscriptSearchComposeRobolectricTest {
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
 
         composeRule.setContent {
-            ChatScreen(host)
+            Column(Modifier.fillMaxSize()) {
+                SubViewBarHost(
+                    host = host,
+                    screenKey = ScreenSubViewRegistry.SCREEN_CHAT,
+                    bookMaxWidthDp = 600.dp,
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    ChatScreen(host)
+                }
+            }
         }
 
         val collapsedNode = composeRule.onNodeWithTag("local_chat_search_button").fetchSemanticsNode()

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -324,9 +324,13 @@ internal fun TranslationTargetLanguageSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 360.dp)
-                .selectableGroup(),
+                .adaptiveSheetListHeight(
+                    columnScope = this,
+                    phoneMaxHeight = 360.dp,
+                    useWeightOnBottomSheet = true,
+                )
+                .selectableGroup()
+                .testTag("translation_language_picker_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (showFollowAppOption) {
@@ -447,8 +451,12 @@ internal fun OfflineLanguagePacksSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 380.dp),
+                .adaptiveSheetListHeight(
+                    columnScope = this,
+                    phoneMaxHeight = 380.dp,
+                    useWeightOnBottomSheet = true,
+                )
+                .testTag("offline_language_packs_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             items(orderedLanguages, key = { it.code }) { lang ->
@@ -458,86 +466,87 @@ internal fun OfflineLanguagePacksSheet(
                 val failureMessage = (state as? LanguagePackDownloadState.Failed)?.message
 
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
+                    AdaptiveContentActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${lang.localizedDisplayName(activeLocale)} (${lang.code.uppercase(activeLocale)})",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isDownloaded) FontWeight.SemiBold else FontWeight.Normal,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val statusText = when {
-                                isDownloading -> stringResource(R.string.settings_chat_translation_pack_downloading)
-                                failureMessage != null -> failureMessage
-                                isDownloaded -> stringResource(R.string.settings_chat_translation_pack_downloaded)
-                                else -> stringResource(R.string.settings_chat_translation_pack_size_hint)
-                            }
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (failureMessage != null) cs.error else cs.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        when {
-                            isDownloading -> {
-                                LinkpointLoadingState(
-                                    layout = LinkpointLoadingLayout.Inline,
-                                    size = 20.dp,
-                                    contentDescription = stringResource(
-                                        R.string.settings_chat_translation_pack_downloading,
-                                    ),
-                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
-                                    modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),
+                        content = {
+                            Column {
+                                Text(
+                                    text = "${lang.localizedDisplayName(activeLocale)} (${lang.code.uppercase(activeLocale)})",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isDownloaded) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val statusText = when {
+                                    isDownloading -> stringResource(R.string.settings_chat_translation_pack_downloading)
+                                    failureMessage != null -> failureMessage
+                                    isDownloaded -> stringResource(R.string.settings_chat_translation_pack_downloaded)
+                                    else -> stringResource(R.string.settings_chat_translation_pack_size_hint)
+                                }
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (failureMessage != null) cs.error else cs.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-
-                            isDownloaded -> {
-                                ThemedButton(
-                                    onClick = { onDelete(lang.code) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_pack_delete_${lang.code}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Trash,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
+                        },
+                        actions = {
+                            when {
+                                isDownloading -> {
+                                    LinkpointLoadingState(
+                                        layout = LinkpointLoadingLayout.Inline,
+                                        size = 20.dp,
+                                        contentDescription = stringResource(
+                                            R.string.settings_chat_translation_pack_downloading,
+                                        ),
+                                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
+                                        modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),
                                     )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.settings_chat_translation_pack_delete))
+                                }
+
+                                isDownloaded -> {
+                                    ThemedButton(
+                                        onClick = { onDelete(lang.code) },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("offline_pack_delete_${lang.code}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.Trash,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(R.string.settings_chat_translation_pack_delete))
+                                    }
+                                }
+
+                                else -> {
+                                    ThemedButton(
+                                        onClick = { onDownload(lang.code) },
+                                        variant = ThemedButtonVariant.TONAL,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("offline_pack_download_${lang.code}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.Download,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(R.string.settings_chat_translation_pack_download))
+                                    }
                                 }
                             }
-
-                            else -> {
-                                ThemedButton(
-                                    onClick = { onDownload(lang.code) },
-                                    variant = ThemedButtonVariant.TONAL,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_pack_download_${lang.code}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Download,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.settings_chat_translation_pack_download))
-                                }
-                            }
-                        }
-                    }
+                        },
+                    )
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
             }
