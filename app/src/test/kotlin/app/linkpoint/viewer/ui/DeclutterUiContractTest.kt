@@ -171,5 +171,17 @@ class DeclutterUiContractTest {
             more.contains("R.string.more_section_system_and_account") && shellStrings.contains("System and Account"),
         )
         assertTrue("More tab must keep per-item test tags", more.contains("more_item_\${"))
+        assertTrue(
+            "World and Assets section must default to expanded",
+            defaultMoreSectionExpanded(MoreSection.WORLD_AND_ASSETS),
+        )
+        assertTrue(
+            "Social and Grid section must default to expanded",
+            defaultMoreSectionExpanded(MoreSection.SOCIAL_AND_GRID),
+        )
+        assertFalse(
+            "System and Account section must default to collapsed",
+            defaultMoreSectionExpanded(MoreSection.SYSTEM_AND_ACCOUNT),
+        )
     }
 }

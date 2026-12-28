@@ -1,5 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_canvas_cd">交互式 2D 化身身体区域图</string>
+    <string name="alpha_body_map_channel_eyes">眼部透明</string>
+    <string name="alpha_body_map_channel_hair">头发透明</string>
+    <string name="alpha_body_map_channel_head">头部透明</string>
+    <string name="alpha_body_map_channel_lower">下身透明</string>
+    <string name="alpha_body_map_channel_upper">上身透明</string>
+    <string name="alpha_body_map_close_cd">关闭透明遮罩身体图</string>
+    <string name="alpha_body_map_confirm_title">保存并穿戴透明遮罩</string>
+    <string name="alpha_body_map_confirm_upload_action">上传并穿戴</string>
+    <string name="alpha_body_map_default_name">自定义透明遮罩</string>
+    <string name="alpha_body_map_disconnected_hint">请先连接到网格再上传并穿戴透明遮罩。</string>
+    <string name="alpha_body_map_mirror_lr">左右对称</string>
+    <string name="alpha_body_map_no_channels">未隐藏区域</string>
+    <string name="alpha_body_map_preset_clear_all">全部清除</string>
+    <string name="alpha_body_map_preset_hide_arms">隐藏手臂</string>
+    <string name="alpha_body_map_preset_hide_feet">隐藏脚部</string>
+    <string name="alpha_body_map_preset_hide_legs">隐藏腿部</string>
+    <string name="alpha_body_map_preset_hide_torso">隐藏躯干</string>
+    <string name="alpha_body_map_preview_active">已在化身启用实时预览</string>
+    <string name="alpha_body_map_preview_idle">点击身体区域以预览透明遮罩</string>
+    <string name="alpha_body_map_preview_updating">正在更新实时预览…</string>
+    <string name="alpha_body_map_redo_cd">重做</string>
+    <string name="alpha_body_map_reset">重置</string>
+    <string name="alpha_body_map_save_mode_new_copy">另存为新透明层并穿戴</string>
+    <string name="alpha_body_map_save_mode_overwrite">覆盖当前穿戴的透明层（%1$s）</string>
+    <plurals name="alpha_body_map_save_wear_channels">
+        <item quantity="other">保存并穿戴透明层（%1$d 个通道）</item>
+    </plurals>
+    <string name="alpha_body_map_save_wear_empty">保存并穿戴透明层</string>
+    <string name="alpha_body_map_saved_status">已保存并穿戴“%1$s”</string>
+    <string name="alpha_body_map_title">透明遮罩身体图</string>
+    <string name="alpha_body_map_undo_cd">撤销</string>
+    <string name="alpha_body_map_upload_channels_label">待上传通道：%1$s</string>
+    <string name="alpha_body_map_upload_cost_loading">正在查询上传费用…</string>
+    <string name="alpha_body_map_upload_cost_summary">上传费用：L$%1$d（%2$s）</string>
+    <string name="alpha_body_map_uploading_status">正在上传透明遮罩…</string>
+    <string name="alpha_body_map_view_back">背面</string>
+    <string name="alpha_body_map_view_front">正面</string>
+    <string name="alpha_body_map_wearable_name_label">透明穿戴物名称</string>
     <string name="automation_add_step_button">添加到例程</string>
     <string name="automation_add_step_section_title">添加步骤</string>
     <string name="automation_back_cd">返回</string>
@@ -206,6 +245,7 @@
     <string name="block_keypad_hide_onscreen_pad">隐藏屏幕键盘</string>
     <string name="block_keypad_next_axis">下一坐标轴</string>
     <string name="block_keypad_show_onscreen_pad">显示屏幕键盘</string>
+    <string name="bom_layer_alpha_body_map">透明遮罩身体图</string>
     <string name="bom_layer_channel_clear_local_preview">清除预览</string>
     <string name="bom_layer_channel_local_preview_active">本地预览已启用（L$0，仅客户端）</string>
     <string name="bom_layer_sketch_bom">绘制 BoM</string>
@@ -2345,10 +2385,10 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">修复可修改项的权限？</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="other">已更新 %2$s 中 %1$d 个项目的下一所有者权限</item>
+        <item quantity="other">已请求更新 %2$s 中 %1$d 个项目的下一所有者权限；请在刷新内容后核实。</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">修复</string>
-    <string name="world_build_studio_preflight_fix_item_status">已更新 %1$s 的下一所有者权限</string>
+    <string name="world_build_studio_preflight_fix_item_status">已请求更新 %1$s 的下一所有者权限；请在刷新内容后核实。</string>
     <string name="world_build_studio_preflight_item_leak_tag">复制+转让泄漏</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">与预设不符</string>
     <string name="world_build_studio_preflight_item_read_only_tag">只读</string>

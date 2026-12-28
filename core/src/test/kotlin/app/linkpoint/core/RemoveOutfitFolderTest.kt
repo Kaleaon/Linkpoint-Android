@@ -775,4 +775,79 @@ class RemoveOutfitFolderTest {
             }
         }
     }
+
+    @Test
+    fun removeOutfitFolderEnforcesUnsharedUnwearLockForWornAndCofOnlyWearables(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val sessionId = UUID.randomUUID()
+                val wornUnsharedShirtId = UUID.randomUUID()
+                val cofOnlyUnsharedPantsId = UUID.randomUUID()
+                val wornShirtLinkId = UUID.randomUUID()
+                val cofOnlyPantsLinkId = UUID.randomUUID()
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        outfitFolderId to listOf(
+                            testItem(id = wornUnsharedShirtId, name = "Unshared Shirt", assetType = 5, flags = WearableType.SHIRT.code),
+                            testItem(id = cofOnlyUnsharedPantsId, name = "Unshared COF Pants", assetType = 5, flags = WearableType.PANTS.code),
+                        ),
+                        cofId to listOf(
+                            testItem(id = wornShirtLinkId, parentId = cofId, name = "Unshared Shirt", assetType = ViewerSession.AT_LINK, assetId = wornUnsharedShirtId, flags = WearableType.SHIRT.code),
+                            testItem(id = cofOnlyPantsLinkId, parentId = cofId, name = "Unshared COF Pants", assetType = ViewerSession.AT_LINK, assetId = cofOnlyUnsharedPantsId, flags = WearableType.PANTS.code),
+                        ),
+                    ),
+                )
+                val session = createTestViewerSession(
+                    http = http,
+                    scope = scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(testLogin(sim, sessionId = sessionId))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        buildAgentWearablesUpdate(
+                            agentId = sim.agent,
+                            sessionId = sessionId,
+                            wearables = listOf(Triple(wornUnsharedShirtId, UUID.randomUUID(), WearableType.SHIRT.code)),
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "worn shirt") {
+                    it[WearableType.SHIRT]?.isNotEmpty() == true
+                }
+
+                session.setRlvaEnabled(true)
+                val controllerId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@unsharedunwear=n")
+
+                val wearingBefore = sim.packets.count { it.first == Msg.AgentIsNowWearing }
+                val deletesBefore = calls.count { it.method == "DELETE" }
+
+                val blockedRes = session.removeOutfitFolderResult(outfitFolderId)
+                assertTrue("Expected BlockedByRlva under @unsharedunwear=n, got $blockedRes", blockedRes is OutfitActionResult.BlockedByRlva)
+                assertEquals(wearingBefore, sim.packets.count { it.first == Msg.AgentIsNowWearing })
+                assertEquals(deletesBefore, calls.count { it.method == "DELETE" })
+                assertEquals(listOf(wornUnsharedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+                assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == wornShirtLinkId })
+                assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == cofOnlyPantsLinkId })
+
+                // Releasing @unsharedunwear=n allows removing both the worn shirt and the COF-only pants.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@unsharedunwear=y")
+                val allowedRes = session.removeOutfitFolderResult(outfitFolderId)
+                assertTrue("Expected Success after releasing @unsharedunwear=n, got $allowedRes", allowedRes is OutfitActionResult.Success)
+                assertEquals(2, (allowedRes as OutfitActionResult.Success).itemCount)
+                assertNull(session.wornWearables.value[WearableType.SHIRT])
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }
