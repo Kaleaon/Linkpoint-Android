@@ -966,6 +966,30 @@ class RlvaEngine(
     fun canShowNames(): Boolean = !isRestricted("shownames")
     fun canShowNametags(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
     fun canShowLocation(): Boolean = !isRestricted("showloc")
+
+    /**
+     * True if in-world object `llSetText` hovertext may be displayed.
+     * Blocked while `@showhovertext=n`, `@showhovertextall=n`, or `@showhovertextworld=n` is active.
+     * Allocation-free fast path for per-frame render checks.
+     */
+    fun canShowHoverTextWorld(): Boolean {
+        if (!enabled || store.isRestrictionsEmpty()) return true
+        return !store.hasRestrictionKey("showhovertextworld") &&
+            !store.hasRestrictionKey("showhovertextall") &&
+            !store.hasRestrictionKey("showhovertext")
+    }
+
+    /**
+     * True if worn HUD `llSetText` hovertext may be displayed.
+     * Blocked while `@showhovertext=n`, `@showhovertextall=n`, or `@showhovertexthud=n` is active.
+     * Allocation-free fast path for per-frame render checks.
+     */
+    fun canShowHoverTextHud(): Boolean {
+        if (!enabled || store.isRestrictionsEmpty()) return true
+        return !store.hasRestrictionKey("showhovertexthud") &&
+            !store.hasRestrictionKey("showhovertextall") &&
+            !store.hasRestrictionKey("showhovertext")
+    }
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
     fun canRez(): Boolean = !isRestricted("rez")
@@ -1767,6 +1791,12 @@ class RlvaEngine(
             "setsphere_tint",
             "setsphere_mode",
             -> RlvaCommandCategory.CAMERA_AND_VISION
+
+            "showhovertext",
+            "showhovertextall",
+            "showhovertexthud",
+            "showhovertextworld",
+            -> RlvaCommandCategory.WORLD_AND_ENVIRONMENT
 
             else -> RlvaCommandCategory.WORLD_AND_ENVIRONMENT
         }

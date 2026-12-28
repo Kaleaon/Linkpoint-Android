@@ -230,6 +230,16 @@ interface WorldRenderEngine :
         get() = emptySet()
         set(_) {}
     var showHoverTextLabels: Boolean
+    var showWorldHoverTextLabels: Boolean
+        get() = showHoverTextLabels
+        set(value) {
+            showHoverTextLabels = value
+        }
+    var showHudHoverTextLabels: Boolean
+        get() = showHoverTextLabels
+        set(value) {
+            showHoverTextLabels = value
+        }
     var showAvatarNameplateLabels: Boolean
     var allowAvatarNameplateLabels: Boolean
     var avatarNameplateConfig: app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig

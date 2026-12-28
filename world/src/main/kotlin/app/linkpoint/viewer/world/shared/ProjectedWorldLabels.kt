@@ -105,6 +105,7 @@ data class ProjectedWorldLabel(
     val groupTitle: String? = null,
     val nameplateAccentKind: NameplateAccentKind = NameplateAccentKind.NONE,
     val nameplateAccentColorArgb: Int? = null,
+    val isHud: Boolean = false,
 )
 
 /**

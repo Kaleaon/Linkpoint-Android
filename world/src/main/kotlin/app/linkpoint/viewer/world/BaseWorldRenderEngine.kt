@@ -229,6 +229,18 @@ abstract class BaseWorldRenderEngine internal constructor(
             projectedLabels.showHoverTextLabels = value
         }
 
+    override var showWorldHoverTextLabels: Boolean
+        get() = projectedLabels.showWorldHoverTextLabels
+        set(value) {
+            projectedLabels.showWorldHoverTextLabels = value
+        }
+
+    override var showHudHoverTextLabels: Boolean
+        get() = projectedLabels.showHudHoverTextLabels
+        set(value) {
+            projectedLabels.showHudHoverTextLabels = value
+        }
+
     override var showAvatarNameplateLabels: Boolean
         get() = projectedLabels.showAvatarNameplateLabels
         set(value) {

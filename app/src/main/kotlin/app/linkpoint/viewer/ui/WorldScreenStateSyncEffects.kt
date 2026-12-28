@@ -586,15 +586,48 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
     val voiceParticipants by host.session.voice.participants.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-    val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
-    LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowLocation()
+    }
+    val rlvaAllowsWorldHoverText = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowHoverTextWorld()
+    }
+    val rlvaAllowsHudHoverText = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowHoverTextHud()
+    }
+    val effectiveShowHoverTextWorld = privacyShield.effectiveShowHoverTextWorld(
+        savedShowHoverText = showHoverText,
+        rlvaAllowsWorldHoverText = rlvaAllowsWorldHoverText,
+    )
+    val effectiveShowHoverTextHud = privacyShield.effectiveShowHoverTextHud(
+        savedShowHoverText = showHoverText,
+        rlvaAllowsHudHoverText = rlvaAllowsHudHoverText,
+    )
+    val effectiveShowSpatialPins = privacyShield.effectiveShowSpatialPins(
+        rlvaAllowsLocation = rlvaAllowsLocation,
+    )
+    LaunchedEffect(renderer, effectiveShowHoverTextWorld) {
+        renderer.showWorldHoverTextLabels = effectiveShowHoverTextWorld
+    }
+    LaunchedEffect(renderer, effectiveShowHoverTextHud) {
+        renderer.showHudHoverTextLabels = effectiveShowHoverTextHud
+    }
     val spatialPinRevision by host.spatialPinStore.revision.collectAsStateWithLifecycle()
     val activeRegion by host.session.region.collectAsStateWithLifecycle()
     val activeRegionName = activeRegion?.name?.trim().orEmpty()
     val activePinAccountScope = host.activeSpatialPinAccountScope()
     val activePinGridKey = host.activeSpatialPinGridKey()
-    LaunchedEffect(renderer, activePinAccountScope, activePinGridKey, activeRegionName, spatialPinRevision) {
-        val pins = if (activeRegionName.isEmpty()) {
+    LaunchedEffect(
+        renderer,
+        activePinAccountScope,
+        activePinGridKey,
+        activeRegionName,
+        spatialPinRevision,
+        effectiveShowSpatialPins,
+    ) {
+        val pins = if (activeRegionName.isEmpty() || !effectiveShowSpatialPins) {
             emptyList()
         } else {
             withContext(Dispatchers.IO) {
@@ -608,14 +641,12 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
         renderer.spatialPins = pins
         host.updateMiniMapRegionPins(pins)
     }
-    LaunchedEffect(renderer, privacyShield.isActive) {
-        renderer.showSpatialPinLabels = !privacyShield.isActive
+    LaunchedEffect(renderer, effectiveShowSpatialPins) {
+        renderer.showSpatialPinLabels = effectiveShowSpatialPins
     }
     val griefPanicShield by host.griefPanicShieldState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer) { renderer.setGriefGuard(host.griefGuard) }
     LaunchedEffect(renderer, griefPanicShield.active) { renderer.setGriefPanicShieldActive(griefPanicShield.active) }
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNametags())
     }
