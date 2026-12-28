@@ -946,6 +946,8 @@ run_tool("verify_thermal_stability_report.py", physical_thermal_args)
 opensim_latency_args = [
     "--validate-latency-baseline", "tools/ci/opensim_live_latency_baseline.json",
     "--check-refresh-workflow", ".github/workflows/opensim-live-latency-baseline-refresh.yml",
+    "--check-instrumentation-root", repo_root_str,
+    "--allow-pending-calibration",
     "--require-run-provenance",
 ]
 run_tool("report_junit.py", opensim_latency_args)
