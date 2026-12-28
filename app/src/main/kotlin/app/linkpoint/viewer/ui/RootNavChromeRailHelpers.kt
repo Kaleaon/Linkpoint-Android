@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import kotlin.math.ceil
 
 @Composable
 internal fun rememberRootNavigationLayoutProjection(host: ViewerHost): NavigationLayoutProjection {
@@ -47,7 +48,20 @@ internal fun DesktopMoreModalContent(
     )
 }
 
-internal fun resolveRuleAndRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 56.dp
+internal fun resolveRuleAndRailBaseHeaderHeight(
+    mergeHeaderIntoRail: Boolean,
+    fontScale: Float = 1f,
+): Dp {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    // Uncompressed header column: 2dp microSpacing + 2-line labelSmall wordmark (32dp * fontScale)
+    // + 6dp spacer + 2dp accent bar + 6dp spacer.
+    val uncompressedWordmarkBlockHeight = maxOf(56.dp, 16.dp + 32.dp * safeFontScale)
+    return if (mergeHeaderIntoRail) {
+        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + uncompressedWordmarkBlockHeight
+    } else {
+        uncompressedWordmarkBlockHeight
+    }
+}
 
 internal fun resolveRuleAndRailMinHeaderHeight(
     mergeHeaderIntoRail: Boolean,
@@ -62,6 +76,25 @@ internal fun resolveRuleAndRailMinHeaderHeight(
     } else {
         compressedWordmarkBlockHeight
     }
+}
+
+internal fun resolveRuleAndRailPrimaryItemMinHeight(fontScale: Float = 1f): Dp {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val fontScaleDelta = safeFontScale - 1f
+    val scaledFloorIncrement = if (fontScaleDelta > 0f) {
+        ceil((SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT.value * fontScaleDelta).toDouble()).toFloat().dp
+    } else {
+        0.dp
+    }
+    // Compressed badged tab: 4dp vertical padding (2dp top + 2dp bottom) + 18dp icon
+    // + ShellTabBadge top clearance + 2dp spacer + single-line labelSmall (16dp * fontScale).
+    val badgeTopClearance = resolveShellTabBadgeClearance(
+        fontScale = safeFontScale,
+        iconSize = 18.dp,
+    ).top
+    val compressedBadgedTabHeight =
+        4.dp + 18.dp + badgeTopClearance + 2.dp + SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT * safeFontScale
+    return (compressedBadgedTabHeight - scaledFloorIncrement).coerceAtLeast(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
 }
 
 /**

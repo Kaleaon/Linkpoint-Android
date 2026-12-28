@@ -54,6 +54,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -113,6 +114,7 @@ internal fun queryNearbyTargetPickerEntries(
     inspectLookup: (Long, UUID?) -> ObjectInspectInfo? = { _, _ -> null },
     maxDistanceMeters: Float = DEFAULT_TARGET_PICKER_RADIUS_METERS,
     maxResults: Int = TARGET_PICKER_MAX_RESULTS,
+    canShowHoverText: (UUID?) -> Boolean = { true },
 ): List<TargetPickerEntry> {
     val query = AreaSearchQuery(
         includeObjects = filter != TargetPickerFilter.AVATARS,
@@ -128,6 +130,7 @@ internal fun queryNearbyTargetPickerEntries(
         nameLookup = nameLookup,
         inspectLookup = inspectLookup,
         selfId = selfId,
+        canShowHoverText = canShowHoverText,
     )
     return items
         .asSequence()
@@ -191,6 +194,9 @@ internal fun WorldTargetPickerSheet(
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val objectProperties by session.objectProperties.collectAsStateWithLifecycle()
     val friends by session.friends.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val structuralRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
     val refPos by rememberQuantizedAgentPosition(session.agentPosition)
 
@@ -221,6 +227,9 @@ internal fun WorldTargetPickerSheet(
             knownNames,
             objectProperties,
             friendIds,
+            privacyShield.isActive,
+            rlvaEnabled,
+            rlvaRestrictions,
         ),
     ) {
         observedSceneVersion = session.scene.version
@@ -234,6 +243,9 @@ internal fun WorldTargetPickerSheet(
                 nameLookup = { session.knownName(it) },
                 inspectLookup = { localId, fullId ->
                     fullId?.let { objectProperties[it] } ?: session.objectPropertiesFor(localId, fullId)
+                },
+                canShowHoverText = { fullId ->
+                    !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowHoverTextForObject(fullId, isHud = false))
                 },
             )
         }

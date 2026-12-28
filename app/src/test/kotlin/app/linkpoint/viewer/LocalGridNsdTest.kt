@@ -492,10 +492,206 @@ class LocalGridNsdTest {
         assertEquals(listOf("Grid A"), backend.startedResolveNames)
     }
 
+    @Test
+    fun api34ReResolutionIgnoresDelayedUnregisterAndStaleEventsAndUnregistersReplacementOnStop() {
+        val backend = FakeApi34NsdBackend()
+        val client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        var latestGrids: List<DiscoveredLanGrid> = emptyList()
+
+        client.start(onGridsChanged = { latestGrids = it })
+        val listener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+
+        // First discovery registers callback1.
+        listener.onServiceFound(discoveredServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        assertEquals(1, backend.registeredCallbacks.size)
+        val callback1 = backend.registeredCallbacks[0]
+
+        // Re-announcement for the same key unregisters callback1 and registers callback2.
+        listener.onServiceFound(discoveredServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        assertEquals(2, backend.registeredCallbacks.size)
+        val callback2 = backend.registeredCallbacks[1]
+        assertEquals(listOf(callback1), backend.unregisteredCallbacks)
+
+        // Delayed onServiceInfoCallbackUnregistered() for callback1 must not evict callback2.
+        callback1.onServiceInfoCallbackUnregistered()
+
+        // callback2 delivers the current grid state.
+        callback2.onServiceUpdated(
+            resolvedApi34ServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "192.168.1.20", 9000, "New Region"),
+        )
+        assertEquals(listOf("New Region"), latestGrids.map { it.displayName })
+
+        // Stale events from replaced callback1 must be ignored so they cannot overwrite or remove newer grid state.
+        callback1.onServiceUpdated(
+            resolvedApi34ServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "192.168.1.10", 9000, "Old Region"),
+        )
+        assertEquals(listOf("New Region"), latestGrids.map { it.displayName })
+        callback1.onServiceLost()
+        assertEquals(listOf("New Region"), latestGrids.map { it.displayName })
+
+        // stop() must still track and unregister callback2.
+        client.stop()
+        assertEquals(listOf(callback1, callback2), backend.unregisteredCallbacks)
+    }
+
+    @Test
+    fun api34ReResolutionIgnoresLateRegistrationFailureForReplacedCallback() {
+        val backend = FakeApi34NsdBackend()
+        val client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+
+        client.start(onGridsChanged = {})
+        val listener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+
+        listener.onServiceFound(discoveredServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        val callback1 = backend.registeredCallbacks[0]
+
+        listener.onServiceFound(discoveredServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        val callback2 = backend.registeredCallbacks[1]
+        assertEquals(listOf(callback1), backend.unregisteredCallbacks)
+
+        // Late registration failure for callback1 must not evict callback2.
+        callback1.onServiceInfoCallbackRegistrationFailed(NsdManager.FAILURE_INTERNAL_ERROR)
+
+        // stop() must still unregister callback2.
+        client.stop()
+        assertEquals(listOf(callback1, callback2), backend.unregisteredCallbacks)
+    }
+
+    @Test
+    fun api34SynchronousRegistrationExceptionRollsBackTrackedCallback() {
+        val backend = FakeApi34NsdBackend(throwOnServiceNames = setOf("Broken Grid"))
+        val client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+
+        client.start(onGridsChanged = {})
+        val listener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+
+        listener.onServiceFound(discoveredServiceInfo("Broken Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        listener.onServiceFound(discoveredServiceInfo("Healthy Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+
+        assertEquals(1, backend.registeredCallbacks.size)
+        val healthyCallback = backend.registeredCallbacks.single()
+
+        // stop() must only unregister Healthy Grid, not the failed Broken Grid callback.
+        client.stop()
+        assertEquals(listOf(healthyCallback), backend.unregisteredCallbacks)
+    }
+
+    @Test
+    fun api34StopRacingWithInFlightRegistrationUnregistersCallbackImmediately() {
+        lateinit var client: NsdLanGridDiscoveryClient
+        var stoppedDuringRegister = false
+        val backend = FakeApi34NsdBackend(
+            onRegister = { _ ->
+                if (!stoppedDuringRegister) {
+                    stoppedDuringRegister = true
+                    client.stop()
+                }
+            },
+        )
+        client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+
+        client.start(onGridsChanged = {})
+        val listener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+
+        listener.onServiceFound(discoveredServiceInfo("Racing Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+
+        assertEquals(1, backend.registeredCallbacks.size)
+        val registeredCallback = backend.registeredCallbacks.single()
+        assertTrue(
+            "Callback registered while stop() raced must be unregistered after registerServiceInfoCallback returns",
+            backend.unregisteredCallbacks.count { it === registeredCallback } >= 1,
+        )
+        assertTrue(
+            "Unregister must occur after registerServiceInfoCallback returned",
+            backend.events.last() == "unregister:${System.identityHashCode(registeredCallback)}",
+        )
+    }
+
+    @Test
+    fun api34ReplacementRacingWithInFlightRegistrationUnregistersSupersededCallback() {
+        lateinit var listener: NsdManager.DiscoveryListener
+        var reannounced = false
+        val backend = FakeApi34NsdBackend(
+            onRegister = { _ ->
+                if (!reannounced) {
+                    reannounced = true
+                    listener.onServiceFound(discoveredServiceInfo("Racing Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+                }
+            },
+        )
+        val client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+
+        client.start(onGridsChanged = {})
+        listener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+
+        listener.onServiceFound(discoveredServiceInfo("Racing Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+
+        assertEquals(2, backend.registeredCallbacks.size)
+        val callback1 = backend.registeredCallbacks[0]
+        val callback2 = backend.registeredCallbacks[1]
+        assertTrue(
+            "Superseded callback1 must be unregistered after its in-flight registration returns",
+            backend.events.last() == "unregister:${System.identityHashCode(callback1)}",
+        )
+
+        client.stop()
+        assertTrue(
+            "Active replacement callback2 must be unregistered on stop()",
+            backend.unregisteredCallbacks.any { it === callback2 },
+        )
+    }
+
     private data class InFlightResolve(
         val serviceInfo: NsdServiceInfo,
         val listener: NsdManager.ResolveListener,
     )
+
+    private class FakeApi34NsdBackend(
+        private val throwOnServiceNames: Set<String> = emptySet(),
+        private val onRegister: (NsdManager.ServiceInfoCallback) -> Unit = {},
+    ) : NsdDiscoveryBackend {
+        val discoveryListeners = mutableMapOf<String, NsdManager.DiscoveryListener>()
+        val registeredCallbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
+        val unregisteredCallbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
+        val events = mutableListOf<String>()
+
+        override fun isAvailable(): Boolean = true
+
+        override fun discoverServices(
+            serviceType: String,
+            listener: NsdManager.DiscoveryListener,
+        ) {
+            discoveryListeners[serviceType] = listener
+        }
+
+        override fun stopServiceDiscovery(listener: NsdManager.DiscoveryListener) = Unit
+
+        override fun resolveServiceLegacy(
+            serviceInfo: NsdServiceInfo,
+            listener: NsdManager.ResolveListener,
+        ) {
+            error("Legacy resolve should not be used in API 34+ tests")
+        }
+
+        override fun registerServiceInfoCallback(
+            serviceInfo: NsdServiceInfo,
+            executor: Executor,
+            callback: NsdManager.ServiceInfoCallback,
+        ) {
+            val name = serviceInfo.serviceName.orEmpty()
+            if (name in throwOnServiceNames) {
+                throw IllegalStateException("Simulated synchronous registerServiceInfoCallback failure for $name")
+            }
+            registeredCallbacks += callback
+            events += "register:${System.identityHashCode(callback)}"
+            onRegister(callback)
+        }
+
+        override fun unregisterServiceInfoCallback(callback: NsdManager.ServiceInfoCallback) {
+            unregisteredCallbacks += callback
+            events += "unregister:${System.identityHashCode(callback)}"
+        }
+    }
 
     private class FakeLegacyNsdBackend(
         private val throwOnServiceNames: Set<String> = emptySet(),
@@ -567,6 +763,21 @@ class LocalGridNsdTest {
         this.serviceName = serviceName
         this.serviceType = serviceType
         this.host = InetAddress.getByName(hostAddress)
+        this.port = port
+        setAttribute(LocalGridNsd.ATTR_LOGIN_PATH, LocalGridNsd.DEFAULT_LOGIN_PATH)
+        setAttribute(LocalGridNsd.ATTR_REGION, regionName)
+    }
+
+    private fun resolvedApi34ServiceInfo(
+        serviceName: String,
+        serviceType: String,
+        hostAddress: String,
+        port: Int,
+        regionName: String,
+    ): NsdServiceInfo = NsdServiceInfo().apply {
+        this.serviceName = serviceName
+        this.serviceType = serviceType
+        this.hostAddresses = listOf(InetAddress.getByName(hostAddress))
         this.port = port
         setAttribute(LocalGridNsd.ATTR_LOGIN_PATH, LocalGridNsd.DEFAULT_LOGIN_PATH)
         setAttribute(LocalGridNsd.ATTR_REGION, regionName)

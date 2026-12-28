@@ -3,12 +3,14 @@
     <string name="alpha_body_map_action_next_zone">下一个身体区域</string>
     <string name="alpha_body_map_action_previous_zone">上一个身体区域</string>
     <string name="alpha_body_map_action_toggle_zone">切换%1$s</string>
-    <string name="alpha_body_map_canvas_cd">交互式 2D 化身身体区域图</string>
+    <string name="alpha_body_map_canvas_cd">交互式 2D 化身身体区域图（%1$s视图，%2$s）。使用下方的身体区域列表进行键盘或开关控制。</string>
     <string name="alpha_body_map_channel_eyes">眼部透明</string>
     <string name="alpha_body_map_channel_hair">头发透明</string>
     <string name="alpha_body_map_channel_head">头部透明</string>
     <string name="alpha_body_map_channel_lower">下身透明</string>
     <string name="alpha_body_map_channel_upper">上身透明</string>
+    <string name="alpha_body_map_chip_state_hidden">已隐藏</string>
+    <string name="alpha_body_map_chip_state_visible">可见</string>
     <string name="alpha_body_map_close_cd">关闭透明遮罩身体图</string>
     <string name="alpha_body_map_confirm_title">保存并穿戴透明遮罩</string>
     <string name="alpha_body_map_confirm_upload_action">上传并穿戴</string>
@@ -64,6 +66,10 @@
     <string name="alpha_body_map_zone_thigh_right">右大腿</string>
     <string name="alpha_body_map_zone_upper_arm_left">左上臂</string>
     <string name="alpha_body_map_zone_upper_arm_right">右上臂</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="other">已隐藏 %1$d 个区域</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">身体区域</string>
     <string name="automation_add_step_button">添加到例程</string>
     <string name="automation_add_step_section_title">添加步骤</string>
     <string name="automation_back_cd">返回</string>
@@ -5156,10 +5162,6 @@
     <string name="world_tools_snapshot">快照</string>
     <string name="world_tools_stats">点数</string>
     <string name="world_tools_stats_on">目标 o</string>
-    <string name="world_tools_teleport_history_back">返回</string>
-    <string name="world_tools_teleport_history_open_full">打开完整历史</string>
-    <string name="world_tools_teleport_history_rlva_blocked">离线或受 RLVa 限制时无法传送</string>
-    <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_tools_teleports">电信</string>
     <string name="world_tools_terrain_sculpt">地形雕刻</string>
     <string name="world_tools_visual_comfort">视觉舒适</string>

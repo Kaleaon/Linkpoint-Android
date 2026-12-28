@@ -3,12 +3,14 @@
     <string name="alpha_body_map_action_next_zone">Siguiente zona corporal</string>
     <string name="alpha_body_map_action_previous_zone">Zona corporal anterior</string>
     <string name="alpha_body_map_action_toggle_zone">Alternar %1$s</string>
-    <string name="alpha_body_map_canvas_cd">Mapa 2D interactivo de zonas corporales del avatar</string>
+    <string name="alpha_body_map_canvas_cd">Mapa 2D interactivo de zonas corporales del avatar (vista %1$s, %2$s). Usa la lista de zonas corporales debajo para controles de teclado o interruptor.</string>
     <string name="alpha_body_map_channel_eyes">Alfa ojos</string>
     <string name="alpha_body_map_channel_hair">Alfa cabello</string>
     <string name="alpha_body_map_channel_head">Alfa cabeza</string>
     <string name="alpha_body_map_channel_lower">Alfa inferior</string>
     <string name="alpha_body_map_channel_upper">Alfa superior</string>
+    <string name="alpha_body_map_chip_state_hidden">Oculto</string>
+    <string name="alpha_body_map_chip_state_visible">Mostrado</string>
     <string name="alpha_body_map_close_cd">Cerrar mapa corporal alfa</string>
     <string name="alpha_body_map_confirm_title">Guardar y vestir máscara alfa</string>
     <string name="alpha_body_map_confirm_upload_action">Subir y vestir</string>
@@ -66,6 +68,12 @@
     <string name="alpha_body_map_zone_thigh_right">Muslo derecho</string>
     <string name="alpha_body_map_zone_upper_arm_left">Brazo superior izquierdo</string>
     <string name="alpha_body_map_zone_upper_arm_right">Brazo superior derecho</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">%1$d zona oculta</item>
+        <item quantity="many">%1$d zonas ocultas</item>
+        <item quantity="other">%1$d zonas ocultas</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Zonas corporales</string>
     <string name="automation_add_step_button">Añadir paso a la rutina</string>
     <string name="automation_add_step_section_title">Añadir paso</string>
     <string name="automation_back_cd">Volver</string>
@@ -5544,10 +5552,6 @@
     <string name="world_tools_snapshot">Captura</string>
     <string name="world_tools_stats">Estadísticas</string>
     <string name="world_tools_stats_on">Estatas · EN</string>
-    <string name="world_tools_teleport_history_back">Atrás</string>
-    <string name="world_tools_teleport_history_open_full">Abrir historial completo</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teletransporte no disponible sin conexión o bloqueado por RLVa</string>
-    <string name="world_tools_teleport_history_title">Historial de teletransportes</string>
     <string name="world_tools_teleports">Teletransportes</string>
     <string name="world_tools_terrain_sculpt">Esculpido de terreno</string>
     <string name="world_tools_visual_comfort">Confort visual</string>
