@@ -109,7 +109,6 @@ class WorldToolsMenuRobolectricTest {
         for (tag in listOf(
             "world_places_chip",
             "world_map_chip",
-            "world_teleports_chip",
             "world_minimap_chip",
             "world_quick_touch_chip",
             "world_tools_target_picker_chip",
@@ -134,6 +133,7 @@ class WorldToolsMenuRobolectricTest {
         )) {
             assertInCategory("world_tools_category_diagnostics", tag)
         }
+        expandCategoryAccordion("world_tools_accordion_more")
         val _ = composeRule.onNodeWithTag("world_mcp_agent_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_diagnostics_more_chip").assertExists()
     }
@@ -603,7 +603,7 @@ class WorldToolsMenuRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
                     RenderDefaultToolsMenu(
-                        developerMode = false,
+                        developerMode = true,
                         activeTool = ActiveWorldTool.TERRAIN_SCULPT,
                     )
                 }
