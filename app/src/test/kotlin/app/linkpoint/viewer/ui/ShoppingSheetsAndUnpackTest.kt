@@ -12,7 +12,7 @@ import java.util.Locale
 
 class ShoppingSheetsAndUnpackTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun objectBuySheetLogicComputesAffordabilityAndRemainingBalance() {
@@ -80,17 +80,12 @@ class ShoppingSheetsAndUnpackTest {
 
     @Test
     fun shoppingAndInventoryScreensEnforceThemeAndParityContracts() {
-        val buySheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val buySheetSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "ObjectBuySheet")
         val worldActionSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui") +
-            loadPackage("app", "app.linkpoint.viewer.ui") +
-            loadPackage("app", "app.linkpoint.viewer.ui") +
-            loadPackage("app", "app.linkpoint.viewer.ui") +
-            loadPackage("app", "app.linkpoint.viewer.ui")
-        val buildSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
-            loadPackage("app", "app.linkpoint.viewer.ui")
+        val infoSrc = worldActionSrc
+        val buildSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "BuildStudioSheet")
         val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
-        val coordinatorSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val coordinatorSrc = hostSrc
 
         val hexColorRegex = Regex("""Color\s*\(\s*0x[0-9A-Fa-f]+""")
         for ((name, src) in listOf(
@@ -98,7 +93,7 @@ class ShoppingSheetsAndUnpackTest {
             "BuildStudioSheet.kt" to buildSrc,
         )) {
             assertFalse("$name must not hardcode hex colors", hexColorRegex.containsMatchIn(src))
-            assertFalse("$name must not use CircularProgressIndicator", "CircularProgressIndicator" in src)
+            assertFalse("$name must not use CircularProgressIndicator", Regex("""\bCircularProgressIndicator\b""").containsMatchIn(src))
         }
 
         // ObjectBuySheet wired from both WorldActionSheet and ObjectDetailsDialog
@@ -120,14 +115,14 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(coordinatorSrc.contains("UnpackProgressState.Unconfirmed"))
 
         // BuildStudioTab.CONTENTS provides Copy to Inventory, Copy & Wear, per-item Copy, and delete confirm
-        assertTrue(buildSrc.contains("contents_copy_to_inventory"))
-        assertTrue(buildSrc.contains("contents_copy_and_wear"))
-        assertTrue(buildSrc.contains("contents_copy_item"))
-        assertTrue(buildSrc.contains("contents_delete_confirm"))
-        assertTrue(buildSrc.contains("host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)"))
+        assertTrue(infoSrc.contains("contents_copy_to_inventory"))
+        assertTrue(infoSrc.contains("contents_copy_and_wear"))
+        assertTrue(infoSrc.contains("contents_copy_item"))
+        assertTrue(infoSrc.contains("contents_delete_confirm"))
+        assertTrue(infoSrc.contains("host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)"))
         assertTrue(hostSrc.contains("wearFolderOutfitItemsResult"))
         assertTrue(coordinatorSrc.contains("wearFolderOutfitItemsResult"))
-        assertTrue(buildSrc.contains("linkpointPoliteStatus"))
+        assertTrue(infoSrc.contains("linkpointPoliteStatus"))
     }
 
     @Test

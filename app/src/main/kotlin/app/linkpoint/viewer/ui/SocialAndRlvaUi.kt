@@ -790,6 +790,7 @@ fun RlvaLockedModalPlaceholder(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurface,
+                modifier = Modifier.linkpointAssertiveAlert(announcement = message),
             )
         }
         ThemedChip(

@@ -556,6 +556,7 @@
     <string name="land_watchdog_dismiss_cd">Dismiss land quota warning</string>
     <string name="land_watchdog_edit_lease_title">Edit Rent Lease</string>
     <string name="land_watchdog_empty_state">No rent leases tracked yet. Pay a rental box, receive an expiry IM, or tap Add Lease.</string>
+    <string name="land_watchdog_empty_title">No rent leases tracked</string>
     <string name="land_watchdog_error_expiry_format">Use YYYY-MM-DD HH:MM for the expiry time.</string>
     <string name="land_watchdog_error_name_required">Enter a rent box or parcel name.</string>
     <string name="land_watchdog_field_box_name">Rent Box Name</string>
@@ -1025,7 +1026,10 @@
     <string name="texture_console_state_stream">STREAM</string>
     <string name="texture_console_subtitle_format">%1$s resident · %2$s queued</string>
     <string name="texture_console_title">Texture Console</string>
-    <string name="texture_console_truncated_notice">Showing top %1$d of %2$d textures</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Showing top %1$d of %2$d texture</item>
+        <item quantity="other">Showing top %1$d of %2$d textures</item>
+    </plurals>
     <string name="texture_console_vram_summary">VRAM %1$s / %2$s MB (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="one">Accepted from %1$s (%2$d item); delivery not yet confirmed — check your inventory.</item>
@@ -1846,7 +1850,10 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Invalid or unreadable .pfs studio project archive.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Invalid .pfs studio plan JSON.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A local texture entry is missing a valid localTextureId UUID.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Studio plan contains %1$d prims, exceeding the maximum allowed limit of %2$d prims.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">Studio plan contains %1$d prim, exceeding the maximum allowed limit of %2$d prims.</item>
+        <item quantity="other">Studio plan contains %1$d prims, exceeding the maximum allowed limit of %2$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">Root prim index %1$d is out of range for %2$d prim.</item>
         <item quantity="other">Root prim index %1$d is out of range for %2$d prims.</item>
@@ -1976,7 +1983,10 @@
         <item quantity="other">%1$d modifiable prims</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Permissions</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Updating %1$d of %2$d matching items · %3$d skipped</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Updating %1$d of %2$d matching item · %3$d skipped</item>
+        <item quantity="other">Updating %1$d of %2$d matching items · %3$d skipped</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Scope</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Entire Linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Selected Prim</string>
@@ -3086,6 +3096,10 @@
     <string name="world_gestures_deactivate_cd">Deactivate %1$s</string>
     <string name="world_gestures_disabled_banner">Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.</string>
     <string name="world_gestures_done_selecting">Done</string>
+    <string name="world_gestures_empty_active_title">No active gestures</string>
+    <string name="world_gestures_empty_inventory_search_title">No inventory matches</string>
+    <string name="world_gestures_empty_inventory_title">No inventory gestures</string>
+    <string name="world_gestures_empty_search_title">No matching gestures</string>
     <string name="world_gestures_enable_action">Enable gestures</string>
     <string name="world_gestures_enabled_label">Gestures enabled</string>
     <string name="world_gestures_fallback_name">Gesture %1$s</string>
@@ -3343,6 +3357,7 @@
     <string name="world_inspect_attachments_creator_profile">Creator Profile</string>
     <string name="world_inspect_attachments_derender_cd">Derender %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Derender Temp</string>
+    <string name="world_inspect_attachments_empty_title">No worn attachments</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d attachment</item>
         <item quantity="other">%1$s · %2$s ARC · %3$d attachments</item>
@@ -3352,6 +3367,7 @@
     <string name="world_inspect_attachments_mesh_badge">Mesh</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s tris</string>
     <string name="world_inspect_attachments_no_matches">No matching attachments.</string>
+    <string name="world_inspect_attachments_no_matches_title">No matching attachments</string>
     <string name="world_inspect_attachments_owner_profile">Owner Profile</string>
     <string name="world_inspect_attachments_search_placeholder">Search attachments or creators</string>
     <string name="world_inspect_attachments_sort_attach_point">Attach Point</string>
@@ -3803,7 +3819,10 @@
     <string name="world_map_landmark_saved_pinned">Landmark saved and pinned to Favorites</string>
     <string name="world_map_landmarks_all">All</string>
     <string name="world_map_landmarks_empty">No landmarks loaded yet. Bookmark your current spot or open Inventory Landmarks.</string>
+    <string name="world_map_landmarks_empty_favorites">No favorite landmarks yet.</string>
     <string name="world_map_landmarks_empty_filtered">No landmarks match \"%1$s\".</string>
+    <string name="world_map_landmarks_empty_filtered_title">No matching landmarks</string>
+    <string name="world_map_landmarks_empty_title">No landmarks yet</string>
     <string name="world_map_landmarks_favorites">Favorites</string>
     <string name="world_map_landmarks_filter">Filter landmarks…</string>
     <string name="world_map_landmarks_locate">Locate</string>

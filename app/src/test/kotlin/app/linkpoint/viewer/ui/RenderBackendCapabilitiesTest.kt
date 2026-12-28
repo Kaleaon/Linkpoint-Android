@@ -149,7 +149,7 @@ class RenderBackendCapabilitiesTest {
 
     @Test
     fun glesControlsAndPhototoolsCallbacksStayWired() {
-        val accessibleControls = resolveAppSource("ui/components/AccessibleControls.kt")
+        val accessibleControls = resolveAppSource("ui/components/AccessibleToggleAndMenuControls.kt")
         assertTrue(
             "ThemedSwitchRow must accept titleAccessory slot",
             accessibleControls.contains("fun ThemedSwitchRow(") &&

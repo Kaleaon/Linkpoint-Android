@@ -38,6 +38,9 @@ class RlvaImViewerHostRobolectricTest {
             val groupId = UUID.randomUUID()
             val collarId = UUID.randomUUID()
 
+            val agentIdField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+            agentIdField.isAccessible = true
+            agentIdField.set(host.session, accountId)
             val loginField = ViewerSession::class.java.getDeclaredField("login")
             loginField.isAccessible = true
             loginField.set(

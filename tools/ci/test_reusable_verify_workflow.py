@@ -806,6 +806,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                                 run_script,
                                 f"{job_id}: GMD Gradle invocation must pass --no-configuration-cache",
                             )
+                            self.assertIn(
+                                "-Dorg.gradle.unsafe.isolated-projects=false",
+                                run_script,
+                                f"{job_id}: GMD Gradle invocation must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+                            )
                             self.assertIn("--dependency-verification=strict", run_script)
                             self.assertIn("--build-cache", run_script)
                     continue
@@ -1245,6 +1250,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             self.assertNotIn("snapshot_config_cache()", primary_gradle_run)
             self.assertNotIn("save_config_cache=", primary_gradle_run)
             self.assertIn("--no-configuration-cache", primary_gradle_run)
+            self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", primary_gradle_run)
             self.assertIn("--dependency-verification=strict", primary_gradle_run)
             self.assertIn("--build-cache", primary_gradle_run)
             for gradle_idx in gradle_indices:
@@ -2615,6 +2621,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         instr_tests_run = str(instr_tests_step.get("run") or "")
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", instr_tests_run)
         self.assertIn("--no-configuration-cache", instr_tests_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", instr_tests_run)
         self.assertNotIn(":macrobenchmark:", instr_tests_run)
 
         self.assertIn("app-macrobenchmark", self._jobs)
@@ -2679,6 +2686,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator", tests_run)
         self.assertIn("--dependency-verification=strict", tests_run)
         self.assertIn("--no-configuration-cache", tests_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", tests_run)
 
         report_run = str(report_step.get("run") or "")
         self.assertIn("tools/ci/report_benchmarks.py", report_run)
@@ -3721,6 +3729,7 @@ fi
         self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
         self.assertIn("--no-configuration-cache", gradle_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradle_run)
 
         report_run = next(
             str(s.get("run") or "")
@@ -3825,6 +3834,7 @@ fi
         self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
         self.assertIn("--no-configuration-cache", gradle_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradle_run)
 
         report_run = next(
             str(s.get("run") or "")
@@ -3955,6 +3965,7 @@ fi
         self.assertIn("linkpoint.benchmark.suiteTier=full", runs)
         self.assertIn("--dependency-verification=strict", runs)
         self.assertIn("--no-configuration-cache", runs)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", runs)
         self.assertIn("--tier full", runs)
         self.assertIn("--write-baseline build/reports/macrobenchmark_baseline_candidate.json", runs)
         self.assertIn("--validate-baseline build/reports/macrobenchmark_baseline_candidate.json", runs)
@@ -3966,15 +3977,24 @@ fi
         self.assertEqual(gen_step["env"]["HARD_THRESHOLD_PCT"], "${{ inputs.hard_threshold_pct || '75' }}")
         self.assertEqual(gen_step["env"]["P95_HARD_THRESHOLD_PCT"], "${{ inputs.p95_hard_threshold_pct || '120' }}")
 
+        self.assertIn("tee build/reports/macrobenchmark-gradle.log", runs)
+        self.assertIn("python3 tools/ci/report_junit.py", runs)
+        self.assertIn("--log-on-failure-only", runs)
+
         upload_steps = [
             s for s in steps
             if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
         ]
-        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(len(upload_steps), 2)
         self.assertEqual(
-            upload_steps[0]["with"]["name"],
-            "macrobenchmark-baseline-candidate-${{ github.run_attempt }}",
+            [u["with"]["name"] for u in upload_steps],
+            [
+                "macrobenchmark-diagnostics-${{ github.run_attempt }}",
+                "macrobenchmark-baseline-candidate-${{ github.run_attempt }}",
+            ],
         )
+        self.assertEqual(upload_steps[0].get("if"), "always() && !cancelled()")
+        self.assertIn("build/reports/macrobenchmark-gradle.log", str(upload_steps[0]["with"].get("path") or ""))
 
         save_paths = {
             tuple(
@@ -4024,6 +4044,7 @@ fi
         self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", runs)
         self.assertIn("--dependency-verification=strict", runs)
         self.assertIn("--no-configuration-cache", runs)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", runs)
         self.assertIn('if [ "${RULE_COUNT}" -lt 10 ]; then', runs)
         self.assertIn("*generateBaselineProfile*baseline-prof.txt", runs)
         self.assertIn("*generateStartupProfile*startup-prof.txt", runs)
@@ -4031,15 +4052,24 @@ fi
         self.assertIn("startup-prof.txt", runs)
         self.assertIn("GITHUB_STEP_SUMMARY", runs)
 
+        self.assertIn("tee build/reports/baseline-profile-gradle.log", runs)
+        self.assertIn("python3 tools/ci/report_junit.py", runs)
+        self.assertIn("--log-on-failure-only", runs)
+
         upload_steps = [
             s for s in steps
             if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
         ]
-        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(len(upload_steps), 2)
         self.assertEqual(
-            upload_steps[0]["with"]["name"],
-            "baseline-profile-candidate-${{ github.run_attempt }}",
+            [u["with"]["name"] for u in upload_steps],
+            [
+                "baseline-profile-diagnostics-${{ github.run_attempt }}",
+                "baseline-profile-candidate-${{ github.run_attempt }}",
+            ],
         )
+        self.assertEqual(upload_steps[0].get("if"), "always() && !cancelled()")
+        self.assertIn("build/reports/baseline-profile-gradle.log", str(upload_steps[0]["with"].get("path") or ""))
 
         save_steps = [
             s for s in steps
@@ -4832,6 +4862,7 @@ fi
             ":macrobenchmark:assembleBenchmark",
             "-Plinkpoint.benchmarkAbis=arm64-v8a",
             "--dependency-verification=strict",
+            "-Dorg.gradle.unsafe.isolated-projects=false",
             "--no-configuration-cache",
             "--dry-run",
         ):
