@@ -1745,7 +1745,7 @@ class SystemDialogAndCsubTest {
             "PipBoyInventoryTerminal.kt",
             "PostDisconnectChatSheet.kt",
             "PresenceAndLogsUi.kt",
-            "VoiceUi.kt",
+            "VoiceControlsSheet.kt",
             "WorldInlineSubViewOverlay.kt",
             "WorldMapPhotoMemorySheet.kt",
         )

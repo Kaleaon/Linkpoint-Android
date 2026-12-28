@@ -132,7 +132,11 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun voiceAndErrorRecoveryPanelsAvoidNestedScrollTraps() {
-        val voiceSrc = uiFile("VoiceUi.kt")
+        val voiceSrc = listOf(
+            "VoiceUi.kt",
+            "VoiceControlsSheet.kt",
+            "ChatVoiceBar.kt",
+        ).joinToString("\n") { uiFile(it) }
         assertTrue(voiceSrc.contains("scrollableBody = true"))
         assertFalse(
             "VoiceControlsSheet must not nest a LazyColumn inside a vertically scrollable panel",

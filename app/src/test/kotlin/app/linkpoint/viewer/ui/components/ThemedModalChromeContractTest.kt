@@ -552,7 +552,14 @@ class ThemedModalChromeContractTest {
             lines.forEachIndexed { idx, line ->
                 val trimmed = line.trim()
                 if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                if (relPath == "SnapshotPreviewSheet.kt" && circleShapeTokenRegex.find(line) != null) {
+                if (
+                    relPath in setOf(
+                        "SnapshotPreviewSheet.kt",
+                        "SnapshotPreviewSections.kt",
+                        "SnapshotPreviewMediaSupport.kt",
+                    ) &&
+                    circleShapeTokenRegex.find(line) != null
+                ) {
                     violations += "$relPath:${idx + 1} (CircleShape in SnapshotPreviewSheet): $trimmed"
                 }
                 val match = controlCallRegex.find(line) ?: return@forEachIndexed
@@ -858,6 +865,8 @@ class ThemedModalChromeContractTest {
         "PrivacyShieldBanner.kt",
         "RegionRestartEvacuationUi.kt",
         "SnapshotPreviewSheet.kt",
+        "SnapshotPreviewSections.kt",
+        "SnapshotPreviewMediaSupport.kt",
         "NotificationCenterUi.kt",
         "PlacesDrawer.kt",
         "AutoReplaceSettingsScreen.kt",
