@@ -742,6 +742,7 @@
     <string name="chat_im_compose_meta_friend_offline">Ami · Hors ligne</string>
     <string name="chat_im_compose_meta_friend_online">Ami · En ligne</string>
     <string name="chat_im_compose_meta_nearby_resident">Résident à proximité</string>
+    <string name="chat_im_compose_search_people_label">Rechercher des résidents</string>
     <string name="chat_im_compose_search_people_placeholder">Nom du résident (2 car. min.)</string>
     <string name="chat_im_compose_searching">Recherche dans l’annuaire de la grille…</string>
     <string name="chat_im_compose_subtitle">Choisissez un ami, un résident à proximité ou recherchez dans l’annuaire de la grille</string>
@@ -3401,6 +3402,7 @@
         <item quantity="other">+%1$d de plus</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Effacer la recherche d\'autorisations</string>
+    <string name="group_role_abilities_search_label">Rechercher des capacités de rôle</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Rechercher parmi %1$d autorisation…</item>
         <item quantity="many">Rechercher parmi %1$d autorisations…</item>
@@ -8565,6 +8567,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Curseurs physiques réinitialisés par défaut</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Curseurs physiques réinitialisés par défaut</string>
     <string name="settings_outfits_appearance_physics_search_empty">Aucun curseur physique ne correspond à « %1$s ».</string>
+    <string name="settings_outfits_appearance_physics_search_label">Rechercher des curseurs physiques</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">Rechercher %1$d curseur physique…</item>
         <item quantity="many">Rechercher %1$d curseurs physiques…</item>
@@ -8614,6 +8617,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Effacer la recherche</string>
     <string name="settings_outfits_appearance_shape_search_empty">Aucun curseur de forme ne correspond à \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">Aucun curseur correspondant</string>
+    <string name="settings_outfits_appearance_shape_search_label">Rechercher des curseurs de forme</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Recherche Slider de forme %1$d…</item>
         <item quantity="many">Rechercher les curseurs de forme %1$d…</item>
@@ -9073,6 +9077,7 @@
     <string name="settings_search_keywords_navigation_layout">navigation onglets barre réorganiser échanger masquer disposition préréglage compact rail</string>
     <string name="settings_search_keywords_notifications">notifications alertes messages groupe voix bulles son radar canaux</string>
     <string name="settings_search_keywords_security">sécurité biométrie empreinte paiement déverrouiller compte confidentialité effacer historique cookies journaux</string>
+    <string name="settings_search_label">Rechercher dans les paramètres</string>
     <string name="settings_search_placeholder">Rechercher des paramètres (ex. Maturité, Notifications, RLVa)</string>
     <string name="settings_search_reset_action">Réinitialiser la recherche</string>
     <string name="settings_security_biometric_account_summary_off">Désactivé — les comptes enregistrés se préremplissent et basculent sans confirmation biométrique</string>

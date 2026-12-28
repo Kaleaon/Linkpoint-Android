@@ -742,6 +742,7 @@
     <string name="chat_im_compose_meta_friend_offline">Amigo · Offline</string>
     <string name="chat_im_compose_meta_friend_online">Amigo · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Residente próximo</string>
+    <string name="chat_im_compose_search_people_label">Pesquisar residentes</string>
     <string name="chat_im_compose_search_people_placeholder">Nome do residente (mín. 2 caracteres)</string>
     <string name="chat_im_compose_searching">Pesquisando no diretório da grade…</string>
     <string name="chat_im_compose_subtitle">Escolha um amigo, um residente próximo ou pesquise no diretório da grade</string>
@@ -3401,6 +3402,7 @@
         <item quantity="other">+%1$d mais</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpar busca de permissões</string>
+    <string name="group_role_abilities_search_label">Pesquisar habilidades do cargo</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Buscar em %1$d permissão…</item>
         <item quantity="many">Buscar em %1$d permissões…</item>
@@ -8565,6 +8567,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Controles de física redefinidos para o padrão</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Controles de física redefinidos para o padrão</string>
     <string name="settings_outfits_appearance_physics_search_empty">Nenhum controle de física corresponde a “%1$s”.</string>
+    <string name="settings_outfits_appearance_physics_search_label">Pesquisar controles de física</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">Pesquisar %1$d controle de física…</item>
         <item quantity="many">Pesquisar %1$d controles de física…</item>
@@ -8614,6 +8617,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Limpar a busca</string>
     <string name="settings_outfits_appearance_shape_search_empty">Nenhuma barra de formato combina com \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">Nenhum controle correspondente</string>
+    <string name="settings_outfits_appearance_shape_search_label">Pesquisar controles de forma</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Pesquisar %1$d controle de forma…</item>
         <item quantity="many">Pesquisar %1$d controles de forma…</item>
@@ -9073,6 +9077,7 @@
     <string name="settings_search_keywords_navigation_layout">navegação abas barra reordenar trocar ocultar layout predefinição compacto trilho</string>
     <string name="settings_search_keywords_notifications">notificações alertas mensagens grupo voz bolhas som radar canais</string>
     <string name="settings_search_keywords_security">segurança biometria digital pagamento desbloquear conta privacidade limpar histórico cookies registros</string>
+    <string name="settings_search_label">Pesquisar configurações</string>
     <string name="settings_search_placeholder">Buscar configurações (ex.: Classificação, Notificações, RLVa)</string>
     <string name="settings_search_reset_action">Redefinir busca</string>
     <string name="settings_security_biometric_account_summary_off">Desativado — contas salvas são preenchidas e alternadas sem confirmação biométrica</string>

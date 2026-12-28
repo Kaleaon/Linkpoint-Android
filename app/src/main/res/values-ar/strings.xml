@@ -820,6 +820,7 @@
     <string name="chat_im_compose_meta_friend_offline">صديق · غير متصل</string>
     <string name="chat_im_compose_meta_friend_online">صديق · متصل</string>
     <string name="chat_im_compose_meta_nearby_resident">ساكن قريب</string>
+    <string name="chat_im_compose_search_people_label">البحث عن السكان</string>
     <string name="chat_im_compose_search_people_placeholder">اسم الساكن (حرفان على الأقل)</string>
     <string name="chat_im_compose_searching">جارٍ البحث في دليل الشبكة…</string>
     <string name="chat_im_compose_subtitle">اختر صديقًا أو ساكنًا قريبًا أو ابحث في دليل الشبكة</string>
@@ -3635,6 +3636,7 @@
         <item quantity="other">⁦+%1$d⁩ صلاحية إضافية</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">مسح بحث الصلاحيات</string>
+    <string name="group_role_abilities_search_label">البحث في صلاحيات الدور</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="zero">البحث في الصلاحيات (%1$d)…</item>
         <item quantity="one">البحث في صلاحية واحدة (%1$d)…</item>
@@ -9309,6 +9311,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">تمت إعادة تعيين أشرطة الفيزياء إلى الافتراضي</string>
     <string name="settings_outfits_appearance_physics_reset_undo">تمت إعادة تعيين أشرطة الفيزياء إلى الافتراضي</string>
     <string name="settings_outfits_appearance_physics_search_empty">لا توجد أشرطة فيزياء تطابق \"%1$s\".</string>
+    <string name="settings_outfits_appearance_physics_search_label">البحث في منزلقات الفيزياء</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="zero">البحث في %1$d شريط تمرير للفيزياء…</item>
         <item quantity="one">البحث في شريط تمرير واحد للفيزياء (%1$d)…</item>
@@ -9364,6 +9367,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">البحث الواضح</string>
     <string name="settings_outfits_appearance_shape_search_empty">لا توجد منزلقات شكل تطابق \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">لا توجد أشرطة تمرير مطابقة</string>
+    <string name="settings_outfits_appearance_shape_search_label">البحث في منزلقات الشكل</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="zero">البحث في %1$d شريط تمرير للشكل…</item>
         <item quantity="one">البحث في شريط تمرير واحد للشكل (%1$d)…</item>
@@ -9850,6 +9854,7 @@
     <string name="settings_search_keywords_navigation_layout">التنقل علامات التبويب الشريط إعادة ترتيب تبديل إخفاء تخطيط إعداد مسبق مضغوط جانبي</string>
     <string name="settings_search_keywords_notifications">الإشعارات التنبيهات الرسائل المجموعة الصوت الفقاعات الرادار القنوات</string>
     <string name="settings_search_keywords_security">الأمان البصمة القياسات الحيوية الدفع فتح القفل الحساب الخصوصية مسح السجل ملفات تعريف الارتباط المحادثات</string>
+    <string name="settings_search_label">البحث في الإعدادات</string>
     <string name="settings_search_placeholder">ابحث في الإعدادات (مثل التصنيف، الإشعارات، RLVa)</string>
     <string name="settings_search_reset_action">إعادة تعيين البحث</string>
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>

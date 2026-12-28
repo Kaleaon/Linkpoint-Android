@@ -203,8 +203,11 @@ internal object GlesAvatarSyncCoordinator {
                     onDynamicShadowMotion?.invoke()
                 }
                 val worldPos = ownerEntry?.worldPos ?: d.worldCenterPos
-                if (d.appliedPoseRevision >= 0L &&
-                    (st.jellyDolled || (!d.isSelfAvatar && !isWithinReskinDistance(worldPos, d.isGpuSkinned)))
+                if ((d.appliedJellyDoll && !d.isGpuSkinned && d.faces.size == 1) ||
+                    (
+                        d.appliedPoseRevision >= 0L &&
+                            (st.jellyDolled || (!d.isSelfAvatar && !isWithinReskinDistance(worldPos, d.isGpuSkinned)))
+                        )
                 ) {
                     continue
                 }

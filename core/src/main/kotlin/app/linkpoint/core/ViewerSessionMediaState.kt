@@ -5,6 +5,7 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
+import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
@@ -12,6 +13,17 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Reactive snapshot of an observed object's Shared Media state for UI sheets.
+ */
+data class ObservedObjectMediaState(
+    val obj: SimObject?,
+    val impl: MediaImplState?,
+    val properties: ObjectPropertiesInfo?,
+    val isOwner: Boolean,
+    val isGroupMember: Boolean,
+)
 
 /** Cohesive internal media state holder owned by [ViewerSession]. */
 internal class ViewerSessionMediaState {
@@ -33,6 +45,8 @@ internal class ViewerSessionMediaState {
 
     /** Playback impls, one per (object full id, face index) with media (design §6, Phase 5 playback). */
     val mediaImpls = ConcurrentHashMap<Pair<UUID, Int>, MediaImplState>()
+    val _mediaImplRevision = MutableStateFlow(0L)
+    val mediaImplRevision: StateFlow<Long> = _mediaImplRevision.asStateFlow()
 
     /** Decoded media frames waiting for the render thread to upload (bounded by count and RGBA byte budget, drop-oldest). */
     val mediaFrameQueueLock = Any()
@@ -65,6 +79,10 @@ internal var ViewerSession.pendingOutgoingVoiceCall: PendingOutgoingVoiceCall?
 internal val ViewerSession._voiceProcessingSettings get() = mediaState._voiceProcessingSettings
 internal val ViewerSession.mediaFetchCooldownUntil get() = mediaState.mediaFetchCooldownUntil
 internal val ViewerSession.mediaImpls get() = mediaState.mediaImpls
+internal val ViewerSession._mediaImplRevision get() = mediaState._mediaImplRevision
+internal fun ViewerSession.bumpMediaImplRevision() {
+    _mediaImplRevision.update { it + 1L }
+}
 internal val ViewerSession.mediaFrameQueueLock get() = mediaState.mediaFrameQueueLock
 internal val ViewerSession.mediaFrameQueue get() = mediaState.mediaFrameQueue
 internal var ViewerSession.mediaFrameQueueBytes: Long
