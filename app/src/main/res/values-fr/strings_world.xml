@@ -2493,6 +2493,16 @@
     <string name="world_build_studio_offset_v">Décalage V</string>
     <string name="world_build_studio_opacity">Opacité</string>
     <string name="world_build_studio_open_full_perms">Ouvrir l\'onglet Permes complètes</string>
+    <string name="world_build_studio_outliner_clear_search_cd">Effacer la recherche</string>
+    <string name="world_build_studio_outliner_delink_cd">Délier %1$s</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">Délier %1$s de cet ensemble lié ?</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">Délier la prim enfant ?</string>
+    <string name="world_build_studio_outliner_empty_filtered">Aucune pièce correspondante</string>
+    <string name="world_build_studio_outliner_focus_cd">Centrer la caméra sur %1$s</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">Réduire l’ensemble lié %1$s</string>
+    <string name="world_build_studio_outliner_group_expand_cd">Développer l’ensemble lié %1$s</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d pièces</string>
+    <string name="world_build_studio_outliner_search_placeholder">Filtrer %1$d pièces par nom ou #</string>
     <string name="world_build_studio_part_child_badge">Enfant %1$d sur %2$d</string>
     <string name="world_build_studio_part_root_badge">Racine (1 sur %1$d)</string>
     <string name="world_build_studio_paste_face">Coller la face</string>

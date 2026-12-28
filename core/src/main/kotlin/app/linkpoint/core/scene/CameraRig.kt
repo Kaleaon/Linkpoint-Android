@@ -487,6 +487,35 @@ class CameraRig {
         )
     }
 
+    /**
+     * Apply one stepped [TurnaroundAnglePose] in decoupled [CameraMode.FOCUS] mode while strictly
+     * enforcing RLVa `@camunlock=n` and forced-mouselook restrictions.
+     *
+     * Returns `false` without mutating the camera when turnaround orbiting is blocked by RLVa.
+     */
+    fun applyTurnaroundPose(pose: TurnaroundAnglePose): Boolean {
+        if (!TurnaroundCapture.canRunTurnaround(cameraUnlockAllowed = cameraUnlockAllowed, mouselookForced = isMouselookForced())) {
+            return false
+        }
+        cancelCameraRail()
+        applyRailPose(
+            mode = CameraMode.FOCUS,
+            yaw = pose.yawRad,
+            pitch = pose.pitchRad,
+            distance = pose.distanceMeters,
+            fovDegrees = pose.fovDegrees,
+            rollDegrees = pose.rollDegrees,
+            focusTarget = pose.focusTarget,
+            freeOffset = pose.freeOffset,
+        )
+        return true
+    }
+
+    /** Restore a pre-turnaround [CameraRailAnchorPose] captured via [captureRailAnchorPose]. */
+    fun restoreTurnaroundAnchorPose(anchor: CameraRailAnchorPose) {
+        restoreRailAnchorPose(anchor)
+    }
+
     /** Start playing a multi-keyframe [CameraRail] on this rig. */
     fun startCameraRail(
         rail: CameraRail,

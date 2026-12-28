@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -97,6 +99,12 @@ internal fun PhototoolsCaptureTabContent(
     selectedReplayWindowSeconds: Int,
     onSelectReplayWindowSeconds: (Int) -> Unit,
     onShareVideoClip: (SavedVideoClip) -> Unit,
+    effectiveTurnaroundPreset: TurnaroundPreset = TurnaroundPreset.LOOKBOOK_4,
+    onSelectTurnaroundPreset: (TurnaroundPreset) -> Unit = {},
+    turnaroundRlvaBlocked: Boolean = false,
+    turnaroundThermalFallback: Boolean = false,
+    selectedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
+    onSelectStudioBackdrop: (StudioBackdropMode) -> Unit = {},
     expandedAccordions: Set<String> = emptySet(),
     onToggleAccordion: (String) -> Unit = {},
 ) {
@@ -215,6 +223,12 @@ internal fun PhototoolsCaptureTabContent(
         selectedReplayWindowSeconds = selectedReplayWindowSeconds,
         onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
         onShareVideoClip = onShareVideoClip,
+        effectiveTurnaroundPreset = effectiveTurnaroundPreset,
+        onSelectTurnaroundPreset = onSelectTurnaroundPreset,
+        turnaroundRlvaBlocked = turnaroundRlvaBlocked,
+        turnaroundThermalFallback = turnaroundThermalFallback,
+        selectedStudioBackdrop = selectedStudioBackdrop,
+        onSelectStudioBackdrop = onSelectStudioBackdrop,
         expandedAccordions = expandedAccordions,
         onToggleAccordion = onToggleAccordion,
     )
@@ -254,6 +268,12 @@ internal fun PhototoolsCaptureModeSection(
     selectedReplayWindowSeconds: Int,
     onSelectReplayWindowSeconds: (Int) -> Unit,
     onShareVideoClip: (SavedVideoClip) -> Unit,
+    effectiveTurnaroundPreset: TurnaroundPreset = TurnaroundPreset.LOOKBOOK_4,
+    onSelectTurnaroundPreset: (TurnaroundPreset) -> Unit = {},
+    turnaroundRlvaBlocked: Boolean = false,
+    turnaroundThermalFallback: Boolean = false,
+    selectedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
+    onSelectStudioBackdrop: (StudioBackdropMode) -> Unit = {},
     expandedAccordions: Set<String> = emptySet(),
     onToggleAccordion: (String) -> Unit = {},
 ) {
@@ -289,6 +309,13 @@ internal fun PhototoolsCaptureModeSection(
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
             label = { Text(stringResource(R.string.phototools_mode_lens)) },
             modifier = chipModifier.testTag("phototools_mode_lens"),
+        )
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.TURNAROUND,
+            enabled = !capturing && !recordingOrBusy,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.TURNAROUND) },
+            label = { Text(stringResource(R.string.phototools_mode_turnaround)) },
+            modifier = chipModifier.testTag("phototools_mode_turnaround"),
         )
     }
     when (captureMode) {
@@ -418,6 +445,126 @@ internal fun PhototoolsCaptureModeSection(
                     onToggleAspectFrameMask = onToggleAspectFrameMask,
                 )
             }
+        }
+
+        PhototoolsCaptureMode.TURNAROUND -> {
+            PhototoolsTurnaroundSection(
+                effectivePreset = effectiveTurnaroundPreset,
+                onSelectPreset = onSelectTurnaroundPreset,
+                rlvaBlocked = turnaroundRlvaBlocked,
+                thermalFallbackActive = turnaroundThermalFallback,
+                selectedBackdrop = selectedStudioBackdrop,
+                onSelectBackdrop = onSelectStudioBackdrop,
+                allowedSnapshotFormats = allowedSnapshotFormats,
+                effectiveSnapshotFormat = effectiveSnapshotFormat,
+                onSelectFormat = onSelectFormat,
+                capturing = capturing,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PhototoolsTurnaroundSection(
+    effectivePreset: TurnaroundPreset,
+    onSelectPreset: (TurnaroundPreset) -> Unit,
+    rlvaBlocked: Boolean,
+    thermalFallbackActive: Boolean,
+    selectedBackdrop: StudioBackdropMode,
+    onSelectBackdrop: (StudioBackdropMode) -> Unit,
+    allowedSnapshotFormats: List<SnapshotFormat>,
+    effectiveSnapshotFormat: SnapshotFormat,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+    capturing: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
+
+    if (rlvaBlocked) {
+        Text(
+            text = stringResource(R.string.phototools_turnaround_rlva_blocked),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.error,
+            modifier = Modifier
+                .testTag("phototools_turnaround_rlva_blocked")
+                .linkpointPoliteStatus(),
+        )
+    }
+
+    if (thermalFallbackActive) {
+        Text(
+            text = stringResource(R.string.phototools_turnaround_thermal_fallback),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.tertiary,
+            modifier = Modifier
+                .testTag("phototools_turnaround_thermal_fallback")
+                .linkpointPoliteStatus(),
+        )
+    }
+
+    ThemedSectionTitle(title = stringResource(R.string.phototools_turnaround_preset_title))
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        for (preset in TurnaroundPreset.entries) {
+            val labelRes = when (preset) {
+                TurnaroundPreset.LOOKBOOK_4 -> R.string.phototools_turnaround_preset_4
+                TurnaroundPreset.VENDOR_6 -> R.string.phototools_turnaround_preset_6
+                TurnaroundPreset.ORBIT_360_8 -> R.string.phototools_turnaround_preset_8
+            }
+            val presetEnabled = !capturing && (!thermalFallbackActive || preset == TurnaroundPreset.LOOKBOOK_4)
+            ThemedChip(
+                selected = effectivePreset == preset,
+                enabled = presetEnabled,
+                onClick = { onSelectPreset(preset) },
+                label = { Text(stringResource(labelRes)) },
+                modifier = chipModifier.testTag("phototools_turnaround_preset_${preset.name.lowercase()}"),
+            )
+        }
+    }
+
+    ThemedSectionTitle(title = stringResource(R.string.phototools_turnaround_backdrop_title))
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        val quickBackdrops = listOf(
+            StudioBackdropMode.WORLD,
+            StudioBackdropMode.STUDIO_WHITE,
+            StudioBackdropMode.STUDIO_BLACK,
+            StudioBackdropMode.CHROMA_GREEN,
+            StudioBackdropMode.SOFT_SLATE,
+        )
+        for (backdrop in quickBackdrops) {
+            ThemedChip(
+                selected = selectedBackdrop == backdrop,
+                enabled = !capturing,
+                onClick = { onSelectBackdrop(backdrop) },
+                label = { Text(backdrop.label) },
+                modifier = chipModifier.testTag("phototools_turnaround_backdrop_${backdrop.name.lowercase()}"),
+            )
+        }
+    }
+
+    val turnaroundFormats = allowedSnapshotFormats.filter {
+        it == SnapshotFormat.PNG || it == SnapshotFormat.JPEG
+    }.ifEmpty { listOf(SnapshotFormat.PNG, SnapshotFormat.JPEG) }
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        for (fmt in turnaroundFormats) {
+            ThemedChip(
+                selected = effectiveSnapshotFormat == fmt,
+                enabled = !capturing,
+                onClick = { onSelectFormat(fmt) },
+                label = { Text(fmt.label) },
+                modifier = chipModifier.testTag("phototools_turnaround_format_${fmt.name.lowercase()}"),
+            )
         }
     }
 }
@@ -551,6 +698,11 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         onRecordCameraRail = recordCameraRailAction,
         onStopCameraRail = stopCameraRailAction,
         onOpenPoser = { activeTool = ActiveWorldTool.POSER },
+        selectedTurnaroundPreset = selectedTurnaroundPreset,
+        onSelectTurnaroundPreset = { selectedTurnaroundPreset = it },
+        capturingTurnaround = capturingTurnaround,
+        onCaptureTurnaround = { triggerTurnaroundCapture() },
+        onCancelTurnaround = { cancelTurnaroundCapture() },
         modifier = modifier,
     )
 }

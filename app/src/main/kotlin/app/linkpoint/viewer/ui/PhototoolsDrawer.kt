@@ -69,6 +69,8 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
+import app.linkpoint.core.scene.TurnaroundCapture
+import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
@@ -136,6 +138,7 @@ enum class PhototoolsCaptureMode {
     PHOTO,
     VIDEO,
     LENS,
+    TURNAROUND,
 }
 
 enum class PhototoolsTab(
@@ -299,6 +302,11 @@ fun PhototoolsDrawer(
     onShowHudInSnapshotChange: ((Boolean) -> Unit)? = null,
     showUiInSnapshot: Boolean? = null,
     onShowUiInSnapshotChange: ((Boolean) -> Unit)? = null,
+    selectedTurnaroundPreset: TurnaroundPreset = TurnaroundPreset.LOOKBOOK_4,
+    onSelectTurnaroundPreset: (TurnaroundPreset) -> Unit = {},
+    capturingTurnaround: Boolean = false,
+    onCaptureTurnaround: () -> Unit = {},
+    onCancelTurnaround: () -> Unit = {},
 ) {
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val persistedShowHudInSnapshot by host.showHudInSnapshot.collectAsStateWithLifecycle()
@@ -377,6 +385,24 @@ fun PhototoolsDrawer(
         remember(rlvaEnabled, rlvaRestrictions) {
             rlvaEnabled && !host.session.rlva.canSetEnvironment()
         }
+    val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
+    val turnaroundRlvaBlocked = remember(cameraRig, rlvaEnabled, rlvaRestrictions) {
+        val rigBlocked = cameraRig != null && !TurnaroundCapture.canRunTurnaround(
+            cameraUnlockAllowed = cameraRig.cameraUnlockAllowed,
+            mouselookForced = cameraRig.isMouselookForced(),
+        )
+        rigBlocked || (rlvaEnabled && !host.session.rlva.canUnlockCamera())
+    }
+    val turnaroundThermalFallback =
+        backendCapability.mode == PhototoolsCapabilityMode.BATTERY_SAVER ||
+            backendCapability.mode == PhototoolsCapabilityMode.THERMAL_THROTTLING
+    val effectiveTurnaroundPreset = remember(selectedTurnaroundPreset, turnaroundThermalFallback) {
+        TurnaroundCapture.resolveEffectivePreset(
+            requested = selectedTurnaroundPreset,
+            batterySaverEnabled = turnaroundThermalFallback,
+            thermalProtectionActive = turnaroundThermalFallback,
+        )
+    }
     val cs = MaterialTheme.colorScheme
 
     var fovDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.fovDegrees ?: 60f) }
@@ -576,6 +602,35 @@ fun PhototoolsDrawer(
                             onHideHud = onHideHud,
                         )
                     }
+
+                    PhototoolsCaptureMode.TURNAROUND -> {
+                        if (capturingTurnaround) {
+                            ThemedChip(
+                                label = stringResource(R.string.phototools_turnaround_action_cancel),
+                                icon = LinkpointIcons.Action.Close,
+                                active = true,
+                                accent = cs.error,
+                                onClick = onCancelTurnaround,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("phototools_cancel_turnaround"),
+                            )
+                        } else {
+                            ThemedChip(
+                                label = stringResource(R.string.phototools_turnaround_action_capture),
+                                icon = LinkpointIcons.Nav.TilesGrid,
+                                active = true,
+                                accent = cs.primary,
+                                enabled = !capturing && !turnaroundRlvaBlocked,
+                                onClick = { if (!capturing && !turnaroundRlvaBlocked) onCaptureTurnaround() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("phototools_capture_turnaround"),
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -671,6 +726,14 @@ fun PhototoolsDrawer(
                         selectedReplayWindowSeconds = selectedReplayWindowSeconds,
                         onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
                         onShareVideoClip = onShareVideoClip,
+                        effectiveTurnaroundPreset = effectiveTurnaroundPreset,
+                        onSelectTurnaroundPreset = onSelectTurnaroundPreset,
+                        turnaroundRlvaBlocked = turnaroundRlvaBlocked,
+                        turnaroundThermalFallback = turnaroundThermalFallback,
+                        selectedStudioBackdrop = cinematicLook.studioBackdrop,
+                        onSelectStudioBackdrop = onSelectStudioBackdrop ?: { backdrop ->
+                            host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
+                        },
                         expandedAccordions = expandedAccordions,
                         onToggleAccordion = onToggleAccordion,
                     )

@@ -2474,6 +2474,16 @@
     <string name="world_build_studio_offset_v">Offset V</string>
     <string name="world_build_studio_opacity">Opacity</string>
     <string name="world_build_studio_open_full_perms">Open Full Perms Tab</string>
+    <string name="world_build_studio_outliner_clear_search_cd">Clear search</string>
+    <string name="world_build_studio_outliner_delink_cd">Delink %1$s</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">Unlink %1$s from this linkset?</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">Delink child prim?</string>
+    <string name="world_build_studio_outliner_empty_filtered">No matching parts</string>
+    <string name="world_build_studio_outliner_focus_cd">Focus camera on %1$s</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">Collapse linkset %1$s</string>
+    <string name="world_build_studio_outliner_group_expand_cd">Expand linkset %1$s</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d prims</string>
+    <string name="world_build_studio_outliner_search_placeholder">Filter %1$d parts by name or #</string>
     <string name="world_build_studio_part_child_badge">Child %1$d of %2$d</string>
     <string name="world_build_studio_part_root_badge">Root (1 of %1$d)</string>
     <string name="world_build_studio_paste_face">Paste Face</string>
@@ -3927,6 +3937,8 @@
     <string name="world_map_canvas_state">%1$s · %2$d%% zoom</string>
     <string name="world_map_center_badge_you">YOU</string>
     <string name="world_map_clear_search_cd">Clear search</string>
+    <string name="world_map_controls_button_cd">Map controls</string>
+    <string name="world_map_controls_title">Map Controls</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>

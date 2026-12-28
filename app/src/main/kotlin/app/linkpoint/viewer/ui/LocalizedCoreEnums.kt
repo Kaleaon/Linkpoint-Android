@@ -39,6 +39,7 @@ import app.linkpoint.core.scene.PoseJointSpec
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
@@ -514,6 +515,13 @@ fun StudioBackdropMode.labelRes(): Int = when (this) {
     StudioBackdropMode.CHROMA_GREEN -> R.string.enum_studio_backdrop_mode_chroma_green
     StudioBackdropMode.SOFT_SLATE -> R.string.enum_studio_backdrop_mode_soft_slate
     StudioBackdropMode.CAMERA_PASSTHROUGH -> R.string.enum_studio_backdrop_mode_camera_passthrough
+}
+
+@StringRes
+fun TurnaroundPreset.labelRes(): Int = when (this) {
+    TurnaroundPreset.LOOKBOOK_4 -> R.string.phototools_turnaround_preset_4
+    TurnaroundPreset.VENDOR_6 -> R.string.phototools_turnaround_preset_6
+    TurnaroundPreset.ORBIT_360_8 -> R.string.phototools_turnaround_preset_8
 }
 
 @StringRes

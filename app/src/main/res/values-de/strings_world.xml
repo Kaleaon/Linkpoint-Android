@@ -2387,6 +2387,16 @@
     <string name="world_build_studio_offset_v">Versatz V</string>
     <string name="world_build_studio_opacity">Deckkraft</string>
     <string name="world_build_studio_open_full_perms">Öffnen Sie Full Perms Tab</string>
+    <string name="world_build_studio_outliner_clear_search_cd">Suche löschen</string>
+    <string name="world_build_studio_outliner_delink_cd">%1$s trennen</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">%1$s von diesem Linkset trennen?</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">Untergeordnetes Prim trennen?</string>
+    <string name="world_build_studio_outliner_empty_filtered">Keine passenden Teile</string>
+    <string name="world_build_studio_outliner_focus_cd">Kamera auf %1$s fokussieren</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">Linkset %1$s einklappen</string>
+    <string name="world_build_studio_outliner_group_expand_cd">Linkset %1$s ausklappen</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d Teile</string>
+    <string name="world_build_studio_outliner_search_placeholder">%1$d Teile nach Name oder # filtern</string>
     <string name="world_build_studio_part_child_badge">Kind %1$d von %2$d</string>
     <string name="world_build_studio_part_root_badge">Wurzel (1 von %1$d)</string>
     <string name="world_build_studio_paste_face">Fläche einfügen</string>

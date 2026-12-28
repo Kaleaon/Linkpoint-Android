@@ -785,6 +785,10 @@ fun ObjectBuySheet(
                                         feedbackError = result.formatLocalized(context)
                                     }
 
+                                    is BuyObjectResult.BlockedByRlva -> {
+                                        feedbackError = result.typedReason.formatLocalized(context)
+                                    }
+
                                     BuyObjectResult.Disconnected -> {
                                         feedbackError = resources.getString(R.string.commerce_object_buy_disconnected)
                                     }
