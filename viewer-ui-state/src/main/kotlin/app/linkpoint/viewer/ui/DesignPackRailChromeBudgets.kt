@@ -25,26 +25,36 @@ fun resolveStargateRailChromeBudget(
     baseGap: Dp,
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
+    fontScale: Float = 1f,
 ): StargateRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight =
-            SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT +
-                STARGATE_RAIL_HEADER_LABEL_HEIGHT +
-                STARGATE_RAIL_CHEVRON_STRIP_HEIGHT
-        StargateRailChromeBudget(
-            baseHeaderHeight = mergedHeaderHeight,
-            minHeaderHeight = mergedHeaderHeight,
-            extraFixedHeight = safeDivider * 2 + safeGap * 4,
+    val safeGap = sanitizeShellRailBudgetDp(baseGap)
+    val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
+    val shared = if (mergeHeaderIntoRail) {
+        resolveShellRailChromeBudget(
+            baseGap = safeGap,
+            mergeHeaderIntoRail = true,
+            dividerThickness = safeDivider,
+            customMinHeaderHeight = STARGATE_RAIL_CHEVRON_STRIP_HEIGHT,
+            customMinHeaderFontScaledHeight = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
+            baseExtraFixedHeight = safeDivider + safeGap * 2,
+            fontScale = fontScale,
         )
     } else {
-        StargateRailChromeBudget(
-            baseHeaderHeight = STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT,
-            minHeaderHeight = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
-            extraFixedHeight = safeDivider + safeGap,
+        resolveShellRailChromeBudget(
+            baseGap = safeGap,
+            mergeHeaderIntoRail = false,
+            dividerThickness = safeDivider,
+            customBaseHeaderHeight = STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT,
+            customMinHeaderFontScaledHeight = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
+            baseExtraFixedHeight = safeDivider + safeGap,
+            fontScale = fontScale,
         )
     }
+    return StargateRailChromeBudget(
+        baseHeaderHeight = shared.baseHeaderHeight,
+        minHeaderHeight = shared.minHeaderHeight,
+        extraFixedHeight = shared.extraFixedHeight,
+    )
 }
 
 /**

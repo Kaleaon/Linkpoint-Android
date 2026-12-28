@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentAerialFogPlan
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.VisualComfortSettings
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Texture
@@ -568,14 +569,26 @@ object LitMaterial {
      * `resolved.emissive` by `resolved.emissiveStrength` (from
      * `KHR_materials_emissive_strength`) on the CPU so HDR values > 1.0 trigger
      * Filament bloom without adding a separate shader uniform.
+     *
+     * When [visualComfort] enables the glare & bloom ceiling, clamps both
+     * `emissiveStrength` and each linear output channel to
+     * [VisualComfortSettings.maxEmissiveStrength].
      */
-    fun resolveLitEmissive(resolved: ResolvedPbr): FloatArray {
-        val strength = resolved.emissiveStrength.coerceAtLeast(0f)
-        return floatArrayOf(
-            resolved.emissive.getOrElse(0) { 0f } * strength,
-            resolved.emissive.getOrElse(1) { 0f } * strength,
-            resolved.emissive.getOrElse(2) { 0f } * strength,
-        )
+    fun resolveLitEmissive(
+        resolved: ResolvedPbr,
+        visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
+    ): FloatArray {
+        val rawStrength = resolved.emissiveStrength.coerceAtLeast(0f)
+        val maxEmissive = visualComfort.maxEmissiveStrength
+        val strength = if (maxEmissive.isFinite()) minOf(rawStrength, maxEmissive) else rawStrength
+        val r = (resolved.emissive.getOrElse(0) { 0f }.coerceAtLeast(0f) * strength)
+        val g = (resolved.emissive.getOrElse(1) { 0f }.coerceAtLeast(0f) * strength)
+        val b = (resolved.emissive.getOrElse(2) { 0f }.coerceAtLeast(0f) * strength)
+        return if (maxEmissive.isFinite()) {
+            floatArrayOf(minOf(r, maxEmissive), minOf(g, maxEmissive), minOf(b, maxEmissive))
+        } else {
+            floatArrayOf(r, g, b)
+        }
     }
 }
 

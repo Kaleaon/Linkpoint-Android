@@ -743,19 +743,33 @@ internal fun DesktopInlineChatInput(
     }
     val resolvedSubmitFrameModifier = if (
         submitFrameModifier == Modifier &&
-        isRoundedBevel &&
         sayAquaGelStyle == null
     ) {
-        Modifier.roundedTactileBevel(
-            cornerRadii = SurfaceCornerRadii(
-                topStart = 0.dp,
-                bottomStart = 0.dp,
-                topEnd = quickChatRadius,
-                bottomEnd = quickChatRadius,
-            ),
-            raised = !isSayPressed,
-            drawRim = false,
-        )
+        when {
+            look.retroControlBevel.enabled -> Modifier.retroBevelChrome(
+                look = look,
+                polarity = resolveRetroBevelPolarity(pressed = isSayPressed),
+            )
+
+            isSharpBevel -> Modifier.bevel3DFrame( // guardrail-allow-raw-bevel3d: non-retro sharp-bevel fallback
+                sunken = isSayPressed,
+                doubleBevel = false,
+                cornerRadius = 0.dp,
+            )
+
+            isRoundedBevel -> Modifier.roundedTactileBevel(
+                cornerRadii = SurfaceCornerRadii(
+                    topStart = 0.dp,
+                    bottomStart = 0.dp,
+                    topEnd = quickChatRadius,
+                    bottomEnd = quickChatRadius,
+                ),
+                raised = !isSayPressed,
+                drawRim = false,
+            )
+
+            else -> Modifier
+        }
     } else {
         submitFrameModifier
     }
@@ -936,7 +950,11 @@ internal fun DesktopInlineChatInput(
                         enabled = true,
                         shape = sayPillShape,
                         pointerIcon = PointerIcon.Hand,
-                        drawBorder = sayAquaGelStyle == null && submitFrameModifier == Modifier && !isRoundedBevel,
+                        drawBorder = sayAquaGelStyle == null &&
+                            submitFrameModifier == Modifier &&
+                            !look.retroControlBevel.enabled &&
+                            !isSharpBevel &&
+                            !isRoundedBevel,
                     )
                     .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
