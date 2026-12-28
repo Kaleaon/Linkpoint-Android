@@ -25,6 +25,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -137,7 +138,6 @@ class ThemedToolPanelStyleTest {
 
                 val expectedSpine = when (layout.navChrome) {
                     NavChrome.LCARS_SPLIT_FRAME -> PanelSpineStyle.LCARS_ELBOW
-                    NavChrome.LEFT_RAIL -> PanelSpineStyle.ART_DECO_RULE
                     else -> PanelSpineStyle.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} spine", expectedSpine, style.spine)
@@ -1175,6 +1175,9 @@ class ThemedToolPanelStyleTest {
             extra = extra,
         )
 
+        val resolvedLook = LookResolver.resolve(pack, cs, extra)
+        assertEquals(SurfaceCornerFrame.ART_DECO_STEPPED_FRAME, resolvedLook.toolPanelChrome.surfaceCornerFrame)
+        assertEquals(PanelSpineStyle.NONE, style.spine)
         assertEquals(PanelDividerStyle.ART_DECO_RULE, style.divider)
         assertEquals(PanelLeadingBadge.ART_DECO_DIAMOND, style.leadingBadge)
         assertEquals("INVENTORY", style.formatTitle("Inventory"))
