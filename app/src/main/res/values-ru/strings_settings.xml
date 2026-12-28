@@ -1079,6 +1079,62 @@
     <string name="settings_chat_translation_title">Перевод чата на устройстве</string>
     <string name="settings_chat_translation_wifi_only_summary">Спрашивать перед загрузкой офлайн-моделей перевода (~30 МБ) через мобильную или лимитную сеть</string>
     <string name="settings_chat_translation_wifi_only_title">Загрузка языковых пакетов только по Wi-Fi</string>
+    <string name="settings_clear_history_button">Очистить историю</string>
+    <string name="settings_clear_history_cancel">Отмена</string>
+    <string name="settings_clear_history_cat_chat_logs">Журналы чата и ЛС</string>
+    <string name="settings_clear_history_cat_linden_tx">История транзакций Linden</string>
+    <string name="settings_clear_history_cat_saved_passwords">Сохранённые пароли</string>
+    <string name="settings_clear_history_cat_search_index">Системный поисковый индекс</string>
+    <string name="settings_clear_history_cat_teleports">История телепортаций</string>
+    <string name="settings_clear_history_cat_web_cookies">Файлы cookie и медиаданные</string>
+    <string name="settings_clear_history_clearing">Очистка…</string>
+    <string name="settings_clear_history_close_cd">Закрыть очистку истории</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">Очистить %1$d категорию</item>
+        <item quantity="few">Очистить %1$d категории</item>
+        <item quantity="many">Очистить %1$d категорий</item>
+        <item quantity="other">Очистить %1$d категорий</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Очистить выбранное</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d аккаунт</item>
+        <item quantity="few">%1$,d аккаунта</item>
+        <item quantity="many">%1$,d аккаунтов</item>
+        <item quantity="other">%1$,d аккаунтов</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d запись</item>
+        <item quantity="few">%1$,d записи</item>
+        <item quantity="many">%1$,d записей</item>
+        <item quantity="other">%1$,d записей</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d элемент</item>
+        <item quantity="few">%1$,d элемента</item>
+        <item quantity="many">%1$,d элементов</item>
+        <item quantity="other">%1$,d элементов</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d локация</item>
+        <item quantity="few">%1$,d локации</item>
+        <item quantity="many">%1$,d локаций</item>
+        <item quantity="other">%1$,d локаций</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d сообщение</item>
+        <item quantity="few">%1$,d сообщения</item>
+        <item quantity="many">%1$,d сообщений</item>
+        <item quantity="other">%1$,d сообщений</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Активный грид (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Все гриды</string>
+    <string name="settings_clear_history_sheet_subtitle">Кэши 3D-текстур и мешей останутся нетронутыми.</string>
+    <string name="settings_clear_history_sub_active_account">Активный аккаунт</string>
+    <string name="settings_clear_history_sub_saved_passwords">Все гриды · снято по умолчанию</string>
+    <string name="settings_clear_history_sub_web_cookies">Браузер и медиа участка</string>
+    <string name="settings_clear_history_summary">Выборочно удаляйте телепорты, поисковый индекс, журналы чата, cookie или сохранённые пароли без очистки 3D-кэшей.</string>
+    <string name="settings_clear_history_summary_done">Очищено: %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Очистить историю</string>
     <string name="settings_compact_density_summary_off">Стандартные отступы макета — включите для более плотных полей и интервалов списков во всех макетах</string>
     <string name="settings_compact_density_summary_on">Включено — более плотные поля и интервалы списков во всех макетах при сохранении зон касания 48dp</string>
     <string name="settings_compact_density_title">Компактная плотность</string>
@@ -2922,7 +2978,7 @@
     <string name="settings_search_keywords_maturity">возрастной рейтинг общий умеренный взрослый аккаунт телепорт возраст</string>
     <string name="settings_search_keywords_navigation_layout">навигация вкладки панель порядок обмен скрыть макет пресет компактный боковая панель</string>
     <string name="settings_search_keywords_notifications">уведомления оповещения сообщения группа голос пузыри звук радар каналы</string>
-    <string name="settings_search_keywords_security">безопасность биометрия отпечаток оплата разблокировка аккаунт</string>
+    <string name="settings_search_keywords_security">безопасность биометрия отпечаток оплата разблокировка аккаунт приватность очистить историю куки логи</string>
     <string name="settings_search_placeholder">Поиск настроек (напр., Рейтинг, Уведомления, RLVa)</string>
     <string name="settings_search_reset_action">Сбросить поиск</string>
     <string name="settings_security_biometric_account_summary_off">Выкл. — сохранённые аккаунты заполняются и переключаются без биометрического подтверждения</string>

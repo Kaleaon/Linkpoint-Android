@@ -1052,6 +1052,56 @@
     <string name="settings_chat_translation_title">Traducción de chat en el dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Preguntar antes de descargar modelos sin conexión (~30 MB) con datos móviles o conexión medida</string>
     <string name="settings_chat_translation_wifi_only_title">Descargar paquetes solo por Wi-Fi</string>
+    <string name="settings_clear_history_button">Borrar historial</string>
+    <string name="settings_clear_history_cancel">Cancelar</string>
+    <string name="settings_clear_history_cat_chat_logs">Registros de chat y MI</string>
+    <string name="settings_clear_history_cat_linden_tx">Historial de transacciones Linden</string>
+    <string name="settings_clear_history_cat_saved_passwords">Contraseñas guardadas</string>
+    <string name="settings_clear_history_cat_search_index">Índice de búsqueda del sistema</string>
+    <string name="settings_clear_history_cat_teleports">Historial de teletransporte</string>
+    <string name="settings_clear_history_cat_web_cookies">Cookies web y multimedia</string>
+    <string name="settings_clear_history_clearing">Borrando…</string>
+    <string name="settings_clear_history_close_cd">Cerrar Borrar historial</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">Borrar %1$d categoría</item>
+        <item quantity="many">Borrar %1$d categorías</item>
+        <item quantity="other">Borrar %1$d categorías</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Borrar seleccionados</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d cuenta</item>
+        <item quantity="many">%1$,d cuentas</item>
+        <item quantity="other">%1$,d cuentas</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d registro</item>
+        <item quantity="many">%1$,d registros</item>
+        <item quantity="other">%1$,d registros</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d elemento</item>
+        <item quantity="many">%1$,d elementos</item>
+        <item quantity="other">%1$,d elementos</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d ubicación</item>
+        <item quantity="many">%1$,d ubicaciones</item>
+        <item quantity="other">%1$,d ubicaciones</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d mensaje</item>
+        <item quantity="many">%1$,d mensajes</item>
+        <item quantity="other">%1$,d mensajes</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Grid activo (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Todos los grids</string>
+    <string name="settings_clear_history_sheet_subtitle">Las cachés de texturas y mallas 3D permanecen intactas.</string>
+    <string name="settings_clear_history_sub_active_account">Cuenta activa</string>
+    <string name="settings_clear_history_sub_saved_passwords">Todos los grids · desmarcado por defecto</string>
+    <string name="settings_clear_history_sub_web_cookies">Navegador y medios de parcela</string>
+    <string name="settings_clear_history_summary">Borra de forma selectiva teletransportes, índice de búsqueda, registros de chat, cookies o contraseñas guardadas sin limpiar cachés 3D.</string>
+    <string name="settings_clear_history_summary_done">Borrado: %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Borrar historial</string>
     <string name="settings_compact_density_summary_off">Espaciado predeterminado del diseño — actívalo para márgenes y listas más compactos en todos los diseños</string>
     <string name="settings_compact_density_summary_on">Activado — márgenes y espaciado de listas más compactos en todos los diseños manteniendo áreas táctiles de 48dp</string>
     <string name="settings_compact_density_title">Modo de densidad compacta</string>
@@ -2854,7 +2904,7 @@
     <string name="settings_search_keywords_maturity">madurez clasificación general moderado adulto cuenta teletransporte edad</string>
     <string name="settings_search_keywords_navigation_layout">navegación pestañas barra reordenar intercambiar ocultar diseño preajuste compacto riel</string>
     <string name="settings_search_keywords_notifications">notificaciones alertas mensajes grupo voz burbujas sonido radar canales</string>
-    <string name="settings_search_keywords_security">seguridad biométrico huella pago desbloquear cuenta</string>
+    <string name="settings_search_keywords_security">seguridad biométrico huella pago desbloquear cuenta privacidad borrar historial cookies transcripciones</string>
     <string name="settings_search_placeholder">Buscar ajustes (p. ej., Madurez, Notificaciones, RLVa)</string>
     <string name="settings_search_reset_action">Restablecer búsqueda</string>
     <string name="settings_security_biometric_account_summary_off">Desactivado — las cuentas guardadas se autocompletan y cambian sin confirmación biométrica</string>

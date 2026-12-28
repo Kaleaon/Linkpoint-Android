@@ -1052,6 +1052,56 @@
     <string name="settings_chat_translation_title">Traduzione chat sul dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Chiedi conferma prima di scaricare modelli di traduzione offline (~30 MB) su rete cellulare o a consumo</string>
     <string name="settings_chat_translation_wifi_only_title">Download pacchetti lingua solo su Wi-Fi</string>
+    <string name="settings_clear_history_button">Cancella cronologia</string>
+    <string name="settings_clear_history_cancel">Annulla</string>
+    <string name="settings_clear_history_cat_chat_logs">Registri chat e IM</string>
+    <string name="settings_clear_history_cat_linden_tx">Cronologia transazioni Linden</string>
+    <string name="settings_clear_history_cat_saved_passwords">Password salvate</string>
+    <string name="settings_clear_history_cat_search_index">Indice di ricerca di sistema</string>
+    <string name="settings_clear_history_cat_teleports">Cronologia teletrasporti</string>
+    <string name="settings_clear_history_cat_web_cookies">Cookie Web e multimediali</string>
+    <string name="settings_clear_history_clearing">Cancellazione…</string>
+    <string name="settings_clear_history_close_cd">Chiudi Cancella cronologia</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">Cancella %1$d categoria</item>
+        <item quantity="many">Cancella %1$d categorie</item>
+        <item quantity="other">Cancella %1$d categorie</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Cancella selezionati</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d profilo</item>
+        <item quantity="many">%1$,d profili</item>
+        <item quantity="other">%1$,d profili</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d voce</item>
+        <item quantity="many">%1$,d voci</item>
+        <item quantity="other">%1$,d voci</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d elemento</item>
+        <item quantity="many">%1$,d elementi</item>
+        <item quantity="other">%1$,d elementi</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d posizione</item>
+        <item quantity="many">%1$,d posizioni</item>
+        <item quantity="other">%1$,d posizioni</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d messaggio</item>
+        <item quantity="many">%1$,d messaggi</item>
+        <item quantity="other">%1$,d messaggi</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Grid attiva (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Tutte le grid</string>
+    <string name="settings_clear_history_sheet_subtitle">Le cache di texture e mesh 3D rimangono intatte.</string>
+    <string name="settings_clear_history_sub_active_account">Account attivo</string>
+    <string name="settings_clear_history_sub_saved_passwords">Tutte le grid · deselezionato per impostazione predefinita</string>
+    <string name="settings_clear_history_sub_web_cookies">Browser e media della parcella</string>
+    <string name="settings_clear_history_summary">Cancella selettivamente teletrasporti, indice di ricerca, registri chat, cookie o password salvate senza svuotare le cache 3D.</string>
+    <string name="settings_clear_history_summary_done">Cancellato: %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Cancella cronologia</string>
     <string name="settings_compact_density_summary_off">Spaziatura predefinita del layout — attiva per margini e spaziature degli elenchi più compatti in tutti i layout</string>
     <string name="settings_compact_density_summary_on">Attivato — margini e spaziature degli elenchi più compatti in tutti i layout mantenendo aree di tocco di 48dp</string>
     <string name="settings_compact_density_title">Modalità densità compatta</string>
@@ -2854,7 +2904,7 @@
     <string name="settings_search_keywords_maturity">maturità classificazione generale moderato adulto account teletrasporto età</string>
     <string name="settings_search_keywords_navigation_layout">navigazione schede barra riordina scambia nascondi layout preset compatto binario</string>
     <string name="settings_search_keywords_notifications">notifiche avvisi messaggi gruppo voce fumetti suono radar canali</string>
-    <string name="settings_search_keywords_security">sicurezza biometria impronta pagamento sblocca account</string>
+    <string name="settings_search_keywords_security">sicurezza biometria impronta pagamento sblocca account privacy cancella cronologia cookie trascrizioni</string>
     <string name="settings_search_placeholder">Cerca impostazioni (es. Maturità, Notifiche, RLVa)</string>
     <string name="settings_search_reset_action">Reimposta ricerca</string>
     <string name="settings_security_biometric_account_summary_off">Spento — gli account salvati vengono compilati e cambiati senza conferma biometrica</string>

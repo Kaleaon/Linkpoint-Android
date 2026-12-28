@@ -1133,6 +1133,74 @@
     <string name="settings_chat_translation_title">ترجمة الدردشة على الجهاز</string>
     <string name="settings_chat_translation_wifi_only_summary">السؤال قبل تنزيل نماذج الترجمة غير المتصلة (~30 ميغابايت) عبر الشبكات المحدودة</string>
     <string name="settings_chat_translation_wifi_only_title">تنزيل حزم اللغات عبر Wi-Fi فقط</string>
+    <string name="settings_clear_history_button">مسح السجل</string>
+    <string name="settings_clear_history_cancel">إلغاء</string>
+    <string name="settings_clear_history_cat_chat_logs">سجلات الدردشة والرسائل الفورية</string>
+    <string name="settings_clear_history_cat_linden_tx">سجل معاملات ليندن</string>
+    <string name="settings_clear_history_cat_saved_passwords">كلمات المرور المحفوظة</string>
+    <string name="settings_clear_history_cat_search_index">فهرس بحث النظام</string>
+    <string name="settings_clear_history_cat_teleports">سجل الانتقال الفوري</string>
+    <string name="settings_clear_history_cat_web_cookies">ملفات تعريف الارتباط للويب والوسائط</string>
+    <string name="settings_clear_history_clearing">جارٍ المسح…</string>
+    <string name="settings_clear_history_close_cd">إغلاق مسح السجل</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="zero">مسح %1$d فئة</item>
+        <item quantity="one">مسح فئة واحدة (%1$d)</item>
+        <item quantity="two">مسح فئتين (%1$d)</item>
+        <item quantity="few">مسح %1$d فئات</item>
+        <item quantity="many">مسح %1$d فئة</item>
+        <item quantity="other">مسح %1$d فئة</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">مسح المحدد</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="zero">%1$,d حساب</item>
+        <item quantity="one">حساب واحد (%1$,d)</item>
+        <item quantity="two">حسابان (%1$,d)</item>
+        <item quantity="few">%1$,d حسابات</item>
+        <item quantity="many">%1$,d حسابًا</item>
+        <item quantity="other">%1$,d حساب</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="zero">%1$,d معاملة</item>
+        <item quantity="one">معاملة واحدة (%1$,d)</item>
+        <item quantity="two">معاملتان (%1$,d)</item>
+        <item quantity="few">%1$,d معاملات</item>
+        <item quantity="many">%1$,d معاملة</item>
+        <item quantity="other">%1$,d معاملة</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="zero">%1$,d عنصر</item>
+        <item quantity="one">عنصر واحد (%1$,d)</item>
+        <item quantity="two">عنصران (%1$,d)</item>
+        <item quantity="few">%1$,d عناصر</item>
+        <item quantity="many">%1$,d عنصرًا</item>
+        <item quantity="other">%1$,d عنصر</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="zero">%1$,d موقع</item>
+        <item quantity="one">موقع واحد (%1$,d)</item>
+        <item quantity="two">موقعان (%1$,d)</item>
+        <item quantity="few">%1$,d مواقع</item>
+        <item quantity="many">%1$,d موقعًا</item>
+        <item quantity="other">%1$,d موقع</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="zero">%1$,d رسالة</item>
+        <item quantity="one">رسالة واحدة (%1$,d)</item>
+        <item quantity="two">رسالتان (%1$,d)</item>
+        <item quantity="few">%1$,d رسائل</item>
+        <item quantity="many">%1$,d رسالة</item>
+        <item quantity="other">%1$,d رسالة</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">الشبكة النشطة (%1$s)</string>
+    <string name="settings_clear_history_scope_all">جميع الشبكات</string>
+    <string name="settings_clear_history_sheet_subtitle">تبقى ذاكرة التخزين المؤقت للأنسجة والمجسمات ثلاثية الأبعاد سليمة.</string>
+    <string name="settings_clear_history_sub_active_account">الحساب النشط</string>
+    <string name="settings_clear_history_sub_saved_passwords">جميع الشبكات · غير محددة افتراضيًا</string>
+    <string name="settings_clear_history_sub_web_cookies">المتصفح ووسائط الأراضي</string>
+    <string name="settings_clear_history_summary">امسح سجل الانتقالات أو فهرس البحث أو سجلات الدردشة أو ملفات تعريف الارتباط أو كلمات المرور المحفوظة دون حذف الذاكرة ثلاثية الأبعاد.</string>
+    <string name="settings_clear_history_summary_done">تم مسح %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">مسح السجل</string>
     <string name="settings_compact_density_summary_off">التباعد الافتراضي للتخطيط — فعّله للحصول على هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات</string>
     <string name="settings_compact_density_summary_on">مفعّل — هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات مع الحفاظ على أهداف لمس بحجم 48dp</string>
     <string name="settings_compact_density_title">وضع الكثافة المدمجة</string>
@@ -3058,7 +3126,7 @@
     <string name="settings_search_keywords_maturity">التصنيف العمري عام متوسط بالغ الحساب الانتقال العمر</string>
     <string name="settings_search_keywords_navigation_layout">التنقل علامات التبويب الشريط إعادة ترتيب تبديل إخفاء تخطيط إعداد مسبق مضغوط جانبي</string>
     <string name="settings_search_keywords_notifications">الإشعارات التنبيهات الرسائل المجموعة الصوت الفقاعات الرادار القنوات</string>
-    <string name="settings_search_keywords_security">الأمان البصمة القياسات الحيوية الدفع فتح القفل الحساب</string>
+    <string name="settings_search_keywords_security">الأمان البصمة القياسات الحيوية الدفع فتح القفل الحساب الخصوصية مسح السجل ملفات تعريف الارتباط المحادثات</string>
     <string name="settings_search_placeholder">ابحث في الإعدادات (مثل التصنيف، الإشعارات، RLVa)</string>
     <string name="settings_search_reset_action">إعادة تعيين البحث</string>
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>
