@@ -231,7 +231,7 @@ class OfflineBuildStudioController(
                         synchronized(journalStateLock) {
                             Triple(
                                 state.buildLocalScenePrims(),
-                                state.buildWorkspaceSettings(),
+                                state.snapshotWorkspaceSettings(),
                                 journalSequence.get(),
                             )
                         }
@@ -629,7 +629,7 @@ class OfflineBuildStudioController(
                     linkOrderByLocalId = restored.linkOrderByLocalId,
                     primNameByLocalId = restored.primNameByLocalId,
                 )
-                state.applyWorkspaceSettings(project.workspaceSettings, notifyMutation = false)
+                state.restoreWorkspaceSettings(project.workspaceSettings)
                 syncJournalBaseline(project.prims)
                 if (resetSessionEditTracking) {
                     synchronized(journalStateLock) {
@@ -646,7 +646,7 @@ class OfflineBuildStudioController(
 
     private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject {
         val (prims, workspaceSettings) = withContext(mainDispatcher) {
-            state.buildLocalScenePrims() to state.buildWorkspaceSettings()
+            state.buildLocalScenePrims() to state.snapshotWorkspaceSettings()
         }
         return buildProjectSnapshot(projectName, prims, workspaceSettings)
     }

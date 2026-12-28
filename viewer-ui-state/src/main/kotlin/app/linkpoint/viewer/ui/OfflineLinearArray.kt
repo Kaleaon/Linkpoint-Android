@@ -33,8 +33,8 @@ internal fun OfflineBuildStudioState.commitClonedPrimsInternal(
     val clonedLegacy = HashMap<Long, Map<Int, LegacyMaterial>>()
     val clonedInspect = HashMap<Long, ObjectInspectInfo>()
     val clonedInventory = HashMap<Long, List<TaskInventoryItem>>()
-    val clonedLinkOrder = HashMap<Long, Int>()
-    val clonedPrimName = HashMap<Long, String>()
+    val clonedLinkOrders = HashMap<Long, Int>()
+    val clonedPrimNames = HashMap<Long, String>()
 
     for ((sourceLocalId, cloned) in clones) {
         val newId = cloned.localId
@@ -54,15 +54,11 @@ internal fun OfflineBuildStudioState.commitClonedPrimsInternal(
                 it.copy(itemId = UUID.randomUUID(), parentId = fullId)
             }
         }
-        if (cloned.parentId != 0L) {
-            val order = linkOrderFor(sourceLocalId)
-            if (order != 0) {
-                clonedLinkOrder[newId] = order
-            }
+        val sourceLinkOrder = linkOrderFor(sourceLocalId)
+        if (sourceLinkOrder > 0) {
+            clonedLinkOrders[newId] = sourceLinkOrder
         }
-        primNameFor(sourceLocalId)?.let { name ->
-            clonedPrimName[newId] = name
-        }
+        primNameFor(sourceLocalId)?.let { clonedPrimNames[newId] = it }
     }
 
     val allNewIds = clones.map { it.cloned.localId }
@@ -93,10 +89,10 @@ internal fun OfflineBuildStudioState.commitClonedPrimsInternal(
         for ((newId, inv) in clonedInventory) {
             setTaskInventoryInternal(newId, inv)
         }
-        for ((newId, order) in clonedLinkOrder) {
+        for ((newId, order) in clonedLinkOrders) {
             setLinkOrderInternal(newId, order)
         }
-        for ((newId, name) in clonedPrimName) {
+        for ((newId, name) in clonedPrimNames) {
             setPrimNameInternal(newId, name)
         }
         updateSelectionInternal(

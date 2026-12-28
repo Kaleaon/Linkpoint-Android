@@ -274,16 +274,23 @@ fun ThemedLabeledSlider(
                                     }
                                 },
                         ) {
+                            val pillColors = rememberSliderNumericValueChipColors(
+                                enabled = enabled,
+                                colorScheme = cs,
+                                border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
+                                containerColor = cs.surfaceContainerLowest,
+                            )
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
                                 shape = MaterialTheme.shapes.small,
-                                containerColor = cs.surfaceContainerLowest,
-                                borderColor = if (enabled) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.5f),
+                                containerColor = pillColors.containerColor,
+                                contentColor = pillColors.contentColor,
+                                border = pillColors.border,
                             ) {
                                 Text(
                                     text = formattedValue,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (enabled) cs.primary else cs.onSurfaceVariant,
+                                    color = if (enabled) cs.primary else pillColors.contentColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -528,27 +535,27 @@ fun ThemedLabeledSlider(
                 // ThemedTextField's automatic soft-key tracking, but do not acquire a
                 // second world-focus handle from the composition local.
                 CompositionLocalProvider(LocalWorldInputController provides null) {
-                ThemedTextField(
-                    value = draftText,
-                    onValueChange = { next ->
-                        draftText = AccessibleControlsDefaults.filterSliderNumericInput(next, numericInputConfig.mode)
-                    },
-                    accessibilityLabel = inputCd,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.labelMedium.copy(
-                        textAlign = TextAlign.Center,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    keyboardOptions = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
-                        allowsNegative = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
-                        allowsDecimal = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = { commitNumericDraft(explicitDismiss = true) },
-                    ),
-                    modifier = baseFieldModifier,
-                )
+                    ThemedTextField(
+                        value = draftText,
+                        onValueChange = { next ->
+                            draftText = AccessibleControlsDefaults.filterSliderNumericInput(next, numericInputConfig.mode)
+                        },
+                        accessibilityLabel = inputCd,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.labelMedium.copy(
+                            textAlign = TextAlign.Center,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        keyboardOptions = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
+                            allowsNegative = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
+                            allowsDecimal = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { commitNumericDraft(explicitDismiss = true) },
+                        ),
+                        modifier = baseFieldModifier,
+                    )
                 }
             } else {
                 SliderNumericValueChip(

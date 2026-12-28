@@ -107,7 +107,7 @@ data class PfsManifest(
 )
 
 /**
- * Persisted Build Studio workspace preferences stored in `.pfs` schema v4 `scene.json`.
+ * Persisted Build Studio workspace settings stored in schema v4+ `.pfs` `scene.json`.
  *
  * Excludes transient viewport tool modes such as Edit Linked, Multi-Select, Box Select,
  * or Copy Selection active toggles.
@@ -119,7 +119,7 @@ data class PfsWorkspaceSettings(
     val copySelectionCenterCopy: Boolean = true,
     val copySelectionRotateCopy: Boolean = true,
 ) {
-    /** Returns a sanitized copy with clamped [gridSettings] and non-positive budgets cleared. */
+    /** Returns a copy with grid bounds clamped and non-positive parcel budgets rejected (`null`). */
     fun sanitized(): PfsWorkspaceSettings = copy(
         gridSettings = gridSettings.sanitized(),
         targetParcelBudget = targetParcelBudget?.takeIf { it > 0 },
@@ -210,7 +210,7 @@ object PrimforgeProjectCodec {
     /**
      * Built-in forward migration from schema v3 to v4.
      *
-     * Schema v4 adds optional `workspaceSettings` to `scene.json` that defaults to `null`
+     * Schema v4 adds optional top-level `workspaceSettings` on `scene.json` that defaults to `null`
      * (studio defaults) on v3 and earlier scene documents.
      */
     private object V3ToV4SchemaMigration : PfsSchemaMigration {
@@ -445,7 +445,6 @@ object PrimforgeProjectCodec {
         }
 
         val prims = sceneDoc.prims.map(::dtoToPrim)
-        val workspaceSettings = sceneDoc.workspaceSettings?.let(::dtoToWorkspaceSettings)
         val missingAssetIds = collectMissingAssetIds(prims, pbrMaterials, bundledAssets.keys)
 
         return PfsImportResult(
@@ -455,7 +454,7 @@ object PrimforgeProjectCodec {
                 prims = prims,
                 pbrMaterials = pbrMaterials,
                 assets = bundledAssets,
-                workspaceSettings = workspaceSettings,
+                workspaceSettings = sceneDoc.workspaceSettings?.let(::dtoToWorkspaceSettings),
             ),
             missingAssetIds = missingAssetIds,
             appliedMigrations = appliedMigrations,
@@ -1212,8 +1211,8 @@ object PrimforgeProjectCodec {
     }
 
     private fun workspaceSettingsToDto(settings: PfsWorkspaceSettings): PfsWorkspaceSettingsDto {
-        val clean = settings.sanitized()
-        val grid = clean.gridSettings
+        val sanitized = settings.sanitized()
+        val grid = sanitized.gridSettings
         return PfsWorkspaceSettingsDto(
             gridSettings = PfsBuildGridSettingsDto(
                 frame = grid.frame.name,
@@ -1229,37 +1228,33 @@ object PrimforgeProjectCodec {
                 limitSelectDistance = grid.limitSelectDistance,
                 maxSelectDistanceMeters = grid.maxSelectDistanceMeters,
             ),
-            targetParcelBudget = clean.targetParcelBudget,
-            copySelectionKeepTool = clean.copySelectionKeepTool,
-            copySelectionCenterCopy = clean.copySelectionCenterCopy,
-            copySelectionRotateCopy = clean.copySelectionRotateCopy,
+            targetParcelBudget = sanitized.targetParcelBudget,
+            copySelectionKeepTool = sanitized.copySelectionKeepTool,
+            copySelectionCenterCopy = sanitized.copySelectionCenterCopy,
+            copySelectionRotateCopy = sanitized.copySelectionRotateCopy,
         )
     }
 
-    private fun dtoToWorkspaceSettings(dto: PfsWorkspaceSettingsDto): PfsWorkspaceSettings {
-        val gridDto = dto.gridSettings
-        val sanitizedGrid = BuildGridSettings(
-            frame = BuildCoordinateFrame.fromKey(gridDto.frame),
-            snapEnabled = gridDto.snapEnabled,
-            gridUnitMeters = gridDto.gridUnitMeters,
-            snapToSubUnits = gridDto.snapToSubUnits,
-            rotationStepDegrees = gridDto.rotationStepDegrees,
-            decimalPrecision = gridDto.decimalPrecision,
-            stretchBothSides = gridDto.stretchBothSides,
-            stretchTextures = gridDto.stretchTextures,
-            selectOwnedOnly = gridDto.selectOwnedOnly,
-            selectMovableOnly = gridDto.selectMovableOnly,
-            limitSelectDistance = gridDto.limitSelectDistance,
-            maxSelectDistanceMeters = gridDto.maxSelectDistanceMeters,
-        ).sanitized()
-        return PfsWorkspaceSettings(
-            gridSettings = sanitizedGrid,
-            targetParcelBudget = dto.targetParcelBudget?.takeIf { it > 0 },
-            copySelectionKeepTool = dto.copySelectionKeepTool,
-            copySelectionCenterCopy = dto.copySelectionCenterCopy,
-            copySelectionRotateCopy = dto.copySelectionRotateCopy,
-        )
-    }
+    private fun dtoToWorkspaceSettings(dto: PfsWorkspaceSettingsDto): PfsWorkspaceSettings = PfsWorkspaceSettings(
+        gridSettings = BuildGridSettings(
+            frame = BuildCoordinateFrame.fromKey(dto.gridSettings.frame),
+            snapEnabled = dto.gridSettings.snapEnabled,
+            gridUnitMeters = dto.gridSettings.gridUnitMeters,
+            snapToSubUnits = dto.gridSettings.snapToSubUnits,
+            rotationStepDegrees = dto.gridSettings.rotationStepDegrees,
+            decimalPrecision = dto.gridSettings.decimalPrecision,
+            stretchBothSides = dto.gridSettings.stretchBothSides,
+            stretchTextures = dto.gridSettings.stretchTextures,
+            selectOwnedOnly = dto.gridSettings.selectOwnedOnly,
+            selectMovableOnly = dto.gridSettings.selectMovableOnly,
+            limitSelectDistance = dto.gridSettings.limitSelectDistance,
+            maxSelectDistanceMeters = dto.gridSettings.maxSelectDistanceMeters,
+        ),
+        targetParcelBudget = dto.targetParcelBudget,
+        copySelectionKeepTool = dto.copySelectionKeepTool,
+        copySelectionCenterCopy = dto.copySelectionCenterCopy,
+        copySelectionRotateCopy = dto.copySelectionRotateCopy,
+    ).sanitized()
 
     /** Utility for comparing two [GltfMaterial] instances by value (including array channels). */
     fun materialsEqual(a: GltfMaterial, b: GltfMaterial): Boolean = a.baseColor.contentEquals(b.baseColor) &&
@@ -1277,22 +1272,6 @@ object PrimforgeProjectCodec {
 }
 
 @Serializable
-internal data class PfsSceneDocument(
-    val regionName: String = LocalGridServer.REGION_NAME,
-    val prims: List<PfsPrimDto> = emptyList(),
-    val workspaceSettings: PfsWorkspaceSettingsDto? = null,
-)
-
-@Serializable
-internal data class PfsWorkspaceSettingsDto(
-    val gridSettings: PfsBuildGridSettingsDto = PfsBuildGridSettingsDto(),
-    val targetParcelBudget: Int? = null,
-    val copySelectionKeepTool: Boolean = false,
-    val copySelectionCenterCopy: Boolean = true,
-    val copySelectionRotateCopy: Boolean = true,
-)
-
-@Serializable
 internal data class PfsBuildGridSettingsDto(
     val frame: String = BuildCoordinateFrame.WORLD.name,
     val snapEnabled: Boolean = false,
@@ -1306,6 +1285,22 @@ internal data class PfsBuildGridSettingsDto(
     val selectMovableOnly: Boolean = false,
     val limitSelectDistance: Boolean = true,
     val maxSelectDistanceMeters: Float = BuildGridSettings.DEFAULT_MAX_SELECT_DISTANCE_METERS,
+)
+
+@Serializable
+internal data class PfsWorkspaceSettingsDto(
+    val gridSettings: PfsBuildGridSettingsDto = PfsBuildGridSettingsDto(),
+    val targetParcelBudget: Int? = null,
+    val copySelectionKeepTool: Boolean = false,
+    val copySelectionCenterCopy: Boolean = true,
+    val copySelectionRotateCopy: Boolean = true,
+)
+
+@Serializable
+internal data class PfsSceneDocument(
+    val regionName: String = LocalGridServer.REGION_NAME,
+    val prims: List<PfsPrimDto> = emptyList(),
+    val workspaceSettings: PfsWorkspaceSettingsDto? = null,
 )
 
 @Serializable

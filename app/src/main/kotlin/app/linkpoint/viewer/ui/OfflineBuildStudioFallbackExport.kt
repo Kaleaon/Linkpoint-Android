@@ -66,6 +66,6 @@ internal suspend fun buildFallbackPrimforgeProject(
         prims = snapshotPrims,
         pbrMaterials = livePbrMaterials,
         assets = mergedAssets,
-        workspaceSettings = state.buildWorkspaceSettings(),
+        workspaceSettings = state.snapshotWorkspaceSettings(),
     )
 }

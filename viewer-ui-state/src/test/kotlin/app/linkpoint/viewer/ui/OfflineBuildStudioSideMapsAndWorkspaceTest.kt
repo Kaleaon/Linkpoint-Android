@@ -97,11 +97,11 @@ class OfflineBuildStudioSideMapsAndWorkspaceTest {
         val root = state.createPrim(position = Vec3(132f, 128f, 25f))
 
         assertTrue(backend.linkObjects(listOf(first.localId, second.localId, root.localId)))
-        assertEquals(0, state.linkOrderFor(root.localId))
-        assertEquals(1, state.linkOrderFor(first.localId))
-        assertEquals(2, state.linkOrderFor(second.localId))
+        assertEquals(1, state.linkOrderFor(root.localId))
+        assertEquals(2, state.linkOrderFor(first.localId))
+        assertEquals(3, state.linkOrderFor(second.localId))
 
-        // Unlinking resets linkOrder to 0 for unlinked children.
+        // Unlinking resets linkOrder to 0 for unlinked prims and former root.
         assertTrue(backend.delinkObjects(listOf(root.localId)))
         assertEquals(0, state.linkOrderFor(root.localId))
         assertEquals(0, state.linkOrderFor(first.localId))
@@ -109,9 +109,9 @@ class OfflineBuildStudioSideMapsAndWorkspaceTest {
 
         // Undo unlink restores sequential linkOrder values.
         assertNotNull(state.undo())
-        assertEquals(0, state.linkOrderFor(root.localId))
-        assertEquals(1, state.linkOrderFor(first.localId))
-        assertEquals(2, state.linkOrderFor(second.localId))
+        assertEquals(1, state.linkOrderFor(root.localId))
+        assertEquals(2, state.linkOrderFor(first.localId))
+        assertEquals(3, state.linkOrderFor(second.localId))
 
         // Undo link resets all linkOrder values back to 0.
         assertNotNull(state.undo())
@@ -121,9 +121,9 @@ class OfflineBuildStudioSideMapsAndWorkspaceTest {
 
         // Redo link restores sequential linkOrder values deterministically.
         assertNotNull(state.redo())
-        assertEquals(0, state.linkOrderFor(root.localId))
-        assertEquals(1, state.linkOrderFor(first.localId))
-        assertEquals(2, state.linkOrderFor(second.localId))
+        assertEquals(1, state.linkOrderFor(root.localId))
+        assertEquals(2, state.linkOrderFor(first.localId))
+        assertEquals(3, state.linkOrderFor(second.localId))
     }
 
     @Test
@@ -162,7 +162,7 @@ class OfflineBuildStudioSideMapsAndWorkspaceTest {
         state.toggleCopySelectionRotateCopy(false)
         assertEquals(9, mutations)
 
-        val snapshot = state.buildWorkspaceSettings()
+        val snapshot = state.snapshotWorkspaceSettings()
         assertTrue(snapshot.gridSettings.snapEnabled)
         assertEquals(BuildCoordinateFrame.LOCAL, snapshot.gridSettings.frame)
         assertEquals(0.25f, snapshot.gridSettings.gridUnitMeters, 1e-6f)
@@ -172,9 +172,9 @@ class OfflineBuildStudioSideMapsAndWorkspaceTest {
         assertFalse(snapshot.copySelectionCenterCopy)
         assertFalse(snapshot.copySelectionRotateCopy)
 
-        // Applying null resets to studio defaults without triggering mutation when notifyMutation = false.
-        state.applyWorkspaceSettings(null, notifyMutation = false)
+        // Restoring null resets to studio defaults without triggering mutation.
+        state.restoreWorkspaceSettings(null)
         assertEquals(9, mutations)
-        assertEquals(PfsWorkspaceSettings(), state.buildWorkspaceSettings())
+        assertEquals(PfsWorkspaceSettings(), state.snapshotWorkspaceSettings())
     }
 }

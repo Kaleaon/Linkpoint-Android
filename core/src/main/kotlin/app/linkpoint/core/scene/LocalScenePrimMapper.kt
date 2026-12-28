@@ -131,6 +131,12 @@ object LocalScenePrimMapper {
         val primNameByLocalId = LinkedHashMap<Long, String>()
         for (prim in prims) {
             objects += toSimObject(prim)
+            if (prim.linkOrder > 0) {
+                linkOrderByLocalId[prim.localId] = prim.linkOrder
+            }
+            prim.name
+                .takeIf { it.isNotBlank() && it != "Prim #${prim.localId}" }
+                ?.let { primNameByLocalId[prim.localId] = it }
             prim.inspectInfo?.let { inspectInfoByLocalId[prim.localId] = it }
             if (prim.taskInventory.isNotEmpty()) {
                 taskInventoryByLocalId[prim.localId] = prim.taskInventory
@@ -141,10 +147,6 @@ object LocalScenePrimMapper {
             if (prim.faceLegacyMaterials.isNotEmpty()) {
                 faceLegacyMaterialsByLocalId[prim.localId] = prim.faceLegacyMaterials
             }
-            if (prim.linkOrder != 0) {
-                linkOrderByLocalId[prim.localId] = prim.linkOrder
-            }
-            prim.name.takeIf { it.isNotBlank() }?.let { primNameByLocalId[prim.localId] = it }
         }
         return RestoredSceneSnapshot(
             objects = objects,

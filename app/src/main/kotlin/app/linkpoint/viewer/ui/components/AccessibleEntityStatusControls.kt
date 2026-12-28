@@ -377,6 +377,7 @@ fun ThemedStatusCard(
         outlineVariant = cs.outlineVariant,
         blendFraction = blendFraction,
         rawTitleAccent = rawTitleAccent,
+        highContrast = look.highContrast,
     )
     val borderStroke = borderWidth?.let { width ->
         look.borderStroke(color = colors.borderColor, width = width)
