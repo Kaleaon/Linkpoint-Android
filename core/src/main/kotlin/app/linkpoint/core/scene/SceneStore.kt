@@ -126,8 +126,16 @@ class SceneStore(
     private val activeMovingIds = ConcurrentHashMap.newKeySet<Long>()
     private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
 
+    private val _revision = MutableStateFlow(0L)
+
+    /** Flow mirror of [version]: bumps on any object change, incl. motion [structuralRevision] excludes. */
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     @Volatile var version: Long = 0
-        internal set
+        internal set(value) {
+            field = value
+            _revision.value = value
+        }
 
     @Volatile var structuralVersion: Long = 0
         private set
@@ -137,10 +145,7 @@ class SceneStore(
 
     private val _animationEpoch = AtomicLong(0L)
 
-    /**
-     * Monotonic simulator animation epoch incremented on scene clears and simulator handoffs
-     * so retained [AnimationPlayer] instances rebase incoming `AnimSequenceID` values.
-     */
+    /** Animation epoch bumped on scene clears/handoffs so retained players rebase AnimSequenceID. */
     val animationEpoch: Long get() = _animationEpoch.get()
 
     /** Advance [animationEpoch] so retained [AnimationPlayer] instances rebase sequence IDs. */

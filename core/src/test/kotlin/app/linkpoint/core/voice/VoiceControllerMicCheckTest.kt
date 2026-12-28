@@ -2,10 +2,8 @@ package app.linkpoint.core.voice
 
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.HttpResponse
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +50,7 @@ class VoiceControllerMicCheckTest {
 
     @Test
     fun mirrorsEngineMicMeterAndForwardsMicCheckAndIdleGainUpdates() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val controller = VoiceController(
                 http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
