@@ -1660,6 +1660,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.COMBAT_STATUS -> stringResource(R.string.world_combat_status_title)
                         ActiveWorldTool.PARCEL_BUDGET -> stringResource(R.string.world_parcel_budget_title)
+                        ActiveWorldTool.VENUE_PROFILE -> stringResource(R.string.venue_profile_sheet_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
                         ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
@@ -1878,6 +1879,12 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     )
 
                                     ActiveWorldTool.COMBAT_STATUS -> CombatStatusSheet(
+                                        host = host,
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.VENUE_PROFILE -> ParcelVenueProfileSheet(
                                         host = host,
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         modifier = Modifier.fillMaxWidth(),

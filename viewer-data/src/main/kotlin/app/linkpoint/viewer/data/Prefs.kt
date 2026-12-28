@@ -633,6 +633,7 @@ class Prefs(
         internal const val KEY_AUTOMATION_RULES_LEGACY = "automation_rules_v1"
         const val KEY_AUTOMATION_RULES = KEY_AUTOMATION_RULES_LEGACY
         const val KEY_AUTOMATION_RULES_V2_PREFIX = "automation_rules_v2_"
+        const val KEY_PARCEL_VENUE_PROFILES_V1_PREFIX = "parcel_venue_profiles_v1_"
         const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED = "notify_radar_importance_migrated"
