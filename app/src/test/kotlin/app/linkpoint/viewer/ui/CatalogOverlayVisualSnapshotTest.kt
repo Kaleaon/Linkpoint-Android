@@ -199,7 +199,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
 /**
  * Roborazzi visual snapshot + layout-invariant suite covering all 22 canonical overlays from
- * `canonical-overlay-catalog.json` plus the shared
+ * `screen-catalog.json` plus the shared
  * [app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog] shell across:
  * - Phone (`w360dp-h800dp`), Tablet (`w768dp-h1024dp-port`), and Desktop (`w1024dp-h768dp-land`)
  * - Representative archetype buckets for RTL (`ldrtl-w360dp-h800dp`), `1.5x`/`2.0x` font scales,

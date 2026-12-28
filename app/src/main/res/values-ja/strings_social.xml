@@ -1852,6 +1852,7 @@
     <string name="social_voice_captions_model_download_low_storage">このオフライン言語パックをダウンロードするための空き容量が不足しています。</string>
     <string name="social_voice_captions_model_download_metered">従量制ネットワークでWi-Fiのみダウンロードが有効です。</string>
     <string name="social_voice_captions_model_download_title">オフライン言語パックが必要です (%1$s → %2$s、約%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">設定を開く</string>
     <string name="social_voice_captions_save_action">文字起こしを保存</string>
     <string name="social_voice_captions_save_cd">音声の文字起こしを保存</string>
     <string name="social_voice_captions_save_failed">文字起こしを保存できませんでした</string>

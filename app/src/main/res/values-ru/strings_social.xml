@@ -2065,6 +2065,7 @@
     <string name="social_voice_captions_model_download_low_storage">Недостаточно свободного места для загрузки этого офлайн-пакета языка.</string>
     <string name="social_voice_captions_model_download_metered">Загрузка только по Wi-Fi включена при лимитном подключении.</string>
     <string name="social_voice_captions_model_download_title">Требуется офлайн-пакет (%1$s → %2$s, ~%3$d МБ)</string>
+    <string name="social_voice_captions_open_settings_action">Открыть настройки</string>
     <string name="social_voice_captions_save_action">Сохранить стенограмму</string>
     <string name="social_voice_captions_save_cd">Сохранить голосовую стенограмму</string>
     <string name="social_voice_captions_save_failed">Не удалось сохранить стенограмму</string>

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -495,6 +497,7 @@ fun BuildStudioSheet(
             session = session,
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
+            taskPermissionError = { it.toUserFacingError(context, R.string.core_notice_no_modify_object) },
             formatPathfindingError = { err ->
                 err.formatLocalizedPathfindingError(
                     context = context,
@@ -702,7 +705,7 @@ fun BuildStudioSheet(
             notecardError = if (e is IllegalStateException && !session.rlva.canViewNote()) {
                 resources.getString(R.string.core_notice_rlva_viewnote_restricted)
             } else {
-                e.message?.takeIf { it.isNotBlank() } ?: notecardLoadFailedMsg
+                e.toUserFacingError(errorContext, fallbackMessage = notecardLoadFailedMsg)
             }
         } finally {
             notecardLoading = false
@@ -1957,3 +1960,6 @@ fun BuildStudioSheet(
         )
     }
 }
+
+internal val BuildStudioPasteIcon
+    get() = Icons.Filled.ContentPaste
