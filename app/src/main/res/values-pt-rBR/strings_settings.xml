@@ -2296,6 +2296,7 @@
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta e trilho</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
+    <string name="settings_nav_layout_status_more_hub">Central Mais</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra de pivô e trilho</string>
     <string name="settings_nav_layout_status_pivot_overflow">Mais e trilho largo</string>
     <string name="settings_nav_layout_status_protected">Obrigatório · sempre acessível</string>

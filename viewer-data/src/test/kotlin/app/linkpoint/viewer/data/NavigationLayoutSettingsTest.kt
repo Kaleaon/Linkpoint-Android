@@ -90,6 +90,130 @@ class NavigationLayoutSettingsTest {
     }
 
     @Test
+    fun wideDestinationOrderAlwaysProjectsSixSlotPrimarySliceIndependentOfCompactSlots() {
+        val expectedDefault = listOf(
+            NavigationLayoutSettings.KEY_CHAT,
+            NavigationLayoutSettings.KEY_FRIENDS,
+            NavigationLayoutSettings.KEY_MAP,
+            NavigationLayoutSettings.KEY_WORLD,
+            NavigationLayoutSettings.KEY_INVENTORY,
+            NavigationLayoutSettings.KEY_MORE,
+        )
+        assertEquals(expectedDefault, NavigationLayoutSettings.DEFAULT.wideDestinationOrder())
+        assertEquals(
+            expectedDefault,
+            NavigationLayoutSettings.DEFAULT.withCompactPrimarySlots(5).wideDestinationOrder(),
+        )
+        assertEquals(
+            expectedDefault,
+            NavigationLayoutSettings.DEFAULT.withCompactPrimarySlots(4).wideDestinationOrder(),
+        )
+        assertEquals(
+            expectedDefault,
+            NavigationLayoutSettings.DEFAULT.withHidden(NavigationLayoutSettings.KEY_OUTFITS, true).wideDestinationOrder(),
+        )
+
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_GROUPS,
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.SOCIAL.toSettings().wideDestinationOrder(),
+        )
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_OBJECTS,
+                NavigationLayoutSettings.KEY_PARCEL,
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.BUILDER.toSettings().wideDestinationOrder(),
+        )
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.EXPLORER.toSettings().wideDestinationOrder(),
+        )
+
+        // Swapping two on-rail items updates order within the 6-slot slice without adding secondaries.
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutSettings.DEFAULT
+                .swap(NavigationLayoutSettings.KEY_CHAT, NavigationLayoutSettings.KEY_FRIENDS)
+                .wideDestinationOrder(),
+        )
+
+        // Hiding an on-rail item promotes the next visible destination into the 6th slot.
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_GROUPS,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutSettings.DEFAULT
+                .withHidden(NavigationLayoutSettings.KEY_INVENTORY, true)
+                .wideDestinationOrder(),
+        )
+
+        // Moving MORE before WORLD past slot 6 retains both in relative order.
+        val moreBeforeWorldPastSix = NavigationLayoutSettings(
+            destinationOrder = listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_GROUPS,
+                NavigationLayoutSettings.KEY_OUTFITS,
+                NavigationLayoutSettings.KEY_MORE,
+                NavigationLayoutSettings.KEY_WORLD,
+            ),
+        )
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_MORE,
+                NavigationLayoutSettings.KEY_WORLD,
+            ),
+            moreBeforeWorldPastSix.wideDestinationOrder(),
+        )
+
+        // Hiding all non-protected destinations reduces the wide slice to [world, more].
+        val hiddenAllNonProtected = NavigationLayoutSettings(
+            destinationOrder = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER,
+            hiddenDestinationKeys = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.toSet(),
+        )
+        assertEquals(
+            listOf(NavigationLayoutSettings.KEY_WORLD, NavigationLayoutSettings.KEY_MORE),
+            hiddenAllNonProtected.wideDestinationOrder(),
+        )
+    }
+
+    @Test
     fun compactDestinationOrderPreservesRelativeOrderForFourAndFiveSlotPresets() {
         assertEquals(
             listOf(

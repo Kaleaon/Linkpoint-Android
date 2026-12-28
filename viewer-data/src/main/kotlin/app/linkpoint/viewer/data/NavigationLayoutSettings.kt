@@ -146,16 +146,25 @@ data class NavigationLayoutSettings(
     }
 
     /**
+     * Returns the wide navigation-rail destination slice of size up to [WIDE_PRIMARY_SLOTS],
+     * guaranteeing that protected recovery destinations ([KEY_WORLD] and [KEY_MORE]) remain
+     * reachable while preserving their relative [destinationOrder] even when moved later in
+     * [destinationOrder].
+     */
+    fun wideDestinationOrder(): List<String> = sliceDestinationOrder(WIDE_PRIMARY_SLOTS)
+
+    /**
      * Returns the compact bottom-bar destination slice of size up to [compactPrimarySlots],
      * guaranteeing that protected recovery destinations ([KEY_WORLD] and [KEY_MORE]) remain
      * reachable while preserving their relative [destinationOrder] even when moved later in
      * [destinationOrder].
      */
-    fun compactDestinationOrder(): List<String> {
-        val n = normalized()
-        val visible = n.visibleDestinationOrder()
-        if (visible.size <= n.compactPrimarySlots) return visible
-        val selected = visible.take(n.compactPrimarySlots).toMutableList()
+    fun compactDestinationOrder(): List<String> = sliceDestinationOrder(normalized().compactPrimarySlots)
+
+    private fun sliceDestinationOrder(maxSlots: Int): List<String> {
+        val visible = visibleDestinationOrder()
+        if (visible.size <= maxSlots) return visible
+        val selected = visible.take(maxSlots).toMutableList()
         val missingProtected = PROTECTED_RECOVERY_ORDER.filter { it !in selected }
         if (missingProtected.isEmpty()) return selected
         repeat(missingProtected.size) {
@@ -261,6 +270,7 @@ data class NavigationLayoutSettings(
         const val KEY_MUTE_LIST = "mute_list"
         const val KEY_MORE = "more"
 
+        const val WIDE_PRIMARY_SLOTS = 6
         const val MIN_COMPACT_PRIMARY_SLOTS = 4
         const val DEFAULT_COMPACT_PRIMARY_SLOTS = 6
         const val MAX_COMPACT_PRIMARY_SLOTS = 6

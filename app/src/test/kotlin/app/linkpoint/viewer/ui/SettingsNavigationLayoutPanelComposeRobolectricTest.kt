@@ -122,17 +122,14 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         // Verify all 13 rows render (including Groups), default labels match compact vs rail/overflow,
         // and protected destinations disable Hide while keeping >=48.dp targets.
         val compactStatus = app.getString(R.string.settings_nav_layout_status_compact_bar)
-        val railOnlyStatus = app.getString(R.string.settings_nav_layout_status_rail_only)
+        val moreHubStatus = app.getString(R.string.settings_nav_layout_status_more_hub)
 
         val _ = composeRule.onNodeWithTag("settings_nav_layout_row_inventory")
             .performScrollTo()
             .assert(hasAnyDescendant(hasText(compactStatus, substring = true)))
-        val _ = composeRule.onNodeWithTag("settings_nav_layout_row_radar")
-            .performScrollTo()
-            .assert(hasAnyDescendant(hasText(railOnlyStatus, substring = true)))
         val _ = composeRule.onNodeWithTag("settings_nav_layout_row_groups")
             .performScrollTo()
-            .assert(hasAnyDescendant(hasText(railOnlyStatus, substring = true)))
+            .assert(hasAnyDescendant(hasText(moreHubStatus, substring = true)))
         val _ = composeRule.onNodeWithTag("settings_nav_layout_visibility_groups")
             .performScrollTo()
             .assertIsEnabled()
@@ -416,29 +413,38 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4").fetchSemanticsNodes().size,
         )
 
-        val previewRowNode = composeRule.onNodeWithTag("settings_nav_layout_compact_preview_row")
-            .fetchSemanticsNode()
-        assertNotNull(
-            "Wide rail preview with 13 destinations must enable horizontal overflow scrolling",
-            previewRowNode.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange),
-        )
-
+        val expectedWideKeys = host.navigationLayoutSettings.value.wideDestinationOrder().toSet()
+        assertEquals(NavigationLayoutSettings.WIDE_PRIMARY_SLOTS, expectedWideKeys.size)
         for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            val expectedCount = if (key in expectedWideKeys) 1 else 0
             assertEquals(
-                "Wide rail preview must include visible destination $key",
-                1,
+                "Wide rail preview presence mismatch for $key",
+                expectedCount,
                 composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
                     .fetchSemanticsNodes().size,
             )
         }
 
         val wideRailStatus = app.getString(R.string.settings_nav_layout_status_wide_rail)
-        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_radar")
+        val moreHubStatus = app.getString(R.string.settings_nav_layout_status_more_hub)
+        val railOnlyStatus = app.getString(R.string.settings_nav_layout_status_rail_only)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_chat")
+            .performScrollTo()
+            .assertTextEquals(wideRailStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_inventory")
             .performScrollTo()
             .assertTextEquals(wideRailStatus)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
             .performScrollTo()
-            .assertTextEquals(wideRailStatus)
+            .assertTextEquals(moreHubStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_outfits")
+            .performScrollTo()
+            .assertTextEquals(moreHubStatus)
+        assertEquals(
+            "WIDE_RAIL mode must never label off-rail destinations as Wide rail & overflow",
+            0,
+            composeRule.onAllNodes(hasText(railOnlyStatus)).fetchSemanticsNodes().size,
+        )
     }
 
     @Test

@@ -182,6 +182,9 @@ internal fun NavigationLayoutEditorContent(
     val activePreviewKeys = remember(previewDestinations) {
         previewDestinations.map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
     }
+    val widePreviewKeys = remember(projection.wideItems) {
+        projection.wideItems.map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
+    }
     var pendingSwapKey by remember { mutableStateOf<String?>(null) }
     var lastEditedKey by remember { mutableStateOf<String?>(null) }
     var lastEditedFeedback by remember { mutableStateOf("") }
@@ -422,6 +425,7 @@ internal fun NavigationLayoutEditorContent(
             val isHidden = normalized.isHidden(key)
             val isProtected = NavigationLayoutSettings.isProtectedDestination(key)
             val isInActivePreview = key in activePreviewKeys && !isHidden
+            val isInWideRail = key in widePreviewKeys && !isHidden
             val isSwapSource = pendingSwapKey == key
             val pendingSourceLabel = pendingSwapKey?.let { pendingKey ->
                 resolveNavDestination(pendingKey)?.let { ctx.getString(it.labelRes) } ?: pendingKey
@@ -437,6 +441,7 @@ internal fun NavigationLayoutEditorContent(
                 isProtected = isProtected,
                 previewMode = previewMode,
                 isInActivePreview = isInActivePreview,
+                isInWideRail = isInWideRail,
                 isSwapSource = isSwapSource,
                 pendingSwapSourceLabel = pendingSourceLabel,
                 inlineFeedback = if (lastEditedKey == key && lastEditedFeedback.isNotEmpty()) {
@@ -575,6 +580,7 @@ private fun NavigationLayoutDestinationRow(
     isProtected: Boolean,
     previewMode: NavigationLayoutPreviewMode,
     isInActivePreview: Boolean,
+    isInWideRail: Boolean,
     isSwapSource: Boolean,
     pendingSwapSourceLabel: String?,
     inlineFeedback: String?,
@@ -613,7 +619,7 @@ private fun NavigationLayoutDestinationRow(
         previewMode == NavigationLayoutPreviewMode.WIDE_RAIL -> if (isInActivePreview) {
             stringResource(R.string.settings_nav_layout_status_wide_rail)
         } else {
-            stringResource(R.string.settings_nav_layout_status_rail_only)
+            stringResource(R.string.settings_nav_layout_status_more_hub)
         }
 
         previewMode == NavigationLayoutPreviewMode.PIVOT -> if (isInActivePreview) {
@@ -624,7 +630,9 @@ private fun NavigationLayoutDestinationRow(
 
         isInActivePreview -> stringResource(R.string.settings_nav_layout_status_compact_bar)
 
-        else -> stringResource(R.string.settings_nav_layout_status_rail_only)
+        isInWideRail -> stringResource(R.string.settings_nav_layout_status_rail_only)
+
+        else -> stringResource(R.string.settings_nav_layout_status_more_hub)
     }
 
     val rowActions = buildList {

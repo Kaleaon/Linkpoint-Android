@@ -2180,6 +2180,7 @@
     <string name="settings_nav_layout_show_cd">%1$sを表示</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
     <string name="settings_nav_layout_status_hidden">非表示</string>
+    <string name="settings_nav_layout_status_more_hub">その他ハブ</string>
     <string name="settings_nav_layout_status_pivot_bar">ピボットバーとレール</string>
     <string name="settings_nav_layout_status_pivot_overflow">その他とワイドレール</string>
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>

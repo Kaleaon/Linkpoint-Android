@@ -2180,6 +2180,7 @@
     <string name="settings_nav_layout_show_cd">%1$s 표시</string>
     <string name="settings_nav_layout_status_compact_bar">컴팩트 바 및 레일</string>
     <string name="settings_nav_layout_status_hidden">숨김</string>
+    <string name="settings_nav_layout_status_more_hub">더 보기 허브</string>
     <string name="settings_nav_layout_status_pivot_bar">피벗 바 및 레일</string>
     <string name="settings_nav_layout_status_pivot_overflow">더보기 및 와이드 레일</string>
     <string name="settings_nav_layout_status_protected">필수 · 항상 접근 가능</string>

@@ -2470,6 +2470,7 @@
     <string name="settings_nav_layout_show_cd">إظهار %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
     <string name="settings_nav_layout_status_hidden">مخفي</string>
+    <string name="settings_nav_layout_status_more_hub">مركز المزيد</string>
     <string name="settings_nav_layout_status_pivot_bar">الشريط المحوري والشريط الجانبي</string>
     <string name="settings_nav_layout_status_pivot_overflow">المزيد والشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
