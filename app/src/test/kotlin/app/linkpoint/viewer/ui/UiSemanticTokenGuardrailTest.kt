@@ -245,6 +245,7 @@ class UiSemanticTokenGuardrailTest {
             "self_tinted_semantic_fill_helper_exempt_files",
             "verified_container_alpha_exemption_files",
             "window_container_size_breakpoint_exempt_files",
+            "circle_shape_exempt_files",
         )
         for (key in requiredUiFileListKeys) {
             val entries = manifest.rawMap.requireStringSet(key)
