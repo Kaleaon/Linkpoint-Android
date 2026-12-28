@@ -497,9 +497,15 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_EXTERNAL -> R.string.settings_cache_operation_already_external
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_INTERNAL -> R.string.settings_cache_operation_already_internal
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_FAILED -> R.string.settings_cache_operation_clear_all_failed
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_RUNNING -> R.string.settings_cache_operation_clear_all_relog_running
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_SUCCESS -> R.string.settings_cache_operation_clear_all_relog_success
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RUNNING -> R.string.settings_cache_operation_clear_all_running
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_SUCCESS -> R.string.settings_cache_operation_clear_all_success
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED -> R.string.settings_cache_operation_clear_failed
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_RUNNING -> R.string.settings_cache_operation_clear_relog_running
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SIGN_IN_REQUIRED -> R.string.settings_cache_operation_clear_relog_sign_in_required
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SUCCESS -> R.string.settings_cache_operation_clear_relog_success
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_TIMEOUT -> R.string.settings_cache_operation_clear_relog_timeout
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RUNNING -> R.string.settings_cache_operation_clear_running
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SKIPPED -> R.string.settings_cache_operation_clear_skipped
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS -> R.string.settings_cache_operation_clear_success

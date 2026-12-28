@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
@@ -39,22 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class DisconnectAndAutoReconnectReliabilityTest {
 
-    private fun resolveHostFile(): File = listOf(
-        File("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-        File("../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-        File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-    ).firstOrNull { it.exists() } ?: File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-
-    private fun readHostSources(): String {
-        val hostFile = resolveHostFile()
-        return listOf(
-            hostFile,
-            File(hostFile.parentFile, "ViewerHostSessionRegionCollectors.kt"),
-            File(hostFile.parentFile, "ViewerHostPresenceNotificationCollectors.kt"),
-            File(hostFile.parentFile, "ViewerHostReconnectExtensions.kt"),
-            File(hostFile.parentFile, "ViewerHostAccountSwitcherExtensions.kt"),
-        ).joinToString("\n") { it.readText() }
-    }
+    private fun readHostSources(): String = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
     @Test
     fun kickDisconnectStopsAutoReconnectAndViewerServiceEvenWhenCollectorsRaceAcrossDispatchers() = runBlocking {
@@ -292,7 +278,6 @@ class DisconnectAndAutoReconnectReliabilityTest {
         assertTrue(hostSrc.contains("retainedRemember = remember"))
         val reconnectFn = hostSrc
             .substringAfter("internal fun ViewerHost.scheduleAutoReconnect()")
-            .substringBefore("internal fun ViewerHost.switchToSavedAccountImpl(")
         assertTrue(reconnectFn.contains("val remember = retainedRemember"))
         assertTrue(reconnectFn.contains("remember = remember,"))
         assertFalse(
@@ -302,7 +287,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
         // Requirement 6: ConnectionState.CONNECTED syncs foreground service once and avoids ViewerService.updateNotification directly.
         val connectedBranch = hostSrc
-            .substringAfter("session.state.collect { st ->")
+            .substringAfterLast("session.state.collect { st ->")
             .substringAfter("if (st == ConnectionState.CONNECTED) {")
             .substringBefore("if (st == ConnectionState.DISCONNECTED) {")
         assertEquals(
@@ -427,8 +412,8 @@ class DisconnectAndAutoReconnectReliabilityTest {
         assertTrue(reconnectFn.contains("session.clearReconnectSnapshot()"))
 
         val loginFn = hostSrc
-            .substringAfter("fun login(")
-            .substringBefore("fun cancelLogin()")
+            .substringAfter("internal fun ViewerHost.loginImpl(")
+            .substringBefore("internal fun ViewerHost.clearSessionTransientStateImpl(")
         assertTrue(loginFn.contains("isAutoReconnect: Boolean = false"))
         assertTrue(loginFn.contains("resolveCriticalReadFlag("))
         assertTrue(loginFn.contains("shouldRecordCriticalMessageSeen("))
@@ -462,8 +447,8 @@ class DisconnectAndAutoReconnectReliabilityTest {
         assertTrue(kickBlock.contains("session.clearReconnectSnapshot()"))
 
         val clearTransientFn = hostSrc
-            .substringAfter("private fun clearSessionTransientState(")
-            .substringBefore("fun logout()")
+            .substringAfter("internal fun ViewerHost.clearSessionTransientStateImpl(")
+            .substringBefore("internal fun ViewerHost.logoutImpl(")
         assertTrue(clearTransientFn.contains("clearSessionNotifications()"))
 
         // Verify terminal disconnect and reconnect-abort paths clear voice continuity while active retries preserve it.
@@ -506,8 +491,6 @@ class DisconnectAndAutoReconnectReliabilityTest {
         val reconnectFn = hostSrc
             .split("internal fun ViewerHost.scheduleAutoReconnect()")
             .last()
-            .split("fun handleNotificationDeepLink(")
-            .first()
         val onNeedsMfaBlock = reconnectFn
             .split("onNeedsMfa = {")
             .last()

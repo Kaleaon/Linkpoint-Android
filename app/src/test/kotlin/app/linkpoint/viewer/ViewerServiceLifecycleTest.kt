@@ -1500,7 +1500,9 @@ class ViewerServiceLifecycleTest {
     fun `ViewerHost starts ViewerService eagerly at login on Main immediate and cleans up on cancel and logout`() {
         val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
-        val loginFn = hostSrc.substringAfter("fun login(").substringBefore("fun cancelLogin()")
+        val loginFn = hostSrc
+            .substringAfter("internal fun ViewerHost.loginImpl(")
+            .substringBefore("internal fun ViewerHost.clearSessionTransientStateImpl(")
         val loginPreamble = loginFn.substringBefore("loginJob = scope.launch")
         assertTrue(
             "ViewerHost.login() must gate eager ViewerService sync with shouldSyncForegroundServiceAtLoginStart()",
@@ -1512,7 +1514,7 @@ class ViewerServiceLifecycleTest {
         )
 
         val cancelCatch = loginFn
-            .substringAfter("catch (e: kotlinx.coroutines.CancellationException)")
+            .substringAfter("catch (e: CancellationException)")
             .substringBefore("catch (e: LoginFailure)")
         assertTrue(
             "CancellationException branch in ViewerHost.login() must check shouldStopForegroundServiceOnLoginAbort()",
@@ -1524,8 +1526,8 @@ class ViewerServiceLifecycleTest {
         )
 
         val syncFn = hostSrc
-            .substringAfter("private fun syncForegroundService(")
-            .substringBefore("private fun stopSessionForegroundService()")
+            .substringAfter("internal fun ViewerHost.syncForegroundServiceImpl(")
+            .substringBefore("internal fun ViewerHost.stopSessionForegroundService(")
         assertTrue(
             "syncForegroundService() must resolve connecting state during LoginUi.Working",
             syncFn.contains("resolveForegroundServiceConnectionState("),
@@ -1537,15 +1539,15 @@ class ViewerServiceLifecycleTest {
         )
 
         val voiceSyncFn = hostSrc
-            .substringAfter("private fun syncVoiceAndMediaForegroundService(")
-            .substringBefore("private fun activeGridLabel()")
+            .substringAfter("internal fun ViewerHost.syncVoiceAndMediaForegroundService(")
+            .substringBefore("internal fun ViewerHost.onForegroundServiceTimeoutImpl(")
         assertTrue(
             "syncVoiceAndMediaForegroundService() must pass loginInProgress to reconcileForegroundServiceOnForegroundReturn()",
             voiceSyncFn.contains("loginInProgress = loginUi.value is LoginUi.Working"),
         )
 
         val logoutFn = hostSrc
-            .substringAfter("fun logout()")
+            .substringAfter("internal fun ViewerHost.performLogoutImpl(")
             .substringBefore("fun openPaymentModal(")
         assertTrue(
             "ViewerHost.logout() must cancel any in-flight loginJob",

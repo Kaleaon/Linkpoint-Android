@@ -25,6 +25,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -1788,5 +1789,108 @@ class CompanionSessionManagerTest {
         val _ = releaseLogouts.complete(Unit)
         runCurrent()
         assertTrue("disconnectAll() must complete once concurrent logouts finish", disconnectJob.isCompleted)
+    }
+
+    @Test
+    fun normalizedIdentityStaticHelperMatchesProfileAndPrimaryCollisionChecks() = runTest(UnconfinedTestDispatcher()) {
+        val staticScope = SavedAccountProfile.normalizedIdentity("  ${Grid.AGNI.key.uppercase()} ", "  aria.trader  ")
+        assertEquals(profileAria.normalizedIdentity(), staticScope)
+
+        var activePrimary = ""
+        val manager = createManager(
+            testScope = this,
+            primaryScope = { activePrimary },
+        )
+
+        // When primary is idle (""), any saved account can start as a companion.
+        val startedWhileIdle = manager.startCompanion(
+            profile = profileAria,
+            grid = Grid.AGNI,
+            password = "secret",
+            mfaHash = "",
+            tosAccepted = true,
+        )
+        assertTrue(startedWhileIdle is CompanionStartResult.Started)
+        manager.disconnectCompanion(staticScope)
+
+        // When primary scope is populated via the static helper, collision checks reject start/reconnect.
+        activePrimary = SavedAccountProfile.normalizedIdentity(Grid.AGNI.key, "Aria.Trader")
+        assertEquals(
+            CompanionStartResult.MatchesPrimaryAccount,
+            manager.startCompanion(
+                profile = profileAria,
+                grid = Grid.AGNI,
+                password = "secret",
+                mfaHash = "",
+                tosAccepted = true,
+            ),
+        )
+        assertEquals(
+            CompanionStartResult.MatchesPrimaryAccount,
+            manager.reconnectCompanion(
+                profile = profileAria,
+                grid = Grid.AGNI,
+                password = "secret",
+                mfaHash = "",
+                tosAccepted = true,
+            ),
+        )
+    }
+
+    @Test
+    fun disconnectCompanionAwaitsLogoutAndCleansUpOnCancellation() = runTest(UnconfinedTestDispatcher()) {
+        val createdSessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            createdSessions = createdSessions,
+            loginAction = { _, _, _, _, _ -> fakeLoginResult() },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+        )
+
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        assertTrue(manager.startCompanion(profileAria, Grid.AGNI, "secret", "", tosAccepted = true) is CompanionStartResult.Started)
+        assertTrue(manager.startCompanion(profileKai, Grid.AGNI, "secret", "", tosAccepted = true) is CompanionStartResult.Started)
+        runCurrent()
+
+        val ariaSession = requireNotNull(createdSessions[ariaScope])
+        val kaiSession = requireNotNull(createdSessions[kaiScope])
+        assertEquals(ConnectionState.CONNECTED, ariaSession.state.value)
+        assertEquals(ConnectionState.CONNECTED, kaiSession.state.value)
+
+        // Case 1: disconnectCompanion suspends until logoutDone completes.
+        val kaiDisconnectJob = launch { manager.disconnectCompanion(kaiScope) }
+        runCurrent()
+        assertFalse(manager.isMonitoring(kaiScope))
+        assertEquals(ConnectionState.LOGGING_OUT, kaiSession.state.value)
+        assertTrue("disconnectCompanion should still be awaiting session.logout()", kaiDisconnectJob.isActive)
+
+        val kaiLogoutDone = readSessionLogoutDone(kaiSession)
+        assertNotNull(kaiLogoutDone)
+        val _ = kaiLogoutDone!!.complete(Unit)
+        kaiDisconnectJob.join()
+        assertEquals(ConnectionState.DISCONNECTED, kaiSession.state.value)
+
+        // Case 2: Canceling while awaiting logout rethrows CancellationException cleanly.
+        val ariaDisconnectJob = launch { manager.disconnectCompanion(ariaScope) }
+        runCurrent()
+        assertFalse(manager.isMonitoring(ariaScope))
+        assertEquals(ConnectionState.LOGGING_OUT, ariaSession.state.value)
+        assertTrue(ariaDisconnectJob.isActive)
+
+        ariaDisconnectJob.cancelAndJoin()
+        assertTrue(ariaDisconnectJob.isCancelled)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun readSessionLogoutDone(session: ViewerSession): CompletableDeferred<Unit>? {
+        val worldStateField = ViewerSession::class.java.getDeclaredField("worldState")
+        worldStateField.isAccessible = true
+        val worldState = worldStateField.get(session) ?: return null
+        val logoutDoneField = worldState.javaClass.getDeclaredField("logoutDone")
+        logoutDoneField.isAccessible = true
+        return logoutDoneField.get(worldState) as? CompletableDeferred<Unit>
     }
 }

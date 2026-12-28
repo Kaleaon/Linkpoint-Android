@@ -3,6 +3,9 @@ package app.linkpoint.viewer.audio
 import android.app.NotificationManager
 import android.media.AudioManager
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.AlertEventClassifier
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -12,7 +15,6 @@ import app.linkpoint.viewer.toNotificationChannel
 import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -970,10 +972,7 @@ class LocalUiSoundsTest {
             localUiSoundsSrc.contains("CONTENT_TYPE_SONIFICATION"),
         )
 
-        val viewerHostSrc = resolveFile(
-            "../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-        ).readText()
+        val viewerHostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ViewerHost must pass ui_sounds cache directory to LocalUiSounds",
@@ -1503,7 +1502,7 @@ class LocalUiSoundsTest {
             autoCompleteOnLoad = true,
             onLoad = { loadedLatch.countDown() },
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.7f))
         val sounds = LocalUiSounds(
             scope = scope,
@@ -1511,7 +1510,7 @@ class LocalUiSoundsTest {
             cacheDir = dir,
             poolFactory = { pool },
             clockMs = { 1_000L },
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             synthesizer = LocalUiSounds::synthesize,
         )
 

@@ -55,8 +55,10 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -118,6 +120,7 @@ internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.SNAPSHOT_SHUTTER -> R.string.sound_ui_event_snapshot_shutter
     UiSoundEffect.ALERT -> R.string.sound_ui_event_alert
     UiSoundEffect.KEYWORD_ALERT -> R.string.sound_ui_event_keyword_alert
+    UiSoundEffect.HEALTH_REDUCTION -> R.string.world_combat_damage_alert_sound_label
 }
 
 @StringRes
@@ -678,13 +681,12 @@ internal fun UiSoundInventoryPickerDialog(
                 )
 
                 if (filteredSounds.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.sound_ui_picker_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        message = stringResource(R.string.sound_ui_picker_empty),
+                        scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = density.listSpacing)
                             .testTag("sound_ui_picker_empty"),
                     )
                 } else {

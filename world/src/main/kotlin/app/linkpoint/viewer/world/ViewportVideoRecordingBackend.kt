@@ -12,7 +12,6 @@ import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
 import com.google.android.filament.SwapChainFlags
 import com.google.android.filament.View
-import com.google.android.filament.Viewport
 import java.io.File
 import java.nio.ByteBuffer
 import java.time.Instant
@@ -125,6 +124,7 @@ internal inline fun renderVideoSwapChainFrame(
     beginFrame: () -> Boolean,
     render: () -> Unit,
     endFrame: () -> Unit,
+    restoreViewportInFinally: Boolean = true,
 ): Boolean {
     val normalizedOrientation = normalizeOrientationHintDegrees(orientationHintDegrees)
     val isRotated90 = normalizedOrientation == 90
@@ -177,7 +177,9 @@ internal inline fun renderVideoSwapChainFrame(
             }
         }
     } finally {
-        setViewport(displayWidth, displayHeight)
+        if (restoreViewportInFinally) {
+            setViewport(displayWidth, displayHeight)
+        }
         if (customProjectionMatrix != null && customProjectionMatrix.size >= 16) {
             setCustomProjection(customProjectionMatrix, near.toDouble(), far.toDouble())
         } else {
@@ -309,7 +311,7 @@ interface VideoSwapChainHandle {
             customProjectionMatrix = customProjectionMatrix,
             onPrepareVideoAspect = onPrepareVideoAspect,
             onRestoreDisplayAspect = onRestoreDisplayAspect,
-            setViewport = { width, height -> activeView.viewport = Viewport(0, 0, width, height) },
+            setViewport = { width, height -> activeView.setViewportIfChanged(0, 0, width, height) },
             setVerticalProjection = { fov, aspect, n, f ->
                 activeCamera.setProjection(fov, aspect, n, f, Camera.Fov.VERTICAL)
             },
@@ -322,6 +324,7 @@ interface VideoSwapChainHandle {
                 activeRenderer.render(activeView)
             },
             endFrame = { activeRenderer.endFrame() },
+            restoreViewportInFinally = false,
         )
     }
 

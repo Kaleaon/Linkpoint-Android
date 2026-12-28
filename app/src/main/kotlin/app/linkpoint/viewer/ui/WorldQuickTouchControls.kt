@@ -147,7 +147,8 @@ internal fun isFlyChipRlvaLocked(
 internal fun isStandUpButtonEnabled(
     isConnected: Boolean,
     rlvaCanUnsit: Boolean,
-): Boolean = isConnected && rlvaCanUnsit
+    inputEnabled: Boolean = true,
+): Boolean = isConnected && rlvaCanUnsit && inputEnabled
 
 internal fun isSitChipEnabled(
     isConnected: Boolean,

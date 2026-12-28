@@ -48,6 +48,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
@@ -55,6 +56,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -68,6 +70,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.voice.VoiceController
@@ -112,6 +115,7 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,6 +130,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -3732,6 +3737,260 @@ class DesktopFloatersHostTest {
         assertTrue(host.layoutState.value.panels["radar"]?.open == true)
         val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun mainInDesktopFloatersMode_startsOnWorldMountsHostAndSupportsImmediateCtrlTabCycling() {
+        host.setDesktopFloatersEnabled(true)
+        host.closeLayoutPanel("chat")
+        host.floatLayoutPanel("friends", LpRect(16, 420, 360, 280))
+        host.floatLayoutPanel("radar", LpRect(900, 24, 340, 320))
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    Main(
+                        host = host,
+                        state = ConnectionState.CONNECTED,
+                        worldViewportOverride = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("WORLD", host.activeAppTab.value)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_friends").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
+
+        val initialTopId = host.layoutState.value.panels.entries
+            .filter { it.value.open && !it.value.minimised }
+            .maxByOrNull { it.value.stackIndex }
+            ?.key
+        assertNotNull(initialTopId)
+
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").performKeyInput {
+            withKeyDown(Key.CtrlLeft) {
+                pressKey(Key.Tab)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val afterCtrlTabTopId = host.layoutState.value.panels.entries
+            .filter { it.value.open && !it.value.minimised }
+            .maxByOrNull { it.value.stackIndex }
+            ?.key
+        assertNotNull(afterCtrlTabTopId)
+        assertNotEquals("Ctrl+Tab must immediately cycle active desktop floater after startup", initialTopId, afterCtrlTabTopId)
+
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").performKeyInput {
+            withKeyDown(Key.CtrlLeft) {
+                withKeyDown(Key.ShiftLeft) {
+                    pressKey(Key.Tab)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val afterShiftCtrlTabTopId = host.layoutState.value.panels.entries
+            .filter { it.value.open && !it.value.minimised }
+            .maxByOrNull { it.value.stackIndex }
+            ?.key
+        assertEquals("Ctrl+Shift+Tab must cycle back to previous floater", initialTopId, afterShiftCtrlTabTopId)
+    }
+
+    @Test
+    fun mainTransitionIntoDesktopFloatersMode_pinsWorldOutsidePocketMode() {
+        host.setDesktopFloatersEnabled(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    Main(
+                        host = host,
+                        state = ConnectionState.CONNECTED,
+                        worldViewportOverride = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("CHAT", host.activeAppTab.value)
+        composeRule.onNodeWithTag("desktop_floaters_host").assertDoesNotExist()
+
+        // Enabling Desktop Floaters while pocket mode is active must not mount DesktopFloatersHost or switch to WORLD.
+        composeRule.runOnIdle {
+            host.setPocketModeEnabled(true)
+            host.setDesktopFloatersEnabled(true)
+        }
+        composeRule.waitForIdle()
+        assertEquals("CHAT", host.activeAppTab.value)
+        composeRule.onNodeWithTag("desktop_floaters_host").assertDoesNotExist()
+
+        // Exiting pocket mode enters Desktop Floaters mode and pins WORLD.
+        composeRule.runOnIdle {
+            host.setPocketModeEnabled(false)
+        }
+        composeRule.waitForIdle()
+        assertEquals("WORLD", host.activeAppTab.value)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+    }
+
+    @Test
+    fun mainInDesktopFloatersMode_preservesExplicitDebugTabLaunchIntent() {
+        host.setDesktopFloatersEnabled(true)
+        host.debugTab.value = "CHAT"
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    Main(
+                        host = host,
+                        state = ConnectionState.CONNECTED,
+                        worldViewportOverride = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("CHAT", host.activeAppTab.value)
+        composeRule.onNodeWithTag("desktop_floaters_host").assertDoesNotExist()
+    }
+
+    @Test
+    fun mainInDesktopFloatersMode_routesSettingsAndErrorRecoveryCallbacksWithoutUnmountingHost() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        host.setDesktopFloatersEnabled(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("winamp"),
+                ) {
+                    Main(
+                        host = host,
+                        state = ConnectionState.RECONNECTING,
+                        worldViewportOverride = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals("WORLD", host.activeAppTab.value)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+
+        // 1. TeleportModalSheet.onOpenMaturitySettings floats settings without unmounting DesktopFloatersHost.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("settings")
+            host.openSettingsRequested.value = false
+            val attempt = host.session.startTeleportSession("Adult Sandbox")
+            host.session.failTeleportSession(
+                reason = "Maturity rating restricts teleport",
+                reasonCode = TeleportMessages.CODE_MATURITY_RESTRICTED,
+                attemptId = attempt.attemptId,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_maturity_settings").performClick()
+        composeRule.waitForIdle()
+        assertEquals("WORLD", host.activeAppTab.value)
+        assertFalse(host.openSettingsRequested.value)
+        assertTrue(host.layoutState.value.panels["settings"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+
+        // 2. RootNotificationDrawerHost.onOpenSettings floats settings without unmounting DesktopFloatersHost.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("settings")
+            host.openSettingsRequested.value = false
+            host.openNotificationDrawer()
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("notification_drawer_more_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("notification_drawer_settings")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("WORLD", host.activeAppTab.value)
+        assertFalse(host.openSettingsRequested.value)
+        assertTrue(host.layoutState.value.panels["settings"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+
+        // 3. ShellChromeState.onOpenSettings (reachable via Win95ClassicShell header) floats settings.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("settings")
+            host.openSettingsRequested.value = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("account_hub_settings_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("WORLD", host.activeAppTab.value)
+        assertFalse(host.openSettingsRequested.value)
+        assertTrue(host.layoutState.value.panels["settings"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+
+        // 4. ErrorRecoveryModal.onNavigateFallback (Safe Home when not connected) floats chat without unmounting host.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("chat")
+            runBlocking {
+                host.errorRecoveryManager.setOnlineStatus(true)
+                host.errorRecoveryManager.enqueueRetry(
+                    category = "network",
+                    code = "NET_TEST_FALLBACK",
+                    description = "Simulated fallback failure",
+                    maxRetries = 1,
+                    reportErrorOnFailure = true,
+                ) {
+                    throw IOException("simulated failure")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_error_recovery_safe_home)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("WORLD", host.activeAppTab.value)
+        assertTrue(host.layoutState.value.panels["chat"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
     }
 }
 
