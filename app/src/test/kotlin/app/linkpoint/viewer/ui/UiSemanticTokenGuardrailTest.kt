@@ -224,7 +224,7 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun uiTokenExemptionManifestIsValidAndMatchesRepoFiles() {
         val repoRoot = resolveRepoRoot()
-        val uiDir = resolveUiDir()
+        val uiDirs = resolveUiDirs()
         val manifest = sharedManifest
         assertEquals("Expected ui_token_exemption_manifest.json schema_version == 1", 1, manifest.schemaVersion)
 
@@ -252,7 +252,7 @@ class UiSemanticTokenGuardrailTest {
             for (relUi in entries) {
                 assertTrue(
                     "Manifest key '$key' references missing UI file: $relUi",
-                    File(uiDir, relUi).isFile,
+                    uiDirs.any { File(it, relUi).isFile },
                 )
             }
         }
@@ -263,7 +263,10 @@ class UiSemanticTokenGuardrailTest {
 
         for ((relUi, count) in manifest.decorativeOrGlassGatedSurfaceFillCounts) {
             assertTrue("Count for $relUi must be > 0", count > 0)
-            assertTrue("Manifest surface fill count references missing UI file: $relUi", File(uiDir, relUi).isFile)
+            assertTrue(
+                "Manifest surface fill count references missing UI file: $relUi",
+                uiDirs.any { File(it, relUi).isFile },
+            )
         }
         for ((relRepo, budget) in manifest.trackedLiveRegressionBudgets) {
             assertTrue("Tracked regression budget for $relRepo must be > 0", budget > 0)
@@ -283,6 +286,17 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
+    private fun resolveViewerThemeUiDir(): File {
+        val candidates = listOf(
+            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+    }
+
+    private fun resolveUiDirs(): List<File> = listOf(resolveUiDir(), resolveViewerThemeUiDir())
+
     private fun resolveWidgetsDir(): File {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/widgets"),
@@ -301,11 +315,15 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate $moduleName/src/main/kotlin directory from ${File(".").absolutePath}")
     }
 
-    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = uiDir.walkTopDown()
-        .filter { it.isFile && it.extension == "kt" }
-        .map { uiDir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = listOf(uiDir, resolveViewerThemeUiDir())
+        .distinctBy { it.canonicalFile }
+        .flatMap { dir ->
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .map { dir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+                .toList()
+        }
         .sortedBy { it.first }
-        .toList()
 
     /**
      * Low-level procedural artwork/logo shaders that legitimately define specular gradient cores.
