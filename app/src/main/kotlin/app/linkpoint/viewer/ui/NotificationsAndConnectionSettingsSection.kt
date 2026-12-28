@@ -34,15 +34,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -70,12 +69,37 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.friendPresenceLocalChat
+import app.linkpoint.viewer.data.friendPresenceSound
+import app.linkpoint.viewer.data.friendPresenceToast
+import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
+import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
+import app.linkpoint.viewer.data.notifyAppUpdates
+import app.linkpoint.viewer.data.notifyChatBubbles
+import app.linkpoint.viewer.data.notifyEventReminders
+import app.linkpoint.viewer.data.notifyGroupChat
+import app.linkpoint.viewer.data.notifyIncomingVoiceCalls
+import app.linkpoint.viewer.data.notifyInventoryOffers
+import app.linkpoint.viewer.data.notifyLocalChat
+import app.linkpoint.viewer.data.notifyMcpApprovals
+import app.linkpoint.viewer.data.notifyMissedVoiceCalls
+import app.linkpoint.viewer.data.notifyPrivateIm
+import app.linkpoint.viewer.data.notifyRadarAlerts
+import app.linkpoint.viewer.data.notifyVipFriendIm
+import app.linkpoint.viewer.data.notifyWorldAlerts
+import app.linkpoint.viewer.data.radarAlertChatRange
+import app.linkpoint.viewer.data.radarAlertDrawDistance
+import app.linkpoint.viewer.data.radarAlertLocalChat
+import app.linkpoint.viewer.data.radarAlertRegion
+import app.linkpoint.viewer.data.radarAlertSound
+import app.linkpoint.viewer.data.radarAlertToast
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -89,18 +113,25 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 
 internal const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
@@ -114,12 +145,14 @@ internal fun resolveKeywordAlertStyle(
 ): ResolvedKeywordAlertStyle {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    return remember(style, cs, lp, baseSurface) {
+    val highContrast = LocalHighContrastEnabled.current
+    return remember(style, cs, lp, baseSurface, highContrast) {
         KeywordAlertStyleResolver.resolve(
             style = style,
             colorScheme = cs,
             linkpointColors = lp,
             baseSurface = baseSurface,
+            highContrast = highContrast,
         )
     }
 }
@@ -297,19 +330,19 @@ internal fun KeywordAlertsSettingsPanel(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.sound_notif_channel_local_chat_title),
                     checked = config.watchLocalChat,
                     onClick = { host.setKeywordAlertsWatchLocal(!config.watchLocalChat) },
                     modifier = Modifier.testTag("settings_keyword_scope_local"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.sound_notif_channel_private_im_title),
                     checked = config.watchPrivateIm,
                     onClick = { host.setKeywordAlertsWatchPrivateIm(!config.watchPrivateIm) },
                     modifier = Modifier.testTag("settings_keyword_scope_private_im"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.sound_notif_channel_group_chat_title),
                     checked = config.watchGroupChat,
                     onClick = { host.setKeywordAlertsWatchGroup(!config.watchGroupChat) },
@@ -337,10 +370,11 @@ internal fun KeywordAlertsSettingsPanel(
                     KeywordHighlightStyle.ERROR to R.string.settings_keyword_highlight_alert,
                 )
                 for ((style, labelRes) in styleOptions) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(labelRes),
                         selected = config.highlightStyle == style,
                         accent = resolveKeywordHighlightColor(style),
+                        role = Role.RadioButton,
                         onClick = { host.setKeywordAlertsHighlightStyle(style) },
                         modifier = Modifier.testTag("settings_keyword_highlight_${style.key}"),
                     )
@@ -525,14 +559,14 @@ internal fun NotificationsSettingsPanel(
     val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
 
-    var osStatusRefreshNonce by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var postNotificationsGranted by remember(ctx, permissionVersion, lifecycleOwner) {
         mutableStateOf(isPostNotificationsPermissionGranted(ctx))
     }
     val osNotificationsEnabled = rememberOsNotificationsEnabled(
         context = ctx,
-        refreshKey = Triple(permissionVersion, osStatusRefreshNonce, lifecycleOwner),
+        lifecycle = lifecycleOwner.lifecycle,
+        permissionVersions = host.notificationPermissionVersion,
         initialEnabled = postNotificationsGranted,
         ioDispatcher = ioDispatcher,
         checker = osNotificationsEnabledChecker,
@@ -540,16 +574,38 @@ internal fun NotificationsSettingsPanel(
     DisposableEffect(lifecycleOwner, ctx) {
         val observer = lifecycleOwner.lifecycle.observeFutureResumes {
             postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
-            osStatusRefreshNonce += 1
         }
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    val activity = LocalActivity.current
+
+    fun openAppNotificationSettings() {
+        val _ = runCatching {
+            val intent = buildAppNotificationSettingsIntent(ctx.packageName)
+            if (ctx !is Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        }
+    }
+
     val requestNotificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         host.onNotificationPermissionResult(granted)
         postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
-        osStatusRefreshNonce += 1
+        val shouldShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            (activity ?: ctx.findActivity())?.shouldShowRequestPermissionRationale(
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == true
+        if (shouldOpenNotificationSettingsAfterDenial(
+                sdkInt = Build.VERSION.SDK_INT,
+                granted = granted,
+                shouldShowRationale = shouldShowRationale,
+            )
+        ) {
+            openAppNotificationSettings()
+        }
     }
 
     val extraChannelStates = listOf(
@@ -617,23 +673,9 @@ internal fun NotificationsSettingsPanel(
         )
     }
 
-    fun openAppNotificationSettings() {
-        val _ = runCatching {
-            val intent = buildAppNotificationSettingsIntent(ctx.packageName)
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
-    }
-
-    val activity = LocalActivity.current
     val canRequestRuntimePermission = shouldRequestRuntimeNotificationPermission(
         sdkInt = Build.VERSION.SDK_INT,
         postNotificationsGranted = postNotificationsGranted,
-        alreadyRequested = host.hasRequestedNotificationPermission(),
-        shouldShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true,
     )
     ThemedToolPanel(
         title = stringResource(R.string.settings_notifications_panel_title),
@@ -659,7 +701,7 @@ internal fun NotificationsSettingsPanel(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = errorColors.container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_notifications_blocked_banner"),
@@ -910,9 +952,10 @@ internal fun FriendPresenceAlertsSubsection(
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurfaceVariant,
             shape = MaterialTheme.shapes.medium,
+            useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
-                .alpha(if (localChatEnabled) 1f else 0.45f)
+                .themedEnabledState(localChatEnabled)
                 .testTag("${testTagPrefix}_local_chat_preview"),
         ) {
             Text(
@@ -961,6 +1004,8 @@ internal fun ConnectionSettingsPanel(
     val meteredSessionBytes by host.meteredSessionBytes.collectAsStateWithLifecycle()
     val budgetWarningActive by host.cellularBudgetWarningActive.collectAsStateWithLifecycle()
     val exactAlarmSchedulerState by host.backgroundKeepaliveExactAlarmState.collectAsStateWithLifecycle()
+    val proxyConfig by host.proxyConfig.collectAsStateWithLifecycle()
+    var showProxySettingsSheet by rememberSaveable { mutableStateOf(false) }
     var batteryComplianceState by remember(ctx) {
         mutableStateOf(readBatteryComplianceState(ctx))
     }
@@ -1055,7 +1100,7 @@ internal fun ConnectionSettingsPanel(
                 val formattedKbps = remember(presetKbps, bandwidthLocaleTags) {
                     LocaleFormatters.formatInteger(presetKbps)
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.settings_connection_bandwidth_kbps, formattedKbps),
                     selected = maxBandwidthKbps == presetKbps,
                     accent = panelAccent,
@@ -1088,7 +1133,7 @@ internal fun ConnectionSettingsPanel(
                 } else {
                     stringResource(R.string.settings_cache_size_mb, presetMb)
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = presetLabel,
                     selected = cacheTotalLimitMb == presetMb,
                     accent = panelAccent,
@@ -1115,6 +1160,63 @@ internal fun ConnectionSettingsPanel(
                 Spacer(Modifier.width(densityTokens.compactSpacing))
                 Text(stringResource(R.string.settings_connection_open_cache_manager))
             }
+        }
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        val proxySummary = proxyRoutingStatusSummary(proxyConfig)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                .clip(MaterialTheme.shapes.small)
+                .audioClickable(role = Role.Button) {
+                    showProxySettingsSheet = true
+                }
+                .padding(vertical = 6.dp)
+                .testTag("settings_proxy_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_proxy_row_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = proxySummary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            val (proxyBadgeBg, proxyBadgeFg) = if (proxyConfig.isAnyProxyEnabled) {
+                cs.primaryContainer to cs.onPrimaryContainer
+            } else {
+                cs.surfaceVariant to cs.onSurfaceVariant
+            }
+            ThemedSurface(
+                containerColor = proxyBadgeBg,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.testTag("settings_proxy_status_badge"),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (proxyConfig.isAnyProxyEnabled) {
+                            R.string.settings_proxy_status_badge_active
+                        } else {
+                            R.string.settings_proxy_status_badge_direct
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = proxyBadgeFg,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                )
+            }
+        }
+        if (showProxySettingsSheet) {
+            ProxySettingsSheet(
+                host = host,
+                onDismiss = { showProxySettingsSheet = false },
+            )
         }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
@@ -1347,56 +1449,46 @@ internal fun ConnectionSettingsPanel(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (mode in CellularDataSaverMode.entries) {
+            ThemedSegmentedSelector(
+                options = CellularDataSaverMode.entries.map { mode ->
                     val modeLabel = when (mode) {
                         CellularDataSaverMode.OFF -> stringResource(R.string.settings_cellular_data_saver_mode_off)
                         CellularDataSaverMode.AUTO_ON_METERED -> stringResource(R.string.settings_cellular_data_saver_mode_auto)
                         CellularDataSaverMode.ALWAYS_ON -> stringResource(R.string.settings_cellular_data_saver_mode_always)
                     }
-                    ThemedHudChip(
+                    ThemedSegmentedOption(
+                        value = mode,
                         label = modeLabel,
-                        selected = dataSaverMode == mode,
-                        accent = panelAccent,
-                        role = Role.RadioButton,
-                        onClick = { host.setCellularDataSaverMode(mode) },
-                        modifier = Modifier.testTag("settings_cellular_mode_${mode.key}"),
+                        testTag = "settings_cellular_mode_${mode.key}",
                     )
-                }
-            }
+                },
+                selectedValue = dataSaverMode,
+                onSelect = { host.setCellularDataSaverMode(it) },
+                role = Role.RadioButton,
+                compact = true,
+            )
             Text(
                 text = stringResource(R.string.settings_cellular_data_saver_preset_title),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurface,
             )
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (preset in CellularDataSaverPreset.entries) {
+            ThemedSegmentedSelector(
+                options = CellularDataSaverPreset.entries.map { preset ->
                     val presetLabel = when (preset) {
                         CellularDataSaverPreset.BALANCED -> stringResource(R.string.settings_cellular_data_saver_preset_balanced)
                         CellularDataSaverPreset.STRICT -> stringResource(R.string.settings_cellular_data_saver_preset_strict)
                     }
-                    ThemedHudChip(
+                    ThemedSegmentedOption(
+                        value = preset,
                         label = presetLabel,
-                        selected = dataSaverPreset == preset,
-                        accent = panelAccent,
-                        role = Role.RadioButton,
-                        onClick = { host.setCellularDataSaverPreset(preset) },
-                        modifier = Modifier.testTag("settings_cellular_preset_${preset.key}"),
+                        testTag = "settings_cellular_preset_${preset.key}",
                     )
-                }
-            }
+                },
+                selectedValue = dataSaverPreset,
+                onSelect = { host.setCellularDataSaverPreset(it) },
+                role = Role.RadioButton,
+                compact = true,
+            )
             val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
             val sessionMbText = remember(meteredSessionBytes, activeLocaleTags) {
                 LocaleFormatters.formatDecimal(
@@ -1443,7 +1535,7 @@ internal fun ConnectionSettingsPanel(
                     } else {
                         stringResource(R.string.settings_cellular_data_saver_budget_mb, optionMb)
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = budgetLabel,
                         selected = dataBudgetMb == optionMb,
                         accent = panelAccent,
@@ -1482,11 +1574,13 @@ internal fun evaluateOsNotificationsEnabled(
 internal fun shouldRequestRuntimeNotificationPermission(
     sdkInt: Int,
     postNotificationsGranted: Boolean,
-    alreadyRequested: Boolean,
+): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !postNotificationsGranted
+
+internal fun shouldOpenNotificationSettingsAfterDenial(
+    sdkInt: Int,
+    granted: Boolean,
     shouldShowRationale: Boolean,
-): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU &&
-    !postNotificationsGranted &&
-    (!alreadyRequested || shouldShowRationale)
+): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !granted && !shouldShowRationale
 
 internal fun buildAppNotificationSettingsIntent(packageName: String): Intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
     putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
@@ -1500,31 +1594,66 @@ private fun isPostNotificationsPermissionGranted(context: Context): Boolean = Bu
 @Composable
 internal fun rememberOsNotificationsEnabled(
     context: Context,
-    refreshKey: Any?,
+    lifecycle: Lifecycle,
+    permissionVersions: StateFlow<Int>,
     initialEnabled: Boolean,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     checker: (Context) -> Boolean = ::isOsNotificationsEnabled,
 ): Boolean {
     val appContext = remember(context) { context.applicationContext ?: context }
-    val enabled by produceState(
-        initialValue = initialEnabled,
-        keys = arrayOf(appContext, refreshKey, ioDispatcher, checker),
-    ) {
-        value = withContext(ioDispatcher) {
-            checker(appContext)
-        }
+    val currentChecker by rememberUpdatedState(checker)
+    // Refresh events belong to one long-lived producer, not to recomposition keys.
+    // The permission result already increments permissionVersions; its launcher
+    // must not also schedule another query. The resume counter and the last
+    // checked pair live outside the effect: an effect restart (for example on
+    // pause) replays the current pair, and that replay must not schedule a
+    // second OS check or reset the retained result to initialEnabled. Only a
+    // future resume or a new permission version is a new pair.
+    val resumes = remember(lifecycle) { MutableStateFlow(0L) }
+    DisposableEffect(lifecycle) {
+        val observer = lifecycle.observeFutureResumes { resumes.value += 1 }
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    var enabled by remember(appContext, lifecycle, permissionVersions, ioDispatcher) {
+        mutableStateOf(initialEnabled)
+    }
+    val lastChecked = remember(appContext, lifecycle, permissionVersions, ioDispatcher) {
+        mutableStateOf<Pair<Int, Long>?>(null)
+    }
+    LaunchedEffect(appContext, lifecycle, permissionVersions, ioDispatcher) {
+        combine(permissionVersions, resumes) { permission, resume -> permission to resume }
+            .collectLatest { pair ->
+                if (lastChecked.value == pair) return@collectLatest
+                lastChecked.value = pair
+                val check = currentChecker
+                enabled = withContext(ioDispatcher) { check(appContext) }
+            }
     }
     return enabled
 }
 
 /**
- * Ignore only lifecycle catch-up during observer registration. The panel's initial
- * produceState check already covers the current permission/OS state.
+ * Ignore lifecycle catch-up (synchronous or deferred) while already resumed; require an
+ * [Lifecycle.Event.ON_PAUSE] transition before firing on a subsequent [Lifecycle.Event.ON_RESUME].
+ * The panel's initial check already covers the current permission/OS state.
  */
 internal fun Lifecycle.observeFutureResumes(onResume: () -> Unit): LifecycleEventObserver {
+    var readyForNextResume = !currentState.isAtLeast(Lifecycle.State.RESUMED)
     var observingLiveEvents = false
     val observer = LifecycleEventObserver { _, event ->
-        if (observingLiveEvents && event == Lifecycle.Event.ON_RESUME) onResume()
+        if (!observingLiveEvents) return@LifecycleEventObserver
+        when (event) {
+            Lifecycle.Event.ON_PAUSE -> readyForNextResume = true
+
+            Lifecycle.Event.ON_RESUME -> {
+                if (readyForNextResume) {
+                    readyForNextResume = false
+                    onResume()
+                }
+            }
+
+            else -> Unit
+        }
     }
     addObserver(observer)
     observingLiveEvents = true

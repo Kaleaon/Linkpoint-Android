@@ -58,6 +58,22 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
         override val lifecycle: Lifecycle get() = registry
     }
 
+    private fun denyingPermissionRegistryOwner(
+        onLaunchCount: () -> Unit = {},
+    ): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                onLaunchCount()
+                dispatchResult(requestCode, false)
+            }
+        }
+    }
+
     @After
     fun tearDown() {
         BuildStudioRecentSwatchSession.clear()
@@ -360,11 +376,16 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
 
         val fakeLifecycleOwner = FakeLifecycleOwner()
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        var launchCount = 0
+        val fakeRegistryOwner = denyingPermissionRegistryOwner { launchCount++ }
         var sampler: BuildStudioColorSamplerState? = null
         val noOpBinder: CameraColorSessionBinder = { _, _, _, _, _, _, _, _, _ -> {} }
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     sampler = rememberBuildStudioColorSamplerState(
                         onCaptureViewportBitmap = null,
@@ -382,7 +403,8 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Recovery dialog appears with color eyedropper copy.
+        // OS prompt launches first even when host already recorded a prior request; denial without rationale opens recovery dialog.
+        assertEquals(1, launchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_color_eyedropper_title))
             .assertIsDisplayed()
@@ -480,6 +502,253 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("camera_eyedropper_viewfinder").assertIsDisplayed()
+    }
+
+    @Test
+    fun buildStudioColorSamplerPermanentDenialShowsOnlyRecoveryDialogUntilDismissed() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        host.markCameraPermissionRequested()
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        var launchCount = 0
+        val fakeRegistryOwner = denyingPermissionRegistryOwner { launchCount++ }
+        var sampler: BuildStudioColorSamplerState? = null
+        val noOpBinder: CameraColorSessionBinder = { _, _, _, _, _, _, _, _, _ -> {} }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    sampler = rememberBuildStudioColorSamplerState(
+                        onCaptureViewportBitmap = null,
+                        onStatus = { _, _ -> },
+                        cameraSessionBinder = noOpBinder,
+                        host = host,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            sampler!!.onRequestCameraSample(ColorSamplingTarget.DISPLAY_SRGB) {}
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, launchCount)
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_color_eyedropper_dialog").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("camera_color_eyedropper_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun buildStudioColorSamplerRecoveryDialogClosesAndOpensViewfinderOnceOnResumeGrant() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        host.markCameraPermissionRequested()
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        val fakeRegistryOwner = denyingPermissionRegistryOwner()
+        var sampler: BuildStudioColorSamplerState? = null
+        var bindCount = 0
+        val countingBinder: CameraColorSessionBinder = { _, _, _, _, _, _, _, _, _ ->
+            bindCount++
+            {}
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    sampler = rememberBuildStudioColorSamplerState(
+                        onCaptureViewportBitmap = null,
+                        onStatus = { _, _ -> },
+                        cameraSessionBinder = countingBinder,
+                        host = host,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            sampler!!.onRequestCameraSample(ColorSamplingTarget.DISPLAY_SRGB) {}
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_color_eyedropper_dialog").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("camera_color_eyedropper_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_viewfinder").assertIsDisplayed()
+        assertEquals(1, bindCount)
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, bindCount)
+    }
+
+    @Test
+    fun buildStudioColorSamplerRecoverySettingsReturnWithoutGrantActivatesFallbackCard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        host.markCameraPermissionRequested()
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        val fakeRegistryOwner = denyingPermissionRegistryOwner()
+        var sampler: BuildStudioColorSamplerState? = null
+        val noOpBinder: CameraColorSessionBinder = { _, _, _, _, _, _, _, _, _ -> {} }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    sampler = rememberBuildStudioColorSamplerState(
+                        onCaptureViewportBitmap = null,
+                        onStatus = { _, _ -> },
+                        cameraSessionBinder = noOpBinder,
+                        host = host,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            sampler!!.onRequestCameraSample(ColorSamplingTarget.DISPLAY_SRGB) {}
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("camera_color_eyedropper_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_open_settings_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun outfitCameraColorMatcherShowsGrantPermissionInitiallyAfterPriorRequestAndSwitchesToSettingsAfterDenial() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        host.markCameraPermissionRequested()
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        var launchCount = 0
+        val fakeRegistryOwner = denyingPermissionRegistryOwner { launchCount++ }
+        val noOpBinder: CameraColorSessionBinder = { _, _, _, _, _, _, _, _, _ -> {} }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitCameraColorMatcherHost(
+                        host = host,
+                        visible = true,
+                        selectedColorArgb = null,
+                        onColorSelected = {},
+                        onDismiss = {},
+                        hasCameraHardwareOverride = true,
+                        cameraSessionBinder = noOpBinder,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Even though host.markCameraPermissionRequested() was previously set (e.g. after one-time expiry),
+        // initial composition renders Grant Permission instead of jumping straight to Open Settings.
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_grant_permission_btn")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, launchCount)
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button").performClick()
+        composeRule.waitForIdle()
+
+        // After the in-session permanent denial callback, the fallback card exposes Open Settings.
+        composeRule.onNodeWithTag("camera_eyedropper_grant_permission_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_open_settings_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun buildStudioColorSamplerNoHardwareOpensEyedropperImmediatelyWithoutRecoveryDialog() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, false)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        host.markCameraPermissionRequested()
+
+        var sampler: BuildStudioColorSamplerState? = null
+        val noOpBinder: CameraColorSessionBinder = { _, _, _, _, _, _, _, _, _ -> {} }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                sampler = rememberBuildStudioColorSamplerState(
+                    onCaptureViewportBitmap = null,
+                    onStatus = { _, _ -> },
+                    cameraSessionBinder = noOpBinder,
+                    host = host,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            sampler!!.onRequestCameraSample(ColorSamplingTarget.DISPLAY_SRGB) {}
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("camera_color_eyedropper_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_card").assertIsDisplayed()
     }
 
     private fun <T> assertNotNullAndReturn(value: T?): T {

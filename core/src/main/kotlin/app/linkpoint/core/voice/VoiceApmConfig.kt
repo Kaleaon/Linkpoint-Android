@@ -18,6 +18,8 @@ data class VoiceApmConfig(
     val pipelineMultiChannelCapture: Boolean = true,
     val sampleRateHz: Int = SAMPLE_RATE_HZ,
     val channels: Int = CHANNELS,
+    val preAmplifierEnabled: Boolean = false,
+    val preAmplifierGainFactor: Float = VoiceProcessingSettings.DEFAULT_MIC_GAIN,
 ) {
     enum class NoiseSuppressionLevel {
         LOW,
@@ -29,6 +31,7 @@ data class VoiceApmConfig(
     companion object {
         const val SAMPLE_RATE_HZ: Int = 48_000
         const val CHANNELS: Int = 2
+        private const val UNITY_GAIN_EPSILON: Float = 0.001f
 
         fun fromSettings(settings: VoiceProcessingSettings): VoiceApmConfig {
             val clampedNs = settings.noiseSuppressionLevel.coerceIn(
@@ -42,6 +45,8 @@ data class VoiceApmConfig(
                 VoiceProcessingSettings.NS_HIGH -> NoiseSuppressionLevel.HIGH
                 else -> NoiseSuppressionLevel.VERY_HIGH
             }
+            val clampedGain = settings.clampedMicGain()
+            val preAmpEnabled = kotlin.math.abs(clampedGain - VoiceProcessingSettings.DEFAULT_MIC_GAIN) > UNITY_GAIN_EPSILON
             return VoiceApmConfig(
                 echoCancellerEnabled = settings.echoCancellation,
                 echoCancellerMobileMode = false,
@@ -56,6 +61,8 @@ data class VoiceApmConfig(
                 pipelineMultiChannelCapture = true,
                 sampleRateHz = SAMPLE_RATE_HZ,
                 channels = CHANNELS,
+                preAmplifierEnabled = preAmpEnabled,
+                preAmplifierGainFactor = clampedGain,
             )
         }
     }

@@ -214,6 +214,15 @@ internal class StreamPlayer(
         emit(StreamStatus.IDLE, null, meta)
     }
 
+    /**
+     * Releases the local [ExoPlayer] while playback is handed off to a remote `CastPlayer`,
+     * stopping local speaker output cleanly without clearing [requestedUrl].
+     */
+    fun suspendForRemoteCast() {
+        wantPlaying = false
+        stopInternal(clearUrl = false)
+    }
+
     fun release() {
         stopInternal(clearUrl = true)
     }

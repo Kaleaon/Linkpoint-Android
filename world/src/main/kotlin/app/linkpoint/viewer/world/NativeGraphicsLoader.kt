@@ -5,8 +5,6 @@ package app.linkpoint.viewer.world
  *
  * Keeps 2D-only launches (Login, Chat, Friends, Radar, Map, Inventory) free of native 3D
  * library loading until the user enters a 3D viewport (`WorldScreen` or `PlanetScreen`).
- * `filamat-android` (`MobileMaterialCompiler.ensureInitialized()`) remains separately lazy
- * and is only loaded if runtime `.mat` shader compilation is actually needed.
  */
 object NativeGraphicsLoader {
     private val initLock = Any()
@@ -43,7 +41,6 @@ object NativeGraphicsLoader {
                 delegate()
             } else {
                 val _ = initializeFilament(
-                    initFilament = { com.google.android.filament.Filament.init() },
                     onFilamentFailure = { error ->
                         bugReporter?.captureRendererError(
                             throwable = error,
@@ -62,7 +59,7 @@ object NativeGraphicsLoader {
      * degrade gracefully to OpenGL ES without crashing.
      */
     fun initializeFilament(
-        initFilament: () -> Unit,
+        initFilament: () -> Unit = { com.google.android.filament.Filament.init() },
         onFilamentFailure: (Throwable) -> Unit,
     ): Throwable? = try {
         initFilament()

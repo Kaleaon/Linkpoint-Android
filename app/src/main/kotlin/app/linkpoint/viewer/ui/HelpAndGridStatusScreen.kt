@@ -43,7 +43,10 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -311,11 +314,16 @@ fun HelpAndGridStatusScreen(
                     modifier = Modifier.testTag("help_grid_status_links_panel"),
                 ) {
                     if (supportLinks.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.shell_help_no_support_links),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("help_grid_links_empty"),
+                        LinkpointStateBlock(
+                            kind = StateBlockKind.EMPTY,
+                            surface = StateBlockSurface.INLINE,
+                            icon = LinkpointIcons.Action.LinkSlurl,
+                            title = stringResource(R.string.shell_help_no_support_links_title),
+                            message = stringResource(R.string.shell_help_no_support_links),
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("help_grid_links_empty"),
                         )
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
@@ -395,7 +403,7 @@ fun HelpAndGridStatusScreen(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
                             containerColor = noticeColors.container,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.4f)),
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .linkpointPoliteStatus()

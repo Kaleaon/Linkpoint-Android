@@ -80,6 +80,21 @@ data class AttachmentPoint(
         /** Returns true when [id] is one of the 14 head-region attachment points hidden in head-only Mouselook mode. */
         fun isHeadRegion(id: Int): Boolean = id in HEAD_REGION_IDS
 
+        /**
+         * Peripheral body attachment point IDs where unrigged attachments are typically small
+         * partial accessories (ears, hands, feet, fingers, tails, wings) rather than full-region
+         * classic body replacements: Left Hand (5), Right Hand (6), Left Foot (7), Right Foot (8),
+         * Left Ear (13), Right Ear (14), Left Ring Finger (41), Right Ring Finger (42),
+         * Tail Base (43), Tail Tip (44), Left Wing (45), Right Wing (46), Alt Left Ear (48),
+         * Alt Right Ear (49), Left Hind Foot (54), and Right Hind Foot (55).
+         */
+        val PERIPHERAL_ACCESSORY_IDS: Set<Int> = setOf(
+            5, 6, 7, 8, 13, 14, 41, 42, 43, 44, 45, 46, 48, 49, 54, 55,
+        )
+
+        /** Returns true when [id] is a peripheral body attachment point (ear, hand, foot, finger, tail, or wing). */
+        fun isPeripheralAccessory(id: Int): Boolean = id in PERIPHERAL_ACCESSORY_IDS
+
         /** Decode the attachment point from an ObjectUpdate State byte (nibble swap + 0x7F mask). */
         fun fromState(state: Int): Int {
             val s = state and 0xFF
