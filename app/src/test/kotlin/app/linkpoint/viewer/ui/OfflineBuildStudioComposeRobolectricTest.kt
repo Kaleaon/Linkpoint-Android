@@ -1997,7 +1997,9 @@ class OfflineBuildStudioComposeRobolectricTest {
         nameField.performTextInput(" Draft")
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${prim2.localId}").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("offline_build_outliner_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_linkset_outliner_row_${prim2.localId}").performClick()
         val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("build_studio_discard_cancel").performClick()
         composeRule.waitForIdle()

@@ -2237,6 +2237,16 @@
     <string name="world_build_studio_offset_v">오프셋 V</string>
     <string name="world_build_studio_opacity">불투명도</string>
     <string name="world_build_studio_open_full_perms">풀 퍼시 탭 열기</string>
+    <string name="world_build_studio_outliner_clear_search_cd">검색 지우기</string>
+    <string name="world_build_studio_outliner_delink_cd">%1$s 연결 해제</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">이 링크셋에서 %1$s의 연결을 해제할까요?</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">하위 프림 연결 해제?</string>
+    <string name="world_build_studio_outliner_empty_filtered">일치하는 파트가 없습니다</string>
+    <string name="world_build_studio_outliner_focus_cd">%1$s에 카메라 초점 맞추기</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">링크셋 %1$s 접기</string>
+    <string name="world_build_studio_outliner_group_expand_cd">링크셋 %1$s 펼치기</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d 프림</string>
+    <string name="world_build_studio_outliner_search_placeholder">이름 또는 #으로 %1$d개 파트 필터링</string>
     <string name="world_build_studio_part_child_badge">하위 %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">루트 (1 / %1$d)</string>
     <string name="world_build_studio_paste_face">면 붙여넣기</string>

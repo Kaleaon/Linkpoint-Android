@@ -2552,6 +2552,16 @@
     <string name="world_build_studio_offset_v">Смещение V</string>
     <string name="world_build_studio_opacity">Непрозрачность</string>
     <string name="world_build_studio_open_full_perms">Открыть полную вкладку прав</string>
+    <string name="world_build_studio_outliner_clear_search_cd">Очистить поиск</string>
+    <string name="world_build_studio_outliner_delink_cd">Отсоединить %1$s</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">Отсоединить %1$s от этого линксета?</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">Отсоединить дочерний прим?</string>
+    <string name="world_build_studio_outliner_empty_filtered">Подходящие части не найдены</string>
+    <string name="world_build_studio_outliner_focus_cd">Навести камеру на %1$s</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">Свернуть линксет %1$s</string>
+    <string name="world_build_studio_outliner_group_expand_cd">Развернуть линксет %1$s</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d примов</string>
+    <string name="world_build_studio_outliner_search_placeholder">Фильтр %1$d частей по имени или #</string>
     <string name="world_build_studio_part_child_badge">Дочерняя %1$d из %2$d</string>
     <string name="world_build_studio_part_root_badge">Корень (1 из %1$d)</string>
     <string name="world_build_studio_paste_face">Вставить грань</string>

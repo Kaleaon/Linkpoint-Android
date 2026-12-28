@@ -2447,6 +2447,16 @@
     <string name="world_build_studio_offset_v">Scostamento V</string>
     <string name="world_build_studio_opacity">Opacità</string>
     <string name="world_build_studio_open_full_perms">Apri scheda permessi completi</string>
+    <string name="world_build_studio_outliner_clear_search_cd">Cancella ricerca</string>
+    <string name="world_build_studio_outliner_delink_cd">Scollega %1$s</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">Scollegare %1$s da questo linkset?</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">Scollegare prim figlio?</string>
+    <string name="world_build_studio_outliner_empty_filtered">Nessuna parte corrispondente</string>
+    <string name="world_build_studio_outliner_focus_cd">Metti a fuoco la fotocamera su %1$s</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">Comprimi linkset %1$s</string>
+    <string name="world_build_studio_outliner_group_expand_cd">Espandi linkset %1$s</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d prim</string>
+    <string name="world_build_studio_outliner_search_placeholder">Filtra %1$d parti per nome o #</string>
     <string name="world_build_studio_part_child_badge">Figlio %1$d di %2$d</string>
     <string name="world_build_studio_part_root_badge">Radice (1 di %1$d)</string>
     <string name="world_build_studio_paste_face">Incolla faccia</string>
