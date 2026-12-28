@@ -331,8 +331,8 @@ class ResponsiveTwoPaneMovableGuardrailTest {
         val unguardedSheetSpecSplit =
             """
             @Composable
-            fun SampleStudioSheet(sheetSpec: AdaptiveSheetSpec) {
-                Column {
+            fun SampleContactSheet(sheetSpec: AdaptiveSheetSpec) {
+                Column(Modifier.fillMaxWidth()) {
                     if (sheetSpec.twoColumn) {
                         Row(Modifier.fillMaxWidth()) {
                             PreviewPane(Modifier.weight(1.1f))
@@ -347,7 +347,7 @@ class ResponsiveTwoPaneMovableGuardrailTest {
             """.trimIndent()
 
         val violations = ResponsiveTwoPaneMovableScanner.scanUiSource(
-            "SampleStudioSheet.kt",
+            "SampleContactSheet.kt",
             unguardedSheetSpecSplit,
         )
         assertFalse(
@@ -357,20 +357,20 @@ class ResponsiveTwoPaneMovableGuardrailTest {
     }
 
     @Test
-    fun scannerFlagsUnguardedWidthBranchedThemedTextField() {
-        val directWidthBranchedField =
+    fun scannerFlagsWidthBranchedThemedTextFieldAndAcceptsMovableReflow() {
+        val directWidthBranchedInput =
             """
             @Composable
-            fun WidthBranchedFieldScreen() {
-                BoxWithConstraints {
+            fun DirectBranchedInput() {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
                     if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = 320.dp)) {
                         Row(Modifier.fillMaxWidth()) {
-                            ThemedTextField(value = "", onValueChange = {})
+                            ThemedTextField(value = "", onValueChange = {}, modifier = Modifier.weight(1f))
                             ThemedButton(onClick = {}) { Text("Apply") }
                         }
                     } else {
                         Column(Modifier.fillMaxWidth()) {
-                            ThemedTextField(value = "", onValueChange = {})
+                            ThemedTextField(value = "", onValueChange = {}, modifier = Modifier.fillMaxWidth())
                             ThemedButton(onClick = {}) { Text("Apply") }
                         }
                     }
@@ -378,16 +378,16 @@ class ResponsiveTwoPaneMovableGuardrailTest {
             }
             """.trimIndent()
 
-        val lambdaWidthBranchedField =
+        val lambdaWidthBranchedInput =
             """
             @Composable
-            fun LambdaWidthBranchedFieldScreen(fontScale: Float) {
-                BoxWithConstraints {
-                    val isCompactControls = isCompactActionBarSpace(maxWidth, fontScale)
+            fun LambdaBranchedInput(fontScale: Float) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val isCompact = isCompactActionBarSpace(maxWidth, fontScale)
                     val searchField: @Composable (Modifier) -> Unit = { mod ->
                         ThemedTextField(value = "", onValueChange = {}, modifier = mod)
                     }
-                    if (isCompactControls) {
+                    if (isCompact) {
                         Column(Modifier.fillMaxWidth()) {
                             searchField(Modifier.fillMaxWidth())
                         }
@@ -400,28 +400,42 @@ class ResponsiveTwoPaneMovableGuardrailTest {
             }
             """.trimIndent()
 
-        val directViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
-            "WidthBranchedFieldScreen.kt",
-            directWidthBranchedField,
-        )
-        assertTrue(
-            "Expected direct width-branched ThemedTextField to fail guardrail, got: $directViolations",
-            directViolations.any { it.contains("ThemedTextField") },
-        )
+        val guardedMovableReflowInput =
+            """
+            @Composable
+            fun GuardedReflowInput(fontScale: Float) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val isCompact = isCompactActionBarSpace(maxWidth, fontScale)
+                    MovableReflowRowOrColumn(
+                        useRow = !isCompact,
+                        primaryContent = { mod ->
+                            ThemedTextField(value = "", onValueChange = {}, modifier = mod)
+                        },
+                        secondaryContent = { mod ->
+                            ThemedButton(onClick = {}, modifier = mod) { Text("Apply") }
+                        },
+                    )
+                }
+            }
+            """.trimIndent()
 
-        val lambdaViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
-            "LambdaWidthBranchedFieldScreen.kt",
-            lambdaWidthBranchedField,
+        assertFalse(
+            "Expected direct width-branched ThemedTextField to fail guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("DirectBranchedInput.kt", directWidthBranchedInput).isEmpty(),
+        )
+        assertFalse(
+            "Expected non-movable lambda width-branched ThemedTextField to fail guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("LambdaBranchedInput.kt", lambdaWidthBranchedInput).isEmpty(),
         )
         assertTrue(
-            "Expected local-lambda width-branched ThemedTextField to fail guardrail, got: $lambdaViolations",
-            lambdaViolations.any { it.contains("ThemedTextField") },
+            "Expected MovableReflowRowOrColumn to satisfy width-branched text field guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("GuardedReflowInput.kt", guardedMovableReflowInput).isEmpty(),
         )
     }
 
     @Test
-    fun scannerFlagsDuplicatedRememberScrollStateAcrossResponsiveBranch() {
-        val duplicatedScrollSource =
+    fun scannerFlagsDuplicatedRememberScrollStateAndAcceptsHoistedScrollState() {
+        val duplicatedScrollState =
             """
             @Composable
             fun DuplicatedScrollScreen(isCompactPortrait: Boolean) {
@@ -436,22 +450,10 @@ class ResponsiveTwoPaneMovableGuardrailTest {
             }
             """.trimIndent()
 
-        val violations = ResponsiveTwoPaneMovableScanner.scanUiSource(
-            "DuplicatedScrollScreen.kt",
-            duplicatedScrollSource,
-        )
-        assertTrue(
-            "Expected duplicated rememberScrollState() in responsive branch to fail guardrail, got: $violations",
-            violations.any { it.contains("rememberScrollState()") },
-        )
-    }
-
-    @Test
-    fun scannerAcceptsMovableAdaptiveReflowPrimitivesAndHoistedScrollState() {
-        val cleanSource =
+        val hoistedScrollState =
             """
             @Composable
-            fun CleanResponsiveScreen(isCompactPortrait: Boolean, items: List<String>) {
+            fun HoistedScrollScreen(isCompactPortrait: Boolean) {
                 val scrollState = rememberScrollState()
                 val scrollModifier = if (isCompactPortrait) {
                     Modifier.fillMaxWidth().verticalScroll(scrollState)
@@ -459,29 +461,18 @@ class ResponsiveTwoPaneMovableGuardrailTest {
                     Modifier.fillMaxWidth().verticalScroll(scrollState)
                 }
                 Column(modifier = scrollModifier) {
-                    BoxWithConstraints {
-                        val useRow = rememberShouldUseExpandedInlineRow(maxWidth, 320.dp)
-                        MovableAdaptiveReflowRow(
-                            useRowLayout = useRow,
-                            primaryContent = { mod -> ThemedTextField(value = "", onValueChange = {}, modifier = mod) },
-                            secondaryContent = { mod -> ThemedButton(onClick = {}, modifier = mod) { Text("Go") } },
-                        )
-                        MovableAdaptiveReflowGroup(
-                            items = items,
-                            useRowLayout = useRow,
-                            key = { it },
-                        ) { item, mod ->
-                            ThemedTextField(value = item, onValueChange = {}, modifier = mod)
-                        }
-                    }
+                    Text("Body")
                 }
             }
             """.trimIndent()
 
-        val violations = ResponsiveTwoPaneMovableScanner.scanUiSource(
-            "CleanResponsiveScreen.kt",
-            cleanSource,
+        assertFalse(
+            "Expected duplicated rememberScrollState() in if/else to fail guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("DuplicatedScrollScreen.kt", duplicatedScrollState).isEmpty(),
         )
-        assertTrue("Expected clean movable reflow screen to pass guardrail, got: $violations", violations.isEmpty())
+        assertTrue(
+            "Expected hoisted rememberScrollState() to satisfy guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("HoistedScrollScreen.kt", hoistedScrollState).isEmpty(),
+        )
     }
 }

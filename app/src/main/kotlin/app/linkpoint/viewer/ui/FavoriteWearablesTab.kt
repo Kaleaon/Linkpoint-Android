@@ -61,7 +61,7 @@ import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
-import app.linkpoint.viewer.ui.components.MovableAdaptiveReflowRow
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -331,6 +331,8 @@ internal fun FavoriteWearablesTab(
         }
     }
 
+    val subfolderListState = rememberLazyListState()
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -351,16 +353,14 @@ internal fun FavoriteWearablesTab(
             hasLoadingIndicator = loading,
         )
 
-        val subfolderListState = rememberLazyListState()
         val subfolderStripContent = rememberMovableHeaderSlot(transitionKey = scrollChromeWithList) {
             // Subfolder filter chips group + separate "+ Folder" action
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val isCompactFilterStrip = isCompactActionBarSpace(maxWidth, effectiveFontScale)
-                MovableAdaptiveReflowRow(
-                    useRowLayout = !isCompactFilterStrip,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                MovableReflowRowOrColumn(
+                    useRow = !isCompactFilterStrip,
+                    horizontalSpacing = densityTokens.compactSpacing,
+                    verticalSpacing = densityTokens.compactSpacing,
                     primaryRowModifier = { Modifier.weight(1f) },
                     secondaryRowModifier = { Modifier },
                     primaryColumnModifier = { Modifier.fillMaxWidth() },
@@ -399,7 +399,7 @@ internal fun FavoriteWearablesTab(
                             }
                         }
                     },
-                    secondaryContent = { chipModifier ->
+                    secondaryContent = { actionModifier ->
                         ThemedChip(
                             label = stringResource(R.string.outfits_favorites_action_new_folder),
                             icon = LinkpointIcons.Action.Add,
@@ -410,7 +410,7 @@ internal fun FavoriteWearablesTab(
                                 createFolderError = null
                                 showCreateFolderDialog = true
                             },
-                            modifier = chipModifier
+                            modifier = actionModifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("outfits_favorites_new_folder_chip"),
                         )
@@ -427,11 +427,10 @@ internal fun FavoriteWearablesTab(
                 val sortLabel = stringResource(sortMode.labelRes())
                 val sortButtonCd = stringResource(R.string.outfits_favorites_sort_cd, sortLabel)
 
-                MovableAdaptiveReflowRow(
-                    useRowLayout = !isCompactControls,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                MovableReflowRowOrColumn(
+                    useRow = !isCompactControls,
+                    horizontalSpacing = densityTokens.compactSpacing,
+                    verticalSpacing = densityTokens.compactSpacing,
                     primaryRowModifier = { Modifier.weight(1f) },
                     secondaryRowModifier = { Modifier },
                     primaryColumnModifier = { Modifier.fillMaxWidth() },

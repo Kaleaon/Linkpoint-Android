@@ -138,6 +138,7 @@ internal fun MapInspectorSheet(
             defaultSelectedZ
         }
         val headerTitle = sel?.regionName ?: (r.name ?: "—")
+        val inspectorScrollState = rememberScrollState()
 
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
@@ -175,7 +176,6 @@ internal fun MapInspectorSheet(
                     )
                 }
 
-                val inspectorScrollState = rememberScrollState()
                 if (!isCompactPortrait || isExpanded) {
                     if (!isConnected) {
                         SimulatorReconnectingBanner(testTag = "map_reconnecting_banner")

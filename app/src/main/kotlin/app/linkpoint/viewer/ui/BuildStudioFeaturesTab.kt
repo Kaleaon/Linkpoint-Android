@@ -84,8 +84,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.MovableAdaptiveReflowGroup
-import app.linkpoint.viewer.ui.components.MovableAdaptiveReflowRow
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -1625,16 +1624,11 @@ private fun BuildStudioReflectionProbeCard(
                         containerWidth = maxWidth,
                         minInlineWidth = 320.dp,
                     )
-                    MovableAdaptiveReflowRow(
-                        useRowLayout = useInlineRow,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        primaryRowModifier = { Modifier.weight(1f) },
-                        secondaryRowModifier = { Modifier },
-                        primaryColumnModifier = { Modifier.fillMaxWidth() },
-                        secondaryColumnModifier = { Modifier.fillMaxWidth() },
-                        primaryContent = { fieldMod ->
+                    MovableReflowRowOrColumn(
+                        useRow = useInlineRow,
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                        primaryContent = { fieldModifier ->
                             ThemedTextField(
                                 value = probeNearClipText,
                                 onValueChange = onNearClipChange,
@@ -1649,16 +1643,16 @@ private fun BuildStudioReflectionProbeCard(
                                     null
                                 },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = fieldMod
+                                modifier = fieldModifier
                                     .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                     .testTag("features_reflection_probe_near_clip"),
                             )
                         },
-                        secondaryContent = { buttonMod ->
+                        secondaryContent = { buttonModifier ->
                             ThemedButton(
                                 enabled = canEditProbe,
                                 onClick = onApplyNearClip,
-                                modifier = buttonMod
+                                modifier = buttonModifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("features_reflection_probe_apply"),
                             ) {
@@ -1770,23 +1764,19 @@ private fun FeaturesNumericFieldsRow(
             containerWidth = maxWidth,
             minInlineWidth = wideBreakpoint,
         )
-        MovableAdaptiveReflowGroup(
-            items = fields,
-            useRowLayout = useInlineRow,
-            key = { it.testTag },
-            horizontalArrangement = Arrangement.spacedBy(wideSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            itemRowModifier = { Modifier.weight(1f) },
-            itemColumnModifier = { Modifier.fillMaxWidth() },
-        ) { field, fieldMod ->
+        MovableReflowRowOrColumn(
+            useRow = useInlineRow,
+            slotCount = fields.size,
+            horizontalSpacing = wideSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+        ) { index, fieldModifier ->
             FeaturesNumericField(
-                field = field,
+                field = fields[index],
                 enabled = enabled,
                 isError = isError,
                 errorMessage = errorMessage,
                 host = host,
-                modifier = fieldMod,
+                modifier = fieldModifier,
             )
         }
     }

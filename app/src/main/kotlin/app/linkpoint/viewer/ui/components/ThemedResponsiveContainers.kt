@@ -330,11 +330,11 @@ internal fun rememberMovableFocusController(transitionKey: Any?): MovableFocusCo
 @Composable
 internal fun Modifier.movableFocusPreserving(
     controller: MovableFocusController?,
-    holdFocusDuringTransition: Boolean = false,
+    deferRestore: Boolean = false,
 ): Modifier {
     if (controller == null) return this
-    LaunchedEffect(controller.transitionToken, controller.restoreFocusPending, holdFocusDuringTransition) {
-        if (controller.restoreFocusPending && !holdFocusDuringTransition) {
+    LaunchedEffect(controller.transitionToken, controller.restoreFocusPending, deferRestore) {
+        if (controller.restoreFocusPending && !deferRestore) {
             controller.restoreFocusPending = false
             if (!controller.focusRequester.restoreFocusedChild()) {
                 controller.focusRequester.requestFocus()
@@ -347,7 +347,7 @@ internal fun Modifier.movableFocusPreserving(
             if (state.hasFocus) {
                 controller.hasFocus = true
                 controller.focusRequester.saveFocusedChild()
-            } else if (!controller.restoreFocusPending && !holdFocusDuringTransition) {
+            } else if (!controller.restoreFocusPending && !deferRestore) {
                 controller.hasFocus = false
             }
         }
@@ -497,8 +497,8 @@ fun MovableTwoPaneLayout(
     secondaryContent: @Composable (Modifier) -> Unit,
     layoutKey: Any? = null,
     secondaryLayoutKey: Any? = layoutKey,
-    holdPrimaryFocusDuringTransition: Boolean = false,
-    holdSecondaryFocusDuringTransition: Boolean = false,
+    deferPrimaryFocusRestore: Boolean = false,
+    deferSecondaryFocusRestore: Boolean = false,
     content: @Composable (
         primaryPane: @Composable (Modifier) -> Unit,
         secondaryPane: @Composable (Modifier) -> Unit,
@@ -510,14 +510,14 @@ fun MovableTwoPaneLayout(
     val secondaryFocusController = rememberMovableFocusController(secondaryLayoutKey)
     val currentPrimaryFocusController = rememberUpdatedState(primaryFocusController)
     val currentSecondaryFocusController = rememberUpdatedState(secondaryFocusController)
-    val currentHoldPrimaryFocus = rememberUpdatedState(holdPrimaryFocusDuringTransition)
-    val currentHoldSecondaryFocus = rememberUpdatedState(holdSecondaryFocusDuringTransition)
+    val currentDeferPrimaryFocusRestore = rememberUpdatedState(deferPrimaryFocusRestore)
+    val currentDeferSecondaryFocusRestore = rememberUpdatedState(deferSecondaryFocusRestore)
     val movablePrimary = remember {
         movableContentOf<Modifier> { paneModifier ->
             currentPrimaryContent.value(
                 paneModifier.movableFocusPreserving(
                     controller = currentPrimaryFocusController.value,
-                    holdFocusDuringTransition = currentHoldPrimaryFocus.value,
+                    deferRestore = currentDeferPrimaryFocusRestore.value,
                 ),
             )
         }
@@ -527,7 +527,7 @@ fun MovableTwoPaneLayout(
             currentSecondaryContent.value(
                 paneModifier.movableFocusPreserving(
                     controller = currentSecondaryFocusController.value,
-                    holdFocusDuringTransition = currentHoldSecondaryFocus.value,
+                    deferRestore = currentDeferSecondaryFocusRestore.value,
                 ),
             )
         }
@@ -647,21 +647,21 @@ fun MovableListDetailContainer(
     }
 
     val showInlineDetail = showDetail && !slotInSheet
-    val isSheetHandoffPending = showDetail && (wantSheet != slotInSheet || wantSheet != mountSheetHost)
-    val effectivePrimaryLayoutKey = layoutKey?.let { key ->
-        listOf(key, slotInSheet, showInlineDetail, mountSheetHost)
-    }
-    val effectiveDetailLayoutKey = layoutKey?.let {
-        Triple(slotInSheet, showInlineDetail, mountSheetHost)
+    val detailTransitionInFlight = showDetail && (wantSheet != slotInSheet || mountSheetHost != wantSheet)
+    val primaryFocusKey = layoutKey?.let { Pair(it, showInlineDetail) }
+    val secondaryFocusKey = if (showDetail) {
+        layoutKey?.let { Triple(it, slotInSheet, showInlineDetail) }
+    } else {
+        null
     }
 
     MovableTwoPaneLayout(
         primaryContent = primaryContent,
         secondaryContent = detailContent,
-        layoutKey = effectivePrimaryLayoutKey,
-        secondaryLayoutKey = effectiveDetailLayoutKey,
-        holdPrimaryFocusDuringTransition = isSheetHandoffPending,
-        holdSecondaryFocusDuringTransition = isSheetHandoffPending,
+        layoutKey = primaryFocusKey,
+        secondaryLayoutKey = secondaryFocusKey,
+        deferPrimaryFocusRestore = detailTransitionInFlight,
+        deferSecondaryFocusRestore = detailTransitionInFlight,
     ) { movablePrimary, movableDetail ->
         Box(modifier = modifier.fillMaxSize()) {
             if (showInlineDetail) {

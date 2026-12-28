@@ -302,7 +302,7 @@ fun ContactSheetStudioSheet(
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 MovableTwoPaneLayout(
-                    primaryContent = { paneMod ->
+                    primaryContent = { paneModifier ->
                         ContactSheetGridPreview(
                             tiles = tiles,
                             preset = preset,
@@ -334,12 +334,12 @@ fun ContactSheetStudioSheet(
                                 swapSourceIndex = if (swapSourceIndex == idx) null else idx
                                 performHaptic(HapticEffect.CONFIRM)
                             },
-                            modifier = paneMod,
+                            modifier = paneModifier,
                         )
                     },
-                    secondaryContent = { paneMod ->
+                    secondaryContent = { paneModifier ->
                         Column(
-                            modifier = paneMod,
+                            modifier = paneModifier,
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
                             ContactSheetControlsPanel(
