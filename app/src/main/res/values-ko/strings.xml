@@ -454,6 +454,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">RLVa 제한으로 %1$s의 잠긴 부착물을 교체할 수 없습니다.</string>
     <string name="core_notice_rlva_replace_point_restricted">%1$s의 부착물 교체가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_rez_restricted">오브젝트 레즈가 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_setgroup_restricted">활성 그룹이나 칭호 변경이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_shape_restricted">체형 편집이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_share_restricted">인벤토리 공유가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">앉기에 너무 멉니다 (RLVa 제한: %1$s).</string>
@@ -463,6 +464,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">랜드마크로 텔레포트하는 것이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa 제한 활성화됨: 특정 위치로 텔레포트가 차단되었습니다</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 제한 활성화됨: 텔레포트 초대가 차단되었습니다</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa 제한 활성화됨: 텔레포트 요청이 차단되었습니다</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 제한 활성화됨: 앉아 있는 동안 텔레포트할 수 없습니다</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 제한 활성화됨: 오브젝트가 터치 가능 거리(%1$s) 밖에 있습니다</string>
     <string name="core_notice_rlva_touch_restricted">이 오브젝트 터치가 RLVa 제한으로 차단되었습니다.</string>

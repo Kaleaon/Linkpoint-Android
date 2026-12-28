@@ -646,7 +646,7 @@ internal fun resolveToolPanelCloseIconTint(
     if (closeStyle != PanelCloseStyle.ICON_BUTTON) return rawDisabled
     val hostBg = hostBackgroundColor?.takeIf {
         it != Color.Transparent && it != Color.Unspecified && it.alpha >= 1f
-    }?.copy(alpha = 1f) ?: return rawDisabled
+    }?.copy(alpha = 1f) ?: return stateTokens.iconButtonDisabledContentColor
     val composited = ColorContrast.compositeOver(rawDisabled, hostBg)
     return ColorContrast.ensureMinContrast(
         fg = composited,
