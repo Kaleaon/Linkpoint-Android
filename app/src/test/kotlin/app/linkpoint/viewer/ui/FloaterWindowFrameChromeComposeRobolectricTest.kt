@@ -60,6 +60,7 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
@@ -3603,6 +3604,119 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     layout = layout,
                     isSharpBevel = isSharpBevel,
                 ),
+            )
+        }
+    }
+
+    @Test
+    fun resolveShadedFloaterOuterHeightDp_includesSharpBevelInsetsAcrossAllPackFamilies() {
+        val palette = Palettes.byKey("win95_classic")
+        val genericSharpBevel = LayoutPacks.POLISHED.copy(
+            key = "sharp_bevel_custom",
+            cornerSmall = 0.dp,
+            cornerMedium = 0.dp,
+            look = LayoutPacks.POLISHED.look.copy(card = CardStyle.BEVEL),
+        )
+        val cases = listOf(
+            LayoutPacks.WIN95 to 8.dp,
+            LayoutPacks.WINAMP to 2.5.dp,
+            genericSharpBevel to 4.dp,
+            LayoutPacks.POLISHED to 0.dp,
+            LayoutPacks.SKEUOMORPH to 0.dp,
+            LayoutPacks.MAC_AQUA to 0.dp,
+        )
+        for ((layout, expectedDelta) in cases) {
+            val look = LookResolver.resolve(
+                layout = layout,
+                colorScheme = buildLinkpointColorScheme(palette, layout),
+                extra = buildLinkpointExtraColors(palette, layout),
+            )
+            val chrome = look.resolveFloaterChrome(isActive = true, isShaded = true)
+            val expectedBase = maxOf(chrome.titleBarHeight, look.densityTokens.minTouchTarget)
+            val actualOuter = resolveShadedFloaterOuterHeightDp(look = look, layout = layout)
+            assertEquals(
+                "${layout.key} shaded outer height delta mismatch",
+                (expectedBase + expectedDelta).value,
+                actualOuter.value,
+                0.01f,
+            )
+        }
+    }
+
+    @Test
+    fun shadedFloaterClampingMatchesRenderedOuterHeightAcrossSharpBevelAndStandardPacks() {
+        val viewportHeight = 800
+        val packConfigs = listOf(
+            LayoutPacks.WIN95 to "win95_classic",
+            LayoutPacks.WINAMP to "ink",
+            LayoutPacks.POLISHED to "ink",
+        )
+        var activeLayout by mutableStateOf(packConfigs.first().first)
+        var activePaletteKey by mutableStateOf(packConfigs.first().second)
+        var capturedOuterHeightDp by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = activeLayout,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val layout = LocalLinkpointLayout.current
+                    val outerHeightDp = resolveShadedFloaterOuterHeightDp(look = look, layout = layout)
+                    capturedOuterHeightDp = outerHeightDp
+                    val clampedRect = LayoutPackStateController.enforceFloaterRect(
+                        rect = LpRect(20, viewportHeight, 380, 220),
+                        viewport = LpViewport(1280, viewportHeight),
+                        shaded = true,
+                        headerHeightDp = outerHeightDp.value.roundToInt().coerceAtLeast(1),
+                    )
+                    Box(modifier = Modifier.size(width = 1280.dp, height = viewportHeight.dp)) {
+                        FloaterWindowFrame(
+                            panelId = "shaded_bottom_clamp",
+                            title = "Inventory",
+                            rect = clampedRect,
+                            viewport = LpViewport(1280, viewportHeight),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = true,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((layout, paletteKey) in packConfigs) {
+            composeRule.runOnIdle {
+                activeLayout = layout
+                activePaletteKey = paletteKey
+            }
+            composeRule.waitForIdle()
+
+            val outerBounds = composeRule.onNodeWithTag("desktop_floater_shaded_bottom_clamp")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val renderedHeight = (outerBounds.bottom - outerBounds.top).value
+            assertEquals(
+                "${layout.key} shaded rendered outer height must match resolveShadedFloaterOuterHeightDp",
+                capturedOuterHeightDp.value,
+                renderedHeight,
+                0.5f,
+            )
+            assertEquals(
+                "${layout.key} bottom-clamped shaded floater must sit flush at viewport bottom",
+                viewportHeight.toFloat(),
+                outerBounds.bottom.value,
+                0.5f,
             )
         }
     }
