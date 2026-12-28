@@ -152,7 +152,7 @@ object ResponsiveTwoPaneMovableScanner {
                 if (file.name in LEGACY_UNMIGRATED_FILES) return@forEach
                 val source = file.readText()
                 violations += scanUiSource(file.name, source)
-                if (file.name == "Root.kt") {
+                if (file.name == "Root.kt" || file.name == "RootDestinationRouting.kt") {
                     violations += scanRootLoginSplit(source)
                 }
             }
