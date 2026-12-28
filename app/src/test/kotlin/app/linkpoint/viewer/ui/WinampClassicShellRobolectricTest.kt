@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.RectangleShape
@@ -473,7 +474,7 @@ class WinampClassicShellRobolectricTest {
         val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
         val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
-        var chatBadgeCount by mutableStateOf(3)
+        var chatBadgeCount by mutableIntStateOf(3)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -517,7 +518,7 @@ class WinampClassicShellRobolectricTest {
     fun compactWinampBadgedChatTab_keepsIconBadgePipAndBevelSeparatedAt150PercentFontScale() {
         val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
         val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
-        var chatBadgeCount by mutableStateOf(3)
+        var chatBadgeCount by mutableIntStateOf(3)
 
         RuntimeEnvironment.setFontScale(1.5f)
         try {

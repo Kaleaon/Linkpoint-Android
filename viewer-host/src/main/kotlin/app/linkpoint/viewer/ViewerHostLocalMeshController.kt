@@ -248,15 +248,16 @@ class ViewerHostLocalMeshController(
     }
 
     /**
-     * Synchronize [ViewerSession.localMeshes] budget with [tier], evicting stale GPU mesh buffers
-     * and releasing unreferenced SAF URI grants for any entries evicted by the tightened cap.
+     * Synchronize [ViewerSession.localMeshes] budget with [tier] and active memory profile,
+     * evicting stale GPU mesh buffers and releasing unreferenced SAF URI grants for any entries
+     * evicted by the tightened cap.
      */
     fun syncLocalMeshBudget(tier: DeviceTier) {
         val uriByIdBefore = snapshotActiveSourceUris()
         val budget = LocalMeshRegistry.budgetForTier(tier)
         val trimResult = host.session.localMeshes.updateBudget(
             maxEntries = budget.maxEntries,
-            maxTotalBytes = budget.maxTotalBytes,
+            maxTotalBytes = minOf(budget.maxTotalBytes, host.memoryBudgetProfile.localMeshCacheBytes),
         )
         if (trimResult.evictedMeshIds.isNotEmpty()) {
             evictLocalMeshIds(trimResult.evictedMeshIds)

@@ -572,16 +572,20 @@ class LocalMeshRegistry(
             )
         }
 
-        /** Create a [LocalMeshRegistry] configured with [budgetForTier] for [deviceTier]. */
+        /** Create a [LocalMeshRegistry] configured with [budgetForTier] for [deviceTier], optionally clamped to [maxTotalBytesCap]. */
         fun forDeviceTier(
             deviceTier: DeviceTier,
             clockMs: () -> Long = System::currentTimeMillis,
+            maxTotalBytesCap: Long? = null,
             onEvictedObjects: (List<LocalMeshObjectRestore>) -> Unit = {},
         ): LocalMeshRegistry {
             val budget = budgetForTier(deviceTier)
+            val resolvedMaxTotalBytes = maxTotalBytesCap
+                ?.let { minOf(budget.maxTotalBytes, it) }
+                ?: budget.maxTotalBytes
             return LocalMeshRegistry(
                 maxEntries = budget.maxEntries,
-                maxTotalBytes = budget.maxTotalBytes,
+                maxTotalBytes = resolvedMaxTotalBytes,
                 clockMs = clockMs,
                 onEvictedObjects = onEvictedObjects,
             )

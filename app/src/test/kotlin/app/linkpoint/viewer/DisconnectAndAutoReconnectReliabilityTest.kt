@@ -291,8 +291,8 @@ class DisconnectAndAutoReconnectReliabilityTest {
         // Requirement 5: login() retains remember and scheduleAutoReconnect() reuses it instead of hardcoding true.
         assertTrue(hostSrc.contains("retainedRemember = remember"))
         val reconnectFn = hostSrc
-            .substringAfter("private fun scheduleAutoReconnect()")
-            .substringBefore("fun handleNotificationDeepLink(")
+            .substringAfter("internal fun ViewerHost.scheduleAutoReconnect()")
+            .substringBefore("internal fun ViewerHost.switchToSavedAccountImpl(")
         assertTrue(reconnectFn.contains("val remember = retainedRemember"))
         assertTrue(reconnectFn.contains("remember = remember,"))
         assertFalse(
@@ -484,9 +484,9 @@ class DisconnectAndAutoReconnectReliabilityTest {
         )
 
         val abortFn = hostSrc
-            .split("private fun abortInFlightLindenLoginAndConnection(")
+            .split("internal fun ViewerHost.abortInFlightLindenLoginAndConnection(")
             .last()
-            .split("fun cancelLogin()")
+            .split("internal fun ViewerHost.cancelLoginImpl()")
             .first()
         assertTrue(
             "abortInFlightLindenLoginAndConnection() must call session.clearVoiceContinuity()",
@@ -494,9 +494,9 @@ class DisconnectAndAutoReconnectReliabilityTest {
         )
 
         val cancelLoginFn = hostSrc
-            .split("fun cancelLogin() {")
+            .split("internal fun ViewerHost.cancelLoginImpl() {")
             .last()
-            .split("fun clearRetainedChat()")
+            .split("internal fun ViewerHost.clearRetainedChatImpl()")
             .first()
         assertTrue(
             "cancelLogin() must call session.clearVoiceContinuity()",
@@ -504,7 +504,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
         )
 
         val reconnectFn = hostSrc
-            .split("private fun scheduleAutoReconnect()")
+            .split("internal fun ViewerHost.scheduleAutoReconnect()")
             .last()
             .split("fun handleNotificationDeepLink(")
             .first()
