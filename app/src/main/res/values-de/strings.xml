@@ -469,7 +469,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Gesperrter Anhang an %1$s kann wegen RLVa-Einschränkungen nicht ersetzt werden.</string>
     <string name="core_notice_rlva_replace_point_restricted">Das Ersetzen von Anhängen an %1$s ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_rez_restricted">Das Rezzen von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
-    <string name="core_notice_rlva_setgroup_restricted">Das Ändern der aktiven Gruppe oder des Gruppentitels ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_setgroup_restricted">Das Ändern deiner aktiven Gruppe oder deines Titels ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_shape_restricted">Das Bearbeiten deiner Gestalt ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_share_restricted">Das Teilen von Inventar ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Zu weit entfernt zum Hinsetzen (RLVa-Limit: %1$s).</string>
@@ -479,6 +479,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Das Teleportieren zu Landmarken ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa-Einschränkung aktiv: Teleportieren zu Orten ist blockiert</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa-Einschränkung aktiv: Teleport-Einladungen sind blockiert</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa-Einschränkung aktiv: Teleport-Anfragen sind blockiert</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa-Einschränkung aktiv: Teleport im Sitzen nicht möglich</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa-Einschränkung aktiv: Objekt ist außerhalb der Reichweite von %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Das Berühren dieses Objekts ist durch RLVa-Einschränkungen blockiert.</string>

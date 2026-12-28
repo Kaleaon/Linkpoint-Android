@@ -232,6 +232,27 @@ internal fun GroupsRolesSubView(
                             skeletonMinHeight = 0.dp,
                         )
                     } else {
+                        if (!canSetGroup) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("group_roles_titles_rlva_lock"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.System.Locked,
+                                    contentDescription = null,
+                                    tint = cs.tertiary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.social_rlva_group_locked_notice),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.tertiary,
+                                )
+                            }
+                        }
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -243,7 +264,7 @@ internal fun GroupsRolesSubView(
                                     icon = if (canSetGroup) LinkpointIcons.Avatar.Badge else LinkpointIcons.System.Locked,
                                     selected = roleTitle.selected,
                                     enabled = canSetGroup,
-                                    stateDescription = if (!canSetGroup) stringResource(R.string.world_rlva_locked_state) else null,
+                                    stateDescription = if (!canSetGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
                                     onClick = {
                                         runGroupInlineSessionAction(titleUpdateFailedMsg) {
                                             host.session.updateGroupTitle(roleGroup.id, roleTitle.roleId)

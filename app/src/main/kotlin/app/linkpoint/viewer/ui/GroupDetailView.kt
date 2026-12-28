@@ -14,8 +14,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -413,7 +411,6 @@ internal fun GroupDetailView(
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val canSetGroup = rememberRlvaCanSetGroup(host)
-                val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
                 val foldBottomActionsIntoList = shouldFoldGroupDetailBottomActionsIntoList(maxHeight)
                 val bottomActionsBar: @Composable () -> Unit = {
                     ThemedHorizontalDivider()
@@ -446,9 +443,7 @@ internal fun GroupDetailView(
                                     enabled = canSetGroup,
                                     onClick = { val _ = host.session.activateGroup(if (isActive) null else current.id) },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = actionModifier
-                                        .semantics { if (!canSetGroup) stateDescription = rlvaLockedState }
-                                        .testTag("group_activate_tag"),
+                                    modifier = actionModifier.testTag("group_activate_tag"),
                                 ) {
                                     Icon(
                                         when {
@@ -631,7 +626,7 @@ internal fun GroupDetailView(
                     )
 
                     LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.weight(1f).fillMaxWidth().testTag("group_detail_list"),
                         contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -643,12 +638,13 @@ internal fun GroupDetailView(
                                 activeRoleTitle = activeRoleTitle,
                                 totalMembersCount = totalMembersCount,
                                 totalRolesCount = totalRolesCount, totalContributedTier = totalContributedTier,
-                                isActive = isActive, canChangeIdentity = canChangeIdentity,
+                                isActive = isActive, canSetGroup = canSetGroup,
+                                canChangeIdentity = canChangeIdentity,
                                 canSendNotices = canSendNotices, canInvite = canInvite,
                                 titleUpdateFailedMsg = titleUpdateFailedMsg,
                                 prefUpdateFailedMsg = prefUpdateFailedMsg,
                                 runGroupInlineSessionAction = runGroupInlineSessionAction,
-                                modals = modals, cs = cs, canSetGroup = canSetGroup,
+                                modals = modals, cs = cs,
                             )
 
                             GroupDetailTab.NOTICES -> groupDetailNoticesItems(

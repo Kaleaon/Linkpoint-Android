@@ -484,7 +484,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Não é possível substituir o anexo bloqueado em %1$s devido a restrições de RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Substituir anexos em %1$s está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">Materializar objetos está bloqueado por restrições de RLVa.</string>
-    <string name="core_notice_rlva_setgroup_restricted">Alterar o grupo ativo ou o título do grupo está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">Alterar seu grupo ativo ou título está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">Editar sua forma está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_share_restricted">Compartilhar inventário está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Longe demais para sentar (limite RLVa: %1$s).</string>
@@ -494,6 +494,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Teletransportar para marcos está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">Restrição RLVa ativa: o teleporte para locais está bloqueado</string>
     <string name="core_notice_rlva_teleport_lure_restricted">Restrição RLVa ativa: convites de teleporte estão bloqueados</string>
+    <string name="core_notice_rlva_teleport_request_restricted">Restrição RLVa ativa: solicitações de teleporte estão bloqueadas</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Restrição RLVa ativa: não é possível teleportar sentado</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrição RLVa ativa: o objeto está além do alcance de toque de %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Tocar neste objeto está bloqueado por restrições de RLVa.</string>

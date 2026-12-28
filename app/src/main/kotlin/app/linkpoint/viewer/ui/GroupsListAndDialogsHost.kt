@@ -13,8 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -248,42 +246,46 @@ internal fun GroupsDialogsHost(
     val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
     modals.confirmLeave?.let { grp ->
         val leaveBlockedByRlva = !canSetGroup && grp.id == activeGroupId
-        val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
         ThemedDialog(
             title = stringResource(R.string.social_info_leave_group, LocaleFormatters.isolateBidi(grp.name)),
             onDismissRequest = { modals.confirmLeave = null },
             confirmButton = {
                 ThemedButton(
                     enabled = !leaveBlockedByRlva,
-                    modifier = Modifier
-                        .semantics { if (leaveBlockedByRlva) stateDescription = rlvaLockedState }
-                        .testTag("group_leave_confirm_button"),
                     onClick = {
                         host.session.leaveGroup(grp.id)
                         modals.confirmLeave = null
                         onClearSelectedGroup()
                     },
-                ) {
-                    if (leaveBlockedByRlva) {
-                        Icon(LinkpointIcons.System.Locked, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
-                    }
-                    Text(stringResource(R.string.social_chat_leave))
-                }
+                    modifier = Modifier.testTag("group_leave_confirm_button"),
+                ) { Text(stringResource(R.string.social_chat_leave)) }
             },
             dismissButton = {
                 ThemedButton(onClick = { modals.confirmLeave = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                 Text(stringResource(R.string.social_info_you_will_forfeit_your_group))
                 if (leaveBlockedByRlva) {
-                    Text(
-                        text = stringResource(R.string.core_notice_rlva_setgroup_restricted),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
-                        modifier = Modifier.testTag("group_leave_rlva_locked_notice"),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("group_leave_dialog_rlva_lock"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.social_rlva_leave_active_group_locked),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.tertiary,
+                        )
+                    }
                 }
             }
         }

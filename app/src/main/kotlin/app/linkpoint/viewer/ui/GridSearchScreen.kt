@@ -2259,10 +2259,10 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
     teleportLabel: String,
 ) {
     // Group Inspector Sheet (resolved via GroupProfileRequest -> GroupProfileReply)
-    val canSetGroup = rememberRlvaCanSetGroup(host)
     selectedGroup?.let { profile ->
         val isMember = myGroups.any { it.id == profile.groupId }
         val needsFeeConfirmation = groupJoinController.isConfirmingFee(profile, isMember)
+        val canSetGroup = rememberRlvaCanSetGroup(host)
         GridSearchGroupDetailDialog(
             profile = profile,
             isMember = isMember,

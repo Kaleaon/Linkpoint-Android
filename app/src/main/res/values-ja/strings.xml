@@ -454,7 +454,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">RLVa 制限により %1$s のロックされた装着物を置き換えられません。</string>
     <string name="core_notice_rlva_replace_point_restricted">%1$s の装着物の置き換えは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_rez_restricted">オブジェクトのレズは RLVa 制限によりブロックされています。</string>
-    <string name="core_notice_rlva_setgroup_restricted">アクティブなグループやグループタイトルの変更は RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_setgroup_restricted">アクティブなグループやタイトルの変更は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_shape_restricted">シェイプの編集は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_share_restricted">インベントリの共有は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">遠すぎて座れません（RLVa 上限: %1$s）。</string>
@@ -464,6 +464,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">ランドマークへのテレポートは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa 制限が有効です：場所へのテレポートはブロックされています</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 制限が有効です：テレポート招待はブロックされています</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa 制限が有効です：テレポート要求はブロックされています</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 制限が有効です：座っている間はテレポートできません</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 制限が有効です：オブジェクトがタッチ可能距離 (%1$s) を超えています</string>
     <string name="core_notice_rlva_touch_restricted">このオブジェクトへのタッチは RLVa 制限によりブロックされています。</string>

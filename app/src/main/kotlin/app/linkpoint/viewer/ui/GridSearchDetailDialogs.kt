@@ -5,12 +5,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupProfile
@@ -370,18 +369,20 @@ internal fun GridSearchGroupDetailDialog(
                     }
                 }
                 if (isMember) {
-                    val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
                     ThemedButton(
                         enabled = isConnected && canSetGroup,
                         onClick = onActivateTag,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .semantics { if (!canSetGroup) stateDescription = rlvaLockedState }
                             .testTag("grid_search_group_activate"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         if (!canSetGroup) {
-                            Icon(LinkpointIcons.System.Locked, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                imageVector = LinkpointIcons.System.Locked,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
                             Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                         }
                         Text(stringResource(R.string.commerce_grid_search_activate_tag))
@@ -441,6 +442,27 @@ internal fun GridSearchGroupDetailDialog(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            if (isMember && !canSetGroup) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("grid_search_group_rlva_lock"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.social_rlva_group_locked_notice),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+            }
             if (needsFeeConfirmation) {
                 GroupJoinFeeConfirmationNotice(profile = profile)
             }

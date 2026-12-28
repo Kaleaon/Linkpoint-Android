@@ -209,25 +209,27 @@ internal fun GroupsActiveTitleBanner(
                             modifier = Modifier.testTag("groups_active_title_none"),
                         )
                     }
-                    if (!canSetGroup) {
-                        Row(
-                            modifier = Modifier.testTag("groups_active_title_rlva_locked"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.System.Locked,
-                                contentDescription = null,
-                                tint = cs.tertiary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.social_rlva_flag_setgroup_locked),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.tertiary,
-                            )
-                        }
-                    }
+                }
+            }
+            if (!canSetGroup) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("groups_active_title_rlva_lock"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        tint = cs.tertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.social_rlva_group_locked_notice),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.tertiary,
+                    )
                 }
             }
             FlowRow(
@@ -248,7 +250,7 @@ internal fun GroupsActiveTitleBanner(
                         label = stringResource(R.string.social_info_clear_active_group_tag),
                         icon = if (canSetGroup) LinkpointIcons.Avatar.Badge else LinkpointIcons.System.Locked,
                         enabled = canSetGroup,
-                        stateDescription = if (!canSetGroup) stringResource(R.string.world_rlva_locked_state) else null,
+                        stateDescription = if (!canSetGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
                         onClick = onClearActiveGroup,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -383,7 +385,7 @@ internal fun GroupListCard(
                     icon = if (canSetGroup) LinkpointIcons.Avatar.Badge else LinkpointIcons.System.Locked,
                     checked = isTagActive,
                     enabled = canSetGroup,
-                    stateDescription = if (!canSetGroup) stringResource(R.string.world_rlva_locked_state) else null,
+                    stateDescription = if (!canSetGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
                     onClick = onToggleActiveTag,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)

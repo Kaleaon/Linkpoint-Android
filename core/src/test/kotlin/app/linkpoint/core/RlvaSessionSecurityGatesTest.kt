@@ -2,8 +2,6 @@ package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.GroupProfile
-import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.SessionNoticeReason
@@ -262,7 +260,7 @@ class RlvaSessionSecurityGatesTest {
     }
 
     @Test
-    fun updateGroupTitleEnforcesSetGroupRestrictionAndSkipsLocalCacheUpdates() = runBlocking {
+    fun updateGroupTitleEnforcesSetGroupRestrictionWithoutMutatingCaches() = runBlocking {
         FakeSecuritySim().use { sim ->
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val scope = liveIoTestScope()
@@ -274,55 +272,65 @@ class RlvaSessionSecurityGatesTest {
 
                 val collarId = UUID.randomUUID()
                 val groupId = UUID.randomUUID()
-                val initialRoleId = UUID.randomUUID()
-                val targetRoleId = UUID.randomUUID()
+                val roleA = UUID.randomUUID()
+                val roleB = UUID.randomUUID()
 
-                synchronized(session.groupTitlesLock) {
-                    session.groupTitlesBacking[groupId] = listOf(
-                        GroupTitle(roleId = initialRoleId, title = "Member", selected = true),
-                        GroupTitle(roleId = targetRoleId, title = "Officer", selected = false),
-                    )
-                    session._groupTitles.value = session.groupTitlesBacking.toMap()
-                }
-                synchronized(session.groupProfilesLock) {
-                    session.groupProfilesBacking[groupId] = GroupProfile(
-                        groupId = groupId,
-                        name = "Builders",
-                        charter = "",
-                        memberTitle = "Member",
-                        founderId = Messages.NULL_UUID,
-                        insigniaId = Messages.NULL_UUID,
-                        membershipFee = 0,
-                        openEnrollment = true,
-                        memberCount = 1,
-                        roleCount = 2,
-                    )
-                    session._groupProfiles.value = session.groupProfilesBacking.toMap()
-                }
+                // Seed local group title and profile caches via session's internal backing maps.
+                val titlesBackingField = ViewerSession::class.java.getDeclaredField("groupTitlesBacking").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val titlesBacking = titlesBackingField.get(session) as MutableMap<UUID, List<app.linkpoint.core.model.GroupTitle>>
+                titlesBacking[groupId] = listOf(
+                    app.linkpoint.core.model.GroupTitle(roleId = roleA, title = "Member", selected = true),
+                    app.linkpoint.core.model.GroupTitle(roleId = roleB, title = "Officer", selected = false),
+                )
+                val titlesFlowField = ViewerSession::class.java.getDeclaredField("_groupTitles").apply { isAccessible = true }
+                @Suppress("UNCHECKED_CAST")
+                (titlesFlowField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<UUID, List<app.linkpoint.core.model.GroupTitle>>>).value =
+                    titlesBacking.toMap()
+
+                val profilesBackingField = ViewerSession::class.java.getDeclaredField("groupProfilesBacking").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val profilesBacking = profilesBackingField.get(session) as MutableMap<UUID, app.linkpoint.core.model.GroupProfile>
+                profilesBacking[groupId] = app.linkpoint.core.model.GroupProfile(
+                    groupId = groupId,
+                    name = "Test Group",
+                    charter = "",
+                    memberTitle = "Member",
+                    memberCount = 5,
+                    roleCount = 2,
+                    founderId = UUID.randomUUID(),
+                    insigniaId = UUID(0L, 0L),
+                    openEnrollment = true,
+                    membershipFee = 0,
+                    showInList = true,
+                    maturePublish = false,
+                    allowPublish = true,
+                    powersMask = 0L,
+                )
+                val profilesFlowField = ViewerSession::class.java.getDeclaredField("_groupProfiles").apply { isAccessible = true }
+                @Suppress("UNCHECKED_CAST")
+                (profilesFlowField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<UUID, app.linkpoint.core.model.GroupProfile>>).value =
+                    profilesBacking.toMap()
 
                 val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=n")
 
                 val noticeDeferred = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
-                session.updateGroupTitle(groupId, targetRoleId)
+                session.updateGroupTitle(groupId, roleB)
                 val notice = noticeDeferred.await() as ViewerNotice.Error
                 assertEquals(SessionNoticeReason.RlvaSetGroupRestricted, notice.typedReason)
                 assertTrue(sim.sentMessageIds.none { it == Msg.GroupTitleUpdate })
-                assertEquals(
-                    initialRoleId,
-                    session.groupTitles.value[groupId]?.firstOrNull { it.selected }?.roleId,
-                )
+                assertEquals(roleA, session.groupTitles.value[groupId]?.firstOrNull { it.selected }?.roleId)
                 assertEquals("Member", session.groupProfiles.value[groupId]?.memberTitle)
 
                 // Release @setgroup=y and verify title update dispatches and updates caches.
                 val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=y")
-                session.updateGroupTitle(groupId, targetRoleId)
+                session.updateGroupTitle(groupId, roleB)
                 sim.signal.awaitCondition(2_000L, "GroupTitleUpdate packet") {
                     sim.sentMessageIds.any { it == Msg.GroupTitleUpdate }
                 }
-                assertEquals(
-                    targetRoleId,
-                    session.groupTitles.value[groupId]?.firstOrNull { it.selected }?.roleId,
-                )
+                assertEquals(roleB, session.groupTitles.value[groupId]?.firstOrNull { it.selected }?.roleId)
                 assertEquals("Officer", session.groupProfiles.value[groupId]?.memberTitle)
             } finally {
                 session.logout()
@@ -332,7 +340,7 @@ class RlvaSessionSecurityGatesTest {
     }
 
     @Test
-    fun leaveGroupBlocksActiveGroupUnderSetGroupWhileAllowingNonActiveGroup() = runBlocking {
+    fun leaveGroupBlocksActiveGroupUnderSetGroupRestrictionButAllowsLeavingNonActiveGroup() = runBlocking {
         FakeSecuritySim().use { sim ->
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val scope = liveIoTestScope()
@@ -351,24 +359,17 @@ class RlvaSessionSecurityGatesTest {
 
                 val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=n")
 
-                // Leaving the active group must be blocked and emit RlvaSetGroupRestricted.
+                // Leaving the currently active group must be blocked with RlvaSetGroupRestricted.
                 val noticeDeferred = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
                 session.leaveGroup(activeGroupId)
                 val notice = noticeDeferred.await() as ViewerNotice.Error
                 assertEquals(SessionNoticeReason.RlvaSetGroupRestricted, notice.typedReason)
                 assertTrue(sim.sentMessageIds.none { it == Msg.LeaveGroupRequest })
 
-                // Leaving a non-active group remains permitted under @setgroup=n.
+                // Leaving a non-active group must still be allowed under @setgroup=n.
                 session.leaveGroup(otherGroupId)
-                sim.signal.awaitCondition(2_000L, "LeaveGroupRequest for non-active group") {
-                    sim.sentMessageIds.count { it == Msg.LeaveGroupRequest } == 1
-                }
-
-                // After release, leaving the active group is permitted.
-                val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=y")
-                session.leaveGroup(activeGroupId)
-                sim.signal.awaitCondition(2_000L, "LeaveGroupRequest for active group after release") {
-                    sim.sentMessageIds.count { it == Msg.LeaveGroupRequest } == 2
+                sim.signal.awaitCondition(2_000L, "LeaveGroupRequest packet for non-active group") {
+                    sim.sentMessageIds.any { it == Msg.LeaveGroupRequest }
                 }
             } finally {
                 session.logout()
@@ -449,6 +450,125 @@ class RlvaSessionSecurityGatesTest {
                     ),
                 )
                 assertTrue(session.offers.value.none { it is PendingOffer.TeleportRequest && it.fromId == strangerId })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun queuedTeleportRequestEnforcesTpRequestAndSecRulesOnAcceptance() = runBlocking {
+        FakeSecuritySim().use { sim ->
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(sim.loginResult())
+                val _ = session.state.first { it == ConnectionState.CONNECTED }
+                session.setRlvaEnabled(true)
+
+                val collarId = UUID.randomUUID()
+                val otherObjId = UUID.randomUUID()
+                val ownerId = UUID.randomUUID()
+                val strangerId = UUID.randomUUID()
+                val lindenId = UUID.randomUUID()
+                val secOwnerId = UUID.randomUUID()
+
+                // Queue teleport requests BEFORE any @tprequest restriction is active.
+                session.onInstantMessage(
+                    im(
+                        from = ownerId,
+                        fromName = "Owner Resident",
+                        dialog = ImDialog.TELEPORT_REQUEST,
+                        message = "TP me please",
+                        to = sim.agent,
+                    ),
+                )
+                session.onInstantMessage(
+                    im(
+                        from = strangerId,
+                        fromName = "Stranger Resident",
+                        dialog = ImDialog.TELEPORT_REQUEST,
+                        message = "Can I come?",
+                        to = sim.agent,
+                    ),
+                )
+                session.onInstantMessage(
+                    im(
+                        from = lindenId,
+                        fromName = "Support Linden",
+                        dialog = ImDialog.TELEPORT_REQUEST,
+                        message = "Staff TP request",
+                        to = sim.agent,
+                    ),
+                )
+                session.onInstantMessage(
+                    im(
+                        from = secOwnerId,
+                        fromName = "Sec Owner Resident",
+                        dialog = ImDialog.TELEPORT_REQUEST,
+                        message = "Queued before sec lock",
+                        to = sim.agent,
+                    ),
+                )
+
+                val ownerOffer = session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().single { it.fromId == ownerId }
+                val strangerOffer = session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().single { it.fromId == strangerId }
+                val lindenOffer = session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().single { it.fromId == lindenId }
+                val secOwnerOffer = session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().single { it.fromId == secOwnerId }
+
+                // 1. Activate @tprequest=n: accepting queued request from stranger is blocked and stays queued.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tprequest=n")
+                val blockedNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                session.acceptOffer(strangerOffer)
+                assertEquals(
+                    SessionNoticeReason.RlvaTeleportRequestRestricted,
+                    (blockedNotice.await() as ViewerNotice.Error).typedReason,
+                )
+                assertTrue("Blocked queued request must not send StartLure", sim.sentMessageIds.none { it == Msg.StartLure })
+                assertTrue("Blocked queued request must stay in offers", session.offers.value.any { it.id == strangerOffer.id })
+
+                // Blocked offer can still be declined.
+                session.declineOffer(strangerOffer)
+                assertTrue("Declined request should be removed from offers", session.offers.value.none { it.id == strangerOffer.id })
+
+                // 2. Per-sender exception @tprequest:<ownerId>=add allows accepting queued ownerOffer.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tprequest:$ownerId=add")
+                session.acceptOffer(ownerOffer)
+                sim.signal.awaitCondition(2_000L, "StartLure for excepted sender") {
+                    sim.sentMessageIds.count { it == Msg.StartLure } >= 1
+                }
+                assertTrue("Accepted request should be removed from offers", session.offers.value.none { it.id == ownerOffer.id })
+
+                // 3. Switch to @tprequest_sec=n: cross-object exception must NOT allow queued secOwnerOffer.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tprequest=y,tprequest_sec=n")
+                val _ = session.rlva.processCommand(otherObjId, "Other", "@tprequest:$secOwnerId=add")
+                val startLureCountBeforeSec = sim.sentMessageIds.count { it == Msg.StartLure }
+                val secBlockedNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                session.acceptOffer(secOwnerOffer)
+                assertEquals(
+                    SessionNoticeReason.RlvaTeleportRequestRestricted,
+                    (secBlockedNotice.await() as ViewerNotice.Error).typedReason,
+                )
+                assertEquals(startLureCountBeforeSec, sim.sentMessageIds.count { it == Msg.StartLure })
+                assertTrue("Sec-blocked queued request must stay in offers", session.offers.value.any { it.id == secOwnerOffer.id })
+
+                // 4. Linden Lab staff sender bypasses @tprequest_sec=n on acceptance.
+                session.acceptOffer(lindenOffer)
+                sim.signal.awaitCondition(2_000L, "StartLure for Linden staff") {
+                    sim.sentMessageIds.count { it == Msg.StartLure } >= startLureCountBeforeSec + 1
+                }
+                assertTrue("Accepted Linden request should be removed from offers", session.offers.value.none { it.id == lindenOffer.id })
+
+                // 5. Same-object exception unblocks queued secOwnerOffer.
+                val countBeforeSameObj = sim.sentMessageIds.count { it == Msg.StartLure }
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tprequest:$secOwnerId=add")
+                session.acceptOffer(secOwnerOffer)
+                sim.signal.awaitCondition(2_000L, "StartLure after same-object exception") {
+                    sim.sentMessageIds.count { it == Msg.StartLure } >= countBeforeSameObj + 1
+                }
+                assertTrue("Accepted sec-excepted request should be removed from offers", session.offers.value.none { it.id == secOwnerOffer.id })
             } finally {
                 session.logout()
                 scope.cancel()

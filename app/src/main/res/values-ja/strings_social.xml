@@ -1701,7 +1701,7 @@
     <string name="social_rlva_desc_sendgesture">ジェスチャーをブロック</string>
     <string name="social_rlva_desc_sendim">IM送信をブロック</string>
     <string name="social_rlva_desc_setenv">環境設定をロック</string>
-    <string name="social_rlva_desc_setgroup">アクティブなグループやタイトルの変更、またはアクティブなグループの脱退をブロック</string>
+    <string name="social_rlva_desc_setgroup">アクティブグループをロック</string>
     <string name="social_rlva_desc_setsphere">ビジョンスフィア有効</string>
     <string name="social_rlva_desc_share">共有をブロック</string>
     <string name="social_rlva_desc_showhud">HUDを非表示</string>
@@ -1737,7 +1737,7 @@
     <string name="social_rlva_flag_location_hidden">位置非表示</string>
     <string name="social_rlva_flag_minimap_hidden">ミニマップ非表示</string>
     <string name="social_rlva_flag_names_hidden">名前非表示</string>
-    <string name="social_rlva_flag_setgroup_locked">グループタグロック中</string>
+    <string name="social_rlva_flag_setgroup_locked">グループがロック中</string>
     <string name="social_rlva_flag_sit_locked">座るロック中</string>
     <string name="social_rlva_flag_sprint_locked">スプリントロック中</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP ルアーをブロック中</string>
@@ -1746,12 +1746,14 @@
     <string name="social_rlva_flag_viewscript_locked">スクリプトロック中</string>
     <string name="social_rlva_flag_vision_sphere">視界スフィア</string>
     <string name="social_rlva_flag_world_map_locked">ワールドマップロック中</string>
+    <string name="social_rlva_group_locked_notice">アクティブなグループとタイトルは RLVa によりロックされています</string>
     <string name="social_rlva_guard_cam_max">カメラ ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">カメラ ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">着席 ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">タッチ ≤ %1$s</string>
     <string name="social_rlva_hub_title">RLVa セーフティハブ</string>
     <string name="social_rlva_last_blocked_preview">最近のブロック: %2$s からの %1$s</string>
+    <string name="social_rlva_leave_active_group_locked">アクティブなグループの脱退は RLVa によりロックされています</string>
     <string name="social_rlva_log_clear">ログをクリア</string>
     <string name="social_rlva_log_empty">このセッションで記録された RLVa コマンドはまだありません。</string>
     <string name="social_rlva_log_owner_trusted">信頼済み所有者</string>
@@ -1987,4 +1989,5 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 の %1$d</string>
     <string name="system_dialog_script_owner">所有者: %1$s</string>
+    <string name="system_dialog_tp_request_rlva_blocked">アクティブな RLVa @tprequest 制限によりブロックされています。</string>
 </resources>

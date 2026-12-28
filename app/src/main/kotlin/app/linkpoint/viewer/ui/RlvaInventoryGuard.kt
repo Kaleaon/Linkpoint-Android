@@ -51,8 +51,8 @@ internal fun rememberRlvaTextureViewLocked(host: ViewerHost): Boolean {
 }
 
 /**
- * Returns `true` when changing active group, role title, or leaving the active group is allowed
- * (i.e. RLVa is disabled or `@setgroup=n` is not active).
+ * Returns `true` when the resident can change their active group tag or role title, or `false`
+ * when RLVa is enabled and `@setgroup=n` is currently active.
  */
 @Composable
 internal fun rememberRlvaCanSetGroup(host: ViewerHost): Boolean {

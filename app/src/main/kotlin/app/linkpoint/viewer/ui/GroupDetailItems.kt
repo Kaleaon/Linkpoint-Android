@@ -78,6 +78,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
     totalRolesCount: Int,
     totalContributedTier: Int?,
     isActive: Boolean,
+    canSetGroup: Boolean = true,
     canChangeIdentity: Boolean,
     canSendNotices: Boolean,
     canInvite: Boolean,
@@ -86,7 +87,6 @@ internal fun LazyListScope.groupDetailOverviewItems(
     runGroupInlineSessionAction: (String, () -> Unit) -> Unit,
     modals: GroupsModalState,
     cs: ColorScheme,
-    canSetGroup: Boolean = true,
 ) {
     item(key = "grp_role_card") {
         GroupActiveRoleCard(
@@ -121,6 +121,27 @@ internal fun LazyListScope.groupDetailOverviewItems(
                     skeletonMinHeight = 0.dp,
                 )
             } else {
+                if (!canSetGroup) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("group_detail_titles_rlva_lock"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.social_rlva_group_locked_notice),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.tertiary,
+                        )
+                    }
+                }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -133,7 +154,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                             icon = if (canSetGroup) LinkpointIcons.Avatar.Badge else LinkpointIcons.System.Locked,
                             selected = roleTitle.selected,
                             enabled = canSetGroup,
-                            stateDescription = if (!canSetGroup) stringResource(R.string.world_rlva_locked_state) else null,
+                            stateDescription = if (!canSetGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
                             onClick = {
                                 runGroupInlineSessionAction(titleUpdateFailedMsg) {
                                     host.session.updateGroupTitle(current.id, roleTitle.roleId)
@@ -234,19 +255,46 @@ internal fun LazyListScope.groupDetailOverviewItems(
 
     item(key = "grp_leave_section") {
         val canLeaveGroup = canSetGroup || !isActive
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
-            ThemedChip(
-                label = stringResource(R.string.group_action_leave),
-                icon = if (canLeaveGroup) LinkpointIcons.System.Logout else LinkpointIcons.System.Locked,
-                accent = cs.error,
-                enabled = canLeaveGroup,
-                stateDescription = if (!canLeaveGroup) stringResource(R.string.world_rlva_locked_state) else null,
-                onClick = { modals.confirmLeave = current },
-                modifier = Modifier.testTag("group_leave_button"),
-            )
+            if (!canLeaveGroup) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("group_leave_rlva_lock"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        tint = cs.tertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                    Text(
+                        text = stringResource(R.string.social_rlva_leave_active_group_locked),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.tertiary,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                ThemedChip(
+                    label = stringResource(R.string.group_action_leave),
+                    icon = if (canLeaveGroup) LinkpointIcons.System.Logout else LinkpointIcons.System.Locked,
+                    accent = cs.error,
+                    enabled = canLeaveGroup,
+                    stateDescription = if (!canLeaveGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
+                    onClick = { modals.confirmLeave = current },
+                    modifier = Modifier.testTag("group_leave_button"),
+                )
+            }
         }
     }
 }
