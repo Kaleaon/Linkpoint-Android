@@ -20,15 +20,20 @@ name: PR Conflict & Merge Queue Audit
 #   refreshes via two-pass readiness-prioritized recency-fair ordering, bounded
 #   by configurable per-run caps (`vars.PR_AUDIT_MAX_BRANCH_UPDATES`, default 10)
 #   and durable per-PR cooldown (`vars.PR_AUDIT_BRANCH_UPDATE_COOLDOWN_HOURS`,
-#   default 2), with bounded `UNKNOWN` mergeability re-checks and automatic
-#   bounded zero-check stall recovery on scheduled runs; manual
-#   `workflow_dispatch` with `recover_stalled` validates a refresh token before
-#   refreshing deadlocked zero-check PRs; preserves `@dependabot rebase` when
+#   default 2), with local read-only `git merge-tree` conflict detection on
+#   `CONFLICTING`, `DIRTY`, and `UNKNOWN` open non-draft PRs, bounded read-only
+#   `UNKNOWN` mergeability re-checks (via `GH_TOKEN`, even when
+#   `BRANCH_UPDATE_TOKEN` is unset), and automatic bounded zero-check stall
+#   recovery on scheduled runs; manual `workflow_dispatch` with
+#   `recover_stalled` validates a refresh token before refreshing deadlocked
+#   zero-check PRs; preserves `@dependabot rebase` when
 #   `DEPENDABOT_REBASE_TOKEN` is configured.
 # - Applies/removes `merge-conflict`, `stale-branch`, and `auto-merge-excluded`
-#   labels idempotently (classifying protected-path PRs with missing or
-#   queued/in-progress `Sensitive Path Gate` runs as `waiting` without
-#   `auto-merge-excluded`) and maintains at most one bot triage comment per PR
+#   labels idempotently (preserving `merge-conflict` while `mergeable` stays
+#   `UNKNOWN` unless local `git merge-tree` or GitHub confirms a clean merge,
+#   and classifying protected-path PRs with missing or queued/in-progress
+#   `Sensitive Path Gate` runs as `waiting` without `auto-merge-excluded`) and
+#   maintains at most one bot triage comment per PR
 # - Direct-merges (`CLEAN` or `UNSTABLE` with head SHA pinning) or enables
 #   GitHub auto-merge (Merge Queue) only when all required checks pass, all
 #   review threads are resolved, the PR is not from an untrusted fork, and
@@ -100,6 +105,9 @@ jobs:
           set -euo pipefail
           if [ -n "${PR_AUDIT_APP_ID:-}" ] && [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
             echo "configured=true" >> "${GITHUB_OUTPUT}"
+          elif [ -n "${PR_AUDIT_APP_ID:-}" ] || [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
+            echo "::error::Incomplete GitHub App configuration; refusing credential fallback."
+            exit 1
           else
             echo "configured=false" >> "${GITHUB_OUTPUT}"
           fi
@@ -107,7 +115,6 @@ jobs:
       - name: Mint GitHub App branch-update token
         id: app-token
         if: steps.app-creds.outputs.configured == 'true'
-        continue-on-error: true
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
@@ -120,6 +127,7 @@ jobs:
       - name: Audit open pull requests
         env:
           GH_TOKEN: ${{ github.token }}
+          APP_CONFIGURED: ${{ steps.app-creds.outputs.configured }}
           APP_BRANCH_UPDATE_TOKEN: ${{ steps.app-token.outputs.token }}
           SECRET_BRANCH_UPDATE_TOKEN: ${{ secrets.BRANCH_UPDATE_TOKEN }}
           SECRET_PR_AUTOMATION_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}
@@ -143,9 +151,26 @@ jobs:
             REQUIRE_BRANCH_UPDATE_TOKEN="false"
           fi
 
+          APP_CREDENTIAL_STATUS="unset"
+          if [ "${APP_CONFIGURED:-false}" = "true" ] || [ -n "${APP_BRANCH_UPDATE_TOKEN:-}" ]; then
+            APP_CREDENTIAL_STATUS="configured"
+          fi
+          BRANCH_UPDATE_TOKEN_SLOT_STATUS="unset"
+          if [ -n "${SECRET_BRANCH_UPDATE_TOKEN:-}" ]; then
+            BRANCH_UPDATE_TOKEN_SLOT_STATUS="configured"
+          fi
+          PR_AUTOMATION_TOKEN_SLOT_STATUS="unset"
+          if [ -n "${SECRET_PR_AUTOMATION_TOKEN:-}" ]; then
+            PR_AUTOMATION_TOKEN_SLOT_STATUS="configured"
+          fi
+
           BRANCH_UPDATE_TOKEN=""
           BRANCH_UPDATE_TOKEN_SOURCE="unset"
-          if [ -n "${APP_BRANCH_UPDATE_TOKEN:-}" ]; then
+          if [ "${APP_CONFIGURED:-false}" = "true" ]; then
+            if [ -z "${APP_BRANCH_UPDATE_TOKEN:-}" ]; then
+              echo "::error::Configured GitHub App did not mint a refresh token; refusing credential fallback."
+              exit 1
+            fi
             BRANCH_UPDATE_TOKEN="${APP_BRANCH_UPDATE_TOKEN}"
             BRANCH_UPDATE_TOKEN_SOURCE="github-app"
           elif [ -n "${SECRET_BRANCH_UPDATE_TOKEN:-}" ]; then
@@ -157,18 +182,22 @@ jobs:
           fi
           export BRANCH_UPDATE_TOKEN
           export BRANCH_UPDATE_TOKEN_SOURCE
+          unset APP_BRANCH_UPDATE_TOKEN SECRET_BRANCH_UPDATE_TOKEN SECRET_PR_AUTOMATION_TOKEN
 
-          if [ -n "${BRANCH_UPDATE_TOKEN:-}" ]; then
-            if ! python3 tools/ci/audit_open_prs.py \
-              --repo "${GITHUB_REPOSITORY}" \
-              --branch-update-token-source "${BRANCH_UPDATE_TOKEN_SOURCE}" \
-              --verify-refresh-token; then
-              echo "::warning::Configured branch-update credential (source=${BRANCH_UPDATE_TOKEN_SOURCE}) failed repository authentication verification; skipping update-branch refreshes."
-              BRANCH_UPDATE_TOKEN=""
-              BRANCH_UPDATE_TOKEN_SOURCE="unset"
-              export BRANCH_UPDATE_TOKEN
-              export BRANCH_UPDATE_TOKEN_SOURCE
-            fi
+          if [ -n "${BRANCH_UPDATE_TOKEN:-}" ] &&
+             ! python3 tools/ci/audit_open_prs.py \
+               --repo "${GITHUB_REPOSITORY}" \
+               --branch-update-token-source "${BRANCH_UPDATE_TOKEN_SOURCE}" \
+               --verify-refresh-token; then
+            echo "::warning::Dedicated branch-update credential failed exact repository/write verification; refreshes disabled."
+            case "${BRANCH_UPDATE_TOKEN_SOURCE}" in
+              github-app) APP_CREDENTIAL_STATUS="verification-failed" ;;
+              BRANCH_UPDATE_TOKEN) BRANCH_UPDATE_TOKEN_SLOT_STATUS="verification-failed" ;;
+              PR_AUTOMATION_TOKEN) PR_AUTOMATION_TOKEN_SLOT_STATUS="verification-failed" ;;
+            esac
+            BRANCH_UPDATE_TOKEN=""
+            BRANCH_UPDATE_TOKEN_SOURCE="unset"
+            export BRANCH_UPDATE_TOKEN BRANCH_UPDATE_TOKEN_SOURCE
           fi
 
           if [ -z "${BRANCH_UPDATE_TOKEN:-}" ]; then
@@ -189,6 +218,9 @@ jobs:
             --branch-update-cooldown-hours "${BRANCH_UPDATE_COOLDOWN_HOURS}"
             --max-unknown-mergeable-rechecks "${UNKNOWN_MERGEABLE_RECHECK_MAX}"
             --branch-update-token-source "${BRANCH_UPDATE_TOKEN_SOURCE}"
+            --app-credential-status "${APP_CREDENTIAL_STATUS}"
+            --branch-update-token-status "${BRANCH_UPDATE_TOKEN_SLOT_STATUS}"
+            --pr-automation-token-status "${PR_AUTOMATION_TOKEN_SLOT_STATUS}"
           )
           if [ "${GITHUB_EVENT_NAME:-}" = "schedule" ]; then
             ARGS+=(

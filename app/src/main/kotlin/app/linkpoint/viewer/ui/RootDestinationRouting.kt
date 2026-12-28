@@ -1,0 +1,958 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.PrivacyShieldState
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.ParcelAudioBar
+import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
+import app.linkpoint.viewer.ui.components.QuickReplyToastHost
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+
+@Composable
+internal fun RootSplitCockpitContent(
+    host: ViewerHost,
+    splitMode: SplitCockpitMode,
+    currentPosture: WindowPostureState,
+    containerOriginInWindow: Offset,
+    containerMaxWidthPx: Float,
+    containerMaxHeightPx: Float,
+    worldWeight: Float,
+    dockedWeight: Float,
+    mountWorldViewport: Boolean,
+    splitPaneTab: SplitCockpitPane,
+    focusRequestNonce: Int = 0,
+    onReturnFocusToViewport: (() -> Unit)? = null,
+    onSelectSplitPaneTab: (SplitCockpitPane) -> Unit,
+    onCollapseSplitCockpit: () -> Unit,
+    onNavigateToDestination: (NavDestination) -> Unit,
+    onNavigateToMoreSubscreen: (String) -> Unit,
+    toggleZen: () -> Unit,
+    worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
+) {
+    val dockedNavDest = splitPaneTab.toDockedNavDestination()
+    val moreSubscreenKey = splitPaneTab.toMoreSubscreenKey()
+    val layoutDirection = LocalLayoutDirection.current
+    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    val expandFullScreen: (() -> Unit)? =
+        when {
+            dockedNavDest != null -> {
+                { onNavigateToDestination(dockedNavDest) }
+            }
+
+            moreSubscreenKey != null -> {
+                { onNavigateToMoreSubscreen(moreSubscreenKey) }
+            }
+
+            else -> null
+        }
+    val imeVisible = rememberImeVisible()
+    var primaryPaneHasFocus by remember { mutableStateOf(false) }
+    var secondaryPaneHasFocus by remember { mutableStateOf(false) }
+    val effectiveSplitWeights = resolveSplitPaneWeights(
+        splitMode = splitMode,
+        imeVisible = imeVisible,
+        primaryFocused = primaryPaneHasFocus,
+        secondaryFocused = secondaryPaneHasFocus,
+        defaultPrimaryWeight = worldWeight,
+        defaultSecondaryWeight = dockedWeight,
+    )
+    val secondarySafeAreaEdges = when {
+        isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
+        isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
+        imeVisible -> WindowInsetsSides.Top + WindowInsetsSides.End
+        else -> WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+    }
+    FoldableTwoPaneScaffold(
+        splitMode = splitMode,
+        posture = currentPosture,
+        containerOriginInWindow = containerOriginInWindow,
+        containerWidthPx = containerMaxWidthPx,
+        containerHeightPx = containerMaxHeightPx,
+        primaryWeight = effectiveSplitWeights.primaryWeight,
+        secondaryWeight = effectiveSplitWeights.secondaryWeight,
+        structuralPrimaryWeight = worldWeight,
+        structuralSecondaryWeight = dockedWeight,
+        tabletopFallbackPrimaryWeight = 0.5f,
+        tabletopFallbackSecondaryWeight = 0.5f,
+        bookFallbackPrimaryWeight = 0.5f,
+        bookFallbackSecondaryWeight = 0.5f,
+        primaryContent = { paneModifier ->
+            val primaryOverlay = LocalShellOverlayInsets.current
+            var primaryCoveredSafeAreaSides: WindowInsetsSides? = null
+            if (primaryOverlay.calculateTopPadding() > 0.dp) {
+                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+            }
+            if (primaryOverlay.calculateStartPadding(layoutDirection) > 0.dp) {
+                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+            }
+            if (primaryOverlay.calculateBottomPadding() > 0.dp) {
+                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+            }
+            val primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
+            Box(
+                paneModifier
+                    .testTag("world_split_primary_pane")
+                    .onFocusChanged { primaryPaneHasFocus = it.hasFocus }
+                    .then(
+                        if (primaryCoveredSafeAreaInsets != null) {
+                            Modifier.consumeWindowInsets(primaryCoveredSafeAreaInsets)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                if (mountWorldViewport) {
+                    worldViewport(true, false, toggleZen) {
+                        onSelectSplitPaneTab(SplitCockpitPane.CHAT)
+                    }
+                }
+            }
+        },
+        secondaryContent = { paneModifier ->
+            val secondaryOverlayPadding = LocalShellOverlayInsets.current
+            Box(
+                modifier = paneModifier
+                    .testTag("world_split_secondary_pane")
+                    .onFocusChanged { secondaryPaneHasFocus = it.hasFocus }
+                    .padding(secondaryOverlayPadding)
+                    .safeAreaChromePadding(secondarySafeAreaEdges),
+            ) {
+                CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                    AdaptiveSplitCockpitPane(
+                        host = host,
+                        selected = splitPaneTab,
+                        onSelect = onSelectSplitPaneTab,
+                        onCollapse = onCollapseSplitCockpit,
+                        onExpandFullScreen = expandFullScreen,
+                        isStackedVertical = isVerticalSplit,
+                        focusRequestNonce = focusRequestNonce,
+                        onReturnFocusToViewport = onReturnFocusToViewport,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        },
+    )
+}
+
+internal fun resolveOpenDockedPaneSound(
+    wasZenMode: Boolean,
+    wasSplitCockpitEnabled: Boolean,
+    currentPane: SplitCockpitPane,
+    targetPane: SplitCockpitPane,
+): UiInteractionSound = when {
+    wasZenMode || !wasSplitCockpitEnabled -> UiInteractionSound.DRAWER_OPEN
+    currentPane != targetPane -> UiInteractionSound.TAB_SWITCH
+    else -> UiInteractionSound.SELECTION_TICK
+}
+
+internal fun selectShellDestinationWithAudio(
+    tapped: NavDestination,
+    currentDestination: NavDestination,
+    currentSplitPane: SplitCockpitPane,
+    isSplitCockpitOpen: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    performHaptic: (HapticEffect) -> Unit = {},
+): ShellDestinationSelectionResult {
+    val resolved =
+        resolveShellDestinationSelection(
+            tapped = tapped,
+            currentDestination = currentDestination,
+            currentSplitPane = currentSplitPane,
+            isSplitCockpitOpen = isSplitCockpitOpen,
+        )
+    if (resolved.destination != currentDestination || resolved.splitPaneTab != currentSplitPane) {
+        performUiAudio(UiInteractionSound.TAB_SWITCH)
+        performHaptic(HapticEffect.SELECTION_TICK)
+    }
+    return resolved
+}
+
+@Composable
+internal fun ShellBodyWithOverlayInsets(
+    host: ViewerHost,
+    destination: NavDestination,
+    shellHeight: Dp,
+    content: @Composable () -> Unit,
+) {
+    val imeVisible = rememberImeVisible()
+    val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val overlayInsets = LocalShellOverlayInsets.current
+    val layoutDirection = LocalLayoutDirection.current
+    val isWorld = destination == NavDestination.WORLD
+    val showParcelAudioBar = ParcelAudioBarLogic.shouldShowParcelAudioBar(
+        imeVisible = imeVisible,
+        availableHeightDp = shellHeight,
+        audioState = parcelAudioState,
+    )
+    if (isWorld) {
+        var parcelAudioOverlayBottomPx by remember { mutableIntStateOf(0) }
+        val density = LocalDensity.current
+        val worldOverlayStart = overlayInsets.calculateStartPadding(layoutDirection)
+        val worldOverlayTop = overlayInsets.calculateTopPadding()
+        val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
+        val worldOverlayBottom = overlayInsets.calculateBottomPadding()
+        val effectiveWorldTopInset = if (showParcelAudioBar) {
+            maxOf(worldOverlayTop, with(density) { parcelAudioOverlayBottomPx.toDp() })
+        } else {
+            worldOverlayTop
+        }
+        val worldContentOverlayInsets = if (effectiveWorldTopInset != worldOverlayTop) {
+            PaddingValues(
+                start = worldOverlayStart,
+                top = effectiveWorldTopInset,
+                end = worldOverlayEnd,
+                bottom = worldOverlayBottom,
+            )
+        } else {
+            overlayInsets
+        }
+        Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalShellOverlayInsets provides worldContentOverlayInsets) {
+                content()
+            }
+            if (showParcelAudioBar) {
+                val layout = LocalLinkpointLayout.current
+                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
+                val audioBarHorizontalMargin = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
+                    LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
+                } else {
+                    0.dp
+                }
+                Box(
+                    modifier = Modifier.bookLeadingPaneOverlayHost(
+                        boxScope = this,
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        bookAlignment = Alignment.TopStart,
+                        defaultAlignment = Alignment.TopStart,
+                        startOffsetDp = worldOverlayStart,
+                        verticalSafeAreaSide = if (worldOverlayTop <= 0.dp) WindowInsetsSides.Top else null,
+                        applySafeAreaPadding = true,
+                        endEdgeCovered = worldOverlayEnd > 0.dp,
+                        onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
+                    )
+                        .fillMaxWidth()
+                        .padding(
+                            top = worldOverlayTop,
+                            end = if (bookLeadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
+                        )
+                        .padding(horizontal = audioBarHorizontalMargin),
+                ) {
+                    ParcelAudioBar(
+                        host = host,
+                        floatingOverlay = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        return
+    }
+    val nonWorldTopPadding = overlayInsets.calculateTopPadding()
+    val nonWorldStartPadding = overlayInsets.calculateStartPadding(layoutDirection)
+    val nonWorldEndPadding = overlayInsets.calculateEndPadding(layoutDirection)
+    val nonWorldBottomPadding = overlayInsets.calculateBottomPadding()
+    val remainingNonWorldOverlayInsets = remember(nonWorldEndPadding, nonWorldBottomPadding) {
+        PaddingValues(end = nonWorldEndPadding, bottom = nonWorldBottomPadding)
+    }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(start = nonWorldStartPadding, top = nonWorldTopPadding),
+    ) {
+        if (showParcelAudioBar) {
+            ParcelAudioBar(
+                host = host,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            CompositionLocalProvider(LocalShellOverlayInsets provides remainingNonWorldOverlayInsets) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RootDestinationBody(
+    host: ViewerHost,
+    currentDestination: NavDestination,
+    isZen: Boolean,
+    canSplit: Boolean,
+    splitMode: SplitCockpitMode,
+    splitCockpitEnabled: Boolean,
+    mountWorldViewport: Boolean,
+    pocketModeEnabled: Boolean = false,
+    returnDestination: NavDestination?,
+    toggleZen: () -> Unit,
+    onExpandSplitCockpit: () -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
+    onReturnToDestination: (NavDestination) -> Unit,
+    visibleNavDestinations: List<NavDestination>? = null,
+    worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        if (currentDestination != NavDestination.WORLD && mountWorldViewport) {
+            worldViewport(false, false, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+        }
+        when (currentDestination) {
+            NavDestination.CHAT -> {
+                ChatScreen(host)
+            }
+
+            NavDestination.FRIENDS -> {
+                PeopleHubScreen(host)
+            }
+
+            NavDestination.RADAR -> {
+                RadarScreen(host)
+            }
+
+            NavDestination.GROUPS -> {
+                GroupsScreen(host)
+            }
+
+            NavDestination.MAP -> {
+                MapScreen(
+                    host = host,
+                    onOpenMaturitySettings = {
+                        onSelectDestination(NavDestination.MORE)
+                    },
+                )
+            }
+
+            NavDestination.WORLD -> {
+                if (pocketModeEnabled) {
+                    PocketModeCommuterDeck(
+                        host = host,
+                        onOpenRadar = { onSelectDestination(NavDestination.RADAR) },
+                    )
+                } else {
+                    val showCollapsedSplitExpand = !isZen && canSplit && !splitCockpitEnabled
+                    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
+                        splitMode == SplitCockpitMode.PORTRAIT_STACKED
+                    val density = LocalDensity.current
+                    val menuItemVerticalPadding = LocalLinkpointDensity.current.menuItemVerticalPadding
+                    var measuredExpandChipHeightPx by remember { mutableIntStateOf(0) }
+                    if (!showCollapsedSplitExpand || !isVerticalSplit) {
+                        measuredExpandChipHeightPx = 0
+                    }
+                    val collapsedVerticalExpandClearance = resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+                        isZen = isZen,
+                        canSplit = canSplit,
+                        splitCockpitEnabled = splitCockpitEnabled,
+                        splitMode = splitMode,
+                        menuItemVerticalPadding = menuItemVerticalPadding,
+                        measuredExpandChipHeight = with(density) { measuredExpandChipHeightPx.toDp() },
+                    )
+                    if (mountWorldViewport) {
+                        CompositionLocalProvider(
+                            LocalWorldHudExtraBottomClearance provides collapsedVerticalExpandClearance,
+                        ) {
+                            worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+                        }
+                    }
+                    if (!isZen && canSplit && !splitCockpitEnabled) {
+                        val performUiAudio = rememberUiAudioPerformer()
+                        val overlayInsets = LocalShellOverlayInsets.current
+                        val layoutDirection = LocalLayoutDirection.current
+                        val bottomOverlayInset = overlayInsets.calculateBottomPadding()
+                        val endOverlayInset = overlayInsets.calculateEndPadding(layoutDirection)
+                        val expandChipModifier = Modifier
+                            .align(
+                                if (isVerticalSplit) {
+                                    Alignment.BottomCenter
+                                } else {
+                                    Alignment.CenterEnd
+                                },
+                            )
+                            .then(
+                                if (isVerticalSplit) {
+                                    Modifier
+                                        .then(
+                                            if (bottomOverlayInset <= 0.dp) {
+                                                Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .padding(
+                                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            top = menuItemVerticalPadding,
+                                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            bottom = bottomOverlayInset + menuItemVerticalPadding,
+                                        )
+                                } else {
+                                    Modifier
+                                        .then(
+                                            if (endOverlayInset <= 0.dp) {
+                                                Modifier.safeAreaChromePadding(WindowInsetsSides.End)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .padding(
+                                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            top = menuItemVerticalPadding,
+                                            end = endOverlayInset + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            bottom = menuItemVerticalPadding,
+                                        )
+                                },
+                            )
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .onSizeChanged { size ->
+                                if (isVerticalSplit && measuredExpandChipHeightPx != size.height) {
+                                    measuredExpandChipHeightPx = size.height
+                                }
+                            }
+                            .testTag("split_cockpit_expand")
+                        ThemedChip(
+                            label = stringResource(R.string.shell_root_split_cockpit_label),
+                            icon =
+                            if (isVerticalSplit) {
+                                LinkpointIcons.Nav.ChevronUp
+                            } else {
+                                LinkpointIcons.Layout.Workspace
+                            },
+                            onClick = {
+                                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                                onExpandSplitCockpit()
+                            },
+                            playInteractionSound = false,
+                            accessibilityLabel =
+                            stringResource(
+                                if (isVerticalSplit) {
+                                    R.string.shell_root_open_bottom_cockpit
+                                } else {
+                                    R.string.shell_root_open_split_cockpit
+                                },
+                            ),
+                            modifier = expandChipModifier,
+                        )
+                    }
+                }
+            }
+
+            NavDestination.INVENTORY -> {
+                InventoryScreen(host)
+            }
+
+            NavDestination.OUTFITS -> {
+                OutfitsAppearanceScreen(host)
+            }
+
+            NavDestination.OBJECTS -> {
+                AreaSearchWorkspaceHost(host = host, useDefaultPaddingWithoutShellOverlay = false)
+            }
+
+            NavDestination.PARCEL -> {
+                ParcelAdminScreen(host)
+            }
+
+            NavDestination.TRANSACTIONS -> {
+                TransactionsScreen(host)
+            }
+
+            NavDestination.MUTE_LIST -> {
+                BlockedListScreen(host)
+            }
+
+            NavDestination.MORE -> {
+                MoreScreen(
+                    host = host,
+                    returnDestination = returnDestination,
+                    onReturnToDestination = onReturnToDestination,
+                    visibleNavDestinations = visibleNavDestinations,
+                    onSelectNavDestination = onSelectDestination,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * True whenever the on-screen soft keyboard (IME) is open or animating into view.
+ * Mobile bottom-bar navigation shells hide their bottom dock while the IME is active so chat
+ * composers and text fields sit flush above the keyboard without wasting vertical space.
+ */
+@Composable
+internal fun rememberImeVisible(): Boolean {
+    val density = LocalDensity.current
+    return WindowInsets.ime.getBottom(density) > 0
+}
+
+/**
+ * Applies a [Scaffold]'s inner padding, consumes those insets so system bars are never
+ * double-counted, and applies [imePadding] so chat composers and text boxes ALWAYS remain
+ * visibly above the on-screen soft keyboard in edge-to-edge mode.
+ */
+internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier = this
+    .padding(scaffoldPadding)
+    .consumeWindowInsets(scaffoldPadding)
+    .imePadding()
+    .fillMaxSize()
+
+/**
+ * Shared top-center overlay container that applies safe-area and IME inset padding once,
+ * enables vertical scrolling when stacked overlays overflow the safe viewport, and stacks
+ * the sticky [RegionRestartCountdownBanner], active alert toasts, quick-reply toasts, and
+ * [PrivacyShieldScreenshotBanner] vertically without overlapping.
+ */
+@Composable
+internal fun TopOverlayStack(
+    host: ViewerHost,
+    privacyShield: PrivacyShieldState,
+    modifier: Modifier = Modifier,
+    topChromeInsetDp: Dp = 0.dp,
+    maxHeightDp: Dp = Dp.Unspecified,
+) {
+    val regionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
+    val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
+    val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    var dismissedRestartId by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeRestartBanner = regionRestartState?.takeIf { it.notificationId != dismissedRestartId }
+    val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
+    if (
+        activeRestartBanner == null &&
+        activeAlertToasts.isEmpty() &&
+        quickReplyItems.isEmpty() &&
+        !showScreenshotBanner
+    ) {
+        return
+    }
+
+    val quickReplySendUnavailableReason = remember(
+        host,
+        connectionState,
+        rlvaEnabled,
+        rlvaRestrictions,
+    ) {
+        { item: app.linkpoint.viewer.QuickReplyToastItem ->
+            app.linkpoint.viewer.resolveQuickReplyAvailabilityFailure(
+                item = item,
+                connectionState = connectionState,
+                rlvaEnabled = rlvaEnabled,
+                canSendIm = { targetId -> host.session.rlva.canSendIm(targetId) },
+            )
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .then(
+                if (maxHeightDp != Dp.Unspecified) {
+                    Modifier.heightIn(max = maxHeightDp)
+                } else {
+                    Modifier
+                },
+            )
+            .then(
+                if (topChromeInsetDp > 0.dp) {
+                    Modifier
+                        .safeAreaChromePadding(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                        .padding(top = topChromeInsetDp)
+                } else {
+                    Modifier.safeAreaChromePadding()
+                },
+            )
+            .imePadding()
+            .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
+            .testTag("top_overlay_stack"),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (activeRestartBanner != null) {
+            RegionRestartCountdownBanner(
+                restartState = activeRestartBanner,
+                isConnected = connectionState == app.linkpoint.core.model.ConnectionState.CONNECTED,
+                onTeleportHome = {
+                    if (runConnectedSessionAction(host.session) { host.session.teleportHome() }) {
+                        dismissedRestartId = activeRestartBanner.notificationId
+                        host.session.markNotificationRead(activeRestartBanner.notificationId)
+                    }
+                },
+                onStay = {
+                    dismissedRestartId = activeRestartBanner.notificationId
+                    host.session.markNotificationRead(activeRestartBanner.notificationId)
+                },
+                onDismiss = {
+                    dismissedRestartId = activeRestartBanner.notificationId
+                    host.session.dismissNotification(activeRestartBanner.notificationId)
+                },
+            )
+        }
+        AlertToastHost(
+            host = host,
+            applyTopInsetPadding = false,
+        )
+        QuickReplyToastHost(
+            controller = host.quickReplyToasts,
+            onSend = host::sendQuickReply,
+            onOpen = host::openQuickReply,
+            draftStore = host.chatDrafts,
+            sendUnavailableReason = quickReplySendUnavailableReason,
+            applyTopInsetPadding = false,
+        )
+        if (showScreenshotBanner) {
+            PrivacyShieldScreenshotBanner(
+                onEnablePrivacyShield = { host.setPrivacyShieldManualEnabled(true) },
+                onDismiss = host::dismissPrivacyShieldScreenshotNotice,
+                applyTopInsetPadding = false,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ShellScaffoldFrame(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.background,
+    hideBottomBarOnWide: Boolean = true,
+    hideBottomBarOnIme: Boolean = true,
+    hideTopBarWhenHeaderMerged: Boolean = true,
+    consumeStartInsetForRail: Boolean? = null,
+    topBar: @Composable () -> Unit = {},
+    bottomBar: (@Composable () -> Unit)? = null,
+    showSnackbarHost: Boolean = true,
+    bodyWrapper: @Composable (PaddingValues, @Composable () -> Unit) -> Unit = { pad, body ->
+        Box(Modifier.keyboardSafeScaffoldBody(pad)) { body() }
+    },
+    content: @Composable () -> Unit,
+) {
+    val imeVisible = rememberImeVisible()
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val mergeHeaderIntoRail = hideTopBarWhenHeaderMerged && compactPolicy.mergeHeaderIntoRail
+    val shouldConsumeStartInset = consumeStartInsetForRail ?: compactPolicy.useStartRail
+    val scaffoldModifier = if (shouldConsumeStartInset) {
+        modifier.consumeWindowInsets(safeAreaChromeInsets().only(WindowInsetsSides.Start))
+    } else {
+        modifier
+    }
+    Scaffold(
+        modifier = scaffoldModifier,
+        containerColor = containerColor,
+        contentWindowInsets = safeAreaChromeInsets(),
+        snackbarHost = {
+            if (showSnackbarHost) {
+                LinkpointSnackbarHost(
+                    hostState = state.snack,
+                    windowInsets = WindowInsets.ime
+                        .exclude(safeAreaChromeInsets())
+                        .only(WindowInsetsSides.Bottom),
+                )
+            }
+        },
+        topBar = {
+            if (!mergeHeaderIntoRail) {
+                topBar()
+            }
+        },
+        bottomBar = {
+            val showNavBottomBar = bottomBar != null &&
+                (!hideBottomBarOnWide || !compactPolicy.hideBottomBar) &&
+                (!hideBottomBarOnIme || !imeVisible)
+            val showSoftKeyBar = keypadActive && !imeVisible
+            if (showNavBottomBar && showSoftKeyBar) {
+                Column(Modifier.fillMaxWidth()) {
+                    bottomBar()
+                    SoftKeyBar()
+                }
+            } else if (showNavBottomBar) {
+                bottomBar()
+            } else if (showSoftKeyBar) {
+                SoftKeyBar()
+            }
+        },
+    ) { pad ->
+        val bottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
+            measuredBottomPaddingDp = pad.calculateBottomPadding(),
+            imeVisible = imeVisible,
+            state.layout.key,
+            state.packGeometry,
+            compactPolicy,
+            keypadActive,
+            bottomBar != null,
+            hideBottomBarOnWide,
+            hideBottomBarOnIme,
+            LocalDensity.current,
+        )
+        CompositionLocalProvider(LocalShellBottomChromeHeightDp provides bottomChromeHeightDp) {
+            bodyWrapper(pad) {
+                ShellCompactMergedHeaderContent(
+                    host = state.host,
+                    merged = mergeHeaderIntoRail,
+                    content = content,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ShellHeaderRow(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+    titleText: String = state.title,
+    titleContentDescription: String? = null,
+    titleSemanticText: String? = null,
+    subtitleText: String = state.subtitle,
+    titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
+    titleColor: Color = Color.Unspecified,
+    titleFontWeight: FontWeight? = null,
+    titleLetterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    titleTextAlign: TextAlign? = null,
+    subtitleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    subtitleFontWeight: FontWeight? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
+    minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
+    collapseToSingleLine: Boolean = state.isCompactHeight,
+) {
+    val compactHeight = collapseToSingleLine
+    val density = LocalDensity.current
+    val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
+    val scaledTitleLineHeightDp = with(density) {
+        val lineHeight = titleStyle.lineHeight
+        when {
+            lineHeight.isSp -> lineHeight.toDp()
+            titleStyle.fontSize.isSp -> titleStyle.fontSize.toDp() * 1.25f
+            else -> 0.dp
+        }
+    }
+    val baseCompactMinHeight = minOf(SHELL_COMPACT_HEADER_MIN_HEIGHT, minHeight)
+    val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
+        .coerceAtLeast(scaledTitleLineHeightDp)
+    val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
+        .coerceAtLeast(compactMinHeight)
+    val subscreenHeader = state.subscreenHeader
+    val effectiveTitleText = subscreenHeader?.title ?: titleText
+    val effectiveSubtitleText = if (subscreenHeader != null) subscreenHeader.subtitle.orEmpty() else subtitleText
+    val effectiveLeadingContent: (@Composable () -> Unit)? = if (subscreenHeader != null) {
+        {
+            ThemedIconButton(
+                onClick = subscreenHeader.onBack,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag(subscreenHeader.backButtonTestTag),
+            ) {
+                Icon(
+                    LinkpointIcons.Nav.Back,
+                    subscreenHeader.backContentDescription ?: stringResource(R.string.shell_more_back_cd),
+                )
+            }
+        }
+    } else {
+        leadingContent
+    }
+    val effectiveTrailingActions: @Composable () -> Unit = {
+        subscreenHeader?.extraActions?.invoke()
+        if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+            ThemedChip(
+                onClick = subscreenHeader.onReturnToTab,
+                label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                respectLookChips = true,
+                modifier = Modifier
+                    .widthIn(max = 176.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("more_return_tab_chip"),
+            )
+        } else {
+            trailingActions()
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (compactHeight) {
+                    modifier.heightIn(
+                        min = compactMinHeight,
+                        max = compactMaxHeight,
+                    )
+                } else {
+                    Modifier
+                        .heightIn(min = minHeight)
+                        .then(modifier)
+                },
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        effectiveLeadingContent?.invoke()
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clipToBounds()
+                .testTag("shell_header_title_slot"),
+        ) {
+            ShellTitleHeading(
+                text = effectiveTitleText,
+                modifier = if (titleTextAlign != null) Modifier.fillMaxWidth() else Modifier,
+                style = titleStyle,
+                color = titleColor,
+                fontWeight = titleFontWeight,
+                letterSpacing = titleLetterSpacing,
+                textAlign = titleTextAlign,
+                contentDescription = if (subscreenHeader != null) null else titleContentDescription,
+                semanticText = if (subscreenHeader != null) null else titleSemanticText,
+            )
+            if (!compactHeight && effectiveSubtitleText.isNotBlank()) {
+                Text(
+                    text = effectiveSubtitleText,
+                    style = subtitleStyle,
+                    color = subtitleColor,
+                    fontWeight = subtitleFontWeight,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
+        effectiveTrailingActions()
+    }
+}
+
+/** Dispatches the active [NavChrome] to its corresponding Linkpoint layout shell. */
+@Composable
+internal fun LinkpointNavChromeShell(
+    navChrome: NavChrome,
+    state: ShellChromeState,
+    content: @Composable () -> Unit,
+) {
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val effectiveNavChrome = resolveEffectiveNavChrome(requested = navChrome, keypadActive = keypadActive)
+    val effectiveState = if (keypadActive && state.isWide) state.copy(isWide = false) else state
+    if (
+        effectiveState.isDesktopMode &&
+        effectiveNavChrome != NavChrome.WIN95_CLASSIC &&
+        effectiveNavChrome != NavChrome.WINAMP_CLASSIC
+    ) {
+        DesktopWorkspaceShell(state = effectiveState, content = content)
+        return
+    }
+    when (effectiveNavChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
+            state = effectiveState,
+            host = effectiveState.host,
+            content = content,
+        )
+
+        NavChrome.TOP_PIVOT -> MetroPivotShell(state = effectiveState, content = content)
+
+        NavChrome.LEFT_RAIL -> RuleAndRailShell(state = effectiveState, content = content)
+
+        NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(state = effectiveState, content = content)
+
+        NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(state = effectiveState, content = content)
+
+        NavChrome.BOTTOM_DOCK -> PolishedGlassShell(state = effectiveState, content = content)
+
+        NavChrome.ORBITAL_HUD -> OrbitalHudShell(state = effectiveState, content = content)
+
+        NavChrome.COMPACT_DOCK -> CompactDockShell(state = effectiveState, content = content)
+
+        NavChrome.PIP_BOY -> PipBoyConsoleShell(state = effectiveState, content = content)
+
+        NavChrome.STARGATE_COMMAND -> StargateCommandShell(state = effectiveState, content = content)
+
+        NavChrome.LIQUID_GLASS -> LiquidGlassShell(state = effectiveState, content = content)
+
+        NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(state = effectiveState, content = content)
+
+        NavChrome.WINAMP_CLASSIC -> WinampClassicShell(state = effectiveState, content = content)
+
+        NavChrome.WIN95_CLASSIC -> Win95ClassicShell(state = effectiveState, content = content)
+
+        NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(state = effectiveState, content = content)
+
+        NavChrome.PSP_XMB -> PspXmbShell(state = effectiveState, content = content)
+
+        NavChrome.MAC_AQUA -> MacAquaShell(state = effectiveState, content = content)
+
+        NavChrome.SWISS_GRID -> SwissGridShell(state = effectiveState, content = content)
+
+        NavChrome.BRUTALIST -> BrutalistShell(state = effectiveState, content = content)
+
+        NavChrome.SKEUOMORPH -> SkeuomorphShell(state = effectiveState, content = content)
+
+        NavChrome.CYBERPUNK -> CyberpunkShell(state = effectiveState, content = content)
+    }
+}

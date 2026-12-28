@@ -7,12 +7,14 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.MeshRequestPriority
 import app.linkpoint.core.scene.MeshSliceDownloader
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PhysicsOverlayDataBatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -27,7 +29,10 @@ import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.Deflater
 
 class WireframeAndPhysicsOverlayCoreTest {
@@ -242,6 +247,299 @@ class WireframeAndPhysicsOverlayCoreTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun physicsGeometryCacheEnforcesEntryAndByteLruLimitsAndUpdateCacheLimitsShrink() = runTest {
+        val (meshBytes, _, _) = buildSyntheticLlMeshWithPhysics()
+        val id1 = UUID.fromString("10000000-0000-0000-0000-000000000001")
+        val id2 = UUID.fromString("10000000-0000-0000-0000-000000000002")
+        val id3 = UUID.fromString("10000000-0000-0000-0000-000000000003")
+        val id4 = UUID.fromString("10000000-0000-0000-0000-000000000004")
+        val fakeHttp = buildRangeMeshHttp(meshBytes)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        try {
+            val fetcher = MeshFetcher(
+                http = fakeHttp,
+                scope = scope,
+                capability = { "http://sim.test/GetMesh2" },
+                maxPhysicsEntries = 2,
+                maxPhysicsCacheBytes = 8L * 1024L * 1024L,
+            )
+            fetcher.setPhysicsShapesOverlayEnabled(true)
+
+            val res1 = fetcher.requestPhysicsGeometry(id1, preferMesh = true)!!.await()
+            assertTrue(res1.isSuccess)
+            val singleEntryBytes = MeshFetcher.estimateMeshFacesBytes(res1.getOrThrow())
+            assertTrue("Estimated physics face bytes must be positive", singleEntryBytes > 0L)
+            assertEquals(singleEntryBytes, fetcher.decodedPhysicsCacheBytes)
+
+            assertTrue(fetcher.requestPhysicsGeometry(id2, preferMesh = true)!!.await().isSuccess)
+            assertEquals(2, fetcher.decodedPhysicsCacheEntryCount)
+            assertEquals(2, fetcher.decodedPhysicsMapEntryCount)
+
+            // Touch id1 via peekPhysicsGeometry so id2 becomes LRU.
+            assertNotNull(fetcher.peekPhysicsGeometry(id1, preferMesh = true))
+
+            assertTrue(fetcher.requestPhysicsGeometry(id3, preferMesh = true)!!.await().isSuccess)
+            assertEquals(2, fetcher.decodedPhysicsCacheEntryCount)
+            assertEquals(2, fetcher.decodedPhysicsMapEntryCount)
+            assertNotNull("Recently peeked id1 must be retained", fetcher.peekPhysicsGeometry(id1, preferMesh = true))
+            assertNull("Least recently used id2 must be evicted", fetcher.peekPhysicsGeometry(id2, preferMesh = true))
+            assertNotNull("Newly decoded id3 must be cached", fetcher.peekPhysicsGeometry(id3, preferMesh = true))
+
+            // Touch id1 via requestPhysicsGeometry hit so id3 becomes LRU.
+            assertTrue(fetcher.requestPhysicsGeometry(id1, preferMesh = true)!!.await().isSuccess)
+            assertTrue(fetcher.requestPhysicsGeometry(id4, preferMesh = true)!!.await().isSuccess)
+            assertNotNull("Recently requested id1 must be retained", fetcher.peekPhysicsGeometry(id1, preferMesh = true))
+            assertNull("Least recently used id3 must be evicted", fetcher.peekPhysicsGeometry(id3, preferMesh = true))
+            assertNotNull("Newly decoded id4 must be cached", fetcher.peekPhysicsGeometry(id4, preferMesh = true))
+
+            // Enforce byte budget and verify updateCacheLimits shrinks immediately while preserving >= 1 entry.
+            fetcher.updateCacheLimits(
+                maxRawCacheBytes = fetcher.maxRawCacheBytes,
+                maxDecodedEntries = fetcher.maxDecodedEntries,
+                maxDecodedCacheBytes = fetcher.maxDecodedCacheBytes,
+                maxPhysicsEntries = 10,
+                maxPhysicsCacheBytes = singleEntryBytes * 2L,
+            )
+            assertEquals(10, fetcher.maxPhysicsEntries)
+            assertEquals(singleEntryBytes * 2L, fetcher.maxPhysicsCacheBytes)
+            assertTrue(fetcher.requestPhysicsGeometry(id2, preferMesh = true)!!.await().isSuccess)
+            assertEquals(2, fetcher.decodedPhysicsCacheEntryCount)
+            assertEquals(singleEntryBytes * 2L, fetcher.decodedPhysicsCacheBytes)
+
+            // Shrinking below a single entry's footprint must preserve at least one active entry.
+            fetcher.updateCacheLimits(
+                maxRawCacheBytes = fetcher.maxRawCacheBytes,
+                maxDecodedEntries = fetcher.maxDecodedEntries,
+                maxDecodedCacheBytes = fetcher.maxDecodedCacheBytes,
+                maxPhysicsEntries = 10,
+                maxPhysicsCacheBytes = 1L,
+            )
+            assertEquals(1, fetcher.decodedPhysicsCacheEntryCount)
+            assertEquals(1, fetcher.decodedPhysicsMapEntryCount)
+            assertEquals(singleEntryBytes, fetcher.decodedPhysicsCacheBytes)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun requestPhysicsGeometryGatesDecodeThroughDecodeGate() = runBlocking {
+        val (meshBytes, _, _) = buildSyntheticLlMeshWithPhysics()
+        val regularId = UUID.fromString("20000000-0000-0000-0000-000000000001")
+        val physId = UUID.fromString("20000000-0000-0000-0000-000000000002")
+        val decodeStarted = CountDownLatch(1)
+        val releaseDecode = CountDownLatch(1)
+        val physSliceFetched = CountDownLatch(1)
+
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url.contains(regularId.toString())) {
+                    return HttpResponse(200, byteArrayOf(1, 2, 3, 4))
+                }
+                val range = headers["Range"]
+                val resp = if (range != null && range.startsWith("bytes=")) {
+                    val parts = range.removePrefix("bytes=").split("-")
+                    val start = parts[0].toInt().coerceIn(0, meshBytes.size)
+                    val endInclusive = parts[1].toInt().coerceAtMost(meshBytes.lastIndex)
+                    val slice = if (start <= endInclusive) meshBytes.copyOfRange(start, endInclusive + 1) else ByteArray(0)
+                    HttpResponse(206, slice)
+                } else {
+                    HttpResponse(200, meshBytes)
+                }
+                if (range != null && !range.startsWith("bytes=0-")) {
+                    physSliceFetched.countDown()
+                }
+                return resp
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = liveIoTestScope()
+        try {
+            val fetcher = MeshFetcher(
+                http = fakeHttp,
+                scope = scope,
+                capability = { "http://sim.test/GetMesh2" },
+                maxDecodeConcurrent = 1,
+                maxPriorityDecodeConcurrent = 1,
+            )
+            fetcher.meshDecoder = { _, _, _ ->
+                decodeStarted.countDown()
+                val _ = releaseDecode.await(5, TimeUnit.SECONDS)
+                LlMesh.Decoded(lod = MeshFetcher.DEFAULT_LOD, faces = emptyList(), hasSkin = false)
+            }
+            fetcher.setPhysicsShapesOverlayEnabled(true)
+
+            // Hold the single normal decodeGate permit with a standard mesh decode.
+            val regularJob = fetcher.request(regularId, priority = MeshRequestPriority.WORLD_DISTANT_DEFAULT)!!
+            assertTrue("Expected regular mesh decode to acquire decodeGate", decodeStarted.await(5, TimeUnit.SECONDS))
+
+            // Request physics geometry; its HTTP slice fetch completes, but decode must block on decodeGate.
+            val physicsJob = fetcher.requestPhysicsGeometry(physId, preferMesh = true)!!
+            assertTrue("Expected physics slice HTTP fetch to finish", physSliceFetched.await(5, TimeUnit.SECONDS))
+            // Deterministic gate sync instead of a wall-clock settle: the physics decode
+            // is queued on decodeGate (sole permit held by the blocked regular decode),
+            // so it cannot have completed yet.
+            val _ =
+                fetcher.decodeGateWaitingCount.awaitState(timeoutMs = 5_000, what = "physics decode queued on decodeGate") { it == 1 }
+            assertFalse("Physics decode must wait for decodeGate permit", physicsJob.isCompleted)
+
+            // Release the decodeGate permit; physics decode should now complete cleanly.
+            releaseDecode.countDown()
+            assertTrue(regularJob.await().isSuccess)
+            assertTrue(physicsJob.await().isSuccess)
+            assertNotNull(fetcher.peekPhysicsGeometry(physId, preferMesh = true))
+        } finally {
+            releaseDecode.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun requestPhysicsGeometryEvictsFailedDecodeWithCooldownAndClearsOnTrimAndLimitUpdate() = runTest {
+        val (validMeshBytes, _, _) = buildSyntheticLlMeshWithPhysics()
+        val corruptMeshBytes = corruptPhysicsMeshSlice(validMeshBytes)
+        val meshId = UUID.fromString("30000000-0000-0000-0000-000000000001")
+        val nowMs = AtomicLong(1_000L)
+        val serveCorrupt = AtomicInteger(1)
+        val httpCalls = AtomicInteger(0)
+
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                val payload = if (serveCorrupt.get() > 0) corruptMeshBytes else validMeshBytes
+                val range = headers["Range"]
+                if (range != null && range.startsWith("bytes=")) {
+                    val parts = range.removePrefix("bytes=").split("-")
+                    val start = parts[0].toInt().coerceIn(0, payload.size)
+                    val endInclusive = parts[1].toInt().coerceAtMost(payload.lastIndex)
+                    val slice = if (start <= endInclusive) payload.copyOfRange(start, endInclusive + 1) else ByteArray(0)
+                    return HttpResponse(206, slice)
+                }
+                return HttpResponse(200, payload)
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        try {
+            val fetcher = MeshFetcher(
+                http = fakeHttp,
+                scope = scope,
+                capability = { "http://sim.test/GetMesh2" },
+                retryAfterMs = 10_000L,
+                clock = { nowMs.get() },
+            )
+            fetcher.setPhysicsShapesOverlayEnabled(true)
+
+            // First attempt fails decode: failed Deferred is evicted from decodedPhysics and recorded in failure cache.
+            val firstResult = fetcher.requestPhysicsGeometry(meshId, preferMesh = true)!!.await()
+            assertTrue("Expected corrupt physics slice to fail decode", firstResult.isFailure)
+            assertEquals(0, fetcher.decodedPhysicsMapEntryCount)
+            assertEquals(0, fetcher.decodedPhysicsCacheEntryCount)
+            assertEquals(1, fetcher.physicsDecodeFailureEntryCount)
+
+            val callsAfterFailure = httpCalls.get()
+            // Immediate retry during cooldown short-circuits without hitting the network.
+            val cooldownResult = fetcher.requestPhysicsGeometry(meshId, preferMesh = true)!!.await()
+            assertTrue(cooldownResult.isFailure)
+            assertEquals(callsAfterFailure, httpCalls.get())
+
+            // updateCacheLimits clears the failure cache so retries proceed immediately.
+            fetcher.updateCacheLimits(
+                maxRawCacheBytes = fetcher.maxRawCacheBytes,
+                maxDecodedEntries = fetcher.maxDecodedEntries,
+                maxDecodedCacheBytes = fetcher.maxDecodedCacheBytes,
+            )
+            assertEquals(0, fetcher.physicsDecodeFailureEntryCount)
+
+            // Fail once more, then verify cooldown expiry allows recovery once valid bytes are served.
+            assertTrue(fetcher.requestPhysicsGeometry(meshId, preferMesh = true)!!.await().isFailure)
+            assertEquals(1, fetcher.physicsDecodeFailureEntryCount)
+            serveCorrupt.set(0)
+            nowMs.addAndGet(15_000L)
+
+            val recovered = fetcher.requestPhysicsGeometry(meshId, preferMesh = true)!!.await()
+            assertTrue("Expected recovery after cooldown expiry", recovered.isSuccess)
+            assertNotNull(fetcher.peekPhysicsGeometry(meshId, preferMesh = true))
+
+            // trimMemory clears cached physics geometry and resets byte accounting.
+            fetcher.trimMemory()
+            assertNull(fetcher.peekPhysicsGeometry(meshId, preferMesh = true))
+            assertEquals(0, fetcher.decodedPhysicsCacheEntryCount)
+            assertEquals(0L, fetcher.decodedPhysicsCacheBytes)
+            assertEquals(0, fetcher.physicsDecodeFailureEntryCount)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun buildRangeMeshHttp(meshBytes: ByteArray): Http = object : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse {
+            val range = headers["Range"]
+            if (range != null && range.startsWith("bytes=")) {
+                val parts = range.removePrefix("bytes=").split("-")
+                val start = parts[0].toInt().coerceIn(0, meshBytes.size)
+                val endInclusive = parts[1].toInt().coerceAtMost(meshBytes.lastIndex)
+                val slice = if (start <= endInclusive) meshBytes.copyOfRange(start, endInclusive + 1) else ByteArray(0)
+                return HttpResponse(206, slice)
+            }
+            return HttpResponse(200, meshBytes)
+        }
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
+
+    private fun corruptPhysicsMeshSlice(validMeshBytes: ByteArray): ByteArray {
+        val header = checkNotNull(LlMesh.parseHeader(validMeshBytes))
+        val range = checkNotNull(header.physicsMeshRange)
+        val corrupted = validMeshBytes.copyOf()
+        val start = header.headerEnd + range.offset
+        for (i in start until (start + range.size).coerceAtMost(corrupted.size)) {
+            corrupted[i] = (corrupted[i].toInt() xor 0xFF).toByte()
+        }
+        return corrupted
     }
 
     private fun buildSyntheticLlMeshWithPhysics(): Triple<ByteArray, LlMesh.BlockRange, LlMesh.BlockRange> {

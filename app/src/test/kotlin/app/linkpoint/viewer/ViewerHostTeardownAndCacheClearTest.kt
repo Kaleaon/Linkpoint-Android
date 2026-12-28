@@ -4,11 +4,14 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.audio.MediaFilterSnapshot
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -19,14 +22,16 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.setTosAccepted
 import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.world.CapturedSnapshot
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -65,9 +70,12 @@ class ViewerHostTeardownAndCacheClearTest {
     }
 
     private fun landmarkCache(host: ViewerHost): Any {
-        val field = host.session.javaClass.getDeclaredField("landmarkAssetCache")
-        field.isAccessible = true
-        return checkNotNull(field.get(host.session))
+        val delegateField = host.session.javaClass.getDeclaredField("inventoryState")
+            .apply { isAccessible = true }
+        val delegate = checkNotNull(delegateField.get(host.session))
+        val field = delegate.javaClass.getDeclaredField("landmarkAssetCache")
+            .apply { isAccessible = true }
+        return checkNotNull(field.get(delegate))
     }
 
     private fun putLandmarkCacheEntry(cache: Any, assetId: UUID, entry: ParsedLandmarkAsset) {
@@ -144,16 +152,58 @@ class ViewerHostTeardownAndCacheClearTest {
         val notice = DisconnectNotice(reason = "Simulator stopped responding", regionName = "Sandbox")
         host.lastDisconnectNotice.value = notice
 
-        val method = ViewerHost::class.java.getDeclaredMethod("clearSessionTransientState", Boolean::class.javaPrimitiveType)
+        val method = ViewerHost::class.java.getDeclaredMethod(
+            "clearSessionTransientState",
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+        )
         method.isAccessible = true
-        val _ = method.invoke(host, false)
+        val _ = method.invoke(host, false, false)
 
         assertAllSixTransientUiFlowsCleared(host)
         assertEquals(notice, host.lastDisconnectNotice.value)
     }
 
     @Test
-    fun clearedLastCapturedSnapshotFallsBackSafelyToNullForBugReportAndOutfitCapture() = runBlocking(Dispatchers.IO) {
+    fun terminalPostDrainTeardownRetainsNewQueueButStillClearsSessionState() {
+        val host = createHost("terminal_post_drain")
+        seedAllSixTransientUiFlows(host)
+        val notice = DisconnectNotice(reason = "Simulator stopped responding", regionName = "Sandbox")
+        host.lastDisconnectNotice.value = notice
+
+        val queued = checkNotNull(
+            host.outboundChatQueue.enqueue(OutboundChatTarget.LocalChat(), "New reconnect chat"),
+        )
+        val postDrainReset = ViewerHost::class.java.getDeclaredMethod(
+            "clearSessionTransientState",
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+        )
+        postDrainReset.isAccessible = true
+        val _ = postDrainReset.invoke(host, false, false, false)
+
+        assertAllSixTransientUiFlowsCleared(host)
+        assertEquals(notice, host.lastDisconnectNotice.value)
+        assertEquals(listOf(queued.clientId), host.outboundChatQueue.pendingMessages.value.map { it.clientId })
+
+        // The original full teardown still drains chat and preserves the unexpected-disconnect notice.
+        val fullReset = ViewerHost::class.java.getDeclaredMethod(
+            "clearSessionTransientState",
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+        )
+        fullReset.isAccessible = true
+        val _ = fullReset.invoke(host, false, false, true)
+        assertTrue(host.outboundChatQueue.pendingMessages.value.isEmpty())
+        assertAllSixTransientUiFlowsCleared(host)
+        assertEquals(notice, host.lastDisconnectNotice.value)
+    }
+
+
+    @Test
+    fun clearedLastCapturedSnapshotFallsBackSafelyToNullForBugReportAndOutfitCapture() = runBlocking(liveIoTestDispatcher()) {
         val host = createHost("snapshot_null_fallback")
         seedAllSixTransientUiFlows(host)
         host.activeWorldCaptureHook = null
@@ -184,15 +234,23 @@ class ViewerHostTeardownAndCacheClearTest {
         )
         assertNotNull(getLandmarkCacheEntry(cache, assetId))
 
-        val method = ViewerHost::class.java.getDeclaredMethod("clearInMemoryAssetCaches", Boolean::class.javaPrimitiveType)
-        method.isAccessible = true
-        val _ = method.invoke(host, false)
+        // clearInMemoryAssetCaches is an internal ViewerHost extension: it
+        // compiles to a static method with a mangled name on the file class.
+        val method = Class.forName(
+            "app.linkpoint.viewer.ViewerHostCacheTopologyExtensionsKt",
+        ).declaredMethods.first {
+            it.name.startsWith("clearInMemoryAssetCaches") &&
+                it.parameterTypes.contentEquals(
+                    arrayOf(ViewerHost::class.java, Boolean::class.javaPrimitiveType),
+                )
+        }.apply { isAccessible = true }
+        val _ = method.invoke(null, host, false)
 
         assertNull(getLandmarkCacheEntry(cache, assetId))
     }
 
     @Test
-    fun clearCacheBucketMeshesAssetsClearsLandmarkAssetCache() = runBlocking(Dispatchers.IO) {
+    fun clearCacheBucketMeshesAssetsClearsLandmarkAssetCache() = runBlocking(liveIoTestDispatcher()) {
         val host = createHost("clear_meshes_assets_bucket")
         val assetId = UUID.randomUUID()
         val cache = landmarkCache(host)
@@ -273,9 +331,10 @@ class ViewerHostTeardownAndCacheClearTest {
         val clearMethod = ViewerHost::class.java.getDeclaredMethod(
             "clearSessionTransientState",
             Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
         )
         clearMethod.isAccessible = true
-        val _ = clearMethod.invoke(host, false)
+        val _ = clearMethod.invoke(host, false, false)
         assertVoiceLiveCaptionsClearedPreservingEnabled(host)
 
         seedVoiceLiveCaptions(host)
@@ -311,11 +370,16 @@ class ViewerHostTeardownAndCacheClearTest {
             seedVoiceLiveCaptions(host)
 
             val done = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                host.switchActiveGridCache(targetGrid)
-                done.complete(Unit)
+            val scope = liveIoTestScope()
+            try {
+                val _ = scope.launch {
+                    host.switchActiveGridCache(targetGrid)
+                    val _ = done.complete(Unit)
+                }
+                runBlocking { withTimeout(10_000L) { done.await() } }
+            } finally {
+                scope.cancel()
             }
-            runBlocking { withTimeout(10_000L) { done.await() } }
 
             assertVoiceLiveCaptionsClearedPreservingEnabled(host)
         } finally {
@@ -695,11 +759,16 @@ class ViewerHostTeardownAndCacheClearTest {
             seedTransientClipboardsAndTargets(host)
 
             val done = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                host.switchActiveGridCache(targetGrid)
-                done.complete(Unit)
+            val scope = liveIoTestScope()
+            try {
+                val _ = scope.launch {
+                    host.switchActiveGridCache(targetGrid)
+                    val _ = done.complete(Unit)
+                }
+                runBlocking { withTimeout(10_000L) { done.await() } }
+            } finally {
+                scope.cancel()
             }
-            runBlocking { withTimeout(10_000L) { done.await() } }
 
             assertTransientClipboardsAndTargetsCleared(host)
         } finally {
@@ -805,9 +874,10 @@ class ViewerHostTeardownAndCacheClearTest {
         val clearMethod = ViewerHost::class.java.getDeclaredMethod(
             "clearSessionTransientState",
             Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
         )
         clearMethod.isAccessible = true
-        val _ = clearMethod.invoke(host, false)
+        val _ = clearMethod.invoke(host, false, false)
         assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilterStore.state.value)
         assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilter.value)
     }
@@ -827,6 +897,181 @@ class ViewerHostTeardownAndCacheClearTest {
             assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilterStore.state.value)
             assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilter.value)
         } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    private fun sessionStateFlow(host: ViewerHost): MutableStateFlow<ConnectionState> {
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        return stateField.get(host.session) as MutableStateFlow<ConnectionState>
+    }
+
+    private fun retainedGrid(host: ViewerHost): Grid? {
+        val field = ViewerHost::class.java.getDeclaredField("retainedGrid").apply { isAccessible = true }
+        return field.get(host) as Grid?
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearCachesAndRelogOrdersLogoutBeforePurgeAndRelogsWhenCredentialsPresent() = runBlocking(liveIoTestDispatcher()) {
+        val host = createHost("relog_order_and_credentials")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        val logoutGate = CompletableDeferred<Unit>()
+        try {
+            host.caches.textures.put("relog-order-key", ByteArray(1_024) { 0x11 })
+            assertNotNull(host.caches.textures.get("relog-order-key"))
+
+            val stateFlow = sessionStateFlow(host)
+            stateFlow.value = ConnectionState.CONNECTED
+            host.prefs.setTosAccepted(Grid.ADITI.key, true)
+            host.configureAutoReconnectContextForTesting(Grid.ADITI, "Relog Tester", "super-secret")
+            host.logoutJob = host.scope.launch {
+                logoutGate.await()
+                stateFlow.value = ConnectionState.DISCONNECTED
+            }
+
+            host.clearCachesAndRelog(clearAllGrids = false)
+            val _ = withTimeout(5_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Running }
+            }
+            // Give the coordinator coroutine time to block on logoutForHandoff() before releasing the gate.
+            delay(150L)
+            assertNotNull(
+                "Disk cache must not be purged before logout finishes",
+                host.caches.textures.get("relog-order-key"),
+            )
+
+            val _ = logoutGate.complete(Unit)
+            val finalState = withTimeout(10_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+
+            assertTrue("Expected Succeeded state, got $finalState", finalState is CacheOperationState.Succeeded)
+            assertTrue(
+                "Expected reconnecting status message, got $finalState",
+                (finalState as CacheOperationState.Succeeded).message.contains("Reconnecting"),
+            )
+            assertNull("Disk cache must be purged after logout finishes", host.caches.textures.get("relog-order-key"))
+            assertTrue(
+                "Expected relog to invoke login() when credentials and ToS are present",
+                host.loginUi.value is LoginUi.Working || retainedGrid(host)?.key == Grid.ADITI.key,
+            )
+        } finally {
+            val _ = logoutGate.complete(Unit)
+            host.cancelLogin()
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearCachesAndRelogLogoutTimeoutResetsTransientStatePurgesAndLandsOnLoginScreen() = runBlocking(liveIoTestDispatcher()) {
+        val host = createHost("relog_logout_timeout")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        try {
+            host.caches.textures.put("relog-timeout-key", ByteArray(1_024) { 0x22 })
+            seedAllSixTransientUiFlows(host)
+
+            val stateFlow = sessionStateFlow(host)
+            stateFlow.value = ConnectionState.CONNECTED
+            host.prefs.setTosAccepted(Grid.ADITI.key, true)
+            host.configureAutoReconnectContextForTesting(Grid.ADITI, "Timeout Tester", "super-secret")
+            host.logoutJob = host.scope.launch {
+                awaitCancellation()
+            }
+
+            host.clearCachesAndRelog(clearAllGrids = false)
+            val finalState = withTimeout(15_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+
+            assertTrue("Expected Succeeded state after timeout fallback, got $finalState", finalState is CacheOperationState.Succeeded)
+            assertTrue(
+                "Expected timeout notice in status message, got $finalState",
+                (finalState as CacheOperationState.Succeeded).message.contains("timed out", ignoreCase = true),
+            )
+            assertNull("Cache must still be purged after logout timeout", host.caches.textures.get("relog-timeout-key"))
+            assertAllSixTransientUiFlowsCleared(host)
+            assertEquals("Must not auto-submit login() when logout timed out", LoginUi.Idle, host.loginUi.value)
+            assertNotNull("Expected status notice for login screen after timeout", host.lastDisconnectNotice.value)
+        } finally {
+            host.logoutJob?.cancel()
+            host.cancelLogin()
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearCachesAndRelogDoesNotAutoLoginWhenSecretBlankOrTosUnaccepted() = runBlocking(liveIoTestDispatcher()) {
+        val host = createHost("relog_no_auto_login")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        try {
+            // Case 1: External grid with blank retainedSecret -> must route to login screen without auto-login.
+            host.caches.textures.put("relog-no-secret-key", ByteArray(1_024) { 0x33 })
+            host.prefs.setTosAccepted(Grid.ADITI.key, true)
+            host.configureAutoReconnectContextForTesting(Grid.ADITI, "No Secret Tester", "")
+
+            host.clearCachesAndRelog(clearAllGrids = false)
+            val stateNoSecret = withTimeout(10_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+            assertTrue("Expected Succeeded state, got $stateNoSecret", stateNoSecret is CacheOperationState.Succeeded)
+            assertNull(host.caches.textures.get("relog-no-secret-key"))
+            assertEquals("Must not auto-login with blank secret on external grid", LoginUi.Idle, host.loginUi.value)
+            assertEquals(Grid.ADITI.key, host.prefs.gridKey)
+            assertNotNull(host.lastDisconnectNotice.value)
+
+            // Case 2: External grid with secret present but ToS not accepted -> must not auto-login.
+            host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            host.lastDisconnectNotice.value = null
+            host.caches.textures.put("relog-no-tos-key", ByteArray(1_024) { 0x44 })
+            host.prefs.setTosAccepted(Grid.OSGRID.key, false)
+            host.configureAutoReconnectContextForTesting(Grid.OSGRID, "No Tos Tester", "secret-pass")
+
+            host.clearCachesAndRelog(clearAllGrids = true)
+            val stateNoTos = withTimeout(10_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+            assertTrue("Expected Succeeded state, got $stateNoTos", stateNoTos is CacheOperationState.Succeeded)
+            assertNull(host.caches.textures.get("relog-no-tos-key"))
+            assertEquals("Must not auto-login when ToS is not accepted", LoginUi.Idle, host.loginUi.value)
+            assertNotNull(host.lastDisconnectNotice.value)
+        } finally {
+            host.cancelLogin()
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearCachesAndRelogAutoRelogsOnLocalGridWithoutSecret() = runBlocking(liveIoTestDispatcher()) {
+        val host = createHost("relog_local_grid")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        try {
+            host.caches.textures.put("relog-local-key", ByteArray(1_024) { 0x55 })
+            host.configureAutoReconnectContextForTesting(Grid.LOCAL, "Local Resident", "")
+
+            host.clearCachesAndRelog(clearAllGrids = false)
+            val finalState = withTimeout(10_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+
+            assertTrue("Expected Succeeded state, got $finalState", finalState is CacheOperationState.Succeeded)
+            assertTrue(
+                "Expected reconnecting status message for Grid.LOCAL, got $finalState",
+                (finalState as CacheOperationState.Succeeded).message.contains("Reconnecting"),
+            )
+            assertNull(host.caches.textures.get("relog-local-key"))
+            assertEquals(Grid.LOCAL.key, retainedGrid(host)?.key)
+        } finally {
+            host.cancelLogin()
             host.webViewStorage.backend = originalBackend
         }
     }

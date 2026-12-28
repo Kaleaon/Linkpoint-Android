@@ -10,9 +10,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.net.toUri
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.tools.SlurlDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,11 +29,15 @@ class GridSplashWebViewSecurityRobolectricTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun fakeRequest(url: String, isMainFrame: Boolean = false): WebResourceRequest = object : WebResourceRequest {
+    private fun fakeRequest(
+        url: String,
+        isMainFrame: Boolean = false,
+        userGesture: Boolean = false,
+    ): WebResourceRequest = object : WebResourceRequest {
         override fun getUrl(): Uri = url.toUri()
         override fun isForMainFrame(): Boolean = isMainFrame
         override fun isRedirect(): Boolean = false
-        override fun hasGesture(): Boolean = false
+        override fun hasGesture(): Boolean = userGesture
         override fun getMethod(): String = "GET"
         override fun getRequestHeaders(): Map<String, String> = emptyMap()
     }
@@ -76,12 +82,13 @@ class GridSplashWebViewSecurityRobolectricTest {
     @Test
     fun slurlWebViewClientShouldInterceptRequestBlocksNonPublicSubresources() {
         var attachedWebView: WebView? = null
+        val selected = mutableListOf<SlurlDestination>()
         composeRule.setContent {
             MaterialTheme {
                 SlurlWebView(
                     url = "https://viewer-splash.secondlife.com/",
                     reloadKey = "ssrf-guard-test",
-                    onSlurlSelected = {},
+                    onSlurlSelected = { selected += it },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -116,6 +123,20 @@ class GridSplashWebViewSecurityRobolectricTest {
             val response = client.shouldInterceptRequest(attachedWebView, fakeRequest(target))
             assertNotNull("Expected shouldInterceptRequest to block $target", response)
             assertEquals(403, response?.statusCode)
+        }
+
+        val slurl = "secondlife:///app/teleport/Ahern/128/128/25"
+        composeRule.runOnIdle {
+            assertTrue(client.shouldOverrideUrlLoading(attachedWebView, fakeRequest(slurl, isMainFrame = true)))
+            assertTrue(client.shouldOverrideUrlLoading(attachedWebView, fakeRequest(slurl, userGesture = true)))
+            assertTrue(selected.isEmpty())
+            assertTrue(
+                client.shouldOverrideUrlLoading(
+                    attachedWebView,
+                    fakeRequest(slurl, isMainFrame = true, userGesture = true),
+                ),
+            )
+            assertEquals("Ahern", selected.single().region)
         }
     }
 }

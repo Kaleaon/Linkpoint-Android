@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -37,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
@@ -53,8 +56,10 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -326,7 +331,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selected)
 
-        // Wide (840dp): bottom Start taskbar stays visible with Start button + 11 primary tabs; no left rail
+        // Wide (840dp): bottom Start taskbar stays visible with Start button + 12 primary tabs; no left rail
         composeRule.runOnUiThread {
             isWide = true
             selected = NavDestination.CHAT
@@ -337,7 +342,24 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val _ = composeRule.onNodeWithTag("win95_start_button").assertExists()
         composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
         val expectedWideTabs = NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }
-        assertEquals(11, expectedWideTabs.size)
+        assertEquals(12, expectedWideTabs.size)
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.RADAR,
+                NavDestination.GROUPS,
+                NavDestination.MAP,
+                NavDestination.WORLD,
+                NavDestination.INVENTORY,
+                NavDestination.OUTFITS,
+                NavDestination.OBJECTS,
+                NavDestination.PARCEL,
+                NavDestination.TRANSACTIONS,
+                NavDestination.MUTE_LIST,
+            ),
+            expectedWideTabs,
+        )
         for (dest in expectedWideTabs) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }
@@ -1476,7 +1498,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    fun polishedGlassShell_compactDockHas16dpFloatingMarginsAndPillTouchTargets() {
+    fun polishedGlassShell_compactDockHasPanelGapFloatingMarginsAndPillTouchTargets() {
         val viewportWidth = 360.dp
         val viewportHeight = 640.dp
         var glassEnabled by mutableStateOf(true)
@@ -1511,20 +1533,20 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
             assertEquals(
-                "Polished dock start margin must be 16.dp (glass=$effectsEnabled)",
-                16f,
+                "Polished dock start margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
                 dockBounds.left.value,
                 1.0f,
             )
             assertEquals(
-                "Polished dock end margin must be 16.dp (glass=$effectsEnabled)",
-                16f,
+                "Polished dock end margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
                 (viewportWidth - dockBounds.right).value,
                 1.0f,
             )
             assertEquals(
-                "Polished dock bottom margin must be 16.dp (glass=$effectsEnabled)",
-                16f,
+                "Polished dock bottom margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
                 (viewportHeight - dockBounds.bottom).value,
                 1.0f,
             )
@@ -4687,8 +4709,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     fun ruleAndRailShellRailTabs_exposeFullTalkBackLabelsForAbbreviatedTabsAndPreserveBadgeSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val artDecoLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LEFT_RAIL }
-        var viewportWidthDp by mutableStateOf(800)
-        var viewportHeightDp by mutableStateOf(360)
+        var viewportWidthDp by mutableIntStateOf(800)
+        var viewportHeightDp by mutableIntStateOf(360)
         var isCompactHeight by mutableStateOf(true)
         var badges by mutableStateOf<Map<NavDestination, Int>>(emptyMap())
 
@@ -4730,7 +4752,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_inventory_rail).uppercase()),
+                listOf(app.getString(R.string.tab_inventory).uppercase()),
                 inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4740,7 +4762,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val muteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_mute_list_rail).uppercase()),
+                listOf(app.getString(R.string.tab_mute_list).uppercase()),
                 muteNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4750,7 +4772,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val transactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_transactions_rail).uppercase()),
+                listOf(app.getString(R.string.tab_transactions).uppercase()),
                 transactionsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4820,6 +4842,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    @OptIn(ExperimentalTestApi::class)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun overflowingWideRail_attachesFocusRingToOverflowButtonsAndGroupsRailFocus() {
         var focusManager: FocusManager? = null
@@ -4910,5 +4933,31 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             topOverflow.fetchSemanticsNode().layoutInfo.getModifierInfo()
                 .any { it.modifier.toString().contains("LinkpointFocusRingElement") },
         )
+
+        fun activateOverflowUntilHidden(tag: String) {
+            repeat(20) {
+                if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()) {
+                    val control = composeRule.onNodeWithTag(tag)
+                    val _ = control.requestFocus().assertIsFocused()
+                    val _ = control.performKeyInput { pressKey(Key.Enter) }
+                    composeRule.waitForIdle()
+                }
+            }
+            composeRule.onNodeWithTag(tag).assertDoesNotExist()
+        }
+
+        fun scrollRange() = composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
+                hasAnyAncestor(hasTestTag("shell_cyberpunk_rail")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().single().config[SemanticsProperties.VerticalScrollAxisRange]
+
+        // The final focused overflow button disappears inside the current edge threshold;
+        // its accepted keyboard action must still reach the actual scroll edge.
+        activateOverflowUntilHidden("adaptive_rail_overflow_bottom")
+        val bottomRange = scrollRange()
+        assertEquals("Keyboard overflow must finish at the bottom edge", bottomRange.maxValue(), bottomRange.value(), 0.5f)
+        activateOverflowUntilHidden("adaptive_rail_overflow_top")
+        assertEquals("Keyboard overflow must finish at the top edge", 0f, scrollRange().value(), 0.5f)
     }
 }

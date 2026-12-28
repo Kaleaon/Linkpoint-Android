@@ -125,6 +125,8 @@ object MeshUploadEncoder {
     const val MAX_PRIM_FACES: Int = 8
     const val MAX_MODEL_SUBMESHES: Int = 512
     const val MAX_MODEL_TOTAL_VERTICES: Int = 500_000
+    // Bound repeated triangle topology independently of the unique vertex budget.
+    const val MAX_MODEL_TOTAL_INDICES: Int = 6_000_000
     const val PRIM_PHYSICS_SHAPE_PRIM: Int = 1
     const val PRIM_PHYSICS_SHAPE_CONVEX: Int = 2
 
@@ -201,7 +203,15 @@ object MeshUploadEncoder {
     }
 
     /** Decode all four LOD tiers from an encoded `LLMesh` binary package for Local Mesh rendering. */
-    fun decodeAllLods(llMeshBytes: ByteArray): Map<String, LlMesh.Decoded> = MeshUploadRiggingAndLocalCodec.decodeAllLods(llMeshBytes)
+    fun decodeAllLods(
+        llMeshBytes: ByteArray,
+        maxInflatedBytes: Int = LlMesh.DEFAULT_MAX_INFLATED_BYTES,
+        maxTotalDecodedBytes: Long? = null,
+    ): Map<String, LlMesh.Decoded> = MeshUploadRiggingAndLocalCodec.decodeAllLods(
+        llMeshBytes = llMeshBytes,
+        maxInflatedBytes = maxInflatedBytes,
+        maxTotalDecodedBytes = maxTotalDecodedBytes,
+    )
 
     /** Normalize a DCC / Collada / glTF joint name to a canonical Second Life avatar skeleton joint name. */
     fun normalizeAvatarJointName(rawName: String): String = MeshUploadRiggingAndLocalCodec.normalizeAvatarJointName(rawName)
@@ -223,6 +233,7 @@ object MeshUploadEncoder {
             "$label submesh count ${model.submeshes.size} exceeds maximum ($MAX_MODEL_SUBMESHES)"
         }
         var totalVertices = 0
+        var totalIndices = 0
         val vertsByMaterial = LinkedHashMap<String, Int>()
         val firstNameByMaterial = HashMap<String, String>()
         for (sm in model.submeshes) {
@@ -235,6 +246,10 @@ object MeshUploadEncoder {
             }
             totalVertices += vertCount
             require(sm.indices.size >= 3) { "Submesh '${sm.name}' has no triangles" }
+            require(sm.indices.size <= MAX_MODEL_TOTAL_INDICES - totalIndices) {
+                "$label total index count exceeds maximum ($MAX_MODEL_TOTAL_INDICES)"
+            }
+            totalIndices += sm.indices.size
             val matKey = normalizeMaterialKey(sm.materialKey)
             val _ = firstNameByMaterial.putIfAbsent(matKey, sm.name)
             vertsByMaterial[matKey] = (vertsByMaterial[matKey] ?: 0) + vertCount
@@ -1352,12 +1367,16 @@ object MeshUploadEncoder {
             val primSkin = prim.skin
             if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
                 val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
-                parsedSkin = LlMesh.MeshSkin(
-                    jointNames = mappedNames,
-                    bindShape = primSkin.bindShapeMatrix,
-                    inverseBind = primSkin.inverseBindMatrices,
-                    altInverseBind = null,
-                    pelvisOffset = null,
+                parsedSkin = transformSkinToZUp(
+                    LlMesh.MeshSkin(
+                        jointNames = mappedNames,
+                        bindShape = primSkin.bindShapeMatrix,
+                        inverseBind = primSkin.inverseBindMatrices,
+                        altInverseBind = null,
+                        pelvisOffset = null,
+                    ),
+                    sourceUpAxis = upAxis,
+                    unitScale = unitScale,
                 )
             }
             val matInfo = materialTable.resolveMaterial(prim.materialSymbol)
@@ -1406,6 +1425,51 @@ object MeshUploadEncoder {
                 }
                 sm.copy(positions = positions, normals = normals)
             },
+            skin = model.skin?.let { transformSkinToZUp(it, axis) },
+        )
+    }
+
+    /**
+     * Match the basis/unit transform applied to the vertices: every column-major skin matrix
+     * becomes C * M * C^-1, so inverse-bind * bind-shape * converted position equals the
+     * original bind-space result expressed in the viewer's Z-up meter coordinates.
+     */
+    private fun transformSkinToZUp(
+        skin: LlMesh.MeshSkin,
+        sourceUpAxis: String,
+        unitScale: Float = 1f,
+    ): LlMesh.MeshSkin {
+        val axis = sourceUpAxis.trim().uppercase()
+        if (axis != "X_UP" && axis != "Y_UP" && unitScale == 1f) return skin
+        require(unitScale.isFinite() && unitScale > 0f && (1f / unitScale).isFinite()) {
+            "Invalid rigged mesh unit scale"
+        }
+        val basis = identityMat4()
+        val transformed = transformVec3ToZUp(
+            floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f),
+            upAxis = axis,
+            scale = unitScale,
+        )
+        for (col in 0..2) {
+            for (row in 0..2) {
+                basis[col * 4 + row] = transformed[col * 3 + row]
+            }
+        }
+        val inverse = identityMat4()
+        for (col in 0..2) {
+            for (row in 0..2) {
+                inverse[col * 4 + row] = (basis[row * 4 + col] / unitScale) / unitScale
+            }
+        }
+        fun normalize(matrix: FloatArray): FloatArray = multiplyMat4(multiplyMat4(basis, matrix), inverse).also { converted ->
+            require(converted.all { it.isFinite() }) { "Rigged mesh bind matrix exceeds supported coordinate range" }
+        }
+        return LlMesh.MeshSkin(
+            jointNames = skin.jointNames,
+            bindShape = normalize(skin.bindShape),
+            inverseBind = skin.inverseBind.map(::normalize),
+            altInverseBind = skin.altInverseBind?.map(::normalize),
+            pelvisOffset = skin.pelvisOffset?.times(unitScale),
         )
     }
 
@@ -1634,6 +1698,26 @@ object MeshUploadEncoder {
         val submeshes = ArrayList<SubmeshInput>()
         var resolvedSkin: LlMesh.MeshSkin? = null
 
+        fun validateAccessorSpan(
+            view: JsonObject,
+            bin: ByteArray,
+            viewOffset: Int,
+            accOffset: Int,
+            count: Int,
+            stride: Int,
+            elementBytes: Int,
+        ) {
+            val viewLength = view["byteLength"]?.jsonPrimitive?.intOrNull ?: (bin.size - viewOffset)
+            require(viewOffset >= 0 && accOffset >= 0 && viewLength >= 0 && stride >= elementBytes) {
+                "glTF accessor has invalid offsets, view length or stride"
+            }
+            val viewEnd = viewOffset.toLong() + viewLength
+            val accessorEnd = accOffset.toLong() + (count - 1L) * stride + elementBytes
+            require(viewEnd <= bin.size && accessorEnd <= viewLength) {
+                "glTF accessor span exceeds its buffer view"
+            }
+        }
+
         fun readFloats(accessorIdx: Int, components: Int): FloatArray? {
             val acc = accessors.getOrNull(accessorIdx)?.jsonObject ?: return null
             val bvIdx = acc["bufferView"]?.jsonPrimitive?.intOrNull ?: return null
@@ -1644,6 +1728,8 @@ object MeshUploadEncoder {
             val accOffset = acc["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
             val byteStride = bv["byteStride"]?.jsonPrimitive?.intOrNull ?: (components * 4)
             val count = acc["count"]?.jsonPrimitive?.int ?: return null
+            require(count in 1..MAX_SUBMESH_VERTICES) { "glTF vertex accessor count $count exceeds maximum ($MAX_SUBMESH_VERTICES)" }
+            validateAccessorSpan(bv, bin, viewOffset, accOffset, count, byteStride, components * 4)
             val out = FloatArray(count * components)
             val bBuf = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
             for (i in 0 until count) {
@@ -1666,6 +1752,14 @@ object MeshUploadEncoder {
             val accOffset = acc["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
             val count = acc["count"]?.jsonPrimitive?.int ?: return null
             val compType = acc["componentType"]?.jsonPrimitive?.int ?: return null
+            val elementBytes = when (compType) {
+                5121 -> 1
+                5123 -> 2
+                5125 -> 4
+                else -> throw IllegalArgumentException("glTF index accessor has unsupported component type $compType")
+            }
+            require(count in 1..MAX_MODEL_TOTAL_INDICES) { "glTF index accessor count $count exceeds maximum ($MAX_MODEL_TOTAL_INDICES)" }
+            validateAccessorSpan(bv, bin, viewOffset, accOffset, count, elementBytes, elementBytes)
             val out = IntArray(count)
             val bBuf = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
             for (i in 0 until count) {
@@ -1690,26 +1784,55 @@ object MeshUploadEncoder {
 
         fun readWeights4(accessorIdx: Int): FloatArray? = MeshUploadRiggingAndLocalCodec.readGltfWeights4(accessorIdx, accessors, bufferViews, buffers)
 
-        fun parseGltfSkin(skinIdx: Int): LlMesh.MeshSkin? = MeshUploadRiggingAndLocalCodec.parseGltfSkin(skinIdx, skins, nodes, ::readFloats)
+        fun parseGltfSkin(skinIdx: Int): LlMesh.MeshSkin? {
+            val rawSkin = MeshUploadRiggingAndLocalCodec.parseGltfSkin(skinIdx, skins, nodes, ::readFloats) ?: return null
+            return if (convertYUpToZUp) transformSkinToZUp(rawSkin, "Y_UP") else rawSkin
+        }
 
         // Pre-decode all meshes so multiple node instances can share decoded accessor arrays.
-        val parsedMeshes = ArrayList<List<RawGltfPrimitive>>(meshes.size)
+        val rawBudget = ColladaDomParser.SceneGraphBudget()
+        val parsedMeshes = ArrayList<List<RawGltfPrimitive>>(minOf(meshes.size, MAX_MODEL_SUBMESHES))
         for ((mIdx, mElem) in meshes.withIndex()) {
             val mObj = mElem.jsonObject
             val mName = mObj["name"]?.jsonPrimitive?.content ?: "Mesh #$mIdx"
             val primitives = mObj["primitives"]?.jsonArray.orEmpty()
-            val meshPrims = ArrayList<RawGltfPrimitive>(primitives.size)
+            val meshPrims = ArrayList<RawGltfPrimitive>(minOf(primitives.size, MAX_MODEL_SUBMESHES))
             for ((pIdx, pElem) in primitives.withIndex()) {
                 val pObj = pElem.jsonObject
                 val attrs = pObj["attributes"]?.jsonObject ?: continue
                 val posIdx = attrs["POSITION"]?.jsonPrimitive?.intOrNull ?: continue
+                val posAccessor = accessors.getOrNull(posIdx)?.jsonObject ?: continue
+                val declaredVertices = posAccessor["count"]?.jsonPrimitive?.int ?: continue
+                require(declaredVertices in 1..MAX_SUBMESH_VERTICES) {
+                    "glTF vertex accessor count $declaredVertices exceeds maximum ($MAX_SUBMESH_VERTICES)"
+                }
+                rawBudget.recordPrimitiveEmission(declaredVertices, "glTF source")
+                val idxAccessorIndex = pObj["indices"]?.jsonPrimitive?.intOrNull
+                val declaredIndices = if (idxAccessorIndex != null) {
+                    requireNotNull(accessors.getOrNull(idxAccessorIndex)?.jsonObject?.get("count")?.jsonPrimitive?.intOrNull) {
+                        "glTF index accessor has no valid count"
+                    }
+                } else {
+                    declaredVertices
+                }
+                require(declaredIndices > 0) { "glTF index accessor has no indices" }
+                rawBudget.recordIndices(declaredIndices, "glTF source")
                 val positions = readFloats(posIdx, 3) ?: continue
                 val vertCount = positions.size / 3
-                val indices = pObj["indices"]?.jsonPrimitive?.intOrNull?.let(::readIndices)
-                    ?: IntArray(vertCount) { it }
-                val normals = attrs["NORMAL"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 3) }
-                val uvs = attrs["TEXCOORD_0"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 2) }
-                    ?: FloatArray(vertCount * 2)
+                val indices = if (idxAccessorIndex != null) {
+                    requireNotNull(readIndices(idxAccessorIndex)) { "glTF index accessor has no valid buffer view" }
+                } else {
+                    IntArray(vertCount) { it }
+                }
+                require(indices.all { it in 0 until vertCount }) { "glTF index accessor references a vertex outside its primitive" }
+                fun readMatchingAttribute(semantic: String, components: Int): FloatArray? {
+                    val attributeIndex = attrs[semantic]?.jsonPrimitive?.intOrNull ?: return null
+                    val attributeCount = accessors.getOrNull(attributeIndex)?.jsonObject?.get("count")?.jsonPrimitive?.intOrNull
+                    require(attributeCount == declaredVertices) { "glTF $semantic accessor count does not match POSITION" }
+                    return readFloats(attributeIndex, components)
+                }
+                val normals = readMatchingAttribute("NORMAL", 3)
+                val uvs = readMatchingAttribute("TEXCOORD_0", 2) ?: FloatArray(vertCount * 2)
                 val joints0 = attrs["JOINTS_0"]?.jsonPrimitive?.intOrNull?.let(::readJoints4)
                 val weights0 = attrs["WEIGHTS_0"]?.jsonPrimitive?.intOrNull?.let(::readWeights4)
                 val matBinding = pObj["material"]?.jsonPrimitive?.intOrNull?.let { parsedMaterials.getOrNull(it) }
@@ -1741,7 +1864,7 @@ object MeshUploadEncoder {
             val isIdentity = isIdentityMat4(effectiveMat)
             val negDet = !isIdentity && mat4Determinant3x3(effectiveMat) < 0f
             for (prim in rawPrims) {
-                budget.recordPrimitiveEmission(prim.positions.size / 3, "glTF")
+                budget.recordPrimitiveEmission(prim.positions.size / 3, "glTF", prim.indices.size)
                 val worldPositions = if (isIdentity) {
                     prim.positions.copyOf()
                 } else {

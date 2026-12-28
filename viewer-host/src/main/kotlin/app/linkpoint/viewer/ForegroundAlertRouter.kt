@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.ReconnectRestoreWatermark
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -87,6 +88,11 @@ class ForegroundAlertRouter(
 
         override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
     },
+    private val reconnectRestoreWatermark: StateFlow<ReconnectRestoreWatermark> =
+        MutableStateFlow(ReconnectRestoreWatermark.EMPTY),
+    private val moneyChangeSoundThresholdProvider: () -> Int = {
+        app.linkpoint.viewer.audio.AudioSettings.DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD
+    },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -132,7 +138,8 @@ class ForegroundAlertRouter(
             return
         }
         val channel = classification.backgroundChannel.takeIf {
-            classification.soundEffect != UiSoundEffect.PAYMENT
+            classification.soundEffect != UiSoundEffect.MONEY_INCREASE &&
+                classification.soundEffect != UiSoundEffect.MONEY_DECREASE
         }
         if (companionAccountScope != null) {
             playCompanionSound(
@@ -169,6 +176,10 @@ class ForegroundAlertRouter(
                 if (entries.isEmpty()) {
                     lastSoundedChatId = Long.MIN_VALUE
                     return@collect
+                }
+                val restoredMaxChatId = reconnectRestoreWatermark.value.maxChatId
+                if (restoredMaxChatId >= 0L && restoredMaxChatId > lastSoundedChatId) {
+                    lastSoundedChatId = restoredMaxChatId
                 }
                 lastSoundedChatId = entries.forEachNewLiveChatEntry(lastSoundedChatId) { entry ->
                     val classification = AlertEventClassifier.classifyChat(
@@ -208,9 +219,13 @@ class ForegroundAlertRouter(
                     lastSoundedGroupIds.clear()
                     return@collect
                 }
+                val restoredMaxIds = reconnectRestoreWatermark.value.maxGroupChatIds
                 val _ = lastSoundedGroupIds.keys.retainAll(byGroup.keys)
                 for ((gid, list) in byGroup) {
-                    val lastId = lastSoundedGroupIds[gid] ?: Long.MIN_VALUE
+                    val lastId = maxOf(
+                        lastSoundedGroupIds[gid] ?: Long.MIN_VALUE,
+                        restoredMaxIds[gid] ?: Long.MIN_VALUE,
+                    )
                     val updatedId = list.forEachNewLiveGroupChatEntry(lastId) { entry ->
                         if (!isGroupMuted(gid)) {
                             val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider())
@@ -249,13 +264,17 @@ class ForegroundAlertRouter(
                     lastSoundedConferenceIds.clear()
                     return@collect
                 }
+                val restoredMaxIds = reconnectRestoreWatermark.value.maxConferenceChatIds
                 val _ = lastSoundedConferenceIds.keys.retainAll(byConference.keys)
                 for ((sid, list) in byConference) {
                     if (list.isEmpty()) {
                         val _ = lastSoundedConferenceIds.remove(sid)
                         continue
                     }
-                    val lastId = lastSoundedConferenceIds[sid] ?: Long.MIN_VALUE
+                    val lastId = maxOf(
+                        lastSoundedConferenceIds[sid] ?: Long.MIN_VALUE,
+                        restoredMaxIds[sid] ?: Long.MIN_VALUE,
+                    )
                     val updatedId = list.forEachNewConferenceChatEntry(lastId) { entry ->
                         val classification = AlertEventClassifier.classifyConferenceChat(entry, keywordMatcher = keywordMatcherProvider())
                         dispatch(
@@ -413,7 +432,12 @@ class ForegroundAlertRouter(
                         PaymentStatus.SENT, PaymentStatus.FAILED -> false
                     }
                     if (isNew) {
-                        dispatch(AlertEventClassifier.classifyPaymentNotice(notice))
+                        dispatch(
+                            AlertEventClassifier.classifyPaymentNotice(
+                                notice = notice,
+                                moneyChangeThreshold = moneyChangeSoundThresholdProvider(),
+                            ),
+                        )
                     }
                 }
             }
@@ -435,6 +459,10 @@ class ForegroundAlertRouter(
                 if (notices.isEmpty()) {
                     seenNoticeIds.clear()
                     return@collect
+                }
+                val restoredNoticeIds = reconnectRestoreWatermark.value.restoredNoticeIds
+                if (restoredNoticeIds.isNotEmpty()) {
+                    val _ = seenNoticeIds.addAll(restoredNoticeIds)
                 }
                 for (notice in notices) {
                     if (seenNoticeIds.add(notice.id)) {
@@ -560,7 +588,10 @@ class ForegroundAlertRouter(
         notice: PaymentNotice,
     ) {
         if (notice.status != PaymentStatus.RECEIVED && notice.status != PaymentStatus.CONFIRMED) return
-        val classification = AlertEventClassifier.classifyPaymentNotice(notice) ?: return
+        val classification = AlertEventClassifier.classifyPaymentNotice(
+            notice = notice,
+            moneyChangeThreshold = moneyChangeSoundThresholdProvider(),
+        ) ?: return
         if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
         val senderId = classification.senderId
         if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return

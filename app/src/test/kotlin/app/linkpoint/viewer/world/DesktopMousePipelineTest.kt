@@ -1407,6 +1407,7 @@ class DesktopMousePipelineTest {
                 ActiveWorldTool.OUTFITS,
                 ActiveWorldTool.ANIMATION_EXPLORER,
                 ActiveWorldTool.BUILD_STUDIO,
+                ActiveWorldTool.TERRAIN_SCULPT,
                 ActiveWorldTool.SCRIPT_DEBUG,
             ),
             dockedTools.toSet(),
@@ -1597,6 +1598,38 @@ class DesktopMousePipelineTest {
             ),
         )
         assertTrue("Gamepad strafe stick must update moveStrafe axis", input.axes.value.moveStrafe < -0.5f)
+
+        // Exact-source mismatch (SOURCE_GAMEPAD or combined bitmask) still resolves right-stick & flat deadzones.
+        input.clearHeld()
+        val bipolar = app.linkpoint.viewer.input.StickAxisRange(min = -1f, max = 1f, flat = 0.05f)
+        val highFlat = app.linkpoint.viewer.input.StickAxisRange(min = -1f, max = 1f, flat = 0.25f)
+        assertTrue(
+            input.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_JOYSTICK or InputDevice.SOURCE_GAMEPAD,
+                action = MotionEvent.ACTION_MOVE,
+                deviceId = 12,
+                axisValue = { axis ->
+                    when (axis) {
+                        MotionEvent.AXIS_X -> 0.20f
+                        MotionEvent.AXIS_Z -> 0.90f
+                        else -> 0f
+                    }
+                },
+                motionRangeLookup = { axis, src ->
+                    if (src == InputDevice.SOURCE_JOYSTICK) {
+                        when (axis) {
+                            MotionEvent.AXIS_X, MotionEvent.AXIS_Y -> highFlat
+                            MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ -> bipolar
+                            else -> null
+                        }
+                    } else {
+                        null
+                    }
+                },
+            ),
+        )
+        assertEquals("Hardware flat zone must suppress drift under combined source bitmask", 0f, input.axes.value.moveStrafe, 1e-4f)
+        assertTrue("Right stick must remain active under combined source bitmask", input.axes.value.lookYaw > 0.5f)
 
         collectJob.cancel()
     }

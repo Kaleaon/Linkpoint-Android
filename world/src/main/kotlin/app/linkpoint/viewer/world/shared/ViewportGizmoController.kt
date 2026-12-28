@@ -210,6 +210,10 @@ class ViewportGizmoController(
         }
     }
 
+    /** True from the configured tool, even before the first camera projection. */
+    val isMeasureMode: Boolean
+        get() = synchronized(lock) { config.kind == ViewportGizmoKind.BUILD_STUDIO && config.mode == GizmoMode.MEASURE }
+
     fun configure(next: ViewportGizmoConfig) {
         synchronized(lock) {
             val kindChanged = config.kind != next.kind
@@ -352,6 +356,72 @@ class ViewportGizmoController(
             callbacks.onTerrainHoverUpdate(terrainHoverPoint, null)
         }
         return hit
+    }
+
+    /**
+     * Non-touch center-reticle trigger for terrain sculpting and elevation sampling.
+     *
+     * Raycasts the viewport center using [raycastTerrainLocked] (matching [reprojectLocked]),
+     * updates [terrainBrushWorldPoint] and hover telemetry, respects [ViewportGizmoConfig.terrainBlocked]
+     * and [terrainStrokeThrottleMs], and invokes [ViewportGizmoCallbacks.onTerrainSampleHeight] in
+     * sample mode or [ViewportGizmoCallbacks.onTerrainSculptStroke] in sculpt mode.
+     *
+     * @param sampleOverride When non-null, explicitly forces sampling (`true`) or sculpting (`false`)
+     *   regardless of [ViewportGizmoConfig.terrainSampleMode] or [ViewportGizmoConfig.terrainCameraMode]
+     *   (used by explicit keypad panel actions). When `null`, follows the active gizmo configuration.
+     */
+    fun triggerTerrainReticleAction(sampleOverride: Boolean? = null): Boolean {
+        var sampledHeight: Float? = null
+        var terrainStroke: Triple<Vec3, Float, Float?>? = null
+        var terrainHoverPoint: Vec3? = null
+        val executed = synchronized(lock) {
+            val cam = lastCamera ?: return@synchronized false
+            if (config.kind != ViewportGizmoKind.TERRAIN_SCULPT) return@synchronized false
+            if (sampleOverride == null && config.terrainCameraMode) return@synchronized false
+            val centerX = cam.viewportOffsetX + cam.activeViewportWidth * 0.5f
+            val centerY = cam.viewportHeight * 0.5f
+            val picked = raycastTerrainLocked(cam, centerX, centerY) ?: return@synchronized false
+            terrainBrushWorldPoint = picked
+            terrainHoverPoint = picked
+            val useSample = sampleOverride ?: config.terrainSampleMode
+            if (useSample) {
+                sampledHeight = picked.z
+                activeTerrainStroke = false
+                reprojectLocked()
+                return@synchronized true
+            }
+            if (config.terrainBlocked) {
+                activeTerrainStroke = false
+                reprojectLocked()
+                return@synchronized false
+            }
+            val nowMs = clockMs()
+            if (lastTerrainStrokeSendMs != 0L && (nowMs - lastTerrainStrokeSendMs) < terrainStrokeThrottleMs) {
+                activeTerrainStroke = false
+                reprojectLocked()
+                return@synchronized false
+            }
+            lastTerrainStrokeSendMs = nowMs
+            val effectiveSeconds = computeTerrainStrokeSeconds(config.terrainBaseSeconds, null)
+            activeTerrainStroke = false
+            terrainStroke = Triple(picked, effectiveSeconds, null)
+            reprojectLocked()
+            true
+        }
+
+        terrainHoverPoint?.let { callbacks.onTerrainHoverUpdate(it, null) }
+        if (!executed) return false
+        sampledHeight?.let { h ->
+            callbacks.onTerrainSampleHeight(h)
+            callbacks.onHapticEvent(WorldGizmoHaptic.SnapDetent(isZeroCrossing = true))
+            return true
+        }
+        terrainStroke?.let { (pt, secs, press) ->
+            callbacks.onTerrainSculptStroke(pt, secs, press)
+            callbacks.onHapticEvent(WorldGizmoHaptic.AxisSelect)
+            return true
+        }
+        return false
     }
 
     /**
@@ -695,7 +765,7 @@ class ViewportGizmoController(
         measurePinUpdateToSend?.let { (pin, pt) -> callbacks.onMeasurePinDrag(pin, pt, false) }
         poserUpdateToSend?.let { (bone, rot) -> callbacks.onPoserBoneDrag(bone, rot, false) }
         buildUpdatesToSend?.let { updates ->
-            callbacks.onBuildTransformApply(updates, false, beforePositions)
+            if (!isMeasureMode) callbacks.onBuildTransformApply(updates, false, beforePositions)
         }
     }
 
@@ -738,7 +808,7 @@ class ViewportGizmoController(
         }
 
         finalBuildUpdates?.let { updates ->
-            callbacks.onBuildTransformApply(updates, true, beforePositions)
+            if (!isMeasureMode) callbacks.onBuildTransformApply(updates, true, beforePositions)
         }
         finalPoserUpdate?.let { (bone, rot) ->
             callbacks.onPoserBoneDrag(bone, rot, true)

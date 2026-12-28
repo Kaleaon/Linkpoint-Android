@@ -1,22 +1,15 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -47,47 +40,44 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
-
-internal enum class ProfileTab(@param:StringRes val labelRes: Int) {
-    ABOUT(R.string.social_profile_tab_about),
-    GROUPS(R.string.social_profile_tab_groups),
-    PICKS(R.string.social_profile_tab_picks),
-    CLASSIFIEDS(R.string.social_profile_tab_classifieds),
-    NOTES(R.string.social_profile_tab_notes),
-}
 
 /**
  * Full resident profile dialog with desktop viewer (Firestorm / Official Viewer) parity:
@@ -529,6 +519,7 @@ internal fun ProfileExtrasDialog(
             maxWidth = 540.dp,
             maxHeight = 660.dp,
             scrollableBody = false,
+            compactBodyHeaderReserve = 128.dp,
             headerActions = if (isOwnProfile && host.session.canSetDisplayName) {
                 {
                     ThemedButton(
@@ -571,23 +562,30 @@ internal fun ProfileExtrasDialog(
             )
 
             statusText?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (statusIsError) cs.error else cs.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("profile_status_text"),
+                ThemedInlineStatusBanner(
+                    message = msg,
+                    modifier = Modifier.testTag("profile_status_text"),
+                    tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    liveRegionMode = if (statusIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
                 )
             }
 
+            val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             val imeVisible = rememberImeVisible()
             // Scrollable body
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .then(
+                        if (isUnifiedScroll) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState())
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 when (tab) {
@@ -761,7 +759,10 @@ internal fun ProfileExtrasDialog(
                             TeleportMessageMode.OFFER -> R.string.social_profile_error_send_tp_offer
                             TeleportMessageMode.REQUEST -> R.string.social_profile_request_tp_failed
                         }
-                        setStatus(err?.message ?: context.getString(fallbackRes), isError = true)
+                        setStatus(
+                            err?.toUserFacingError(context, fallbackResId = fallbackRes) ?: context.getString(fallbackRes),
+                            isError = true,
+                        )
                     }
                 },
                 onDismiss = { pendingTeleportPrompt = null },
@@ -813,7 +814,7 @@ internal fun ProfileExtrasDialog(
                         setStatus(context.getString(R.string.social_profile_status_deleted_pick))
                     } else {
                         setStatus(
-                            del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_pick),
+                            del.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_delete_pick),
                             isError = true,
                         )
                     }
@@ -846,7 +847,7 @@ internal fun ProfileExtrasDialog(
                         setStatus(context.getString(R.string.social_profile_status_deleted_classified))
                     } else {
                         setStatus(
-                            del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_classified),
+                            del.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_delete_classified),
                             isError = true,
                         )
                     }
@@ -874,6 +875,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
         modifier = Modifier.fillMaxWidth(),
         loadingLabel = loadingLabel,
         loadingLayout = LinkpointLoadingLayout.Block,
+        loadingPlaceholder = LinkpointLoadingPlaceholder.Detail,
         errorMessage = profileLoadFailedMsg,
         onRetry = { profileLoadAttempt++ },
         testTagPrefix = "profile_about",
@@ -932,25 +934,21 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     val safeWebUri = parseSafeHttpUri(rawUrl)
                     if (safeWebUri != null) {
                         ThemedButton(
-                            onClick = {
-                                val _ = runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, safeWebUri)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                }
-                            },
+                            onClick = { val _ = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, safeWebUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(rawUrl, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     } else {
                         Text(stringResource(R.string.social_profile_extras_web, rawUrl), style = MaterialTheme.typography.labelSmall, color = cs.primary)
                     }
+                }
+                if (!isOwnProfile) {
+                    ResidentIdentityLinksAndNotesSection(host = host, residentId = id, residentDisplayName = resolvedTitle, onOpenAltProfile = host::openProfile)
                 }
                 if (isOwnProfile) {
                     ThemedSurface(
@@ -997,7 +995,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("profile_portraits_quick_pick_btn"),
                                 ) {
-                                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.social_profile_portrait_pick_from_inventory))
                                 }
@@ -1185,69 +1183,73 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     onCheckedChange = { editAllowPublish = it },
                     modifier = Modifier.testTag("profile_allow_publish_switch"),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = {
-                            val parsedSlImg = parseOptionalUuid(editImageId).getOrElse {
-                                showAdvancedUuidFields = true
-                                slImageUuidError = context.getString(R.string.social_profile_err_sl_portrait_uuid)
-                                return@ThemedButton
-                            }
-                            val parsedFlImg = parseOptionalUuid(editFlImageId).getOrElse {
-                                showAdvancedUuidFields = true
-                                flImageUuidError = context.getString(R.string.social_profile_err_fl_photo_uuid)
-                                return@ThemedButton
-                            }
-                            slImageUuidError = null
-                            flImageUuidError = null
-                            val result = runCatching {
-                                host.session.updateOwnProfile(
-                                    about = editAbout,
-                                    profileUrl = editUrl,
-                                    imageId = parsedSlImg,
-                                    flAbout = editFlAbout,
-                                    flImageId = parsedFlImg,
-                                    allowPublish = editAllowPublish,
-                                    maturePublish = editMaturePublish,
-                                )
-                            }
-                            if (result.isSuccess) {
-                                val updatedFlags = ((p?.flags ?: 0L) and (ProfileFlagBits.ALLOW_PUBLISH or ProfileFlagBits.MATURE_PUBLISH).inv()) or
-                                    (if (editAllowPublish) ProfileFlagBits.ALLOW_PUBLISH else 0L) or
-                                    (if (editMaturePublish) ProfileFlagBits.MATURE_PUBLISH else 0L)
-                                val updatedProfile = (p ?: AvatarProfile(id, "", "", null, "", 0L)).copy(
-                                    about = editAbout,
-                                    flAbout = editFlAbout,
-                                    profileUrl = editUrl,
-                                    imageId = parsedSlImg,
-                                    flImageId = parsedFlImg,
-                                    flags = updatedFlags,
-                                )
-                                profile = updatedProfile
-                                profileState = AsyncLoadState.Loaded(updatedProfile)
+                val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                AdaptiveCardActionBar(
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = spacing,
+                    verticalSpacing = spacing,
+                    actions = listOf(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.social_profile_extras_save_profile),
+                            onClick = {
+                                val parsedSlImg = parseOptionalUuid(editImageId).getOrElse {
+                                    showAdvancedUuidFields = true
+                                    slImageUuidError = context.getString(R.string.social_profile_err_sl_portrait_uuid)
+                                    return@AdaptiveCardButtonAction
+                                }
+                                val parsedFlImg = parseOptionalUuid(editFlImageId).getOrElse {
+                                    showAdvancedUuidFields = true
+                                    flImageUuidError = context.getString(R.string.social_profile_err_fl_photo_uuid)
+                                    return@AdaptiveCardButtonAction
+                                }
+                                slImageUuidError = null
+                                flImageUuidError = null
+                                val result = runCatching {
+                                    host.session.updateOwnProfile(
+                                        about = editAbout,
+                                        profileUrl = editUrl,
+                                        imageId = parsedSlImg,
+                                        flAbout = editFlAbout,
+                                        flImageId = parsedFlImg,
+                                        allowPublish = editAllowPublish,
+                                        maturePublish = editMaturePublish,
+                                    )
+                                }
+                                if (result.isSuccess) {
+                                    val updatedFlags = ((p?.flags ?: 0L) and (ProfileFlagBits.ALLOW_PUBLISH or ProfileFlagBits.MATURE_PUBLISH).inv()) or
+                                        (if (editAllowPublish) ProfileFlagBits.ALLOW_PUBLISH else 0L) or
+                                        (if (editMaturePublish) ProfileFlagBits.MATURE_PUBLISH else 0L)
+                                    val updatedProfile = (p ?: AvatarProfile(id, "", "", null, "", 0L)).copy(
+                                        about = editAbout,
+                                        flAbout = editFlAbout,
+                                        profileUrl = editUrl,
+                                        imageId = parsedSlImg,
+                                        flImageId = parsedFlImg,
+                                        flags = updatedFlags,
+                                    )
+                                    profile = updatedProfile
+                                    profileState = AsyncLoadState.Loaded(updatedProfile)
+                                    editingBio = false
+                                    setStatus(context.getString(R.string.social_profile_status_saved))
+                                } else {
+                                    setStatus(
+                                        result.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_save_profile),
+                                        isError = true,
+                                    )
+                                }
+                            },
+                            testTag = "profile_save_own_btn",
+                        ),
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.social_info_cancel),
+                            onClick = {
                                 editingBio = false
-                                setStatus(context.getString(R.string.social_profile_status_saved))
-                            } else {
-                                setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_profile), isError = true)
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("profile_save_own_btn"),
-                    ) { Text(stringResource(R.string.social_profile_extras_save_profile)) }
-                    ThemedButton(
-                        onClick = {
-                            editingBio = false
-                            statusText = null
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) { Text(stringResource(R.string.social_info_cancel)) }
-                }
+                                statusText = null
+                            },
+                            variant = ThemedButtonVariant.TEXT,
+                        ),
+                    ),
+                )
             }
         }
     }
@@ -1294,17 +1296,19 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
         }
     }
     when {
-        profileState is AsyncLoadState.Loading && publicGroups.isEmpty() -> LinkpointLoadingState(
+        profileState is AsyncLoadState.Loading && publicGroups.isEmpty() -> SkeletonCardList(
             modifier = Modifier.fillMaxWidth(),
-            layout = LinkpointLoadingLayout.Block,
-            label = loadingLabel,
+            contentDescription = loadingLabel,
         )
 
-        publicGroups.isEmpty() -> Text(
-            text = stringResource(R.string.social_profile_groups_empty),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("profile_groups_empty"),
+        publicGroups.isEmpty() -> LinkpointStateBlock(
+            kind = StateBlockKind.EMPTY,
+            surface = StateBlockSurface.INLINE,
+            icon = LinkpointIcons.Avatar.NearbyGroup,
+            title = stringResource(R.string.social_profile_groups_empty_title),
+            message = stringResource(R.string.social_profile_groups_empty),
+            scrollable = false,
+            modifier = Modifier.fillMaxWidth().testTag("profile_groups_empty"),
         )
 
         else -> {
@@ -1401,7 +1405,7 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                 .testTag("profile_add_pick_toggle"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.AddLocationAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.World.AddLocation, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(
                 stringResource(
@@ -1455,79 +1459,79 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                     modifier = Modifier.testTag("profile_pick_relocate_switch"),
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        val targetPickId = editingPickId ?: UUID.randomUUID()
-                        val existing = selectedPick?.takeIf { it.pickId == targetPickId }
-                        val preservedPos = if (isEditingPick && !pickUseCurrentLoc && existing != null) {
-                            Triple(existing.posGlobalX, existing.posGlobalY, existing.posGlobalZ)
-                        } else {
-                            null
-                        }
-                        val result = runCatching {
-                            host.session.savePick(
-                                name = pickTitleInput,
-                                description = pickDescInput,
-                                pickId = targetPickId,
-                                posGlobal = preservedPos,
-                                parcelId = if (preservedPos != null) existing?.parcelId else null,
-                                snapshotId = existing?.snapshotId?.takeUnless { it == Messages.NULL_UUID },
-                            )
-                        }
-                        if (result.isSuccess) {
-                            val savedId = result.getOrThrow()
-                            val title = pickTitleInput.trim().ifBlank {
-                                context.getString(R.string.social_profile_pick_default_name)
-                            }
-                            picks = if (picks.any { it.pickId == savedId }) {
-                                picks.map { if (it.pickId == savedId) AvatarPickSummary(savedId, title) else it }
-                            } else {
-                                picks + AvatarPickSummary(savedId, title)
-                            }
-                            picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
-                            if (existing != null) {
-                                selectedPick = existing.copy(
-                                    name = title,
-                                    description = pickDescInput.trim(),
-                                )
-                            }
-                            editingPickId = null
-                            pickTitleInput = ""
-                            pickDescInput = ""
-                            showPickForm = false
-                            setStatus(context.getString(if (isEditingPick) R.string.social_profile_status_updated_pick else R.string.social_profile_status_saved_pick))
-                        } else {
-                            setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_pick), isError = true)
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("profile_save_pick_btn"),
-                ) {
-                    Text(
-                        stringResource(
+            val pickFormSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = pickFormSpacing,
+                verticalSpacing = pickFormSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(
                             if (isEditingPick) {
                                 R.string.social_profile_update_pick
                             } else {
                                 R.string.social_profile_save_pick
                             },
                         ),
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        showPickForm = false
-                        editingPickId = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    variant = ThemedButtonVariant.TEXT,
-                ) { Text(stringResource(R.string.social_info_cancel)) }
-            }
+                        onClick = {
+                            val targetPickId = editingPickId ?: UUID.randomUUID()
+                            val existing = selectedPick?.takeIf { it.pickId == targetPickId }
+                            val preservedPos = if (isEditingPick && !pickUseCurrentLoc && existing != null) {
+                                Triple(existing.posGlobalX, existing.posGlobalY, existing.posGlobalZ)
+                            } else {
+                                null
+                            }
+                            val result = runCatching {
+                                host.session.savePick(
+                                    name = pickTitleInput,
+                                    description = pickDescInput,
+                                    pickId = targetPickId,
+                                    posGlobal = preservedPos,
+                                    parcelId = if (preservedPos != null) existing?.parcelId else null,
+                                    snapshotId = existing?.snapshotId?.takeUnless { it == Messages.NULL_UUID },
+                                )
+                            }
+                            if (result.isSuccess) {
+                                val savedId = result.getOrThrow()
+                                val title = pickTitleInput.trim().ifBlank {
+                                    context.getString(R.string.social_profile_pick_default_name)
+                                }
+                                picks = if (picks.any { it.pickId == savedId }) {
+                                    picks.map { if (it.pickId == savedId) AvatarPickSummary(savedId, title) else it }
+                                } else {
+                                    picks + AvatarPickSummary(savedId, title)
+                                }
+                                picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
+                                if (existing != null) {
+                                    selectedPick = existing.copy(
+                                        name = title,
+                                        description = pickDescInput.trim(),
+                                    )
+                                }
+                                editingPickId = null
+                                pickTitleInput = ""
+                                pickDescInput = ""
+                                showPickForm = false
+                                setStatus(context.getString(if (isEditingPick) R.string.social_profile_status_updated_pick else R.string.social_profile_status_saved_pick))
+                            } else {
+                                setStatus(
+                                    result.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_save_pick),
+                                    isError = true,
+                                )
+                            }
+                        },
+                        testTag = "profile_save_pick_btn",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.social_info_cancel),
+                        onClick = {
+                            showPickForm = false
+                            editingPickId = null
+                        },
+                        variant = ThemedButtonVariant.TEXT,
+                    ),
+                ),
+            )
         }
     }
 
@@ -1715,7 +1719,7 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                 horizontalSpacing = 6.dp,
             ) {
                 for (cat in ClassifiedCategory.entries) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(cat.labelRes),
                         selected = adCategory == cat,
                         role = Role.RadioButton,
@@ -1749,93 +1753,93 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                     modifier = Modifier.testTag("profile_classified_relocate_switch"),
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        val parsedFee = adFeeInput.toIntOrNull()
-                        if (parsedFee == null || parsedFee < 0) {
-                            adFeeError = context.getString(R.string.social_profile_classified_err_invalid_fee)
-                            return@ThemedButton
-                        }
-                        adFeeError = null
-                        val targetAdId = editingAdId ?: UUID.randomUUID()
-                        val existing = selectedClassified?.takeIf { it.classifiedId == targetAdId }
-                        val preservedPos = if (isEditingAd && !adUseCurrentLoc && existing != null) {
-                            Triple(existing.posGlobalX, existing.posGlobalY, existing.posGlobalZ)
-                        } else {
-                            null
-                        }
-                        val flags = (if (adMature) ProfileFlagBits.CLASSIFIED_MATURE else 0) or
-                            (if (adAutoRenew) ProfileFlagBits.CLASSIFIED_AUTO_RENEW else 0)
-                        val result = runCatching {
-                            host.session.saveClassified(
-                                name = adTitleInput,
-                                description = adDescInput,
-                                classifiedId = targetAdId,
-                                priceForListing = parsedFee,
-                                category = adCategory.id.toLong(),
-                                classifiedFlags = flags,
-                                posGlobal = preservedPos,
-                                parcelId = if (preservedPos != null) existing?.parcelId else null,
-                                snapshotId = existing?.snapshotId?.takeUnless { it == Messages.NULL_UUID },
-                            )
-                        }
-                        if (result.isSuccess) {
-                            val cid = result.getOrThrow()
-                            val title = adTitleInput.trim().ifBlank {
-                                context.getString(R.string.social_profile_classified_ad_default_title)
-                            }
-                            classifieds = if (classifieds.any { it.classifiedId == cid }) {
-                                classifieds.map { if (it.classifiedId == cid) AvatarClassifiedSummary(cid, title) else it }
-                            } else {
-                                classifieds + AvatarClassifiedSummary(cid, title)
-                            }
-                            classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
-                            if (existing != null) {
-                                selectedClassified = existing.copy(
-                                    name = title,
-                                    description = adDescInput.trim(),
-                                    priceForListing = parsedFee,
-                                    category = adCategory.id,
-                                    flags = flags,
-                                )
-                            }
-                            editingAdId = null
-                            adTitleInput = ""
-                            adDescInput = ""
-                            showAdForm = false
-                            setStatus(context.getString(if (isEditingAd) R.string.social_profile_status_updated_classified else R.string.social_profile_status_published_classified))
-                        } else {
-                            setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_publish_classified), isError = true)
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("profile_save_classified_btn"),
-                ) {
-                    Text(
-                        stringResource(
+            val adFormSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = adFormSpacing,
+                verticalSpacing = adFormSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(
                             if (isEditingAd) {
                                 R.string.social_profile_update_classified
                             } else {
                                 R.string.social_profile_publish_classified
                             },
                         ),
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        showAdForm = false
-                        editingAdId = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    variant = ThemedButtonVariant.TEXT,
-                ) { Text(stringResource(R.string.social_info_cancel)) }
-            }
+                        onClick = {
+                            val parsedFee = adFeeInput.toIntOrNull()
+                            if (parsedFee == null || parsedFee < 0) {
+                                adFeeError = context.getString(R.string.social_profile_classified_err_invalid_fee)
+                                return@AdaptiveCardButtonAction
+                            }
+                            adFeeError = null
+                            val targetAdId = editingAdId ?: UUID.randomUUID()
+                            val existing = selectedClassified?.takeIf { it.classifiedId == targetAdId }
+                            val preservedPos = if (isEditingAd && !adUseCurrentLoc && existing != null) {
+                                Triple(existing.posGlobalX, existing.posGlobalY, existing.posGlobalZ)
+                            } else {
+                                null
+                            }
+                            val flags = (if (adMature) ProfileFlagBits.CLASSIFIED_MATURE else 0) or
+                                (if (adAutoRenew) ProfileFlagBits.CLASSIFIED_AUTO_RENEW else 0)
+                            val result = runCatching {
+                                host.session.saveClassified(
+                                    name = adTitleInput,
+                                    description = adDescInput,
+                                    classifiedId = targetAdId,
+                                    priceForListing = parsedFee,
+                                    category = adCategory.id.toLong(),
+                                    classifiedFlags = flags,
+                                    posGlobal = preservedPos,
+                                    parcelId = if (preservedPos != null) existing?.parcelId else null,
+                                    snapshotId = existing?.snapshotId?.takeUnless { it == Messages.NULL_UUID },
+                                )
+                            }
+                            if (result.isSuccess) {
+                                val cid = result.getOrThrow()
+                                val title = adTitleInput.trim().ifBlank {
+                                    context.getString(R.string.social_profile_classified_ad_default_title)
+                                }
+                                classifieds = if (classifieds.any { it.classifiedId == cid }) {
+                                    classifieds.map { if (it.classifiedId == cid) AvatarClassifiedSummary(cid, title) else it }
+                                } else {
+                                    classifieds + AvatarClassifiedSummary(cid, title)
+                                }
+                                classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
+                                if (existing != null) {
+                                    selectedClassified = existing.copy(
+                                        name = title,
+                                        description = adDescInput.trim(),
+                                        priceForListing = parsedFee,
+                                        category = adCategory.id,
+                                        flags = flags,
+                                    )
+                                }
+                                editingAdId = null
+                                adTitleInput = ""
+                                adDescInput = ""
+                                showAdForm = false
+                                setStatus(context.getString(if (isEditingAd) R.string.social_profile_status_updated_classified else R.string.social_profile_status_published_classified))
+                            } else {
+                                setStatus(
+                                    result.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_publish_classified),
+                                    isError = true,
+                                )
+                            }
+                        },
+                        testTag = "profile_save_classified_btn",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.social_info_cancel),
+                        onClick = {
+                            showAdForm = false
+                            editingAdId = null
+                        },
+                        variant = ThemedButtonVariant.TEXT,
+                    ),
+                ),
+            )
         }
     }
 
@@ -1965,77 +1969,6 @@ private data class ProfileLocationDetail(
 )
 
 @Composable
-private fun <T> ProfileSelectableEntryList(
-    state: AsyncLoadState<List<T>>,
-    loadingLabel: String,
-    emptyMessage: String,
-    errorMessage: String,
-    testTagPrefix: String,
-    isOwnProfile: Boolean,
-    deleteContentDescription: String,
-    isSelected: (T) -> Boolean,
-    itemLabel: (T) -> String,
-    itemTestTag: (T) -> String,
-    deleteTestTag: (T) -> String,
-    onRetry: () -> Unit,
-    onSelect: (T) -> Unit,
-    onDelete: (T) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    LinkpointAsyncStateContainer(
-        state = state,
-        modifier = Modifier.fillMaxWidth(),
-        loadingLabel = loadingLabel,
-        loadingLayout = LinkpointLoadingLayout.Block,
-        emptyMessage = emptyMessage,
-        errorMessage = errorMessage,
-        onRetry = onRetry,
-        testTagPrefix = testTagPrefix,
-    ) { loadedItems ->
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            for (item in loadedItems) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = if (isSelected(item)) {
-                        cs.subtleContainerTint(ContainerTone.PRIMARY)
-                    } else {
-                        cs.surfaceContainerLow
-                    },
-                    borderColor = cs.outlineVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(role = Role.Button) { onSelect(item) }
-                        .testTag(itemTestTag(item)),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            itemLabel(item),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (isOwnProfile) {
-                            ThemedIconButton(
-                                onClick = { onDelete(item) },
-                                modifier = Modifier.testTag(deleteTestTag(item)),
-                            ) {
-                                Icon(LinkpointIcons.Action.Trash, contentDescription = deleteContentDescription)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ProfileLocationDetailPanel(
     host: ViewerHost,
     isLoading: Boolean,
@@ -2053,9 +1986,9 @@ private fun ProfileLocationDetailPanel(
 ) {
     val cs = MaterialTheme.colorScheme
     if (isLoading) {
-        LinkpointLoadingState(
-            layout = LinkpointLoadingLayout.Inline,
-            label = loadingLabel,
+        SkeletonDetail(
+            modifier = Modifier.fillMaxWidth(),
+            contentDescription = loadingLabel,
         )
     }
     detail?.let { d ->
@@ -2095,38 +2028,37 @@ private fun ProfileLocationDetailPanel(
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            if (isOwnProfile) {
-                ThemedButton(
-                    onClick = onEdit,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(editTestTag),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(stringResource(R.string.social_info_edit))
+        val editLabel = stringResource(R.string.social_info_edit)
+        val detailSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        AdaptiveCardActionBar(
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = detailSpacing,
+            verticalSpacing = detailSpacing,
+            actions = buildList {
+                if (isOwnProfile) {
+                    add(
+                        AdaptiveCardButtonAction(
+                            label = editLabel,
+                            onClick = onEdit,
+                            icon = LinkpointIcons.Action.Edit,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            testTag = editTestTag,
+                        ),
+                    )
                 }
-            }
-            if (d.simName.isNotBlank()) {
-                val (lx, ly, lz) = globalToLocalCoords(d.posGlobalX, d.posGlobalY, d.posGlobalZ)
-                ThemedButton(
-                    onClick = { onTeleport(d.simName, lx, ly, lz) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(teleportTestTag),
-                ) {
-                    Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(teleportLabel)
+                if (d.simName.isNotBlank()) {
+                    val (lx, ly, lz) = globalToLocalCoords(d.posGlobalX, d.posGlobalY, d.posGlobalZ)
+                    add(
+                        AdaptiveCardButtonAction(
+                            label = teleportLabel,
+                            onClick = { onTeleport(d.simName, lx, ly, lz) },
+                            icon = LinkpointIcons.World.TravelExplore,
+                            testTag = teleportTestTag,
+                        ),
+                    )
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -2142,6 +2074,7 @@ private fun ProfileExtrasDialogState.NotesTabContent(
         modifier = Modifier.fillMaxWidth(),
         loadingLabel = stringResource(R.string.social_profile_extras_loading_notes),
         loadingLayout = LinkpointLoadingLayout.Block,
+        loadingPlaceholder = LinkpointLoadingPlaceholder.Detail,
         errorMessage = notesLoadFailedMsg,
         onRetry = { notesLoadAttempt++ },
         testTagPrefix = "profile_notes",
@@ -2180,7 +2113,10 @@ private fun ProfileExtrasDialogState.NotesTabContent(
                         notesState = AsyncLoadState.Loaded(notes)
                         setStatus(context.getString(R.string.social_profile_status_saved_notes))
                     } else {
-                        setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_notes), isError = true)
+                        setStatus(
+                            result.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_save_notes),
+                            isError = true,
+                        )
                     }
                 },
                 modifier = Modifier
@@ -2219,7 +2155,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_im_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_action_im))
                 }
@@ -2230,7 +2166,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_pay_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.World.PayLinden, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(stringResource(R.string.social_people_pay_l))
                 }
             }
@@ -2348,8 +2284,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                         )
                     } else {
                         setStatus(
-                            res.exceptionOrNull()?.message
-                                ?: context.getString(R.string.social_profile_error_update_block_status),
+                            res.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_update_block_status),
                             isError = true,
                         )
                     }
@@ -2575,37 +2510,4 @@ private fun ProfileAboutHeader(
             }
         }
     }
-}
-
-@Composable
-private fun ProfileExtrasTabBar(
-    selectedTab: ProfileTab,
-    scopedTabs: Set<ProfileTab>? = null,
-    onSelectTab: (ProfileTab) -> Unit,
-) {
-    val options = listOf(
-        Triple(ProfileTab.ABOUT, LinkpointIcons.Avatar.Profile, "profile_tab_about"),
-        Triple(ProfileTab.GROUPS, LinkpointIcons.Avatar.NearbyGroup, "profile_tab_groups"),
-        Triple(ProfileTab.PICKS, LinkpointIcons.Action.Favorite, "profile_tab_picks"),
-        Triple(ProfileTab.CLASSIFIEDS, LinkpointIcons.Comms.GroupNotice, "profile_tab_classifieds"),
-        Triple(ProfileTab.NOTES, LinkpointIcons.Action.RenameAnnotate, "profile_tab_notes"),
-    ).mapNotNull { (candidateTab, icon, tag) ->
-        if (scopedTabs == null || candidateTab in scopedTabs) {
-            ThemedSegmentedOption(
-                value = candidateTab,
-                label = stringResource(candidateTab.labelRes),
-                icon = icon,
-                testTag = tag,
-            )
-        } else {
-            null
-        }
-    }
-    ThemedSegmentedSelector(
-        options = options,
-        selectedValue = selectedTab,
-        onSelect = onSelectTab,
-        compact = true,
-        scrollable = options.size > 3,
-    )
 }

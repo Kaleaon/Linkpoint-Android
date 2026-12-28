@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,21 +46,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.linkpoint.core.model.AttachmentPoints
+import app.linkpoint.core.scene.LocalMeshBudgetExceededException
 import app.linkpoint.core.scene.LocalMeshEntry
 import app.linkpoint.core.scene.LocalMeshObjectBinding
 import app.linkpoint.core.scene.LocalMeshObjectRestore
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafReadGrantOwnership
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -67,7 +73,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -113,7 +118,24 @@ private data class PendingMeshRemoval(
 )
 
 internal const val LOCAL_MESH_AUTO_RELOAD_POLL_MS: Long = 2_500L
-private const val LOCAL_MESH_MAX_FILE_BYTES: Int = 32 * 1024 * 1024
+internal const val LOCAL_MESH_MAX_FILE_BYTES: Long = 32L * 1024L * 1024L
+
+internal fun resolveLocalMeshMaxFileBytes(maxTotalBytes: Long): Long = maxTotalBytes.coerceIn(1L, LOCAL_MESH_MAX_FILE_BYTES)
+
+/** Typed outcome of reading a local mesh document from SAF with a tier-aware byte ceiling. */
+internal sealed interface SafMeshReadResult {
+    class Success(
+        val displayName: String,
+        val bytes: ByteArray,
+    ) : SafMeshReadResult
+
+    data class FileTooLarge(
+        val maxBytes: Long,
+        val reportedSizeBytes: Long? = null,
+    ) : SafMeshReadResult
+
+    data object Unreadable : SafMeshReadResult
+}
 
 /**
  * Host-backed Firestorm-parity Local Mesh Manager sheet (`L$0` zero-cost local preview for `.dae`,
@@ -203,18 +225,22 @@ internal fun LocalMeshManagerSheet(
                 sourceUriString = uriString,
             )
         },
-        onReloadMesh = { meshId, _, bytes, _ ->
+        onReloadMesh = { meshId, fileName, bytes, uri, expectedVersion ->
             host.localMeshController.reloadLocalMesh(
                 localMeshId = meshId,
                 sourceBytes = bytes,
+                sourceFileName = fileName,
+                sourceUri = uri,
+                expectedContentVersion = expectedVersion,
             )
         },
-        onAssignLod = { meshId, tier, fileName, bytes ->
+        onAssignLod = { meshId, tier, fileName, bytes, uri ->
             host.localMeshController.assignLocalMeshLod(
                 localMeshId = meshId,
                 tier = tier,
                 lodFileName = fileName,
                 lodBytes = bytes,
+                lodUri = uri,
             )
         },
         onApplyMesh = { targetLocalId, meshId ->
@@ -232,6 +258,9 @@ internal fun LocalMeshManagerSheet(
         onRemoveMesh = { meshId ->
             host.localMeshController.removeLocalMesh(meshId)
         },
+        onFinalizeRemoveMesh = { sourceUri ->
+            host.localMeshController.finalizeLocalMeshRemoval(sourceUri)
+        },
         onUndoRemoveMesh = { entry, restores ->
             val _ = host.localMeshController.undoRemoveLocalMesh(entry, restores)
         },
@@ -241,6 +270,7 @@ internal fun LocalMeshManagerSheet(
             }
         },
         onDismiss = onDismiss,
+        maxFileBytesProvider = { resolveLocalMeshMaxFileBytes(host.session.localMeshes.maxTotalBytes) },
         undoTimeoutMs = undoTimeoutMs,
     )
 }
@@ -258,15 +288,17 @@ internal fun LocalMeshManagerSheet(
     initialTargetMode: LocalMeshTargetMode = LocalMeshTargetMode.SELECTED_PRIM,
     initialAttachmentLocalId: Long? = null,
     onAddMesh: suspend (displayName: String, fileName: String, bytes: ByteArray, uriString: String?, autoReload: Boolean) -> LocalMeshEntry,
-    onReloadMesh: suspend (meshId: UUID, fileName: String, bytes: ByteArray, uriString: String?) -> LocalMeshEntry?,
-    onAssignLod: suspend (meshId: UUID, tier: MeshLodTier, fileName: String, bytes: ByteArray) -> LocalMeshEntry?,
+    onReloadMesh: suspend (meshId: UUID, fileName: String, bytes: ByteArray, uriString: String?, expectedVersion: Long?) -> LocalMeshEntry?,
+    onAssignLod: suspend (meshId: UUID, tier: MeshLodTier, fileName: String, bytes: ByteArray, uriString: String?) -> LocalMeshEntry?,
     onApplyMesh: (targetLocalId: Long, meshId: UUID) -> Boolean,
     onClearTargetOverride: (targetLocalId: Long) -> Boolean,
     onRezPlaceholder: (meshId: UUID) -> Long?,
     onRemoveMesh: (meshId: UUID) -> List<LocalMeshObjectRestore>,
+    onFinalizeRemoveMesh: (sourceUri: String?) -> Unit = {},
     onUndoRemoveMesh: suspend (entry: LocalMeshEntry, restores: List<LocalMeshObjectRestore>) -> Unit,
     onPromoteToUpload: (meshId: UUID) -> Unit,
     onDismiss: () -> Unit,
+    maxFileBytesProvider: () -> Long = { LOCAL_MESH_MAX_FILE_BYTES },
     initialAutoReloadEnabled: Boolean = false,
     autoReloadPollMs: Long = LOCAL_MESH_AUTO_RELOAD_POLL_MS,
     undoTimeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
@@ -306,24 +338,32 @@ internal fun LocalMeshManagerSheet(
     }
     val activeBinding = activeTarget?.let { bindings[it.localId] }
 
+    val currentOnFinalizeRemoveMesh by rememberUpdatedState(onFinalizeRemoveMesh)
+
     DisposableEffect(Unit) {
         onDispose {
             pendingRemovalJob?.cancel()
             pendingRemovalJob = null
+            val remaining = pendingRemoval
+            pendingRemoval = null
+            if (remaining != null) {
+                currentOnFinalizeRemoveMesh(remaining.entry.sourceUri)
+            }
         }
     }
 
     // Lifecycle-aware bounded SAF Auto-Reload polling on Dispatchers.IO while sheet is STARTED.
-    LaunchedEffect(autoReloadEnabled, entries, lifecycleOwner) {
-        if (!autoReloadEnabled) return@LaunchedEffect
-        val watchable = entries.filter { !it.sourceUri.isNullOrBlank() }
-        if (watchable.isEmpty()) return@LaunchedEffect
+    val latestEntries by rememberUpdatedState(entries)
+    val latestReloadMesh by rememberUpdatedState(onReloadMesh)
+    val latestMaxFileBytesProvider by rememberUpdatedState(maxFileBytesProvider)
+    LaunchedEffect(autoReloadEnabled, lifecycleOwner, isBusy) {
+        if (!autoReloadEnabled || isBusy) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 delay(autoReloadPollMs.coerceAtLeast(500L))
-                for (entry in watchable) {
+                for (entry in latestEntries) {
                     val uriStr = entry.sourceUri ?: continue
-                    val uri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: continue
+                    val uri = runCatching { uriStr.toUri() }.getOrNull() ?: continue
                     val snapshot = withContext(Dispatchers.IO) {
                         querySafSnapshot(ctx.contentResolver, uri)
                     } ?: continue
@@ -333,27 +373,50 @@ internal fun LocalMeshManagerSheet(
                         continue
                     }
                     if (snapshot != previous) {
-                        safSnapshots[entry.id] = snapshot
+                        val maxFileBytes = latestMaxFileBytesProvider()
                         val read = withContext(Dispatchers.IO) {
-                            readSafMeshBytes(ctx, uri)
+                            readSafMeshBytes(ctx, uri, maxFileBytes)
                         }
-                        if (read != null) {
-                            val (pickedName, bytes) = read
-                            try {
-                                val updated = withContext(Dispatchers.Default) {
-                                    onReloadMesh(entry.id, pickedName, bytes, uriStr)
+                        when (read) {
+                            is SafMeshReadResult.Success -> {
+                                try {
+                                    val updated = withContext(Dispatchers.Default) {
+                                        latestReloadMesh(
+                                            entry.id,
+                                            read.displayName,
+                                            read.bytes,
+                                            uriStr,
+                                            entry.contentVersion,
+                                        )
+                                    }
+                                    if (updated != null) {
+                                        safSnapshots[entry.id] = snapshot
+                                        statusError = null
+                                        statusNotice = ctx.getString(
+                                            R.string.world_local_mesh_auto_reloaded_status,
+                                            updated.displayName,
+                                        )
+                                    }
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (e: LocalMeshBudgetExceededException) {
+                                    safSnapshots[entry.id] = snapshot
+                                    statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
+                                } catch (_: Exception) {
+                                    safSnapshots[entry.id] = snapshot
+                                    statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
                                 }
-                                if (updated != null) {
-                                    statusError = null
-                                    statusNotice = ctx.getString(
-                                        R.string.world_local_mesh_auto_reloaded_status,
-                                        updated.displayName,
-                                    )
-                                }
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (_: Exception) {
-                                statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
+                            }
+
+                            is SafMeshReadResult.FileTooLarge -> {
+                                // Record snapshot to avoid tight retry loops while reporting the size limit.
+                                safSnapshots[entry.id] = snapshot
+                                statusError = formatLocalMeshTooLargeError(ctx, read.maxBytes)
+                            }
+
+                            SafMeshReadResult.Unreadable -> {
+                                // Preserve one attempt per unchanged unreadable snapshot.
+                                safSnapshots[entry.id] = snapshot
                             }
                         }
                     }
@@ -370,24 +433,37 @@ internal fun LocalMeshManagerSheet(
         statusError = null
         scope.launch {
             try {
-                tryTakePersistableReadPermission(ctx.contentResolver, uri)
-                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri) }
-                if (read == null) {
-                    statusError = ctx.getString(R.string.world_local_mesh_load_failed)
-                    return@launch
+                val maxFileBytes = maxFileBytesProvider()
+                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
+                val picked = when (read) {
+                    is SafMeshReadResult.Success -> read
+
+                    is SafMeshReadResult.FileTooLarge -> {
+                        statusError = formatLocalMeshTooLargeError(ctx, read.maxBytes)
+                        return@launch
+                    }
+
+                    SafMeshReadResult.Unreadable -> {
+                        statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                        return@launch
+                    }
                 }
-                val (pickedName, bytes) = read
+                val pickedName = picked.displayName
+                val bytes = picked.bytes
                 val displayName = pickedName.substringBeforeLast('.').ifBlank { pickedName }
                 val uriStr = uri.toString()
                 val registered = withContext(Dispatchers.Default) {
                     onAddMesh(displayName, pickedName, bytes, uriStr, autoReloadEnabled)
                 }
                 withContext(Dispatchers.IO) {
+                    tryTakePersistableReadPermission(ctx.contentResolver, uri)
                     querySafSnapshot(ctx.contentResolver, uri)
                 }?.let { safSnapshots[registered.id] = it }
                 statusNotice = ctx.getString(R.string.world_local_mesh_added_status, registered.displayName)
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: LocalMeshBudgetExceededException) {
+                statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
                 statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
             } finally {
@@ -406,16 +482,34 @@ internal fun LocalMeshManagerSheet(
         statusError = null
         scope.launch {
             try {
-                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri) }
-                if (read == null) {
-                    statusError = ctx.getString(R.string.world_local_mesh_load_failed)
-                    return@launch
+                val maxFileBytes = maxFileBytesProvider()
+                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
+                val picked = when (read) {
+                    is SafMeshReadResult.Success -> read
+
+                    is SafMeshReadResult.FileTooLarge -> {
+                        statusError = formatLocalMeshTooLargeError(ctx, read.maxBytes)
+                        return@launch
+                    }
+
+                    SafMeshReadResult.Unreadable -> {
+                        statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                        return@launch
+                    }
                 }
-                val (pickedName, bytes) = read
+                val pickedName = picked.displayName
+                val bytes = picked.bytes
                 val updated = withContext(Dispatchers.Default) {
-                    onAssignLod(req.localMeshId, req.tier, pickedName, bytes)
+                    onAssignLod(req.localMeshId, req.tier, pickedName, bytes, uri.toString())
                 }
                 if (updated != null) {
+                    if (req.tier == MeshLodTier.HIGH) {
+                        val _ = safSnapshots.remove(updated.id)
+                        withContext(Dispatchers.IO) {
+                            tryTakePersistableReadPermission(ctx.contentResolver, uri)
+                            querySafSnapshot(ctx.contentResolver, uri)
+                        }?.let { safSnapshots[updated.id] = it }
+                    }
                     statusNotice = ctx.getString(
                         R.string.world_local_mesh_lod_assigned_status,
                         lodTierShortLabel(ctx, req.tier),
@@ -426,6 +520,8 @@ internal fun LocalMeshManagerSheet(
                 }
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: LocalMeshBudgetExceededException) {
+                statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
                 statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
             } finally {
@@ -444,19 +540,31 @@ internal fun LocalMeshManagerSheet(
         statusError = null
         scope.launch {
             try {
-                tryTakePersistableReadPermission(ctx.contentResolver, uri)
-                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri) }
-                if (read == null) {
-                    statusError = ctx.getString(R.string.world_local_mesh_load_failed)
-                    return@launch
+                val maxFileBytes = maxFileBytesProvider()
+                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
+                val picked = when (read) {
+                    is SafMeshReadResult.Success -> read
+
+                    is SafMeshReadResult.FileTooLarge -> {
+                        statusError = formatLocalMeshTooLargeError(ctx, read.maxBytes)
+                        return@launch
+                    }
+
+                    SafMeshReadResult.Unreadable -> {
+                        statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                        return@launch
+                    }
                 }
-                val (pickedName, bytes) = read
+                val pickedName = picked.displayName
+                val bytes = picked.bytes
                 val uriStr = uri.toString()
                 val updated = withContext(Dispatchers.Default) {
-                    onReloadMesh(targetEntry.id, pickedName, bytes, uriStr)
+                    onReloadMesh(targetEntry.id, pickedName, bytes, uriStr, null)
                 }
                 if (updated != null) {
+                    val _ = safSnapshots.remove(updated.id)
                     withContext(Dispatchers.IO) {
+                        tryTakePersistableReadPermission(ctx.contentResolver, uri)
                         querySafSnapshot(ctx.contentResolver, uri)
                     }?.let { safSnapshots[updated.id] = it }
                     statusNotice = ctx.getString(R.string.world_local_mesh_reloaded_status, updated.displayName)
@@ -465,6 +573,8 @@ internal fun LocalMeshManagerSheet(
                 }
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: LocalMeshBudgetExceededException) {
+                statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
                 statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
             } finally {
@@ -480,22 +590,36 @@ internal fun LocalMeshManagerSheet(
         }
         val uriStr = entry.sourceUri
         if (!uriStr.isNullOrBlank()) {
-            val uri = runCatching { Uri.parse(uriStr) }.getOrNull()
+            val uri = runCatching { uriStr.toUri() }.getOrNull()
             if (uri != null) {
                 isBusy = true
                 statusError = null
                 scope.launch {
                     try {
-                        val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri) }
-                        if (read == null) {
-                            isBusy = false
-                            pendingReloadEntry = entry
-                            reloadFilePicker.launch(arrayOf("*/*"))
-                            return@launch
+                        val maxFileBytes = maxFileBytesProvider()
+                        val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
+                        val picked = when (read) {
+                            is SafMeshReadResult.Success -> read
+
+                            is SafMeshReadResult.FileTooLarge -> {
+                                statusError = formatLocalMeshTooLargeError(ctx, read.maxBytes)
+                                return@launch
+                            }
+
+                            SafMeshReadResult.Unreadable -> {
+                                isBusy = false
+                                pendingReloadEntry = entry
+                                val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
+                                    pendingReloadEntry = null
+                                    statusError = ctx.getString(R.string.picker_file_unavailable)
+                                }
+                                return@launch
+                            }
                         }
-                        val (pickedName, bytes) = read
+                        val pickedName = picked.displayName
+                        val bytes = picked.bytes
                         val updated = withContext(Dispatchers.Default) {
-                            onReloadMesh(entry.id, pickedName, bytes, uriStr)
+                            onReloadMesh(entry.id, pickedName, bytes, uriStr, null)
                         }
                         if (updated != null) {
                             withContext(Dispatchers.IO) {
@@ -507,6 +631,8 @@ internal fun LocalMeshManagerSheet(
                         }
                     } catch (ce: CancellationException) {
                         throw ce
+                    } catch (e: LocalMeshBudgetExceededException) {
+                        statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
                     } catch (_: Exception) {
                         statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
                     } finally {
@@ -517,11 +643,20 @@ internal fun LocalMeshManagerSheet(
             }
         }
         pendingReloadEntry = entry
-        reloadFilePicker.launch(arrayOf("*/*"))
+        val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
+            pendingReloadEntry = null
+            statusError = ctx.getString(R.string.picker_file_unavailable)
+        }
     }
 
     fun handleRemove(entry: LocalMeshEntry) {
         pendingRemovalJob?.cancel()
+        pendingRemovalJob = null
+        val superseded = pendingRemoval
+        pendingRemoval = null
+        if (superseded != null) {
+            currentOnFinalizeRemoveMesh(superseded.entry.sourceUri)
+        }
         val restores = onRemoveMesh(entry.id)
         val _ = safSnapshots.remove(entry.id)
         pendingRemoval = PendingMeshRemoval(entry = entry, restores = restores)
@@ -532,8 +667,12 @@ internal fun LocalMeshManagerSheet(
         )
         pendingRemovalJob = scope.launch {
             delay(effectiveTimeoutMs)
+            val expired = pendingRemoval
             pendingRemoval = null
             pendingRemovalJob = null
+            if (expired != null) {
+                currentOnFinalizeRemoveMesh(expired.entry.sourceUri)
+            }
         }
     }
 
@@ -551,6 +690,8 @@ internal fun LocalMeshManagerSheet(
                 statusNotice = ctx.getString(R.string.world_local_mesh_restored_status, pending.entry.displayName)
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: LocalMeshBudgetExceededException) {
+                statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
                 statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
             }
@@ -567,324 +708,11 @@ internal fun LocalMeshManagerSheet(
         sheetState = sheetState,
         accentColor = cs.primary,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         playTransitionSound = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("local_mesh_manager_sheet"),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.screenPadding, vertical = density.itemSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            // Header
-            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
-                Text(
-                    text = sheetTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    modifier = Modifier.testTag("local_mesh_title"),
-                )
-                Text(
-                    text = stringResource(R.string.world_local_mesh_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-
-            // Two-segment target bar: Selected Prim | Worn Attachment
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-            ) {
-                ThemedChip(
-                    selected = targetMode == LocalMeshTargetMode.SELECTED_PRIM,
-                    onClick = { targetMode = LocalMeshTargetMode.SELECTED_PRIM },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.world_local_mesh_target_selected_prim),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("local_mesh_tab_selected_prim"),
-                )
-                ThemedChip(
-                    selected = targetMode == LocalMeshTargetMode.WORN_ATTACHMENT,
-                    onClick = { targetMode = LocalMeshTargetMode.WORN_ATTACHMENT },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.world_local_mesh_target_worn_attachment),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("local_mesh_tab_worn_attachment"),
-                )
-            }
-
-            // Attachment selector strip when targeting worn attachments
-            if (targetMode == LocalMeshTargetMode.WORN_ATTACHMENT && wornAttachments.size > 1) {
-                LinkpointHorizontalScrollStrip(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                ) {
-                    for (attachment in wornAttachments) {
-                        ThemedChip(
-                            selected = attachment.localId == activeTarget?.localId,
-                            onClick = { selectedAttachmentLocalId = attachment.localId },
-                            label = {
-                                Text(
-                                    text = attachment.displayName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("local_mesh_attachment_chip_${attachment.localId}"),
-                        )
-                    }
-                }
-            }
-
-            // Live target caption
-            val targetCaption = when {
-                activeTarget != null && !activeTarget.subtitle.isNullOrBlank() -> stringResource(
-                    R.string.world_local_mesh_target_caption_with_point,
-                    activeTarget.displayName,
-                    activeTarget.subtitle,
-                )
-
-                activeTarget != null -> stringResource(
-                    R.string.world_local_mesh_target_caption,
-                    activeTarget.displayName,
-                    activeTarget.localId.toString(),
-                )
-
-                targetMode == LocalMeshTargetMode.WORN_ATTACHMENT ->
-                    stringResource(R.string.world_local_mesh_target_no_attachments)
-
-                else -> stringResource(R.string.world_local_mesh_target_no_prim)
-            }
-            Text(
-                text = targetCaption,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (activeTarget != null) cs.primary else cs.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("local_mesh_target_caption"),
-            )
-
-            // Action bar: + Add Mesh + Auto-Reload switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = {
-                        if (onRequestAddMeshOverride != null) {
-                            onRequestAddMeshOverride()
-                        } else {
-                            addMeshPicker.launch(arrayOf("*/*"))
-                        }
-                    },
-                    enabled = !isBusy,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("local_mesh_add_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.world_local_mesh_add_action),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.world_local_mesh_auto_reload_label),
-                        checked = autoReloadEnabled,
-                        onCheckedChange = { autoReloadEnabled = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("local_mesh_auto_reload_switch"),
-                    )
-                }
-            }
-
-            // Inline error / status notice / undo removal banner
-            statusError?.let { err ->
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.errorContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointAssertiveAlert(err)
-                        .testTag("local_mesh_error_banner"),
-                ) {
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
-            }
-
-            statusNotice?.let { notice ->
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.secondaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(notice)
-                        .testTag("local_mesh_status_banner"),
-                ) {
-                    Text(
-                        text = notice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSecondaryContainer,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
-            }
-
-            pendingRemoval?.let { pending ->
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("local_mesh_undo_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.world_local_mesh_removed_status, pending.entry.displayName),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        ThemedButton(
-                            onClick = ::handleUndoRemove,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("local_mesh_undo_button"),
-                        ) {
-                            Text(text = stringResource(R.string.world_local_mesh_undo_action))
-                        }
-                    }
-                }
-            }
-
-            // Scrollable list of registered Local Meshes
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .testTag("local_mesh_list"),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                if (entries.isEmpty()) {
-                    item(key = "empty_state") {
-                        ThemedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("local_mesh_empty_state"),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(density.screenPadding),
-                                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Inventory.Object,
-                                    contentDescription = null,
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(32.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.world_local_mesh_empty_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = cs.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(R.string.world_local_mesh_empty_body),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    items(entries, key = { it.id.toString() }) { entry ->
-                        val isBoundToActiveTarget = activeBinding?.localMeshId == entry.id
-                        LocalMeshEntryCard(
-                            entry = entry,
-                            isActiveOnTarget = isBoundToActiveTarget,
-                            canApply = activeTarget != null && !isBusy,
-                            isBusy = isBusy,
-                            onSelectLodSlot = { tier ->
-                                if (onRequestLodPickOverride != null) {
-                                    onRequestLodPickOverride(entry.id, tier)
-                                } else {
-                                    pendingLodPick = PendingLodPickRequest(entry.id, tier)
-                                    lodSlotPicker.launch(arrayOf("*/*"))
-                                }
-                            },
-                            onApply = {
-                                val target = activeTarget ?: return@LocalMeshEntryCard
-                                if (onApplyMesh(target.localId, entry.id)) {
-                                    statusError = null
-                                    statusNotice = ctx.getString(
-                                        R.string.world_local_mesh_applied_status,
-                                        entry.displayName,
-                                    )
-                                } else {
-                                    statusError = ctx.getString(R.string.world_local_mesh_apply_failed)
-                                }
-                            },
-                            onReload = { triggerReload(entry) },
-                            onUpload = { onPromoteToUpload(entry.id) },
-                            onRemove = { handleRemove(entry) },
-                            badgeShape = look.tileShape,
-                        )
-                    }
-                }
-            }
-
-            ThemedHorizontalDivider()
-
+        footer = {
             // Footer: Rez Placeholder | Clear | Close
             ThemedFlowActionRow(
                 horizontalSpacing = 8.dp,
@@ -953,6 +781,346 @@ internal fun LocalMeshManagerSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+        },
+    ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.screenPadding, vertical = density.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            // Live target caption
+            val targetCaption = when {
+                activeTarget != null && !activeTarget.subtitle.isNullOrBlank() -> stringResource(
+                    R.string.world_local_mesh_target_caption_with_point,
+                    activeTarget.displayName,
+                    activeTarget.subtitle,
+                )
+
+                activeTarget != null -> stringResource(
+                    R.string.world_local_mesh_target_caption,
+                    activeTarget.displayName,
+                    activeTarget.localId.toString(),
+                )
+
+                targetMode == LocalMeshTargetMode.WORN_ATTACHMENT ->
+                    stringResource(R.string.world_local_mesh_target_no_attachments)
+
+                else -> stringResource(R.string.world_local_mesh_target_no_prim)
+            }
+
+            val headerChrome: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                        Text(
+                            text = sheetTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            modifier = Modifier.testTag("local_mesh_title"),
+                        )
+                        Text(
+                            text = stringResource(R.string.world_local_mesh_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+
+                    // Two-segment target bar: Selected Prim | Worn Attachment
+                    AdaptiveActionButtonGroup(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = density.itemSpacing,
+                        verticalSpacing = density.itemSpacing,
+                    ) { itemModifier ->
+                        ThemedChip(
+                            selected = targetMode == LocalMeshTargetMode.SELECTED_PRIM,
+                            onClick = { targetMode = LocalMeshTargetMode.SELECTED_PRIM },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.world_local_mesh_target_selected_prim),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = itemModifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("local_mesh_tab_selected_prim"),
+                        )
+                        ThemedChip(
+                            selected = targetMode == LocalMeshTargetMode.WORN_ATTACHMENT,
+                            onClick = { targetMode = LocalMeshTargetMode.WORN_ATTACHMENT },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.world_local_mesh_target_worn_attachment),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = itemModifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("local_mesh_tab_worn_attachment"),
+                        )
+                    }
+
+                    if (targetMode == LocalMeshTargetMode.WORN_ATTACHMENT && wornAttachments.size > 1) {
+                        LinkpointHorizontalScrollStrip(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        ) {
+                            for (attachment in wornAttachments) {
+                                ThemedChip(
+                                    selected = attachment.localId == activeTarget?.localId,
+                                    onClick = { selectedAttachmentLocalId = attachment.localId },
+                                    label = {
+                                        Text(
+                                            text = attachment.displayName,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("local_mesh_attachment_chip_${attachment.localId}"),
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = targetCaption,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (activeTarget != null) cs.primary else cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("local_mesh_target_caption"),
+                    )
+
+                    // Action bar: + Add Mesh + Auto-Reload switch
+                    AdaptiveCompactActionRow(
+                        spacing = density.listSpacing,
+                        primaryAction = { actionModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    if (onRequestAddMeshOverride != null) {
+                                        onRequestAddMeshOverride()
+                                    } else {
+                                        val _ = addMeshPicker.safeLaunch(arrayOf("*/*")) {
+                                            statusError = ctx.getString(R.string.picker_file_unavailable)
+                                        }
+                                    }
+                                },
+                                enabled = !isBusy,
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = actionModifier.testTag("local_mesh_add_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.world_local_mesh_add_action),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        secondaryAction = { switchModifier ->
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_local_mesh_auto_reload_label),
+                                checked = autoReloadEnabled,
+                                onCheckedChange = { autoReloadEnabled = it },
+                                modifier = switchModifier.testTag("local_mesh_auto_reload_switch"),
+                            )
+                        },
+                    )
+
+                    statusError?.let { err ->
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.errorContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointAssertiveAlert(err)
+                                .testTag("local_mesh_error_banner"),
+                        ) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onErrorContainer,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+
+                    statusNotice?.let { notice ->
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.secondaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointPoliteStatus(notice)
+                                .testTag("local_mesh_status_banner"),
+                        ) {
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSecondaryContainer,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+
+                    pendingRemoval?.let { pending ->
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("local_mesh_undo_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.world_local_mesh_removed_status,
+                                        pending.entry.displayName,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                ThemedButton(
+                                    onClick = ::handleUndoRemove,
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("local_mesh_undo_button"),
+                                ) {
+                                    Text(text = stringResource(R.string.world_local_mesh_undo_action))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (unifiedScroll) {
+                headerChrome()
+            }
+
+            // Scrollable list of registered Local Meshes (with header chrome scrolled inside the
+            // list whenever unified sheet scroll is inactive so 533dp viewports never starve the
+            // list viewport).
+            val headerExtraBottomSpace = (density.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .adaptiveSheetListHeight(
+                        columnScope = this,
+                        phoneMinHeight = if (unifiedScroll) 140.dp else 200.dp,
+                        phoneMaxHeight = if (unifiedScroll) 360.dp else 640.dp,
+                        useWeightOnBottomSheet = true,
+                    )
+                    .testTag("local_mesh_list"),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            ) {
+                if (!unifiedScroll) {
+                    item(key = "local_mesh_header_chrome") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
+                        ) {
+                            headerChrome()
+                        }
+                    }
+                }
+                if (entries.isEmpty()) {
+                    item(key = "empty_state") {
+                        ThemedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("local_mesh_empty_state"),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(density.screenPadding),
+                                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Inventory.Object,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.world_local_mesh_empty_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(R.string.world_local_mesh_empty_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(entries, key = { it.id.toString() }) { entry ->
+                        val isBoundToActiveTarget = activeBinding?.localMeshId == entry.id
+                        LocalMeshEntryCard(
+                            entry = entry,
+                            isActiveOnTarget = isBoundToActiveTarget,
+                            canApply = activeTarget != null && !isBusy,
+                            isBusy = isBusy,
+                            onSelectLodSlot = { tier ->
+                                if (onRequestLodPickOverride != null) {
+                                    onRequestLodPickOverride(entry.id, tier)
+                                } else {
+                                    pendingLodPick = PendingLodPickRequest(entry.id, tier)
+                                    val _ = lodSlotPicker.safeLaunch(arrayOf("*/*")) {
+                                        pendingLodPick = null
+                                        statusError = ctx.getString(R.string.picker_file_unavailable)
+                                    }
+                                }
+                            },
+                            onApply = {
+                                val target = activeTarget ?: return@LocalMeshEntryCard
+                                if (onApplyMesh(target.localId, entry.id)) {
+                                    statusError = null
+                                    statusNotice = ctx.getString(
+                                        R.string.world_local_mesh_applied_status,
+                                        entry.displayName,
+                                    )
+                                } else {
+                                    statusError = ctx.getString(R.string.world_local_mesh_apply_failed)
+                                }
+                            },
+                            onReload = { triggerReload(entry) },
+                            onUpload = { onPromoteToUpload(entry.id) },
+                            onRemove = { handleRemove(entry) },
+                            badgeShape = look.tileShape,
+                        )
+                    }
                 }
             }
         }
@@ -1177,6 +1345,9 @@ private fun lodTierShortLabel(context: Context, tier: MeshLodTier): String = whe
 }
 
 private fun tryTakePersistableReadPermission(resolver: ContentResolver, uri: Uri) {
+    if (uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true)) {
+        SafReadGrantOwnership.process.retainForOtherConsumer(uri.toString())
+    }
     val _ = runCatching {
         resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
@@ -1197,35 +1368,97 @@ private fun querySafSnapshot(resolver: ContentResolver, uri: Uri): LocalMeshSafS
     }
 }.getOrNull()
 
-private fun readSafMeshBytes(context: Context, uri: Uri): Pair<String, ByteArray>? = runCatching {
-    val resolver = context.contentResolver
-    var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "local_mesh.dae"
-    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) {
-            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (idx >= 0 && !cursor.isNull(idx)) {
-                val queried = cursor.getString(idx)
-                if (!queried.isNullOrBlank()) {
-                    displayName = queried
-                }
-            }
+private fun formatLocalMeshTooLargeError(context: Context, maxBytes: Long): String {
+    val maxMb = (maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
+    return context.getString(R.string.world_local_mesh_file_too_large, maxMb)
+}
+
+internal fun readSafMeshBytes(
+    context: Context,
+    uri: Uri,
+    maxBytes: Long = LOCAL_MESH_MAX_FILE_BYTES,
+): SafMeshReadResult {
+    val effectiveMaxBytes = maxBytes.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+    val metadata = querySafDocumentMetadata(context, uri)
+    val displayName = metadata.displayName ?: "local_mesh.dae"
+    val reportedSize = metadata.reportedSize
+    if (reportedSize != null) {
+        if (reportedSize == 0L) return SafMeshReadResult.Unreadable
+        if (reportedSize > effectiveMaxBytes.toLong()) {
+            return SafMeshReadResult.FileTooLarge(
+                maxBytes = maxBytes,
+                reportedSizeBytes = reportedSize,
+            )
         }
     }
-    val bytes = resolver.openInputStream(uri)?.use { input ->
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(16 * 1024)
-        var total = 0
-        while (true) {
-            val n = input.read(buf)
-            if (n <= 0) break
-            total += n
-            if (total > LOCAL_MESH_MAX_FILE_BYTES) {
-                throw IllegalArgumentException("Mesh file exceeds 32 MiB local preview limit")
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            if (reportedSize != null) {
+                val expectedSize = reportedSize.toInt()
+                val buffer = ByteArray(expectedSize)
+                var offset = 0
+                while (offset < expectedSize) {
+                    val n = input.read(buffer, offset, expectedSize - offset)
+                    if (n < 0) break
+                    if (n == 0) continue
+                    offset += n
+                }
+                if (offset == 0) return@use SafMeshReadResult.Unreadable
+                if (offset < expectedSize) {
+                    return@use SafMeshReadResult.Success(
+                        displayName = displayName,
+                        bytes = buffer.copyOf(offset),
+                    )
+                }
+                val extraByte = input.read()
+                if (extraByte < 0) {
+                    return@use SafMeshReadResult.Success(
+                        displayName = displayName,
+                        bytes = buffer,
+                    )
+                }
+                if (offset + 1 > effectiveMaxBytes) {
+                    return@use SafMeshReadResult.FileTooLarge(maxBytes = maxBytes)
+                }
+                val out = java.io.ByteArrayOutputStream(
+                    minOf(effectiveMaxBytes, (offset + 16 * 1024).coerceAtLeast(offset + 1)),
+                )
+                out.write(buffer, 0, offset)
+                out.write(extraByte)
+                var total = offset + 1
+                val chunk = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    if (n == 0) continue
+                    total += n
+                    if (total > effectiveMaxBytes) {
+                        return@use SafMeshReadResult.FileTooLarge(maxBytes = maxBytes)
+                    }
+                    out.write(chunk, 0, n)
+                }
+                SafMeshReadResult.Success(displayName = displayName, bytes = out.toByteArray())
+            } else {
+                val out = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    if (n == 0) continue
+                    total += n
+                    if (total > effectiveMaxBytes) {
+                        return@use SafMeshReadResult.FileTooLarge(maxBytes = maxBytes)
+                    }
+                    out.write(chunk, 0, n)
+                }
+                if (total == 0) return@use SafMeshReadResult.Unreadable
+                SafMeshReadResult.Success(displayName = displayName, bytes = out.toByteArray())
             }
-            out.write(buf, 0, n)
-        }
-        out.toByteArray()
-    } ?: return@runCatching null
-    if (bytes.isEmpty()) return@runCatching null
-    displayName to bytes
-}.getOrNull()
+        } ?: SafMeshReadResult.Unreadable
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        SafMeshReadResult.Unreadable
+    }
+}
