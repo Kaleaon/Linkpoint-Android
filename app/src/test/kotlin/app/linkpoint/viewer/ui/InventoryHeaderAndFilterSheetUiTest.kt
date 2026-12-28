@@ -1064,10 +1064,10 @@ class InventoryHeaderAndFilterSheetUiTest {
     }
 
     @Test
-    fun filterSheetEmptyFolderVisibilityChipsPersistPruneLiveAndSurviveReset() {
+    fun filterSheetEmptyFolderVisibilityChipsPersistPruneLiveBadgeAndResetToAlwaysShow() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.prefs.inventoryEmptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM.prefValue
+        host.prefs.inventoryEmptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW.prefValue
         host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
 
         val emptySystemId = UUID.fromString("00000000-0000-4000-8000-000000000210")
@@ -1097,12 +1097,12 @@ class InventoryHeaderAndFilterSheetUiTest {
         }
         composeRule.waitForIdle()
 
-        // Default SHOW_EMPTY_SYSTEM shows Textures (system), My Favorite Outfits (non-empty), and Pending Crawl (unloaded),
-        // while pruning Empty Custom (loaded empty custom folder).
+        // Default ALWAYS_SHOW displays all folders and shows no active filter badge.
         composeRule.onNodeWithText("Textures").assertIsDisplayed()
+        composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
         composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
         composeRule.onNodeWithText("Pending Crawl").assertIsDisplayed()
-        composeRule.onNodeWithText("Empty Custom").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_filters_badge", useUnmergedTree = true).assertDoesNotExist()
 
         // Open filter sheet and verify Empty folders heading, helper copy, and 3 chips (>= 48dp).
         composeRule.onNodeWithTag("inventory_filters_button").performClick()
@@ -1120,48 +1120,56 @@ class InventoryHeaderAndFilterSheetUiTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-            .assertIsSelected()
+            .assertIsNotSelected()
         composeRule.onNodeWithTag("inventory_filter_empty_folders_always_show")
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-            .assertIsNotSelected()
+            .assertIsSelected()
 
-        // Select Hide empty -> persists in Prefs and survives Reset of transient item filters.
+        // Select Hide empty -> persists in Prefs, prunes Textures and Empty Custom, and shows filter badge.
         composeRule.onNodeWithTag("inventory_filter_empty_folders_hide_empty")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(EmptyFolderVisibility.HIDE_EMPTY.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Textures").assertDoesNotExist()
+        composeRule.onNodeWithText("Empty Custom").assertDoesNotExist()
+        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
+        composeRule.onNodeWithText("Pending Crawl").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filters_badge", useUnmergedTree = true).assertIsDisplayed()
+
+        // Tapping Clear in the inventory header restores ALWAYS_SHOW, updates Prefs, and clears the badge.
+        composeRule.onNodeWithTag("inventory_filters_clear").performClick()
+        composeRule.waitForIdle()
+        assertEquals(EmptyFolderVisibility.ALWAYS_SHOW.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+        composeRule.onNodeWithTag("inventory_filters_badge", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Textures").assertIsDisplayed()
+        composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
+
+        // Select Show empty system + Clothing filter, then tap Reset in filter sheet -> restores ALWAYS_SHOW and clears Prefs.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_show_empty_system")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithTag("inventory_filter_clothing")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals(EmptyFolderVisibility.HIDE_EMPTY.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+        assertEquals(EmptyFolderVisibility.SHOW_EMPTY_SYSTEM.prefValue, host.prefs.inventoryEmptyFolderVisibility)
 
         composeRule.onNodeWithTag("inventory_filter_sheet_reset").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals(EmptyFolderVisibility.HIDE_EMPTY.prefValue, host.prefs.inventoryEmptyFolderVisibility)
-        composeRule.onNodeWithTag("inventory_filter_empty_folders_hide_empty").performScrollTo().assertIsSelected()
-
-        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-
-        // Hide empty hides Textures and Empty Custom while keeping My Favorite Outfits and Pending Crawl.
-        composeRule.onNodeWithText("Textures").assertDoesNotExist()
-        composeRule.onNodeWithText("Empty Custom").assertDoesNotExist()
-        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
-        composeRule.onNodeWithText("Pending Crawl").assertIsDisplayed()
-
-        // Switch to Always show -> persists and displays Empty Custom and Textures too.
-        composeRule.onNodeWithTag("inventory_filters_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inventory_filter_empty_folders_always_show")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
         assertEquals(EmptyFolderVisibility.ALWAYS_SHOW.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_always_show").performScrollTo().assertIsSelected()
         composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_filters_badge", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithText("Textures").assertIsDisplayed()
         composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
         composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()

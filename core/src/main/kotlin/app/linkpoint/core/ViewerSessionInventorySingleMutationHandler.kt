@@ -114,6 +114,7 @@ internal suspend fun ViewerSession.createInventoryFolderAsyncImpl(parentId: UUID
             folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, folderType, 0)),
             items = st.items + (newId to st.items[newId].orEmpty()),
             loaded = st.loaded + newId,
+            sessionPinnedFolderIds = st.sessionPinnedFolderIds + newId,
         )
     }
     return newId
@@ -138,6 +139,7 @@ internal fun ViewerSession.createInventoryFolderImpl(parentId: UUID, name: Strin
                     folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
                     items = st.items + (newId to st.items[newId].orEmpty()),
                     loaded = st.loaded + newId,
+                    sessionPinnedFolderIds = st.sessionPinnedFolderIds + newId,
                 )
             }
         } catch (e: CancellationException) {
@@ -736,10 +738,12 @@ internal suspend fun ViewerSession.moveInventoryItemInternal(
     var shouldRefreshActiveDestination = false
     updateInventoryState { st, index ->
         var moved: InventoryItem? = null
-        val stripped = st.items.mapValues { (_, list) ->
+        var sourceFolderId: UUID? = null
+        val stripped = st.items.mapValues { (folderId, list) ->
             val hit = list.firstOrNull { it.id == itemId }
             if (hit != null) {
                 moved = hit.copy(parentId = newFolderId, name = cleanName.ifBlank { hit.name }).withRecomputedCrc32()
+                sourceFolderId = folderId
                 list.filterNot { it.id == itemId }
             } else {
                 list
@@ -749,7 +753,21 @@ internal suspend fun ViewerSession.moveInventoryItemInternal(
         if (item != null) {
             index[itemId] = newFolderId
             val dest = (stripped[newFolderId].orEmpty() + item).sortedBy { it.name.lowercase() }
-            st.copy(items = stripped + (newFolderId to dest))
+            val emptiedCustomFolderId = sourceFolderId?.takeIf { srcId ->
+                srcId != newFolderId &&
+                    stripped[srcId].isNullOrEmpty() &&
+                    st.folders[srcId]?.isProtectedDefault == false &&
+                    !st.isLibraryFolder(srcId)
+            }
+            val nextPinned = if (emptiedCustomFolderId != null) {
+                st.sessionPinnedFolderIds + emptiedCustomFolderId
+            } else {
+                st.sessionPinnedFolderIds
+            }
+            st.copy(
+                items = stripped + (newFolderId to dest),
+                sessionPinnedFolderIds = nextPinned,
+            )
         } else if (newFolderId in st.loaded) {
             shouldRefreshActiveDestination = lastOpenedFolderId == newFolderId
             st.copy(loaded = st.loaded - newFolderId)

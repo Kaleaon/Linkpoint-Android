@@ -7929,4 +7929,83 @@ class InventoryActionLogicTest {
         )
         assertTrue(recentAlwaysShow.folders.isEmpty())
     }
+
+    @Test
+    fun emptyFolderVisibilityDefaultsToAlwaysShowAndContributesToActiveFilterCount() {
+        assertEquals(EmptyFolderVisibility.ALWAYS_SHOW, EmptyFolderVisibility.DEFAULT)
+        assertEquals(EmptyFolderVisibility.ALWAYS_SHOW, EmptyFolderVisibility.fromPrefValue(null))
+        assertEquals(EmptyFolderVisibility.ALWAYS_SHOW, InventoryFilterState().emptyFolderVisibility)
+
+        val defaultSelection = InventoryChipFilterSelection()
+        assertEquals(0, defaultSelection.activeFilterCount)
+        assertFalse(defaultSelection.hasActiveFilters)
+        assertFalse(defaultSelection.filterState.hasActiveEmptyFolderFilter)
+        assertFalse(defaultSelection.filterState.hasActiveItemFilter)
+
+        val showEmptySystemSelection = InventoryChipFilterSelection(
+            filterState = InventoryFilterState(emptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM),
+        )
+        assertEquals(1, showEmptySystemSelection.activeFilterCount)
+        assertTrue(showEmptySystemSelection.hasActiveFilters)
+        assertTrue(showEmptySystemSelection.filterState.hasActiveEmptyFolderFilter)
+        assertFalse(showEmptySystemSelection.filterState.hasActiveItemFilter)
+
+        val hideEmptySelection = InventoryChipFilterSelection(
+            filterState = InventoryFilterState(emptyFolderVisibility = EmptyFolderVisibility.HIDE_EMPTY),
+        )
+        assertEquals(1, hideEmptySelection.activeFilterCount)
+        assertTrue(hideEmptySelection.hasActiveFilters)
+        assertTrue(hideEmptySelection.filterState.hasActiveEmptyFolderFilter)
+        assertFalse(hideEmptySelection.filterState.hasActiveItemFilter)
+    }
+
+    @Test
+    fun sessionPinnedEmptyFoldersAndAncestorsStayVisibleUnderShowEmptySystemAndHideEmpty() {
+        val parentEmptyId = UUID.fromString("00000000-0000-4000-8000-000000000701")
+        val pinnedLeafId = UUID.fromString("00000000-0000-4000-8000-000000000702")
+        val unpinnedEmptyId = UUID.fromString("00000000-0000-4000-8000-000000000703")
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                parentEmptyId to InventoryFolder(parentEmptyId, rootId, "Projects", -1, 1),
+                pinnedLeafId to InventoryFolder(pinnedLeafId, parentEmptyId, "New Outfits", -1, 1),
+                unpinnedEmptyId to InventoryFolder(unpinnedEmptyId, rootId, "Stale Empty", -1, 1),
+            ),
+            loaded = setOf(rootId, parentEmptyId, pinnedLeafId, unpinnedEmptyId),
+            sessionPinnedFolderIds = setOf(pinnedLeafId),
+        )
+
+        for (mode in listOf(EmptyFolderVisibility.SHOW_EMPTY_SYSTEM, EmptyFolderVisibility.HIDE_EMPTY)) {
+            val rootChildren = InventoryActionLogic.directChildren(
+                state = state,
+                folderId = rootId,
+                emptyFolderVisibility = mode,
+            ).map { it.name }
+            assertEquals("Ancestor of pinned folder should remain visible under $mode", listOf("Projects"), rootChildren)
+
+            val projectChildren = InventoryActionLogic.directChildren(
+                state = state,
+                folderId = parentEmptyId,
+                emptyFolderVisibility = mode,
+            ).map { it.name }
+            assertEquals("Pinned folder should remain visible under $mode", listOf("New Outfits"), projectChildren)
+
+            val searchResult = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = rootId,
+                query = "New Outfits",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, emptyFolderVisibility = mode),
+            )
+            assertEquals("Pinned folder should remain searchable under $mode", listOf("New Outfits"), searchResult.folders.map { it.name })
+
+            val unpinnedSearch = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = rootId,
+                query = "Stale Empty",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, emptyFolderVisibility = mode),
+            )
+            assertTrue("Unpinned empty folder should remain hidden under $mode", unpinnedSearch.folders.isEmpty())
+        }
+    }
 }
