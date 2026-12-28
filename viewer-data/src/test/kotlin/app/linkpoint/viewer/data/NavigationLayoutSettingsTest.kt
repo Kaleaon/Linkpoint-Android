@@ -228,7 +228,7 @@ class NavigationLayoutSettingsTest {
             listOf(
                 NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_FRIENDS,
-                NavigationLayoutSettings.KEY_RADAR,
+                NavigationLayoutSettings.KEY_MAP,
                 NavigationLayoutSettings.KEY_WORLD,
                 NavigationLayoutSettings.KEY_MORE,
             ),
@@ -279,7 +279,7 @@ class NavigationLayoutSettingsTest {
             listOf(
                 NavigationLayoutSettings.KEY_WORLD,
                 NavigationLayoutSettings.KEY_MAP,
-                NavigationLayoutSettings.KEY_RADAR,
+                NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_MORE,
             ),
             NavigationLayoutPreset.EXPLORER.toSettings().withCompactPrimarySlots(4).compactDestinationOrder(),
@@ -288,8 +288,8 @@ class NavigationLayoutSettingsTest {
             listOf(
                 NavigationLayoutSettings.KEY_WORLD,
                 NavigationLayoutSettings.KEY_MAP,
-                NavigationLayoutSettings.KEY_RADAR,
                 NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_INVENTORY,
                 NavigationLayoutSettings.KEY_MORE,
             ),
             NavigationLayoutPreset.EXPLORER.toSettings().withCompactPrimarySlots(5).compactDestinationOrder(),
@@ -303,7 +303,7 @@ class NavigationLayoutSettingsTest {
                 NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_FRIENDS,
                 NavigationLayoutSettings.KEY_GROUPS,
-                NavigationLayoutSettings.KEY_RADAR,
+                NavigationLayoutSettings.KEY_MAP,
                 NavigationLayoutSettings.KEY_MORE,
                 NavigationLayoutSettings.KEY_WORLD,
             ),

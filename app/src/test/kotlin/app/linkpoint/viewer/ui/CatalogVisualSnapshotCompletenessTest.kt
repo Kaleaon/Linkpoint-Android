@@ -220,8 +220,8 @@ class CatalogVisualSnapshotCompletenessTest {
             registeredIds.size,
         )
         assertEquals(
-            "Expected 912 catalog screen golden PNGs (48 screens x 19 buckets)",
-            912,
+            "Expected 1200 catalog screen golden PNGs (48 screens x 25 buckets)",
+            1200,
             CatalogVisualSnapshotSpec.expectedSnapshotFileNames.size,
         )
 
@@ -302,8 +302,8 @@ class CatalogVisualSnapshotCompletenessTest {
             packKeys.size,
         )
         assertEquals(
-            "Expected 210 layout-pack golden PNGs (21 packs x 10 buckets)",
-            210,
+            "Expected 273 layout-pack golden PNGs (21 packs x 13 buckets)",
+            273,
             LayoutPackVisualSnapshotSpec.expectedSnapshotFileNames.size,
         )
 

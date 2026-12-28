@@ -325,7 +325,8 @@ class NavigationLayoutProjectionMapperTest {
         )
         assertEquals((projection.pivotItems + projection.compactItems).distinct(), dualVisible)
         assertEquals(dualVisible.size, dualVisible.toSet().size)
-        assertTrue(NavDestination.RADAR in dualVisible)
+        assertFalse(NavDestination.RADAR in dualVisible)
+        assertTrue(NavDestination.INVENTORY in dualVisible)
         assertTrue(NavDestination.GROUPS in dualVisible)
         assertTrue(NavDestination.MORE in dualVisible)
     }
@@ -342,7 +343,8 @@ class NavigationLayoutProjectionMapperTest {
         assertFalse(NavDestination.MAP in builderCompactVisible)
 
         val explorerCompactVisible = resolveVisibleNavDestinations(explorerProjection, RenderedNavChromeMode.COMPACT_BAR)
-        assertFalse(NavDestination.FRIENDS in explorerCompactVisible)
+        assertTrue(NavDestination.FRIENDS in explorerCompactVisible)
+        assertFalse(NavDestination.GROUPS in explorerCompactVisible)
         assertTrue(NavDestination.MAP in explorerCompactVisible)
 
         val fourSlotCompactVisible = resolveVisibleNavDestinations(fourSlotProjection, RenderedNavChromeMode.COMPACT_BAR)
@@ -368,8 +370,8 @@ class NavigationLayoutProjectionMapperTest {
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
                 NavDestination.GROUPS,
-                NavDestination.RADAR,
                 NavDestination.WORLD,
+                NavDestination.MAP,
                 NavDestination.OUTFITS,
             ),
             social.pivotItems,
@@ -405,10 +407,10 @@ class NavigationLayoutProjectionMapperTest {
             listOf(
                 NavDestination.WORLD,
                 NavDestination.MAP,
-                NavDestination.RADAR,
                 NavDestination.CHAT,
                 NavDestination.INVENTORY,
                 NavDestination.FRIENDS,
+                NavDestination.GROUPS,
             ),
             explorer.pivotItems,
         )
@@ -450,7 +452,8 @@ class NavigationLayoutProjectionMapperTest {
             ),
             socialFourSlots.pivotItems,
         )
-        assertTrue(NavDestination.RADAR in socialFourSlots.overflowItems)
+        assertFalse(NavDestination.RADAR in socialFourSlots.overflowItems)
+        assertTrue(NavDestination.MAP in socialFourSlots.overflowItems)
         assertTrue(NavDestination.MORE in socialFourSlots.overflowItems)
 
         val socialFiveSlots = NavigationLayoutPreset.SOCIAL.toSettings()
@@ -479,14 +482,14 @@ class NavigationLayoutProjectionMapperTest {
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
-                NavDestination.RADAR,
                 NavDestination.MAP,
+                NavDestination.INVENTORY,
                 NavDestination.WORLD,
             ),
             projection.pivotItems,
         )
         assertFalse(NavDestination.MORE in projection.pivotItems)
-        assertTrue(NavDestination.INVENTORY in projection.overflowItems)
+        assertTrue(NavDestination.GROUPS in projection.overflowItems)
         assertTrue(NavDestination.MORE in projection.overflowItems)
         assertEquals(
             worldLastOrder
