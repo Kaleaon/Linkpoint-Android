@@ -3154,6 +3154,7 @@ class ViewerHost(
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
             override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID = session.createInventoryFolderAsync(parentId, name)
             override suspend fun removeInventoryFolderAsync(folderId: UUID) = session.removeInventoryFolderAsync(folderId)
+            override fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID) = session.captureTaskInventoryTransferFence(localId, objectId)
             override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
             override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
             override fun sceneContext(): BoxUnpackSceneContext? {
@@ -11252,10 +11253,10 @@ class ViewerHost(
     fun dismissUnpackProgress() = dismissUnpackProgressImpl()
 
     /** Manual safe recovery invoked when the resident taps Take Box on the unconfirmed banner. */
-    fun takeUnpackedBox(localId: Long) = takeUnpackedBoxImpl(localId)
+    fun takeUnpackedBox(expected: UnpackProgressState.Unconfirmed) = takeUnpackedBoxImpl(expected)
 
     /** Manual cleanup invoked only when the resident explicitly confirms box deletion. */
-    fun deleteUnpackedBox(localId: Long) = deleteUnpackedBoxImpl(localId)
+    fun deleteUnpackedBox(expected: UnpackProgressState.Unconfirmed) = deleteUnpackedBoxImpl(expected)
 
     /**
      * Unpacks a boxed Inventory object (`assetType == 6`) via [BoxUnpackCoordinator].

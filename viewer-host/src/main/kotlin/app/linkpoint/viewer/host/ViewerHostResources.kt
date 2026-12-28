@@ -859,6 +859,8 @@ enum class ViewerHostStringKey(
     SOCIAL_INFO_NOTICE_CREATED_LINK("Created link to \"%1\$s\" in %2\$s."),
     UNPACK_FALLBACK_ITEM("Unpacked Item"),
     UNPACK_FALLBACK_OBJECT("Unpacked Object"),
+    UNPACK_MOVE_CONFIRM_CANCELLED("Unpack stopped before any items were transferred."),
+    UNPACK_MOVE_CONFIRM_TITLE("Move no-copy items?"),
     UNPACK_MOVED_AND_WEARING("Moved %1\$s to \"%2\$s\" and wearing %3\$s."),
     UNPACK_SUMMARY_WITH_SKIPPED("%1\$s (%2\$s.)"),
     ENUM_CORNER_PROFILE_PILLED("Pilled"),
