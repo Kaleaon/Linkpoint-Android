@@ -1805,6 +1805,9 @@ internal suspend fun ViewerSession.updateObjectMediaImpl(
             ),
         )
     }
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = fullId)) {
+        return Result.failure(IllegalStateException("Editing objects is blocked by RLVa restrictions."))
+    }
 
     val resolvedFaces = obj.resolvedFaceCount().coerceAtLeast(1)
     val totalFaces = maxOf(resolvedFaces, obj.mediaEntries.size, faceIndices.max() + 1)
