@@ -7,6 +7,7 @@ import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallEndpointCompat
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.NotificationPrivacyPolicy
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
 import kotlinx.coroutines.CancellationException
@@ -277,7 +278,12 @@ class VoiceTelecomCoordinatorTest {
 
         assertEquals(1, bridge.requests.size)
         assertEquals(CallAttributesCompat.DIRECTION_INCOMING, bridge.requests.single().direction)
-        assertEquals("Alice Resident", bridge.requests.single().displayName)
+        assertEquals("Voice call", bridge.requests.single().displayName)
+        val externalAddress = bridge.requests.single().addressUri
+        assertFalse(externalAddress.contains(incoming.callId))
+        assertFalse(externalAddress.contains(incoming.sessionId.toString()))
+        assertTrue(externalAddress.matches(Regex("sip:[0-9a-f-]{36}@linkpoint[.]app")))
+        assertEquals("Alice Resident", coordinator.activeCallDisplayName.value)
         assertEquals(listOf(true), ownership)
 
         // Headset / Android Auto answers the incoming call.
@@ -334,19 +340,23 @@ class VoiceTelecomCoordinatorTest {
         )
         assertTrue(coordinator.registerAppOnStartup())
 
+        val groupId = UUID.randomUUID()
         val incoming = IncomingVoiceCall(
-            callId = "call-group-2",
-            sessionId = UUID.randomUUID(),
+            callId = groupId.toString(),
+            sessionId = groupId,
             sessionName = "Builders Guild",
             isGroupCall = true,
         )
         coordinator.registerIncomingCall(incoming)
         advanceUntilIdle()
 
+        // The OS must not learn the actual group UUID from its call address.
+        assertFalse(bridge.requests.single().addressUri.contains(groupId.toString()))
+        assertTrue(bridge.requests.single().addressUri.matches(Regex("sip:[0-9a-f-]{36}@linkpoint[.]app")))
         bridge.lastOnDisconnect?.invoke(DisconnectCause.REJECTED)
         advanceUntilIdle()
 
-        assertEquals(listOf("call-group-2"), rejected)
+        assertEquals(listOf(groupId.toString()), rejected)
         assertEquals(0, hangUps)
         assertFalse(coordinator.hasActiveTelecomCall.value)
     }
@@ -1558,7 +1568,7 @@ class VoiceTelecomCoordinatorTest {
         advanceUntilIdle()
 
         assertEquals(1, bridge.requests.size)
-        assertEquals("Voz espacial · Alpha Island", bridge.requests.single().displayName)
+        assertEquals("Voz espacial", bridge.requests.single().displayName)
         assertEquals("Voz espacial · Alpha Island", coordinator.activeCallDisplayName.value)
 
         currentStrings = VoiceTelecomStrings(
@@ -2011,5 +2021,114 @@ class VoiceTelecomCoordinatorTest {
         advanceUntilIdle()
 
         assertEquals(listOf(true, false), ownershipHistory)
+    }
+
+    @Test
+    fun `registerIncomingCall and syncVoiceSession redact caller and region names under Privacy Shield and RLVa`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        var policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = true)
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            stringsProvider = {
+                VoiceTelecomStrings(
+                    defaultCallLabel = "Voice Call",
+                    defaultSpatialLabel = "Spatial Voice",
+                )
+            },
+            privacyPolicyProvider = { policy },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        // Incoming direct call redacts caller name while hideNames is active.
+        val incoming = IncomingVoiceCall(
+            callId = "privacy-telecom-1",
+            sessionId = UUID.randomUUID(),
+            callerName = "Alice Resident",
+            sessionName = "Alice Resident",
+            isGroupCall = false,
+        )
+        coordinator.registerIncomingCall(incoming)
+        advanceUntilIdle()
+        assertEquals(1, bridge.requests.size)
+        assertEquals("Voice Call", bridge.requests.single().displayName)
+        assertEquals("Voice Call", coordinator.activeCallDisplayName.value)
+
+        // End incoming call, then start spatial call under RLVa @showloc (hideLocation = true, hideNames = false).
+        bridge.lastOnDisconnect?.invoke(DisconnectCause.LOCAL)
+        advanceUntilIdle()
+
+        policy = NotificationPrivacyPolicy(hideNames = false, hideLocation = true)
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Secret Skybox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertEquals(2, bridge.requests.size)
+        assertEquals("Spatial Voice", bridge.requests.last().displayName)
+        assertEquals("Spatial Voice", coordinator.activeCallDisplayName.value)
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `refreshPrivacyPolicy updates active call displayName in place without disconnecting Telecom call`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        var policy = NotificationPrivacyPolicy.UNRESTRICTED
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            stringsProvider = {
+                VoiceTelecomStrings(
+                    defaultCallLabel = "Voice Call",
+                    defaultSpatialLabel = "Spatial Voice",
+                )
+            },
+            privacyPolicyProvider = { policy },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertEquals(1, bridge.requests.size)
+        assertEquals("Spatial Voice · Alpha Island", coordinator.activeCallDisplayName.value)
+        assertEquals("Spatial Voice", bridge.requests.single().displayName)
+
+        // Toggling Privacy Shield ON mid-call must redact displayName without disconnecting or re-registering.
+        policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = true)
+        coordinator.refreshPrivacyPolicy(policy)
+        advanceUntilIdle()
+
+        assertEquals(1, bridge.requests.size)
+        assertTrue(bridge.handles.single().disconnectCauses.isEmpty())
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+        assertEquals("Spatial Voice", coordinator.activeCallDisplayName.value)
+        assertEquals("Spatial Voice", bridge.requests.single().displayName)
+
+        // Toggling Privacy Shield OFF mid-call restores displayName without interrupting the active call.
+        policy = NotificationPrivacyPolicy.UNRESTRICTED
+        coordinator.refreshPrivacyPolicy(policy)
+        advanceUntilIdle()
+
+        assertEquals(1, bridge.requests.size)
+        assertTrue(bridge.handles.single().disconnectCauses.isEmpty())
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+        assertEquals("Spatial Voice · Alpha Island", coordinator.activeCallDisplayName.value)
+        assertEquals("Spatial Voice", bridge.requests.single().displayName)
+
+        coordinator.close()
+        advanceUntilIdle()
     }
 }

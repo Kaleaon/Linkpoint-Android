@@ -15,6 +15,11 @@
     <string name="wear_action_teleport_home">Teleport Home</string>
     <string name="wear_action_unmute">Unmute mic</string>
     <string name="wear_app_name" translatable="false">Linkpoint</string>
+    <string name="wear_audio_phone_muted">Muted on phone</string>
+    <string name="wear_audio_sounds_muted">Watch sounds muted</string>
+    <string name="wear_audio_sounds_on">Watch sounds on</string>
+    <string name="wear_audio_tap_to_mute">Tap to mute watch</string>
+    <string name="wear_audio_tap_to_unmute">Tap to unmute watch</string>
     <string name="wear_camera_capturing">Capturing…</string>
     <string name="wear_camera_countdown">Capturing in %1$d…</string>
     <string name="wear_camera_error_viewport">Open the 3D view on your phone first</string>

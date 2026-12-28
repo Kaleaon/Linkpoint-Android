@@ -68,6 +68,10 @@ class BuildManifestIntegrityTest {
         "viewer-data/build.gradle.kts",
         "media-audio/build.gradle.kts",
         "core/build.gradle.kts",
+        "world/build.gradle.kts",
+        "viewer-data/build.gradle.kts",
+        "media-audio/build.gradle.kts",
+        "viewer-host/build.gradle.kts",
         "mockgrid/build.gradle.kts",
         "wear/build.gradle.kts",
         "macrobenchmark/build.gradle.kts",
@@ -80,6 +84,16 @@ class BuildManifestIntegrityTest {
         val file = File(root, "build-logic/src/main/kotlin/app/linkpoint/buildlogic/$fileName")
         assertTrue("build-logic helper $fileName must exist", file.isFile)
         return stripGradleComments(Files.readString(file.toPath()))
+    }
+
+    private fun scanFilesForNoR8Violations(
+        root: File,
+        files: List<File>,
+        policyNote: String,
+        scanner: (String, String, String) -> List<String>,
+    ): List<String> = files.flatMap { file ->
+        val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
+        scanner(rel, Files.readString(file.toPath()), policyNote)
     }
 
     @Test
@@ -100,12 +114,11 @@ class BuildManifestIntegrityTest {
             assertTrue("$module/build.gradle.kts missing", File(dir, "build.gradle.kts").isFile)
         }
         if (":wear" in included) {
-            val wearDir = File(root, "wear")
             Assume.assumeTrue(
                 "Full repository checkout required for optional :wear module verification",
-                wearDir.isDirectory,
+                !isExplicitSlimExport(root),
             )
-            assertTrue(":wear/build.gradle.kts missing", File(wearDir, "build.gradle.kts").isFile)
+            assertTrue(":wear/build.gradle.kts missing", File(root, "wear/build.gradle.kts").isFile)
         }
     }
 
@@ -147,7 +160,7 @@ class BuildManifestIntegrityTest {
         )
         Assume.assumeTrue(
             "Full repository checkout required for unused catalog alias check (wear/build.gradle.kts excluded from import-build)",
-            File(root, "wear/build.gradle.kts").isFile,
+            !isExplicitSlimExport(root),
         )
         assertEquals(
             "defined-but-unused catalog aliases",
@@ -169,12 +182,9 @@ class BuildManifestIntegrityTest {
             assertEquals("duplicate <$tag> declaration", names.size, names.toSet().size)
             if (tag in listOf("activity", "service")) {
                 for (name in names.filter { it.startsWith(".") }) {
-                    val source =
-                        File(
-                            root,
-                            "app/src/main/kotlin/app/linkpoint/viewer/${name.removePrefix(".")}.kt",
-                        )
-                    assertTrue("manifest component $name has no source file", source.isFile)
+                    val rel = "src/main/kotlin/app/linkpoint/viewer/${name.removePrefix(".")}.kt"
+                    val source = listOf("app", "viewer-host").map { File(root, "$it/$rel") }.firstOrNull { it.isFile }
+                    assertTrue("manifest component $name has no source file", source != null)
                 }
             }
         }
@@ -312,10 +322,13 @@ class BuildManifestIntegrityTest {
             // variant.packaging.jniLibs.excludes.addAll(...)) drop META-INF
             // licence files / non-ARM native libs from the APK, and
             // test.exclude("**/*BenchmarkTest.class") filters opt-in
-            // microbenchmarks out of default unit tests. None of these
-            // exclude any source files from compilation, so strip exactly
-            // those packaging/test forms; every other .exclude / exclude( /
-            // setExcludes (i.e. a source-set exclusion) still fails below.
+            // microbenchmarks out of default unit tests, and
+            // exclude(group = ..., module = ...) drops a transitive
+            // dependency (ML Kit language-id) from resolution. None of
+            // these exclude any source files from compilation, so strip
+            // exactly those packaging/test/dependency forms; every other
+            // .exclude / exclude( / setExcludes (i.e. a source-set
+            // exclusion) still fails below.
             val withoutNonSourceExcludes =
                 text
                     .replace(
@@ -327,6 +340,10 @@ class BuildManifestIntegrityTest {
                         "",
                     )
                     .replace(Regex("""test\.exclude\([^\n]*\)"""), "")
+                    .replace(
+                        Regex("""exclude\(group\s*=\s*"[^"]*"(?:\s*,\s*module\s*=\s*"[^"]*")?\)"""),
+                        "",
+                    )
             assertTrue(
                 "${script.name} must not exclude sources",
                 !withoutNonSourceExcludes.contains(".exclude") &&
@@ -426,7 +443,7 @@ class BuildManifestIntegrityTest {
         val loopJsonFile = File(root, ".stitch/loop.json")
         Assume.assumeTrue(
             "Full repository checkout required for publish.yml, wear/build.gradle.kts, README.md, and .stitch/loop.json checks",
-            publishFile.isFile && wearBuildFile.isFile && readmeFile.isFile && loopJsonFile.isFile,
+            !isExplicitSlimExport(root),
         )
 
         // Canonical source: the publish workflow's run-number formula.
@@ -551,7 +568,7 @@ class BuildManifestIntegrityTest {
 
         Assume.assumeTrue(
             "Full repository checkout required for .githooks verification",
-            File(root, ".githooks").isDirectory,
+            !isExplicitSlimExport(root),
         )
         for (rel in listOf(
             ".githooks/pre-commit",
@@ -826,10 +843,7 @@ class BuildManifestIntegrityTest {
                 .toList()
         assertTrue("Expected Gradle scripts to scan for no-R8 policy", allGradleScripts.isNotEmpty())
 
-        for (script in allGradleScripts) {
-            val rel = script.relativeTo(root).path.replace(File.separatorChar, '/')
-            violations += findGradleNoR8Violations(rel, Files.readString(script.toPath()), policyNote)
-        }
+        violations += scanFilesForNoR8Violations(root, allGradleScripts, policyNote, ::findGradleNoR8Violations)
 
         val allBuildLogicSources = findBuildLogicNoR8SourceFiles(root, skipDirs)
         assertTrue(
@@ -879,7 +893,7 @@ class BuildManifestIntegrityTest {
 
         Assume.assumeTrue(
             "Full repository checkout required for .github/actions no-R8 scan",
-            File(root, ".github/actions").isDirectory,
+            !isExplicitSlimExport(root),
         )
         val allCompositeActions = findCompositeActionNoR8YamlFiles(root, skipDirs)
         assertTrue(
@@ -1074,10 +1088,12 @@ class BuildManifestIntegrityTest {
             )
 
             val buildLogicViolations =
-                findBuildLogicNoR8SourceFiles(tempRoot, skipDirs).flatMap { file ->
-                    val rel = file.relativeTo(tempRoot).path.replace(File.separatorChar, '/')
-                    findGradleNoR8Violations(rel, Files.readString(file.toPath()), policyNote)
-                }
+                scanFilesForNoR8Violations(
+                    tempRoot,
+                    findBuildLogicNoR8SourceFiles(tempRoot, skipDirs),
+                    policyNote,
+                    ::findGradleNoR8Violations,
+                )
             assertEquals(
                 listOf(
                     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt:5: " +
@@ -1100,10 +1116,12 @@ class BuildManifestIntegrityTest {
             )
 
             val actionViolations =
-                findCompositeActionNoR8YamlFiles(tempRoot, skipDirs).flatMap { file ->
-                    val rel = file.relativeTo(tempRoot).path.replace(File.separatorChar, '/')
-                    findWorkflowNoR8Violations(rel, Files.readString(file.toPath()), policyNote)
-                }
+                scanFilesForNoR8Violations(
+                    tempRoot,
+                    findCompositeActionNoR8YamlFiles(tempRoot, skipDirs),
+                    policyNote,
+                    ::findWorkflowNoR8Violations,
+                )
             assertEquals(
                 listOf(
                     ".github/actions/setup-gradle-config-cache/action.yml:7: " +
@@ -1317,16 +1335,15 @@ class BuildManifestIntegrityTest {
     @Test
     fun externalDebugKeystoreIsOptionalIsolatedFromReleaseAndOutsideRepo() {
         val root = repoRoot()
-        val signingScriptPath = "gradle/signing.gradle.kts"
+        val signingPluginSource = stripGradleComments(buildLogicSource(root, "AndroidSigningPlugin.kt"))
         val coreModulePaths = listOf("app/build.gradle.kts", "macrobenchmark/build.gradle.kts")
         val wearModulePath = "wear/build.gradle.kts"
         val scriptsByPath =
-            (listOf(signingScriptPath) + coreModulePaths).associateWith { relPath ->
+            coreModulePaths.associateWith { relPath ->
                 val file = File(root, relPath)
                 assertTrue("$relPath must exist", file.isFile)
                 stripGradleComments(Files.readString(file.toPath()))
             }
-        val signingScript = scriptsByPath.getValue(signingScriptPath)
         for (prop in listOf(
             "DEBUG_KEYSTORE_PATH",
             "DEBUG_KEYSTORE_PASSWORD",
@@ -1334,8 +1351,8 @@ class BuildManifestIntegrityTest {
             "DEBUG_KEY_PASSWORD",
         )) {
             assertTrue(
-                "gradle/signing.gradle.kts must read optional $prop",
-                Regex(Regex.escape("\"$prop\"")).find(signingScript) != null,
+                "AndroidSigningPlugin.kt must read optional $prop",
+                Regex(Regex.escape("\"$prop\"")).find(signingPluginSource) != null,
             )
         }
         for (prop in listOf(
@@ -1345,26 +1362,26 @@ class BuildManifestIntegrityTest {
             "RELEASE_KEY_PASSWORD",
         )) {
             assertTrue(
-                "gradle/signing.gradle.kts must read optional $prop",
-                Regex(Regex.escape("\"$prop\"")).find(signingScript) != null,
+                "AndroidSigningPlugin.kt must read optional $prop",
+                Regex(Regex.escape("\"$prop\"")).find(signingPluginSource) != null,
             )
         }
         assertTrue(
-            "gradle/signing.gradle.kts must read debug signing via configuration-cache-safe providers",
-            Regex("""providers\.gradleProperty""").find(signingScript) != null &&
-                Regex("""providers\.environmentVariable""").find(signingScript) != null,
+            "AndroidSigningPlugin.kt must read debug signing via configuration-cache-safe providers",
+            Regex("""providers\.gradleProperty""").find(signingPluginSource) != null &&
+                Regex("""providers\.environmentVariable""").find(signingPluginSource) != null,
         )
         assertTrue(
-            "gradle/signing.gradle.kts must reject debug keystore paths inside the repository tree",
-            Regex("""startsWith\(repoRootCanonical\)""").find(signingScript) != null,
+            "AndroidSigningPlugin.kt must reject debug keystore paths inside the repository tree",
+            Regex("""startsWith\(repoRootCanonical\)""").find(signingPluginSource) != null,
         )
         assertTrue(
-            "gradle/signing.gradle.kts must fail fast on partial debug signing configuration",
-            Regex("""Partial external debug signing configuration""").find(signingScript) != null,
+            "AndroidSigningPlugin.kt must fail fast on partial debug signing configuration",
+            Regex("""Partial external debug signing configuration""").find(signingPluginSource) != null,
         )
         assertTrue(
-            "gradle/signing.gradle.kts must enforce -PrequireReleaseSigning=true fail-closed validation",
-            Regex("""requireReleaseSigning""").find(signingScript) != null,
+            "AndroidSigningPlugin.kt must enforce -PrequireReleaseSigning=true fail-closed validation",
+            Regex("""requireReleaseSigning""").find(signingPluginSource) != null,
         )
 
         fun assertNoRepoLocalDebugKeystore(path: String, script: String) {
@@ -1378,22 +1395,20 @@ class BuildManifestIntegrityTest {
 
         fun assertModuleDebugSigningWiring(path: String, script: String) {
             assertTrue(
-                "$path must apply shared gradle/signing.gradle.kts",
-                Regex("""apply\(from\s*=\s*rootProject\.file\("gradle/signing\.gradle\.kts"\)\)""").find(script) != null,
+                "$path must apply linkpoint.android-signing convention plugin",
+                Regex("""id\("linkpoint\.android-signing"\)""").find(script) != null,
             )
             assertTrue(
-                "$path must wire shared DEBUG_KEYSTORE_* signingConfigs when hasDebugSigning is true",
-                Regex("""extra\["linkpointHasDebugSigning"]""").find(script) != null &&
-                    Regex("""if\s*\(hasDebugSigning\)""").find(script) != null &&
+                "$path must wire shared DEBUG_KEYSTORE_* signingConfigs via linkpointSigning.debug",
+                Regex("""linkpointSigning\.debug\?\.let""").find(script) != null &&
                     Regex("""getByName\("debug"\)""").find(script) != null,
             )
         }
 
         fun assertReleaseSigningIsolation(releaseModule: String, script: String) {
             assertTrue(
-                "$releaseModule must conditionally wire release signingConfig only when hasReleaseSigning is true",
-                Regex("""extra\["linkpointHasReleaseSigning"]""").find(script) != null &&
-                    Regex("""if\s*\(hasReleaseSigning\)""").find(script) != null &&
+                "$releaseModule must conditionally wire release signingConfig only when linkpointSigning.release is set",
+                Regex("""linkpointSigning\.release\?\.let""").find(script) != null &&
                     Regex("""create\("release"\)""").find(script) != null &&
                     Regex("""signingConfig\s*=\s*signingConfigs\.getByName\("release"\)""").find(script) != null,
             )
@@ -1407,10 +1422,11 @@ class BuildManifestIntegrityTest {
             )
             assertTrue(
                 "$releaseModule release buildType must bind release signingConfig conditionally",
-                Regex("""if\s*\(hasReleaseSigning\)\s*\{\s*signingConfig\s*=\s*signingConfigs\.getByName\("release"\)""").find(releaseBlock) != null,
+                Regex("""if\s*\(linkpointSigning\.hasReleaseSigning\)\s*\{\s*signingConfig\s*=\s*signingConfigs\.getByName\("release"\)""").find(releaseBlock) != null,
             )
         }
 
+        assertNoRepoLocalDebugKeystore("AndroidSigningPlugin.kt", signingPluginSource)
         for ((path, script) in scriptsByPath) {
             assertNoRepoLocalDebugKeystore(path, script)
         }
@@ -1422,7 +1438,7 @@ class BuildManifestIntegrityTest {
         val wearBuildFile = File(root, wearModulePath)
         Assume.assumeTrue(
             "Full repository checkout required for wear/build.gradle.kts signing verification",
-            wearBuildFile.isFile,
+            !isExplicitSlimExport(root),
         )
         val wearScript = stripGradleComments(Files.readString(wearBuildFile.toPath()))
         assertNoRepoLocalDebugKeystore(wearModulePath, wearScript)
@@ -1460,7 +1476,7 @@ class BuildManifestIntegrityTest {
         val reusableVerifyFile = File(root, ".github/workflows/reusable-verify.yml")
         Assume.assumeTrue(
             "Full repository checkout required for .github/workflows/reusable-verify.yml verification",
-            reusableVerifyFile.isFile,
+            !isExplicitSlimExport(root),
         )
         val reusableVerify = Files.readString(reusableVerifyFile.toPath())
         assertTrue(
@@ -1512,8 +1528,8 @@ class BuildManifestIntegrityTest {
         )
         val appBuildStripped = stripGradleComments(appBuild)
         assertTrue(
-            "app/build.gradle.kts must delegate signing to gradle/signing.gradle.kts without any repo-local debug.keystore fallback",
-            Regex("""apply\(from\s*=\s*rootProject\.file\("gradle/signing\.gradle\.kts"\)\)""").find(appBuildStripped) != null &&
+            "app/build.gradle.kts must delegate signing to linkpoint.android-signing without any repo-local debug.keystore fallback",
+            Regex("""id\("linkpoint\.android-signing"\)""").find(appBuildStripped) != null &&
                 Regex("""localDebugKeystore""").find(appBuildStripped) == null &&
                 Regex("""file\("debug\.keystore"\)""").find(appBuildStripped) == null &&
                 Regex(""""androiddebugkey"""").find(appBuildStripped) == null,
@@ -1540,7 +1556,7 @@ class BuildManifestIntegrityTest {
         val exportScriptFile = File(root, "tools/ci/export_sync_branches.py")
         Assume.assumeTrue(
             "Full repository checkout required for main >= 5120 MB heap and export_sync_branches.py verification",
-            exportScriptFile.isFile,
+            !isExplicitSlimExport(root),
         )
         assertTrue(
             "main Gradle daemon -Xmx ($gradleMb MB) must be >= 5120 MB so Android Lint does not OOM in CI",
@@ -1576,6 +1592,23 @@ class BuildManifestIntegrityTest {
                     Regex("""resolveConfiguredUnitTestTimeoutMinutes\(\s*providers\s*,\s*defaultMinutes\s*=\s*15L\s*\)""").find(appBuild) != null
                 ) &&
                 Regex("""test\.timeout\.set\(Duration\.ofMinutes\(appUnitTestTimeoutMinutes\)\)""").find(appBuild) != null,
+        )
+    }
+
+    @Test
+    fun coreUnitTestTimeoutDefaultsToFifteenMinutesAndSupportsGradlePropertyOverride() {
+        val root = repoRoot()
+        val coreBuild = stripGradleComments(Files.readString(File(root, "core/build.gradle.kts").toPath()))
+        val testConfigHelpers = buildLogicSource(root, "TestConfigHelpers.kt")
+        assertTrue(
+            "core/build.gradle.kts must support -Plinkpoint.unitTestTimeoutMinutes override via build-logic",
+            Regex("""resolveConfiguredUnitTestTimeoutMinutes\(""").find(coreBuild) != null &&
+                Regex("""providers\.gradleProperty\("linkpoint\.unitTestTimeoutMinutes"\)""").find(testConfigHelpers) != null,
+        )
+        assertTrue(
+            "core/build.gradle.kts must default unit test timeout to 15 minutes",
+            Regex("""resolveConfiguredUnitTestTimeoutMinutes\(\s*providers\s*,\s*defaultMinutes\s*=\s*15L\s*\)""").find(coreBuild) != null &&
+                Regex("""timeout\.set\(Duration\.ofMinutes\(coreUnitTestTimeoutMinutes\)\)""").find(coreBuild) != null,
         )
     }
 

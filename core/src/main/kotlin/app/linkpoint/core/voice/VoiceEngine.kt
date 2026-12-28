@@ -1,5 +1,29 @@
 package app.linkpoint.core.voice
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Live local microphone input telemetry published by [VoiceEngine] for the five-segment
+ * level meter and Mic Check tuning mode.
+ */
+data class LocalMicMeterState(
+    /** Normalized smoothed microphone capture level in `[0f, 1f]`. */
+    val level: Float = 0f,
+    /** Whether recent capture samples exceeded the overdriven / clipping threshold (segments 4–5). */
+    val clipping: Boolean = false,
+    /** Whether Mic Check tuning mode is currently active. */
+    val tuningActive: Boolean = false,
+    /** Whether live microphone input is currently being captured (Mic Check or unmuted active call). */
+    val capturing: Boolean = false,
+) {
+    companion object {
+        val IDLE = LocalMicMeterState()
+    }
+}
+
+private val IDLE_LOCAL_MIC_METER: StateFlow<LocalMicMeterState> = MutableStateFlow(LocalMicMeterState.IDLE)
+
 /**
  * The engine boundary: everything WebRTC-media lives behind these
  * interfaces, on the platform side. This core contains no WebRTC native
@@ -52,6 +76,23 @@ interface VoiceEngine {
      * the rest. No DSP lives in commonMain.
      */
     fun applyVoiceProcessing(settings: VoiceProcessingSettings) {}
+
+    /**
+     * Live local microphone input telemetry (normalized level `0f..1f`, clipping flag,
+     * and Mic Check tuning state). Default no-op emits [LocalMicMeterState.IDLE].
+     */
+    val localMicMeter: StateFlow<LocalMicMeterState>
+        get() = IDLE_LOCAL_MIC_METER
+
+    /**
+     * Start non-disruptive Mic Check tuning mode. When no call is active, opens local
+     * capture-only monitoring; when a call is active, taps the existing capture stream
+     * without renegotiating or dropping the peer connection.
+     */
+    fun startMicCheck(): Boolean = false
+
+    /** Stop Mic Check tuning mode and release any standalone capture resources. */
+    fun stopMicCheck() {}
 }
 
 /** One WebRTC peer connection, engine-side. See [VoiceEngine] for the contract. */

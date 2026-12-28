@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -7,7 +9,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -25,6 +26,19 @@ import java.util.concurrent.CopyOnWriteArrayList
  *    and `WorldScreen`.
  */
 class BoundedRenderCachesTest {
+
+    @Test
+    fun deferredTierRequeueDoesNotOverwriteNewerRequest() {
+        val signal = PendingDeviceTierSignal()
+        signal.request(DeviceTier.CONSTRAINED)
+        assertEquals(DeviceTier.CONSTRAINED, signal.consume())
+        signal.request(DeviceTier.STANDARD)
+        assertFalse(signal.requestIfAbsent(DeviceTier.CONSTRAINED))
+        assertEquals(DeviceTier.STANDARD, signal.consume())
+        assertTrue(signal.requestIfAbsent(DeviceTier.CONSTRAINED))
+        assertEquals(DeviceTier.CONSTRAINED, signal.consume())
+        assertNull(signal.consume())
+    }
 
     private class FakeGpuFace(
         val id: String,
@@ -108,34 +122,7 @@ class BoundedRenderCachesTest {
         }
     }
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../app", relPath), File("world", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-            )
-
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     private fun <T> identitySetOf(vararg items: T): MutableSet<T> {
         val set: MutableSet<T> = Collections.newSetFromMap(IdentityHashMap())
@@ -405,6 +392,76 @@ class BoundedRenderCachesTest {
     }
 
     @Test
+    fun `activeRenderEngineRegistry dispatches invalidateGpuCaches to GpuCacheInvalidatable secondary renderers while skipping plain RenderMemoryTrimmable`() {
+        val registry = ActiveRenderEngineRegistry()
+        val worldEngine = RecordingRenderEngine(RenderEngineBackend.FILAMENT)
+        val plainTrimmableTrims = CopyOnWriteArrayList<app.linkpoint.core.MemoryTrimTier>()
+        val plainTrimmable = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: app.linkpoint.core.MemoryTrimTier) {
+                val _ = plainTrimmableTrims.add(tier)
+            }
+        }
+        val secondaryInvalidations = CopyOnWriteArrayList<Triple<Boolean, Boolean, Boolean>>()
+        val secondaryRenderer = object : RenderMemoryTrimmable, GpuCacheInvalidatable {
+            override fun trimMemory(tier: app.linkpoint.core.MemoryTrimTier) = Unit
+
+            override fun invalidateGpuCaches(
+                flushTextures: Boolean,
+                flushGeometry: Boolean,
+                flushMedia: Boolean,
+            ) {
+                val _ = secondaryInvalidations.add(Triple(flushTextures, flushGeometry, flushMedia))
+            }
+        }
+
+        registry.register(worldEngine)
+        registry.register(plainTrimmable)
+        registry.register(secondaryRenderer)
+
+        assertTrue(
+            registry.dispatchInvalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = false,
+                flushMedia = true,
+            ),
+        )
+        assertEquals(
+            listOf(
+                PendingGpuCacheFlushSignal.Request(
+                    flushTextures = true,
+                    flushGeometry = false,
+                    flushMedia = true,
+                ),
+            ),
+            worldEngine.flushCalls,
+        )
+        assertEquals(listOf(Triple(true, false, true)), secondaryInvalidations)
+        assertEquals(
+            "Registering secondaryRenderer over plainTrimmable triggers fallback trim",
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL),
+            plainTrimmableTrims,
+        )
+
+        // Unregistering world engine leaves only secondary + plain trimmable: secondary still receives invalidations.
+        registry.unregister(worldEngine)
+        assertTrue(
+            registry.dispatchInvalidateGpuCaches(
+                flushTextures = false,
+                flushGeometry = true,
+                flushMedia = false,
+            ),
+        )
+        assertEquals(
+            listOf(Triple(true, false, true), Triple(false, true, false)),
+            secondaryInvalidations,
+        )
+
+        // Once only plain RenderMemoryTrimmable remains, dispatchInvalidateGpuCaches returns false.
+        registry.unregister(secondaryRenderer)
+        assertFalse(registry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true))
+    }
+
+    @Test
     fun `activeRenderEngineRegistry broadcasts to world and overlay renderers and preserves world engine after overlay disposal`() {
         val registry = ActiveRenderEngineRegistry()
         val expectedEye = app.linkpoint.core.scene.Vec3(128f, 64f, 32f)
@@ -424,6 +481,12 @@ class BoundedRenderCachesTest {
         // Mount primary world engine, then open a secondary 3D overlay renderer on top.
         registry.register(worldEngine)
         registry.register(overlayEngine)
+        assertEquals(
+            "Registering overlayEngine trims previously registered worldEngine without trimming overlayEngine",
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL),
+            worldEngine.trimTiers,
+        )
+        assertTrue(overlayTrims.isEmpty())
 
         assertSame(overlayEngine, registry.current())
         assertSame(worldEngine, registry.currentWorldRenderEngine())
@@ -432,7 +495,10 @@ class BoundedRenderCachesTest {
         // Memory trims and DeviceTier updates fan out to BOTH live engines.
         assertTrue(registry.dispatchTrimMemory(app.linkpoint.core.MemoryTrimTier.NORMAL))
         assertTrue(registry.dispatchDeviceTier(app.linkpoint.core.DeviceTier.CONSTRAINED))
-        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), worldEngine.trimTiers)
+        assertEquals(
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.NORMAL),
+            worldEngine.trimTiers,
+        )
         assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), overlayTrims)
         assertEquals(listOf(app.linkpoint.core.DeviceTier.CONSTRAINED), worldEngine.appliedTiers)
         assertEquals(listOf(app.linkpoint.core.DeviceTier.CONSTRAINED), overlayTiers)
@@ -462,7 +528,11 @@ class BoundedRenderCachesTest {
         assertTrue(registry.dispatchEvictLocalTextures())
 
         assertEquals(
-            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.AGGRESSIVE),
+            listOf(
+                app.linkpoint.core.MemoryTrimTier.NORMAL,
+                app.linkpoint.core.MemoryTrimTier.NORMAL,
+                app.linkpoint.core.MemoryTrimTier.AGGRESSIVE,
+            ),
             worldEngine.trimTiers,
         )
         assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), overlayTrims)
@@ -500,8 +570,14 @@ class BoundedRenderCachesTest {
         assertEquals(firstEye, registry.currentCameraEyePosition())
 
         assertTrue(registry.dispatchTrimMemory(app.linkpoint.core.MemoryTrimTier.MODERATE))
-        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.MODERATE), firstWorld.trimTiers)
-        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.MODERATE), secondWorld.trimTiers)
+        assertEquals(
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.MODERATE),
+            firstWorld.trimTiers,
+        )
+        assertEquals(
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.MODERATE),
+            secondWorld.trimTiers,
+        )
 
         // Re-entrant unregister inside a trim callback must not deadlock or throw ConcurrentModificationException.
         var selfUnregisterCalls = 0
@@ -515,8 +591,8 @@ class BoundedRenderCachesTest {
         registry.register(selfUnregistering)
         assertTrue(registry.dispatchTrimMemory(app.linkpoint.core.MemoryTrimTier.NORMAL))
         assertEquals(1, selfUnregisterCalls)
-        assertEquals(2, firstWorld.trimTiers.size)
-        assertEquals(2, secondWorld.trimTiers.size)
+        assertEquals(4, firstWorld.trimTiers.size)
+        assertEquals(4, secondWorld.trimTiers.size)
 
         // Subsequent trim no longer reaches selfUnregistering.
         assertTrue(registry.dispatchTrimMemory(app.linkpoint.core.MemoryTrimTier.NORMAL))
@@ -815,14 +891,20 @@ class BoundedRenderCachesTest {
 
     @Test
     fun `renderers, materials, host, and worldScreen wire bounded caches and thread-safe trim hooks`() {
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val materials = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val hud = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/HudRenderer.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "flushStoppedTrimTexturesBounded") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererDiagnosticsDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererHudDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "createPrimCache") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "destroyWorldRenderer")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val materials = loadPackage("world", "app.linkpoint.viewer.world")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val hud = loadPackage("world", "app.linkpoint.viewer.world")
 
-        val pickingSupport = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedWorldPickingSupport.kt")
+        val pickingSupport = loadPackage("world", "app.linkpoint.viewer.world.shared")
 
         assertTrue("WorldRenderer uses BoundedGpuGeometryCache", worldRenderer.contains("BoundedGpuGeometryCache<PrimCacheKey, GpuFace>"))
         assertTrue("WorldRenderer sweeps active HUD faces", worldRenderer.contains("hudRenderer.collectActiveFaces(active)"))
@@ -834,7 +916,7 @@ class BoundedRenderCachesTest {
         assertTrue("GlesWorldRenderer uses BoundedGpuGeometryCache", glesRenderer.contains("BoundedGpuGeometryCache<PrimCacheKey, GlesMeshBuffer>"))
         assertTrue("SharedWorldPickingSupport bounds sculptFaceCache", pickingSupport.contains("sculptFaceCacheMaxEntries: Int = 64"))
         assertTrue("GlesWorldRenderer clears shared sculptFaceCache on trim/region change", glesRenderer.contains("pickingSupport.clearSculptFaceCache()"))
-        assertTrue("GlesWorldRenderer uses PendingTrimSignal", glesRenderer.contains("private val pendingTrim = PendingTrimSignal()"))
+        assertTrue("GlesWorldRenderer uses PendingTrimSignal", glesRenderer.contains("internal val pendingTrim = PendingTrimSignal()"))
         assertTrue("GlesWorldRenderer evicts inactive caches on region change", glesRenderer.contains("evictInactiveCachesOnRegionChange()"))
 
         assertTrue("Materials uses BoundedMaterialCache", materials.contains("BoundedMaterialCache<UnlitMaterialKey, MaterialInstance>"))
@@ -844,7 +926,7 @@ class BoundedRenderCachesTest {
         assertTrue("ViewerHost forwards trimMemory to active engine", host.contains("activeRenderEngineRegistry.dispatchTrimMemory(tier)"))
         assertTrue(
             "ViewerHost flushes live GPU textures, geometry, and media on full cache clears and grid switches",
-            host.contains("flushTextures = true,\n            flushGeometry = true,\n            flushMedia = true,"),
+            Regex("""flushTextures = true,\s+flushGeometry = true,\s+flushMedia = true,""").containsMatchIn(host),
         )
         assertTrue(
             "ViewerHost flushes live GPU textures and media on TEXTURES bucket clear",
@@ -863,7 +945,7 @@ class BoundedRenderCachesTest {
         )
         assertTrue(
             "GlesWorldRenderer uses PendingGpuCacheFlushSignal, drains it on the GL thread, resets terrain PBR caches, and clears on context loss",
-            glesRenderer.contains("private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
+            glesRenderer.contains("internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
                 glesRenderer.contains("drainPendingGpuCacheFlush()") &&
                 glesRenderer.contains("textures?.flushCachedTextures()") &&
                 "envPasses?.resetTerrainPbrCaches()" in glesRenderer &&
@@ -1203,5 +1285,102 @@ class BoundedRenderCachesTest {
         immediateQueue.removeAt(0).run()
         assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), drainedTiers)
         assertFalse(pendingTrim.isPending)
+    }
+
+    @Test
+    fun `resolveOverlayEngineTrimTier selects AGGRESSIVE for constrained tier or memory and NORMAL for standard devices`() {
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.AGGRESSIVE,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.CONSTRAINED,
+                isLowRamDevice = false,
+                totalDeviceRamBytes = 8L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.AGGRESSIVE,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.STANDARD,
+                isLowRamDevice = true,
+                totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.AGGRESSIVE,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.STANDARD,
+                isLowRamDevice = false,
+                totalDeviceRamBytes = 4L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.AGGRESSIVE,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.HIGH_END,
+                isLowRamDevice = false,
+                totalDeviceRamBytes = 8L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 256L * 1024L * 1024L,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.NORMAL,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.STANDARD,
+                isLowRamDevice = false,
+                totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.NORMAL,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.HIGH_END,
+                isLowRamDevice = false,
+                totalDeviceRamBytes = 12L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+    }
+
+    @Test
+    fun `activeRenderEngineRegistry register trims previously registered engines without trimming newly registered engine`() {
+        val registry = ActiveRenderEngineRegistry()
+        val worldEngine = RecordingRenderEngine(RenderEngineBackend.FILAMENT)
+        val studioTrims = CopyOnWriteArrayList<app.linkpoint.core.MemoryTrimTier>()
+        val studioEngine = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: app.linkpoint.core.MemoryTrimTier) {
+                val _ = studioTrims.add(tier)
+            }
+        }
+        val arTrims = CopyOnWriteArrayList<app.linkpoint.core.MemoryTrimTier>()
+        val arEngine = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: app.linkpoint.core.MemoryTrimTier) {
+                val _ = arTrims.add(tier)
+            }
+        }
+
+        registry.register(worldEngine)
+        assertTrue("First registered engine must not be trimmed on registration", worldEngine.trimTiers.isEmpty())
+
+        registry.register(studioEngine, trimPriorEnginesTier = app.linkpoint.core.MemoryTrimTier.NORMAL)
+        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), worldEngine.trimTiers)
+        assertTrue("Newly registered studioEngine must not be trimmed", studioTrims.isEmpty())
+
+        registry.register(arEngine, trimPriorEnginesTier = app.linkpoint.core.MemoryTrimTier.AGGRESSIVE)
+        assertEquals(
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.AGGRESSIVE),
+            worldEngine.trimTiers,
+        )
+        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.AGGRESSIVE), studioTrims)
+        assertTrue("Newly registered arEngine must not be trimmed", arTrims.isEmpty())
+
+        // Pre-launch dispatchTrimMemoryExcept skips the excluded engine and trims all other live engines.
+        assertTrue(registry.dispatchTrimMemoryExcept(app.linkpoint.core.MemoryTrimTier.AGGRESSIVE, exclude = arEngine))
+        assertEquals(3, worldEngine.trimTiers.size)
+        assertEquals(2, studioTrims.size)
+        assertTrue("Excluded engine must not be trimmed by dispatchTrimMemoryExcept", arTrims.isEmpty())
     }
 }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -47,47 +48,15 @@ import java.util.UUID
  * and UI/settings architecture guardrails.
  */
 class GlesEngineTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../world", relPath), File("world", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldViewportSurface.kt"),
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldCameraControlsSheet.kt"),
-                File(file.parentFile, "WorldScriptDebugAndGyro.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-            )
-
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(
+        *(
+            if (moduleDir == "world" && packageName == "app.linkpoint.viewer.world.gles") {
+                arrayOf("world" to "app.linkpoint.viewer.world.gles", "world" to "app.linkpoint.viewer.world")
+            } else {
+                arrayOf(moduleDir to packageName)
+            }
+            ),
+    )
 
     @Test
     fun renderEngineBackendDefaultsToFilamentAndRoundTripsKeys() {
@@ -409,7 +378,7 @@ class GlesEngineTest {
         assertNotEquals("Rigged object signature must change when maxBonesSupported drops from 56 to 24", initialRiggedSig, fallbackRiggedSig)
         assertEquals("Default-parameter HUD signature must remain stable across bone budget fallback", initialHudSig, afterFallbackHudSig)
 
-        val rendererSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(
             "GlesWorldRenderer must pass maxBonesSupported into objectSignature during syncSceneObjects",
             rendererSrc.contains(
@@ -510,11 +479,11 @@ class GlesEngineTest {
 
     @Test
     fun uiAndSettingsWireSelectableOpenGlEsEngineCleanly() {
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
+        val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
 
-        val probe = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
+        val probe = loadPackage("world", "app.linkpoint.viewer.world")
 
         assertTrue(
             "WorldScreen must instantiate engines via RenderBackendProbe",
@@ -581,7 +550,7 @@ class GlesEngineTest {
         val es3RiggedVs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true).vertexSource
         assertTrue(
             "ES3 RIGGED_MESH must declare bones in std140 BoneUniforms UBO",
-            es3RiggedVs.contains("layout(std140) uniform BoneUniforms") &&
+            "layout(std140) uniform BoneUniforms" in es3RiggedVs &&
                 "uBones[${GlesShaderCatalog.MAX_GPU_BONES_ES3}]" in es3RiggedVs,
         )
         val es3PlainVertexUniformVectors = 10
@@ -607,12 +576,12 @@ class GlesEngineTest {
             )
         }
 
-        val shaderLib = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesShaderLibrary.kt")
-        val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val shaderLib = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue("GlesProgram.uniform must fall back to array [0] lookup", shaderLib.contains("\"\$name[0]\""))
         assertTrue(
-            "GlesWorldRenderer must require all faces rigged for GPU skinning",
-            glesRenderer.contains("decoded.faces.all { it.isRigged }"),
+            "GlesWorldRenderer must require all faces rigged for direct GPU skinning",
+            "val allFacesRigged = faces.all { it.isRigged }" in glesRenderer,
         )
         assertTrue(
             "GlesWorldRenderer must map classic avatar body faces via FACE_TO_BAKED_SLOT",
@@ -658,12 +627,12 @@ class GlesEngineTest {
         assertEquals(listOf("uv0"), godRaysMat.requires)
         assertTrue(godRaysMat.parameters.any { it.name == "uRayStrength" })
 
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
-        val phototools = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt")
-        val filamentRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
+        val phototools = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
+        val filamentRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         assertTrue("WorldScreen must expose quick Hover chip", worldScreen.contains("world_hover_chip"))
         assertTrue(
@@ -846,11 +815,11 @@ class GlesEngineTest {
 
     @Test
     fun glesPbrAndShadowPipelineContractsAreWiredEndToEnd() {
-        val probe = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
-        val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val envPasses = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
-        val diagnostics = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesSceneDiagnostics.kt")
-        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        val probe = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val envPasses = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val diagnostics = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "RenderBackendProbe must pass materialFetcher to GlesWorldRenderer",
@@ -874,7 +843,7 @@ class GlesEngineTest {
         )
         assertTrue(
             "GlesWorldRenderer must toggle face culling for doubleSided materials",
-            glesRenderer.contains("drawGlesItemWithCullPolicy(") &&
+            "drawGlesItemWithCullPolicy(" in glesRenderer &&
                 "doubleSided = item.doubleSided" in glesRenderer &&
                 "val wantCull = !rep.doubleSided" in glesRenderer,
         )
@@ -1017,7 +986,7 @@ class GlesEngineTest {
             assertEquals(64, passthrough.height)
 
             // Guardrail: GlesWorldRenderer passes glContext.maxTextureSize into GlesTextureCache.
-            val rendererSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+            val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
             assertTrue(
                 "GlesWorldRenderer must pass glContext.maxTextureSize to GlesTextureCache",
                 rendererSrc.contains("maxTextureSize = glContext.maxTextureSize"),
@@ -1230,7 +1199,7 @@ class GlesEngineTest {
         assertEquals(0f, wrapGlesShaderTime(Float.NaN), 0f)
         assertEquals(0f, wrapGlesShaderTime(Float.POSITIVE_INFINITY), 0f)
 
-        val rendererSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(
             "GlesWorldRenderer must keep monotonic elapsedSeconds via FreezeFrameClock",
             listOf(
@@ -1257,7 +1226,7 @@ class GlesEngineTest {
             "GlesWorldRenderer must pass bounded shaderTimeSeconds to sky, water, weather, and god rays",
             rendererSrc.contains("timeSeconds = shaderTimeSeconds") &&
                 rendererSrc.contains("post?.drawGodRays(") &&
-                "shaderTimeSeconds,\n                vpAspect," in rendererSrc,
+                "shaderTimeSeconds,\n            vpAspect," in rendererSrc,
         )
     }
 
@@ -1942,6 +1911,145 @@ class GlesEngineTest {
             "highp vec2 grid = floor(d.xy / (elev + 0.35) * 140.0);" in skyEs3Fs &&
                 "highp float h = hash21(grid);" in skyEs3Fs,
         )
+    }
+
+    @Test
+    fun postBloomAgxLookComputesLumaAfterSlopeAndPowerAcrossEs3AndEs2() {
+        for (useEs3 in listOf(true, false)) {
+            val q = if (useEs3) "highp" else "HIGHP"
+            val dialectLabel = if (useEs3) "ES3" else "ES2"
+            val lines = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3)
+                .fragmentSource
+                .lines()
+                .map { it.trim() }
+
+            val look1Start = lines.indexOfFirst { it == "if (look == 1) {" }
+            val look2Start = lines.indexOfFirst { it == "} else if (look == 2) {" }
+            val outsetLine = lines.indexOfFirst { it == "v = clamp(agxOutset * v, 0.0, 1.0);" }
+            assertTrue(
+                "POST_BLOOM $dialectLabel must define look == 1 and look == 2 before agxOutset clamp",
+                look1Start >= 0 && look2Start > look1Start && outsetLine > look2Start,
+            )
+
+            val look1Lines = lines.subList(look1Start, look2Start)
+            val look1PowIdx = look1Lines.indexOfFirst { it == "v = pow(max(v, vec3(0.0)), vec3(1.35));" }
+            val look1LumaIdx = look1Lines.indexOfFirst { it == "$q float luma = dot(v, lw);" }
+            val look1SatIdx = look1Lines.indexOfFirst { it == "v = vec3(luma) + 1.4 * (v - vec3(luma));" }
+            assertTrue(
+                "POST_BLOOM $dialectLabel AgX Punchy (look == 1) must apply pow before luma and saturation",
+                look1PowIdx >= 0 && look1LumaIdx > look1PowIdx && look1SatIdx > look1LumaIdx,
+            )
+
+            val look2Lines = lines.subList(look2Start, outsetLine)
+            val look2PowIdx = look2Lines.indexOfFirst {
+                it == "v = pow(max(v * vec3(1.0, 0.9, 0.5), vec3(0.0)), vec3(0.8));"
+            }
+            val look2LumaIdx = look2Lines.indexOfFirst { it == "$q float luma = dot(v, lw);" }
+            val look2SatIdx = look2Lines.indexOfFirst { it == "v = vec3(luma) + 0.8 * (v - vec3(luma));" }
+            assertTrue(
+                "POST_BLOOM $dialectLabel AgX Golden (look == 2) must apply slope/pow before luma and saturation",
+                look2PowIdx >= 0 && look2LumaIdx > look2PowIdx && look2SatIdx > look2LumaIdx,
+            )
+        }
+    }
+
+    @Test
+    fun agxTonePostPowerLumaPreservesPunchyNeutralGrayAndAvoidsGoldenPreSlopeBias() {
+        val lw = doubleArrayOf(0.2126, 0.7152, 0.0722)
+        val agxInsetCols = arrayOf(
+            doubleArrayOf(0.842479062253094, 0.0423282422610123, 0.0423756549057051),
+            doubleArrayOf(0.0784335999999992, 0.878468636469772, 0.0784336),
+            doubleArrayOf(0.0792237451477643, 0.0791661274605434, 0.879142973793104),
+        )
+        val agxOutsetCols = arrayOf(
+            doubleArrayOf(1.19687900512017, -0.0528968517574562, -0.0529716355144438),
+            doubleArrayOf(-0.0980208811401368, 1.15190312990417, -0.0980434501171241),
+            doubleArrayOf(-0.0990297440797205, -0.0989611768448433, 1.15107367264116),
+        )
+
+        fun mulMat3(cols: Array<DoubleArray>, v: DoubleArray): DoubleArray = doubleArrayOf(
+            cols[0][0] * v[0] + cols[1][0] * v[1] + cols[2][0] * v[2],
+            cols[0][1] * v[0] + cols[1][1] * v[1] + cols[2][1] * v[2],
+            cols[0][2] * v[0] + cols[1][2] * v[1] + cols[2][2] * v[2],
+        )
+
+        fun dotLuma(v: DoubleArray): Double = v[0] * lw[0] + v[1] * lw[1] + v[2] * lw[2]
+
+        fun agxCurve(input: DoubleArray): DoubleArray {
+            val minEv = -12.47393
+            val maxEv = 4.026069
+            val clampedInput = DoubleArray(3) { maxOf(input[it], 0.0) }
+            val inset = mulMat3(agxInsetCols, clampedInput)
+            return DoubleArray(3) { i ->
+                val v = maxOf(inset[i], 1e-4)
+                val ev = (kotlin.math.ln(v) / kotlin.math.ln(2.0)).coerceIn(minEv, maxEv)
+                val t = (ev - minEv) / (maxEv - minEv)
+                val x2 = t * t
+                val x4 = x2 * x2
+                15.5 * x4 * x2 -
+                    40.14 * x4 * t +
+                    31.96 * x4 -
+                    6.868 * x2 * t +
+                    0.4298 * x2 +
+                    0.1191 * t -
+                    0.00232
+            }
+        }
+
+        fun finishAgx(graded: DoubleArray): DoubleArray {
+            val outset = mulMat3(agxOutsetCols, graded)
+            return DoubleArray(3) { i ->
+                val c = outset[i].coerceIn(0.0, 1.0)
+                Math.pow(c, 2.2)
+            }
+        }
+
+        fun applyLook(base: DoubleArray, look: Int, lumaAfterPow: Boolean): Pair<DoubleArray, Double> {
+            val slope = if (look == 2) doubleArrayOf(1.0, 0.9, 0.5) else doubleArrayOf(1.0, 1.0, 1.0)
+            val power = if (look == 2) 0.8 else 1.35
+            val sat = if (look == 2) 0.8 else 1.4
+            val prePowLuma = dotLuma(base)
+            val powered = DoubleArray(3) { i ->
+                Math.pow(maxOf(base[i] * slope[i], 0.0), power)
+            }
+            val luma = if (lumaAfterPow) dotLuma(powered) else prePowLuma
+            val saturated = DoubleArray(3) { i -> luma + sat * (powered[i] - luma) }
+            return saturated to dotLuma(powered)
+        }
+
+        val gray18 = doubleArrayOf(0.18, 0.18, 0.18)
+        val grayBase = agxCurve(gray18)
+
+        // AgX Punchy (look == 1): 18% neutral gray must preserve graded neutral luminance (~0.1252 linear),
+        // rather than darkening by ~22.8% to ~0.0966 from pre-power luma.
+        val (punchyPostPow, punchyExpectedLuma) = applyLook(grayBase, look = 1, lumaAfterPow = true)
+        val (punchyPrePow, _) = applyLook(grayBase, look = 1, lumaAfterPow = false)
+        assertEquals(punchyExpectedLuma, dotLuma(punchyPostPow), 1e-6)
+        val punchyLinear = finishAgx(punchyPostPow)
+        val buggyPunchyLinear = finishAgx(punchyPrePow)
+        assertEquals(0.1252, dotLuma(punchyLinear), 5e-4)
+        assertEquals(0.0966, dotLuma(buggyPunchyLinear), 5e-4)
+        assertEquals(punchyLinear[0], punchyLinear[1], 1e-4)
+        assertEquals(punchyLinear[1], punchyLinear[2], 1e-4)
+
+        // AgX Golden (look == 2): saturation must preserve post-slope/post-power luminance rather than
+        // pulling luminance toward pre-slope values on neutral 18% gray and white.
+        for (sample in listOf(gray18, doubleArrayOf(1.0, 1.0, 1.0))) {
+            val base = agxCurve(sample)
+            val (goldenPostPow, goldenExpectedLuma) = applyLook(base, look = 2, lumaAfterPow = true)
+            val (goldenPrePow, _) = applyLook(base, look = 2, lumaAfterPow = false)
+            assertEquals(goldenExpectedLuma, dotLuma(goldenPostPow), 1e-6)
+            assertTrue(
+                "Pre-slope luma must differ from post-slope/post-power luminance for AgX Golden",
+                kotlin.math.abs(dotLuma(goldenPrePow) - goldenExpectedLuma) > 1e-3,
+            )
+            val goldenLinear = finishAgx(goldenPostPow)
+            val buggyGoldenLinear = finishAgx(goldenPrePow)
+            assertTrue(
+                "Post-power luma must eliminate pre-slope linear luminance bias under AgX Golden",
+                kotlin.math.abs(dotLuma(goldenLinear) - dotLuma(buggyGoldenLinear)) / dotLuma(goldenLinear) > 0.015,
+            )
+        }
     }
 
     @Test

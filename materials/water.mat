@@ -13,11 +13,12 @@ material {
     culling : none,
     depthWrite : false,
     depthCulling : true,
-    variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors ],
+    variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors, fog ],
     variables : [
         world
     ],
     parameters : [
+//!include pbr_aerial_fog_params.glsl
         { type : float3, name : uBlueHorizon },
         { type : float3, name : uBlueDensity },
         { type : float3, name : uAmbient },
@@ -567,6 +568,9 @@ fragment {
         vec3 waterSurface = mix(refracted, skyReflection * radianceScale, reflectance * shoreFade);
         waterSurface = mix(waterSurface, foamTint, clamp(shoreFoam, 0.0, 0.85));
         vec3 color = (refractionActive ? mix(shoreSceneColor, waterSurface, shoreFade) : waterSurface) + punctual;
+        vec3 fragPos = vWorld.xyz;
+//!include pbr_aerial_fog.glsl
+        color = mix(color, fogColor, fogFactor);
         color *= cameraExposure;
         // opacity from the fog density along the view path; reflections stay opaque.
         // When screen-space refraction is active, refracted already holds the behind-water

@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -242,17 +243,40 @@ class ViewerSessionResetTest {
         assertTrue(getPrivateField<ConcurrentHashMap<*, *>>(session, "meanCollisionCooldowns").isEmpty())
     }
 
+    // Decomposition moved fields (profileWaits -> socialState,
+    // landmarkAssetCache -> inventoryState); resolve through *State
+    // delegates when the field no longer lives on the session itself.
+    // `by lazy` state fields (displayNameCache) have only a
+    // `<name>$delegate` JVM field; match either spelling.
+    private fun findField(owner: Any, name: String) = runCatching { owner.javaClass.getDeclaredField(name) }.getOrNull()
+        ?: runCatching { owner.javaClass.getDeclaredField(name + '$' + "delegate") }.getOrNull()
+
+    private fun resolveFieldOwner(target: Any, name: String): Any = if (findField(target, name) != null) {
+        target
+    } else {
+        target.javaClass.declaredFields
+            .filter { it.name.endsWith("State") }
+            .firstNotNullOf { delegateField ->
+                delegateField.isAccessible = true
+                val delegate = delegateField.get(target)
+                if (findField(delegate, name) != null) delegate else null
+            }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> getPrivateField(target: Any, name: String): T {
-        val field = target.javaClass.getDeclaredField(name)
+        val owner = resolveFieldOwner(target, name)
+        val field = findField(owner, name)!!
         field.isAccessible = true
-        return field.get(target) as T
+        val value = field.get(owner)
+        return (if (value is Lazy<*>) value.value else value) as T
     }
 
     private fun setPrivateField(target: Any, name: String, value: Any?) {
-        val field = target.javaClass.getDeclaredField(name)
+        val owner = resolveFieldOwner(target, name)
+        val field = findField(owner, name)!!
         field.isAccessible = true
-        field.set(target, value)
+        field.set(owner, value)
     }
 
     @Test
@@ -321,7 +345,7 @@ class ViewerSessionResetTest {
             getPrivateField<MutableStateFlow<Map<UUID, String>>>(session, "_knownNames").value = mapOf(peerId to "Peer Resident")
             getPrivateField<MutableStateFlow<Map<UUID, AvatarName>>>(session, "_avatarNames").value = mapOf(peerId to AvatarName.fromLegacy(peerId, "Peer", "Resident", 10_000L))
             getPrivateField<MutableStateFlow<Map<UUID, List<AvatarGroupEntry>>>>(session, "_avatarGroups").value = mapOf(peerId to listOf(AvatarGroupEntry(groupId, "Test Group", "", UUID(0, 0))))
-            val dnCache = getPrivateField<DisplayNameCache>(session, "displayNameCache")
+            val dnCache = session.socialState.displayNameCache
             val _ = dnCache.seedFromLegacyName(peerId, "Peer", "Resident")
             assertNotNull(dnCache.getEvenIfExpired(peerId))
             getPrivateField<MutableStateFlow<List<MuteEntry>>>(session, "_muteList").value = listOf(muteEntry)
@@ -495,7 +519,7 @@ class ViewerSessionResetTest {
 
     @Test
     fun teardownClearsEnvironmentTimeProfileWaitsAndResidentStateWithoutOverwritingMuteCache() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val muteStore = InMemoryMuteCacheStore()
         val sim = FakeSim("TeardownSim")
         try {
@@ -578,7 +602,7 @@ class ViewerSessionResetTest {
                 ),
                 loaded = setOf(favFolderId),
             )
-            val dnCache = getPrivateField<DisplayNameCache>(session, "displayNameCache")
+            val dnCache = session.socialState.displayNameCache
             val _ = dnCache.seedFromLegacyName(peerId, "Blocked", "Resident")
             session.scene.putForTest(SimObject(localId = 42L, fullId = UUID.randomUUID(), pcode = 9, position = Vec3(5f, 5f, 22f)))
             session.heightmap.put(TerrainPatch(0, 0, FloatArray(256) { 20f }))
@@ -686,7 +710,7 @@ class ViewerSessionResetTest {
 
     @Test
     fun connectResetsFixedSkyViewerTimeAndProfileWaitsSoNewGridEnvironmentApplies() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = FakeSim("GridBSim")
         val envLlsdXml = Llsd.toXml(
             mapOf(
@@ -778,7 +802,7 @@ class ViewerSessionResetTest {
 
     @Test
     fun intraSessionStartCapsPreservesFixedSkyAcrossRegionChanges() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = FakeSim("RegionOne")
         val envFetched = CompletableDeferred<Unit>()
         val envLlsdXml = Llsd.toXml(
@@ -939,7 +963,7 @@ class ViewerSessionResetTest {
         val handler = CoroutineExceptionHandler { _, throwable ->
             val _ = uncaught.add(throwable)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val scope = liveIoTestScope() + handler
         val sim = FakeSim("TeardownRaceSim")
         try {
             val session = ViewerSession(
@@ -951,7 +975,7 @@ class ViewerSessionResetTest {
                 session.connect(loginResult(sim = sim), grid = Grid.AGNI)
                 val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
 
-                val streamJob = launch(Dispatchers.IO) {
+                val streamJob = launch(liveIoTestDispatcher()) {
                     var idx = 0
                     while (isActive) {
                         val body = ObjectPackets.full(
@@ -986,7 +1010,7 @@ class ViewerSessionResetTest {
         val handler = CoroutineExceptionHandler { _, throwable ->
             val _ = uncaught.add(throwable)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val scope = liveIoTestScope() + handler
         val sim = FakeSim("TeardownRaceAvatarSim")
         try {
             val session = ViewerSession(
@@ -1001,7 +1025,7 @@ class ViewerSessionResetTest {
 
                 val avatarLocalId = 700L + round * 10L
                 val firstUpdateApplied = CompletableDeferred<Unit>()
-                val injector = launch(Dispatchers.Default) {
+                val injector = launch(liveIoTestDispatcher()) {
                     var step = 0
                     while (isActive) {
                         val x = 120f + (step % 16) * 0.25f
@@ -1052,7 +1076,7 @@ class ViewerSessionResetTest {
         val handler = CoroutineExceptionHandler { _, throwable ->
             val _ = uncaught.add(throwable)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val scope = liveIoTestScope() + handler
         val sim = FakeSim("CancelRaceSim")
         try {
             val agentId = UUID.randomUUID()
@@ -1158,7 +1182,7 @@ class ViewerSessionResetTest {
         val handler = CoroutineExceptionHandler { _, throwable ->
             val _ = uncaught.add(throwable)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val scope = liveIoTestScope() + handler
         val sim = FakeSim("TeardownRaceRebindSim")
         try {
             val session = ViewerSession(
@@ -1171,7 +1195,7 @@ class ViewerSessionResetTest {
                 val _ = session.state.awaitState(what = "CONNECTED (round $round)") { it == ConnectionState.CONNECTED }
 
                 val rebindStarted = CompletableDeferred<Unit>()
-                val rebindJob = launch(Dispatchers.Default) {
+                val rebindJob = launch(liveIoTestDispatcher()) {
                     val _ = rebindStarted.complete(Unit)
                     while (isActive) {
                         val _ = session.rebindActiveTransport()
@@ -1209,7 +1233,7 @@ class ViewerSessionResetTest {
         val handler = CoroutineExceptionHandler { _, throwable ->
             val _ = uncaught.add(throwable)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val scope = liveIoTestScope() + handler
         val sim = FakeSim("TeardownRacePauseSim")
         try {
             val session = ViewerSession(
@@ -1224,7 +1248,7 @@ class ViewerSessionResetTest {
                 val _ = session.state.awaitState(what = "CONNECTED (round $round)") { it == ConnectionState.CONNECTED }
 
                 val toggled = CompletableDeferred<Unit>()
-                val toggleJob = launch(Dispatchers.Default) {
+                val toggleJob = launch(liveIoTestDispatcher()) {
                     var inForeground = false
                     while (isActive) {
                         session.setForeground(inForeground)
@@ -1260,7 +1284,7 @@ class ViewerSessionResetTest {
 
     @Test
     fun reconnectSnapshotActiveTracksTransientTeardownReconnectConsumptionAndClear() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = FakeSim("ReconnectSnapshotActiveSim")
         try {
             val session = ViewerSession(

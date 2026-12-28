@@ -243,10 +243,19 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue("ES 3.0 terrain must sample emissive arrays with textureGrad", Regex("""textureGrad\(\s*uEmissiveArray\b""").containsMatchIn(fs))
 
         // Pruning thresholds matching materials/terrain.mat.
-        assertTrue(fs.contains("const float layerWeightEps = 0.004;"))
-        assertTrue(fs.contains("const float triWeightEps = 0.01;"))
+        assertTrue(fs.contains("const float layerWeightEps = 0.01;"))
+        assertTrue(fs.contains("const float triWeightEps = 0.05;"))
+        assertTrue(fs.contains("if (triW.x <= triW.y && triW.x <= triW.z)"))
+        assertTrue(fs.contains("else if (triW.y <= triW.z)"))
         assertTrue(fs.contains("const float slopeThreshold = 0.90;"))
         assertTrue(fs.contains("uUseTriplanar > 0.5"))
+        assertTrue(fs.contains("uniform vec2 uTriplanarFadeParams;"))
+        assertTrue(fs.contains("if (triFadeEnd <= 0.0 || camDist >= triFadeEnd)"))
+        assertTrue(fs.contains("triW = mix(vec3(0.0, 0.0, 1.0), triW, distFade);"))
+        assertTrue(fs.contains("float computeHeightBlendWeight("))
+        assertTrue(fs.contains("smoothstep(0.0, 0.15, linearF) * (1.0 - smoothstep(0.85, 1.0, linearF))"))
+        assertTrue(fs.contains("if (sampleLower && sampleUpper && bothDetailsLoaded)"))
+        assertTrue(fs.contains("f = computeHeightBlendWeight(f, lower, lowerMrAo.z, upper, upperMrAo.z, heightBlendStrength);"))
 
         // Analytic heightfield tangent frame from vNormal + Cook-Torrance PBR.
         assertTrue(fs.contains("mat3 worldTbn = mat3(hT, hB, worldGeoNormal);"))

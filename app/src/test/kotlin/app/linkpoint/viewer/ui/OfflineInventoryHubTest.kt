@@ -18,6 +18,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.runBlocking
