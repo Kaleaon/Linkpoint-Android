@@ -27,9 +27,11 @@ object CompactChromeLazyScrollGuardrailScanner {
         }
     }
 
-    private val SHELL_CALL_RE = Regex("""\b(ThemedToolPanel|ThemedBottomSheet)\s*\(""")
-    private val LAZY_CALL_RE = Regex("""\b(LazyColumn|LazyVerticalGrid)\s*\(""")
+    private val SHELL_CALL_RE = Regex("""\b(ThemedToolPanel|ThemedBottomSheet|ThemedDialog)\s*\(""")
+    private val LAZY_CALL_RE = Regex("""\b(LazyColumn|LazyVerticalGrid|ResponsiveLazyColumn)\s*\(""")
+    private val VERTICAL_SCROLL_RE = Regex("""\.\s*verticalScroll\s*\(""")
     private val ADAPTIVE_DISABLED_RE = Regex("""\bcompactHeightScrollAdaptive\s*=\s*false\b""")
+    private val SCROLLABLE_BODY_DISABLED_RE = Regex("""\bscrollableBody\s*=\s*false\b""")
     private val GUARDED_LAZY_ARGS_RE = Regex(
         """\b(?:adaptiveSheetListHeight|viewportBoundedHeightIn|heightIn)\s*\(|\.\s*height\s*\(""",
     )
@@ -45,6 +47,9 @@ object CompactChromeLazyScrollGuardrailScanner {
         "CompactChromeScrollContract.kt",
         "ThemedToolChrome.kt",
         "ThemedBottomSheet.kt",
+        "ThemedDialog.kt",
+        "ThemedDialogsAndMenus.kt",
+        "StatePrimitives.kt",
     )
 
     fun resolveRepoRoot(): File = TabletLayoutCoverageScanner.resolveRepoRoot()
@@ -153,60 +158,107 @@ object CompactChromeLazyScrollGuardrailScanner {
     }
 
     /**
-     * Scans a single Kotlin UI source file for `ThemedToolPanel` or `ThemedBottomSheet` shells
-     * (with default or explicit `compactHeightScrollAdaptive = true`) that wrap unguarded
-     * `LazyColumn` or `LazyVerticalGrid` calls directly or via same-file `@Composable` helpers.
+     * Scans a single Kotlin UI source file for `ThemedToolPanel`, `ThemedBottomSheet`, or
+     * `ThemedDialog` shells that wrap unguarded `LazyColumn`, `LazyVerticalGrid`,
+     * `ResponsiveLazyColumn`, or nested `verticalScroll` calls directly or via `@Composable` helpers.
      */
-    fun scanUiSource(fileName: String, source: String): List<String> {
-        if (fileName in EXCLUDED_INFRA_FILES) return emptyList()
-        val masked = maskCommentsAndStrings(source)
-        val helperBodies = indexComposableFunctions(masked)
+    fun scanUiSource(fileName: String, source: String): List<String> = scanUiSources(mapOf(fileName to source))
+
+    /**
+     * Scans a map of relative Kotlin UI source paths to file contents, resolving transitive
+     * `@Composable` helper calls across file boundaries (such as `PostDisconnectChatSheet`
+     * calling `TranscriptList` in `ChatTranscriptList.kt`).
+     */
+    fun scanUiSources(sourcesByFile: Map<String, String>): List<String> {
+        val maskedByFile = linkedMapOf<String, String>()
+        val helpersByFile = linkedMapOf<String, Map<String, HelperBody>>()
+        val globalHelpers = linkedMapOf<String, MutableList<IndexedHelper>>()
+
+        for ((relPath, source) in sourcesByFile) {
+            val baseName = relPath.substringAfterLast('/')
+            if (baseName in EXCLUDED_INFRA_FILES) continue
+            val masked = maskCommentsAndStrings(source)
+            maskedByFile[relPath] = masked
+            val fileHelpers = indexComposableFunctions(masked)
+            helpersByFile[relPath] = fileHelpers
+            for ((name, body) in fileHelpers) {
+                globalHelpers.getOrPut(name) { mutableListOf() } += IndexedHelper(
+                    fileName = relPath,
+                    bodyStart = body.bodyStart,
+                    body = body.body,
+                    fullMaskedSource = masked,
+                )
+            }
+        }
+
         val violations = mutableListOf<String>()
 
-        for (shellMatch in SHELL_CALL_RE.findAll(masked)) {
-            val shellName = shellMatch.groupValues[1]
-            val openParenIdx = shellMatch.range.last
-            val (args, bodyStart, body) = extractCallArgsAndTrailingLambda(masked, openParenIdx)
-            if (body.isEmpty()) continue
-            if (ADAPTIVE_DISABLED_RE.containsMatchIn(args)) continue
+        for ((fileName, masked) in maskedByFile) {
+            val sameFileHelpers = helpersByFile[fileName].orEmpty()
+            for (shellMatch in SHELL_CALL_RE.findAll(masked)) {
+                val shellName = shellMatch.groupValues[1]
+                val openParenIdx = shellMatch.range.last
+                val (args, bodyStart, body) = extractCallArgsAndTrailingLambda(masked, openParenIdx)
+                if (body.isEmpty()) continue
+                val isAdaptive = !ADAPTIVE_DISABLED_RE.containsMatchIn(args)
+                val isScrollingDialog = shellName == "ThemedDialog" && !SCROLLABLE_BODY_DISABLED_RE.containsMatchIn(args)
+                if (!isAdaptive && !isScrollingDialog) continue
 
-            val shellLine = lineNumberAt(masked, shellMatch.range.first)
+                val shellLine = lineNumberAt(masked, shellMatch.range.first)
+                val directBody = maskNestedModalShells(body)
 
-            // 1. Direct lazy children inside the shell body.
-            scanBodyForUnguardedLazy(
-                fileName = fileName,
-                shellName = shellName,
-                shellLine = shellLine,
-                body = body,
-                bodyStartOffset = bodyStart,
-                fullMaskedSource = masked,
-                viaHelper = null,
-                violations = violations,
-            )
+                // 1. Direct lazy / nested verticalScroll children inside the shell body.
+                scanBodyForViolations(
+                    shellFileName = fileName,
+                    targetFileName = fileName,
+                    shellName = shellName,
+                    shellLine = shellLine,
+                    isScrollingDialog = isScrollingDialog,
+                    body = directBody,
+                    bodyStartOffset = bodyStart,
+                    fullMaskedSource = masked,
+                    viaHelper = null,
+                    violations = violations,
+                )
 
-            // 2. Transitive same-file @Composable helper calls (up to depth 3).
-            val visitedHelpers = mutableSetOf<String>()
-            var frontier = collectCalledUpperCamelNames(body)
-            var depth = 0
-            while (frontier.isNotEmpty() && depth < 3) {
-                val nextFrontier = mutableSetOf<String>()
-                for (callee in frontier) {
-                    if (!visitedHelpers.add(callee)) continue
-                    val helper = helperBodies[callee] ?: continue
-                    scanBodyForUnguardedLazy(
-                        fileName = fileName,
-                        shellName = shellName,
-                        shellLine = shellLine,
-                        body = helper.body,
-                        bodyStartOffset = helper.bodyStart,
-                        fullMaskedSource = masked,
-                        viaHelper = callee,
-                        violations = violations,
-                    )
-                    nextFrontier += collectCalledUpperCamelNames(helper.body)
+                // 2. Transitive same-file and cross-file @Composable helper calls (up to depth 3).
+                val visitedHelpers = mutableSetOf<String>()
+                var frontier = collectCalledUpperCamelNames(directBody)
+                var depth = 0
+                while (frontier.isNotEmpty() && depth < 3) {
+                    val nextFrontier = mutableSetOf<String>()
+                    for (callee in frontier) {
+                        if (!visitedHelpers.add(callee)) continue
+                        val resolvedHelpers = sameFileHelpers[callee]?.let { local ->
+                            listOf(
+                                IndexedHelper(
+                                    fileName = fileName,
+                                    bodyStart = local.bodyStart,
+                                    body = local.body,
+                                    fullMaskedSource = masked,
+                                ),
+                            )
+                        } ?: globalHelpers[callee].orEmpty()
+                        for (helper in resolvedHelpers) {
+                            val helperBody = maskNestedModalShells(helper.body)
+                            scanBodyForViolations(
+                                shellFileName = fileName,
+                                targetFileName = helper.fileName,
+                                shellName = shellName,
+                                shellLine = shellLine,
+                                isScrollingDialog = isScrollingDialog,
+                                body = helperBody,
+                                bodyStartOffset = helper.bodyStart,
+                                fullMaskedSource = helper.fullMaskedSource,
+                                viaHelper = callee,
+                                violations = violations,
+                            )
+                            nextFrontier += collectCalledUpperCamelNames(helperBody)
+                        }
+                    }
+                    frontier = nextFrontier
+                    depth++
                 }
-                frontier = nextFrontier
-                depth++
             }
         }
 
@@ -216,19 +268,17 @@ object CompactChromeLazyScrollGuardrailScanner {
     fun scanRepository(repoRoot: File = resolveRepoRoot()): ScanReport {
         val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
         require(uiDir.isDirectory) { "Missing UI source directory: ${uiDir.absolutePath}" }
-        val violations = mutableListOf<String>()
+        val sourcesByFile = linkedMapOf<String, String>()
 
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.relativeTo(uiDir).path }
             .forEach { file ->
                 val relName = file.relativeTo(uiDir).path
-                violations += scanUiSource(file.name, file.readText()).map { msg ->
-                    if (relName.contains('/')) msg.replaceFirst(file.name, relName) else msg
-                }
+                sourcesByFile[relName] = file.readText()
             }
 
-        return ScanReport(violations = violations)
+        return ScanReport(violations = scanUiSources(sourcesByFile))
     }
 
     private data class HelperBody(
@@ -236,16 +286,32 @@ object CompactChromeLazyScrollGuardrailScanner {
         val body: String,
     )
 
-    private fun scanBodyForUnguardedLazy(
-        fileName: String,
+    private data class IndexedHelper(
+        val fileName: String,
+        val bodyStart: Int,
+        val body: String,
+        val fullMaskedSource: String,
+    )
+
+    private fun scanBodyForViolations(
+        shellFileName: String,
+        targetFileName: String,
         shellName: String,
         shellLine: Int,
+        isScrollingDialog: Boolean,
         body: String,
         bodyStartOffset: Int,
         fullMaskedSource: String,
         viaHelper: String?,
         violations: MutableList<String>,
     ) {
+        val shellOrigin = if (shellFileName == targetFileName) {
+            "line $shellLine"
+        } else {
+            "$shellFileName:$shellLine"
+        }
+        val helperSuffix = viaHelper?.let { " (via $it)" } ?: ""
+
         for (lazyMatch in LAZY_CALL_RE.findAll(body)) {
             val lazyName = lazyMatch.groupValues[1]
             val (lazyArgs, _, _) = extractCallArgsAndTrailingLambda(body, lazyMatch.range.last)
@@ -253,24 +319,74 @@ object CompactChromeLazyScrollGuardrailScanner {
             if (isGuardedByUnifiedScrollBranch(body, lazyMatch.range.first)) continue
 
             val lazyLine = lineNumberAt(fullMaskedSource, bodyStartOffset + lazyMatch.range.first)
-            val helperSuffix = viaHelper?.let { " (via $it)" } ?: ""
-            violations += "$fileName:$lazyLine nests unguarded $lazyName inside $shellName " +
-                "(line $shellLine)$helperSuffix without CompactChromeAdaptiveList, " +
+            violations += "$targetFileName:$lazyLine nests unguarded $lazyName inside $shellName " +
+                "($shellOrigin)$helperSuffix without CompactChromeAdaptiveList, " +
                 "CompactChromeAdaptiveGrid, Modifier.adaptiveSheetListHeight, or explicit heightIn/height bounds."
+        }
+
+        for (scrollMatch in VERTICAL_SCROLL_RE.findAll(body)) {
+            if (!isScrollingDialog && isGuardedByUnifiedScrollBranch(body, scrollMatch.range.first)) continue
+            if (!isScrollingDialog) continue
+
+            val scrollLine = lineNumberAt(fullMaskedSource, bodyStartOffset + scrollMatch.range.first)
+            violations += "$targetFileName:$scrollLine nests verticalScroll inside scrolling $shellName " +
+                "($shellOrigin)$helperSuffix; remove the inner verticalScroll or set scrollableBody = false."
         }
     }
 
     /**
+     * Replaces nested `ThemedDialog(...) { ... }` and `ThemedBottomSheet(...) { ... }` calls with
+     * whitespace (preserving newlines and character offsets) because a nested modal opens in a
+     * separate window rather than inside the outer shell's scroll container.
+     */
+    private fun maskNestedModalShells(body: String): String {
+        val chars = body.toCharArray()
+        val nestedModalRe = Regex("""\b(ThemedDialog|ThemedBottomSheet|ThemedModalDialog)\s*\(""")
+        for (match in nestedModalRe.findAll(body)) {
+            val openParenIdx = match.range.last
+            val closeParenIdx = findMatchingDelimiter(body, openParenIdx, '(', ')')
+            if (closeParenIdx < 0) continue
+            var endIdx = closeParenIdx
+            var j = closeParenIdx + 1
+            while (j < body.length && body[j].isWhitespace()) {
+                j++
+            }
+            if (j < body.length && body[j] == '{') {
+                val closeBraceIdx = findMatchingDelimiter(body, j, '{', '}')
+                if (closeBraceIdx > j) {
+                    endIdx = closeBraceIdx
+                }
+            }
+            for (k in match.range.first..endIdx) {
+                if (chars[k] != '\n') chars[k] = ' '
+            }
+        }
+        return String(chars)
+    }
+
+    /**
      * Returns `true` when [body] reads `LocalCompactChromeUnifiedScroll` before [lazyOffset] and
-     * places the lazy container inside an `else` branch (e.g. `if (unifiedScroll) Column { ... } else LazyColumn { ... }`).
+     * places the lazy/scroll container inside an `else` branch (e.g. `if (unifiedScroll) Column { ... } else LazyColumn { ... }`)
+     * or negated branch (e.g. `if (!unifiedScroll) { ... }`).
      */
     private fun isGuardedByUnifiedScrollBranch(body: String, lazyOffset: Int): Boolean {
         val prefix = body.substring(0, lazyOffset)
         if (!UNIFIED_SCROLL_ELSE_BRANCH_RE.containsMatchIn(prefix)) return false
         val lastElse = prefix.lastIndexOf("else")
-        if (lastElse < 0) return false
-        val betweenElseAndLazy = prefix.substring(lastElse)
-        return betweenElseAndLazy.contains("{")
+        if (lastElse >= 0) {
+            val betweenElseAndLazy = prefix.substring(lastElse)
+            if (betweenElseAndLazy.contains("{") || !betweenElseAndLazy.contains("}")) {
+                return true
+            }
+        }
+        val lastIf = prefix.lastIndexOf("if")
+        if (lastIf >= 0) {
+            val betweenIfAndLazy = prefix.substring(lastIf)
+            if (betweenIfAndLazy.contains("!") || betweenIfAndLazy.contains("== false")) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun indexComposableFunctions(masked: String): Map<String, HelperBody> {
@@ -299,7 +415,16 @@ object CompactChromeLazyScrollGuardrailScanner {
 
     private fun collectCalledUpperCamelNames(body: String): Set<String> = CALL_NAME_RE.findAll(body)
         .map { it.groupValues[1] }
-        .filter { it != "ThemedToolPanel" && it != "ThemedBottomSheet" && it != "LazyColumn" && it != "LazyVerticalGrid" }
+        .filter {
+            it != "ThemedToolPanel" &&
+                it != "ThemedBottomSheet" &&
+                it != "ThemedDialog" &&
+                it != "LazyColumn" &&
+                it != "LazyVerticalGrid" &&
+                it != "ResponsiveLazyColumn" &&
+                it != "CompactChromeAdaptiveList" &&
+                it != "CompactChromeAdaptiveGrid"
+        }
         .toSet()
 
     private fun extractCallArgsAndTrailingLambda(

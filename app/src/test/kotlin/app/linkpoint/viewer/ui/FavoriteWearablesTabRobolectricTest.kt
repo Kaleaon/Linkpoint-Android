@@ -833,4 +833,34 @@ class FavoriteWearablesTabRobolectricTest {
             assertTrue("$tag must preserve >= 48dp touch target height", bounds.height >= 48.dp)
         }
     }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscapeLargeFontFoldsChromeIntoScrollableList() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", sampleInventory())
+        setWornWearables(host.session, emptyMap())
+        setWornAttachmentIds(host.session, emptySet())
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("classic")) {
+                    Box(Modifier.fillMaxSize().testTag("compact_favorites_viewport")) {
+                        FavoriteWearablesTab(host = host)
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val listBounds = composeRule.onNodeWithTag("outfits_favorites_list").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Favorites list height >= 120dp on 640x360dp @ 1.5x fontScale when chrome folds into list, got ${listBounds.height}",
+            listBounds.height >= 120.dp,
+        )
+    }
 }
