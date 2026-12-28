@@ -1992,6 +1992,66 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideCyberpunkRail_exposesSharedVerticalRailItemTagsInNormalAndCompressedStates() {
+        var viewportHeightDp by mutableStateOf(1100.dp)
+        var compactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("midcentury"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 840.dp, height = viewportHeightDp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = true,
+                            isCompactHeight = compactHeight,
+                            viewportWidthDp = 840.dp,
+                            telemetry = null,
+                            destinationBadges = mapOf(
+                                NavDestination.WORLD to 3,
+                                NavDestination.CHAT to 7,
+                            ),
+                        ),
+                    ) {
+                        Text("Cyberpunk Shared Rail")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Normal (uncompressed) wide rail exposes standard nav_tab_icon_* and nav_tab_label_* tags.
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+        for (dest in NavDestination.ALL_ITEMS) {
+            val _ = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertExists()
+            val _ = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true).assertExists()
+        }
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertExists()
+
+        // Compressed wide rail (compact landscape height) continues to expose nav_tab_icon_* and nav_tab_label_* tags.
+        composeRule.runOnUiThread {
+            viewportHeightDp = 360.dp
+            compactHeight = true
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+        for (dest in NavDestination.ALL_ITEMS) {
+            val _ = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertExists()
+            val _ = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true).assertExists()
+        }
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun resolveCyberpunkHeaderRuleFillFraction_usesLiveTelemetryWhenConnectedAndNullWhenOffline() {
         assertNull(resolveCyberpunkHeaderRuleFillFraction(null))
         assertNull(
