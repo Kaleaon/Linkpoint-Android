@@ -33,6 +33,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.appUpdatesToneUri
+import app.linkpoint.viewer.data.pendingNotificationChannelRestoreReconcile
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.locale.LocalePackageReplacedReceiver
 import app.linkpoint.viewer.update.UpdateNotifications
@@ -265,7 +267,11 @@ class NotificationAndReceiverIpcOffloadExtendedRobolectricTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) = Unit
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) = Unit
 
             override fun postSummary(snapshot: UnreadSummarySnapshot) {
                 val _ = callerThreads.add(Thread.currentThread())

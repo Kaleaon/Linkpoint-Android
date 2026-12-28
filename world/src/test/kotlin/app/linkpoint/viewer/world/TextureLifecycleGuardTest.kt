@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Regression guards for Filament 1.81's strict texture-destruction precondition
@@ -16,19 +16,11 @@ import java.io.File
  */
 class TextureLifecycleGuardTest {
 
-    private fun worldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val f = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        return f.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun gpuTexturesNotifiesBeforeEveryRuntimeDestroy() {
-        val src = worldFile("GpuTextures.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world", "GpuTextures")
         assertTrue("onBeforeDestroyTexture hook declared", src.contains("var onBeforeDestroyTexture:"))
         val hookMatches = Regex("""onBeforeDestroyTexture\?\.invoke\(""").findAll(src).map { it.range.first }.toList()
         val destroyMatches = Regex("""engine\.destroyTexture\(""").findAll(src).map { it.range.first }.toList()
@@ -46,12 +38,12 @@ class TextureLifecycleGuardTest {
 
     @Test
     fun materialsTracksBindingsAndRebindsOnDestroyAndProjectorUnbind() {
-        val src = worldFile("Materials.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("Materials tracks textureBindings map", src.contains("IdentityHashMap<Texture, ArrayList<BoundTextureSlot>>"))
         assertTrue("Materials exposes onBeforeDestroyTexture", src.contains("fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?)"))
         assertTrue("Materials initializes uProjMap to white", src.contains("mi.setParameter(\"uProjMap\", white, sampler)"))
-        val reprojectStart = src.indexOf("fun reproject(")
-        val reprojectEnd = src.indexOf("fun reamblit(")
+        val reprojectStart = src.indexOf("fun Materials.reprojectInternal(")
+        val reprojectEnd = src.indexOf("fun Materials.reamblitImpl(")
         assertTrue("reproject located before reamblit", reprojectStart in 0 until reprojectEnd)
         val reprojectBody = src.substring(reprojectStart, reprojectEnd)
         assertTrue(
@@ -63,7 +55,7 @@ class TextureLifecycleGuardTest {
 
     @Test
     fun worldRendererWiresCallbackUnbindsReflectionsFirstAndDestroysGpuTexturesAfterMaterials() {
-        val src = worldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("WorldRenderer wires gpuTextures.onBeforeDestroyTexture", src.contains("gpuTextures.onBeforeDestroyTexture ="))
         assertTrue("WorldRenderer forwards to materials.onBeforeDestroyTexture", src.contains("materials.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode, replacementIsRg8)"))
         assertTrue("WorldRenderer forwards to environmentRenderer.onBeforeDestroyTexture", src.contains("environmentRenderer.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)"))
@@ -79,8 +71,8 @@ class TextureLifecycleGuardTest {
             "bindWaterEnvironmentMap forwards to waterPrimRenderer",
             src.contains("waterPrimRenderer.bindEnvironmentMap(texture)"),
         )
-        val syncEnvStart = src.indexOf("private fun syncEnvironment(")
-        val syncEnvEnd = src.indexOf("private fun syncSunShadows(")
+        val syncEnvStart = src.indexOf("fun syncEnvironment(")
+        val syncEnvEnd = src.indexOf("fun syncSunShadows() {")
         assertTrue("syncEnvironment located", syncEnvStart in 0 until syncEnvEnd)
         val syncEnv = src.substring(syncEnvStart, syncEnvEnd)
         val unbindEnvAt = syncEnv.indexOf("bindWaterEnvironmentMap(null)")
@@ -104,7 +96,7 @@ class TextureLifecycleGuardTest {
 
     @Test
     fun terrainReusesCompositionTextureAndDestroysInstanceFirst() {
-        val src = worldFile("Terrain.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world", "TerrainRenderer")
         val updateStart = src.indexOf("fun update(")
         val destroyStart = src.indexOf("fun destroy()")
         assertTrue("Terrain.update() located", updateStart >= 0)
@@ -133,14 +125,14 @@ class TextureLifecycleGuardTest {
 
     @Test
     fun worldRendererWiresLazyActiveTextureCollectorAndTouchesUnboundTextures() {
-        val src = worldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer wires gpuTextures.collectActiveTextureIds",
             src.contains("gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds"),
         )
-        val collectorStart = src.indexOf("private fun collectActiveTextureIds(): Set<UUID>")
+        val collectorStart = src.indexOf("fun collectActiveTextureIds(): Set<UUID> {")
         assertTrue("collectActiveTextureIds located", collectorStart >= 0)
-        val collectorEnd = src.indexOf("private fun reclaimRetiredGeometry()", collectorStart)
+        val collectorEnd = src.indexOf("fun reclaimRetiredGeometry() {", collectorStart)
         assertTrue("reclaimRetiredGeometry located after collectActiveTextureIds", collectorEnd > collectorStart)
         val collectorBody = src.substring(collectorStart, collectorEnd)
         assertTrue("collector gathers drawn.applied", collectorBody.contains("d.applied"))
@@ -157,7 +149,7 @@ class TextureLifecycleGuardTest {
             collectorBody.contains("particleBatches") && collectorBody.contains("active += slot.textureId"),
         )
 
-        val destroyDrawnStart = src.indexOf("internal fun destroyDrawn(d: Drawn)")
+        val destroyDrawnStart = src.indexOf("fun destroyDrawn(d: Drawn) {")
         assertTrue("destroyDrawn located", destroyDrawnStart >= 0)
         val destroyDrawnBody = src.substring(destroyDrawnStart, destroyDrawnStart + 200)
         assertTrue("destroyDrawn touches bound textures before removal", destroyDrawnBody.contains("touchDrawnTextures(d)"))

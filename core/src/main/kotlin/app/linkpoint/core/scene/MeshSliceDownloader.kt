@@ -10,6 +10,8 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.net.NoCapabilityException
+import app.linkpoint.core.net.PriorityConcurrencyGate
+import app.linkpoint.core.net.PriorityToken
 import app.linkpoint.core.net.capabilityAssetUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -26,6 +28,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -124,8 +127,41 @@ internal class MeshSliceDownloader(
         val retryAfterDelayMs: Long?,
     ) : IOException(causeError.message, causeError)
 
-    private val gate = DynamicConcurrencyGate(maxConcurrent.coerceAtLeast(1))
-    private val priorityGate = DynamicConcurrencyGate(maxPriorityConcurrent.coerceAtLeast(1))
+    private class InFlightEntry<T>(
+        val deferred: Deferred<Result<T>>,
+        val priorityToken: PriorityToken<MeshRequestPriority>,
+        val activeHttpCount: AtomicInteger = AtomicInteger(0),
+        val waitersCount: AtomicInteger = AtomicInteger(0),
+    ) {
+        val isInActiveHttp: Boolean get() = activeHttpCount.get() > 0
+    }
+
+    private val downloadGate = PriorityConcurrencyGate<MeshRequestPriority>(
+        initialLimit = maxConcurrent.coerceAtLeast(1),
+        initialReservedHighPriorityPermits = maxPriorityConcurrent.coerceAtLeast(1),
+        isHighPriority = { it.isHighPriority },
+        clockMs = clock,
+    )
+    private val physicsGate = DynamicConcurrencyGate(DEFAULT_MAX_PHYSICS_CONCURRENT)
+
+    @Volatile
+    private var _physicsOverlayEnabled: Boolean = false
+
+    /** True only while the Physics Shapes overlay is enabled; gates all physics_convex/physics_mesh fetches. */
+    val physicsOverlayEnabled: Boolean
+        get() = _physicsOverlayEnabled
+
+    /**
+     * Enables or disables on-demand `physics_convex` / `physics_mesh` slice downloads.
+     * Turning this off immediately cancels in-flight physics slice jobs and evicts RAM physics slices.
+     */
+    fun setPhysicsOverlayEnabled(enabled: Boolean) {
+        if (_physicsOverlayEnabled == enabled) return
+        _physicsOverlayEnabled = enabled
+        if (!enabled) {
+            cancelAndEvictPhysicsSlices()
+        }
+    }
 
     @Volatile
     private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
@@ -145,8 +181,8 @@ internal class MeshSliceDownloader(
     var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
         private set
 
-    val maxConcurrent: Int get() = gate.maxPermits
-    val maxPriorityConcurrent: Int get() = priorityGate.maxPermits
+    val maxConcurrent: Int get() = downloadGate.maxPermits
+    val maxPriorityConcurrent: Int get() = downloadGate.reservedHighPriorityPermits
     val maxResponseBytes: Int get() = _maxResponseBytes
 
     private val ramHeaders = ConcurrentHashMap<UUID, CachedHeader>()
@@ -156,8 +192,17 @@ internal class MeshSliceDownloader(
     private val ramLru = LinkedHashMap<String, Long>(64, 0.75f, true)
     private var ramLruBytes = 0L
 
-    private val inFlightHeaders = ConcurrentHashMap<UUID, Deferred<Result<HeaderFetchResult>>>()
-    private val inFlightSlices = ConcurrentHashMap<Pair<UUID, String>, Deferred<Result<SliceFetchResult>>>()
+    private val inFlightHeaders = ConcurrentHashMap<UUID, InFlightEntry<HeaderFetchResult>>()
+    private val inFlightSlices = ConcurrentHashMap<Pair<UUID, String>, InFlightEntry<SliceFetchResult>>()
+    private val inFlightPhysicsSlices = ConcurrentHashMap<Pair<UUID, String>, Deferred<Result<PhysicsSlicePayload>>>()
+
+    /** Payload returned by [fetchPhysicsSlice] when Physics Shapes overlay is active. */
+    internal data class PhysicsSlicePayload(
+        val sliceName: String,
+        val bytes: ByteArray,
+        val fromDisk: Boolean,
+        val expectedDirGen: Long?,
+    )
 
     private val failureCeiling = maxFailureEntries.coerceAtLeast(1)
     private val failures = BoundedFailureCache<UUID>(
@@ -177,8 +222,58 @@ internal class MeshSliceDownloader(
     internal val failureEntryCount: Int get() = failures.size
 
     val pending: Int
-        get() = inFlightHeaders.values.count { !it.isCompleted } +
-            inFlightSlices.values.count { !it.isCompleted }
+        get() = inFlightHeaders.values.count { !it.deferred.isCompleted } +
+            inFlightSlices.values.count { !it.deferred.isCompleted }
+
+    /**
+     * Promotes any currently queued header, LOD slice, or skin slice HTTP request for [id] at
+     * [preferredLod] to [priority] without blocking the caller.
+     */
+    fun promoteInFlight(id: UUID, preferredLod: String, priority: MeshRequestPriority) {
+        inFlightHeaders[id]?.priorityToken?.promote(priority)
+        inFlightSlices[id to preferredLod]?.priorityToken?.promote(priority)
+        inFlightSlices[id to SKIN_SLICE_NAME]?.priorityToken?.promote(priority)
+    }
+
+    /**
+     * Synchronously cancels unstarted, unshared header or LOD slice waiters for [id] at
+     * [preferredLod] so a cancelled mesh request releases its [downloadGate] waiter before
+     * returning to the caller.
+     */
+    fun cancelQueuedIfUnshared(id: UUID, preferredLod: String) {
+        inFlightHeaders[id]?.let { entry ->
+            if (entry.waitersCount.get() <= 1 && !entry.isInActiveHttp && !entry.deferred.isCompleted) {
+                val _ = inFlightHeaders.remove(id, entry)
+                entry.deferred.cancel()
+            }
+        }
+        val lodKey = id to preferredLod
+        inFlightSlices[lodKey]?.let { entry ->
+            if (entry.waitersCount.get() <= 1 && !entry.isInActiveHttp && !entry.deferred.isCompleted) {
+                val _ = inFlightSlices.remove(lodKey, entry)
+                entry.deferred.cancel()
+            }
+        }
+    }
+
+    private suspend fun <K : Any, T> awaitInFlight(
+        map: ConcurrentHashMap<K, InFlightEntry<T>>,
+        key: K,
+        entry: InFlightEntry<T>,
+        priority: MeshRequestPriority,
+    ): Result<T> {
+        entry.priorityToken.promote(priority)
+        entry.waitersCount.incrementAndGet()
+        return try {
+            entry.deferred.start()
+            entry.deferred.await()
+        } finally {
+            if (entry.waitersCount.decrementAndGet() == 0 && !entry.isInActiveHttp && !entry.deferred.isCompleted) {
+                val _ = map.remove(key, entry)
+                entry.deferred.cancel()
+            }
+        }
+    }
 
     fun telemetrySnapshotWithDecode(decodeCounters: AssetTelemetryCounters): AssetFetcherTelemetry = telemetry.snapshotMergedWithDecode(pending, decodeCounters)
 
@@ -281,10 +376,220 @@ internal class MeshSliceDownloader(
         val ids = LinkedHashSet<UUID>(ramHeaders.size + ramOpaque.size)
         ids.addAll(ramHeaders.keys)
         ids.addAll(ramOpaque.keys)
+        // The null UUID names no mesh; never surface a poisoned RAM
+        // entry for it to snapshot consumers.
+        ids.removeIf { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
         return ids
     }
 
     internal fun currentGeneration(): Long = generation.get()
+
+    /**
+     * On-demand fetch for `physics_convex` or `physics_mesh` slices.
+     *
+     * Strictly gated by [physicsOverlayEnabled]: returns `Result.failure` immediately with zero
+     * HTTP requests or disk I/O while the Physics Shapes overlay is disabled.
+     * Uses the dedicated bounded [physicsGate] and caches validated slices under
+     * `mesh_slice_<uuid>_physics_convex` / `mesh_slice_<uuid>_physics_mesh`.
+     */
+    suspend fun fetchPhysicsSlice(
+        id: UUID,
+        sliceName: String,
+        expectedGen: Long = generation.get(),
+    ): Result<PhysicsSlicePayload> {
+        require(sliceName == PHYSICS_CONVEX_SLICE_NAME || sliceName == PHYSICS_MESH_SLICE_NAME) {
+            "Unsupported physics slice name: $sliceName"
+        }
+        if (!_physicsOverlayEnabled) {
+            return Result.failure(IllegalStateException("Physics shapes overlay is disabled"))
+        }
+        val reqGen = expectedGen
+        if (generation.get() != reqGen) {
+            throw CancellationException("MeshSliceDownloader reset for grid switch")
+        }
+
+        ramSlices[id to sliceName]?.let { cached ->
+            touchRamKey(sliceRamKey(id, sliceName))
+            return Result.success(
+                PhysicsSlicePayload(
+                    sliceName = sliceName,
+                    bytes = cached,
+                    fromDisk = false,
+                    expectedDirGen = null,
+                ),
+            )
+        }
+
+        val sliceKey = id to sliceName
+        inFlightPhysicsSlices[sliceKey]?.let { existing ->
+            if (!existing.isCancelled) {
+                existing.start()
+                return existing.await()
+            } else {
+                val _ = inFlightPhysicsSlices.remove(sliceKey, existing)
+            }
+        }
+
+        lateinit var job: Deferred<Result<PhysicsSlicePayload>>
+        job = scope.async(start = CoroutineStart.LAZY) {
+            if (generation.get() != reqGen || !_physicsOverlayEnabled) {
+                throw CancellationException("Physics slice fetch cancelled")
+            }
+            runCatching {
+                val dc = diskCache?.takeIf { it.enabled }
+                val diskKey = physicsSliceDiskKey(id, sliceName)
+                if (dc != null) {
+                    val diskBytes = withContext(ioDispatcher) { dc.get(diskKey) }
+                    if (diskBytes != null && diskBytes.isNotEmpty()) {
+                        telemetry.recordDiskHit()
+                        putRamSlice(id, sliceName, diskBytes, reqGen)
+                        return@runCatching PhysicsSlicePayload(
+                            sliceName = sliceName,
+                            bytes = diskBytes,
+                            fromDisk = true,
+                            expectedDirGen = null,
+                        )
+                    }
+                }
+
+                if (!_physicsOverlayEnabled) {
+                    throw CancellationException("Physics shapes overlay disabled before network fetch")
+                }
+
+                val headerOutcome = fetchHeader(
+                    id = id,
+                    priority = MeshRequestPriority.WORLD_DISTANT_DEFAULT,
+                    reqGen = reqGen,
+                    bypassDisk = false,
+                    allowOpaqueBody = false,
+                ).getOrElse { err ->
+                    if (err is CancellationException) throw err
+                    throw if (err is RetryAfterFailureException) err.causeError else err
+                }
+                if (generation.get() != reqGen || !_physicsOverlayEnabled) {
+                    throw CancellationException("Physics slice fetch cancelled")
+                }
+                val parsedHeader = (headerOutcome as? HeaderFetchResult.Parsed)?.header
+                    ?: throw IllegalArgumentException("Mesh $id header unavailable for physics slice $sliceName")
+                val range = when (sliceName) {
+                    PHYSICS_MESH_SLICE_NAME -> parsedHeader.physicsMeshRange
+                    PHYSICS_CONVEX_SLICE_NAME -> parsedHeader.physicsConvexRange
+                    else -> null
+                } ?: throw NoSuchElementException("Mesh $id has no $sliceName block")
+
+                val activeCap = capability() ?: throw NoCapabilityException("No capability for Mesh $id")
+                val url = capabilityAssetUrl(activeCap, QUERY_PARAM, id)
+                val expectedDirGen = diskCache?.dirGeneration()
+                val responseLimit = maxResponseBytes
+                val reqStart = range.fileStart(parsedHeader.headerEnd)
+                val reqEndInclusive = range.fileEndInclusive(parsedHeader.headerEnd)
+
+                telemetry.recordMiss()
+                val resp = executePhysicsHttpGet(
+                    id = id,
+                    url = url,
+                    headers = mapOf(
+                        "Accept" to MESH_ACCEPT_HEADER,
+                        "Range" to "bytes=$reqStart-$reqEndInclusive",
+                    ),
+                    reqGen = reqGen,
+                    responseLimit = responseLimit,
+                )
+                if (!_physicsOverlayEnabled) {
+                    throw CancellationException("Physics shapes overlay disabled after fetch")
+                }
+                ensureOkOrThrow(id, resp)
+                val bytes = if (resp.status == 200) {
+                    val fullHeader = LlMesh.parseHeader(resp.body)
+                    val targetRange = if (sliceName == PHYSICS_MESH_SLICE_NAME) {
+                        fullHeader.physicsMeshRange
+                    } else {
+                        fullHeader.physicsConvexRange
+                    } ?: throw NoSuchElementException("Mesh $id missing $sliceName in 200 response")
+                    val from = targetRange.fileStart(fullHeader.headerEnd)
+                    val to = targetRange.fileEndExclusive(fullHeader.headerEnd)
+                    if (to > resp.body.size) {
+                        throw IOException("Mesh $id $sliceName out of bounds in 200 response")
+                    }
+                    resp.body.copyOfRange(from, to)
+                } else {
+                    extractRangePayload(resp, reqStart, range.size, id)
+                }
+                putRamSlice(id, sliceName, bytes, reqGen)
+                PhysicsSlicePayload(
+                    sliceName = sliceName,
+                    bytes = bytes,
+                    fromDisk = false,
+                    expectedDirGen = expectedDirGen,
+                )
+            }
+        }
+
+        val prior = inFlightPhysicsSlices.putIfAbsent(sliceKey, job)
+        if (prior != null) {
+            job.cancel()
+            prior.start()
+            return prior.await()
+        }
+        if (generation.get() != reqGen || !_physicsOverlayEnabled) {
+            val _ = inFlightPhysicsSlices.remove(sliceKey, job)
+            job.cancel()
+            throw CancellationException("Physics slice fetch cancelled")
+        }
+        job.invokeOnCompletion {
+            val _ = inFlightPhysicsSlices.remove(sliceKey, job)
+        }
+        job.start()
+        return job.await()
+    }
+
+    /** Persists a validated physics slice to [DiskByteCache] under its dedicated key. */
+    suspend fun persistValidatedPhysicsSlice(
+        id: UUID,
+        payload: PhysicsSlicePayload,
+    ) {
+        if (payload.fromDisk || payload.bytes.isEmpty()) return
+        val dc = diskCache?.takeIf { it.enabled } ?: return
+        withContext(ioDispatcher) {
+            dc.put(
+                physicsSliceDiskKey(id, payload.sliceName),
+                payload.bytes,
+                expectedDirGeneration = payload.expectedDirGen,
+            )
+        }
+    }
+
+    /** Evicts a corrupted physics slice from RAM and disk cache so future attempts retry cleanly. */
+    suspend fun evictCorruptedPhysicsSlice(
+        id: UUID,
+        sliceName: String,
+        expectedDirGeneration: Long? = null,
+    ) {
+        removeRamSlice(id, sliceName)
+        val dc = diskCache?.takeIf { it.enabled } ?: return
+        val dirGen = expectedDirGeneration ?: dc.dirGeneration()
+        withContext(ioDispatcher) {
+            val _ = runCatching { dc.removeKeys(listOf(physicsSliceDiskKey(id, sliceName)), expectedDirGeneration = dirGen) }
+        }
+    }
+
+    /** Cancels all in-flight physics slice downloads and evicts RAM-cached physics slices. */
+    fun cancelAndEvictPhysicsSlices() {
+        val jobs = ArrayList(inFlightPhysicsSlices.values)
+        inFlightPhysicsSlices.clear()
+        for (d in jobs) {
+            if (!d.isCompleted) d.cancel()
+        }
+        val toRemove = ArrayList<Pair<UUID, String>>()
+        for (key in ramSlices.keys) {
+            if (key.second == PHYSICS_CONVEX_SLICE_NAME || key.second == PHYSICS_MESH_SLICE_NAME) {
+                toRemove += key
+            }
+        }
+        for ((id, name) in toRemove) {
+            removeRamSlice(id, name)
+        }
+    }
 
     /**
      * Fetches the LLSD header, target LOD slice, and optional `skin` slice for [id] at [preferredLod].
@@ -294,11 +599,14 @@ internal class MeshSliceDownloader(
     suspend fun fetchForLod(
         id: UUID,
         preferredLod: String,
-        highPriority: Boolean,
+        highPriority: Boolean = false,
         forceRetry: Boolean,
         bypassDisk: Boolean = false,
         allowOpaqueBody: Boolean = false,
         expectedGen: Long = generation.get(),
+        priority: MeshRequestPriority = MeshRequestPriority.fromHighPriority(highPriority),
+        priorityToken: PriorityToken<MeshRequestPriority>? = null,
+        onActiveHttpChanged: ((Boolean) -> Unit)? = null,
     ): Result<MeshSlicePayload> {
         val reqGen = expectedGen
         if (generation.get() != reqGen) {
@@ -315,12 +623,14 @@ internal class MeshSliceDownloader(
             throw CancellationException("MeshSliceDownloader reset for grid switch")
         }
 
+        val currentPriority = priorityToken?.priority ?: priority
         val headerResult = fetchHeader(
             id = id,
-            highPriority = highPriority,
+            priority = currentPriority,
             reqGen = reqGen,
             bypassDisk = bypassDisk,
             allowOpaqueBody = allowOpaqueBody,
+            onActiveHttpChanged = onActiveHttpChanged,
         )
         val headerOutcome = headerResult.getOrElse { err ->
             if (err is CancellationException) throw err
@@ -357,9 +667,10 @@ internal class MeshSliceDownloader(
                     lod = targetLod,
                     lodRange = lodRange,
                     skinRange = skinRange,
-                    highPriority = highPriority,
+                    priority = priorityToken?.priority ?: currentPriority,
                     reqGen = reqGen,
                     bypassDisk = bypassDisk,
+                    onActiveHttpChanged = onActiveHttpChanged,
                 )
                 return slicesResult.fold(
                     onSuccess = { payload ->
@@ -383,10 +694,11 @@ internal class MeshSliceDownloader(
 
     private suspend fun fetchHeader(
         id: UUID,
-        highPriority: Boolean,
+        priority: MeshRequestPriority,
         reqGen: Long,
         bypassDisk: Boolean,
         allowOpaqueBody: Boolean,
+        onActiveHttpChanged: ((Boolean) -> Unit)? = null,
     ): Result<HeaderFetchResult> {
         if (!bypassDisk) {
             if (allowOpaqueBody) {
@@ -408,17 +720,17 @@ internal class MeshSliceDownloader(
             }
         }
 
-        // Coalesce concurrent header fetches for the same UUID.
+        // Coalesce concurrent header fetches for the same UUID and promote queued priority.
         inFlightHeaders[id]?.let { existing ->
-            if (!existing.isCancelled) {
-                existing.start()
-                return existing.await()
+            if (!existing.deferred.isCancelled) {
+                return awaitInFlight(inFlightHeaders, id, existing, priority)
             } else {
                 val _ = inFlightHeaders.remove(id, existing)
             }
         }
 
-        val activeGate = if (highPriority) priorityGate else gate
+        val entryToken = PriorityToken(priority)
+        val activeHttpCount = AtomicInteger(0)
         lateinit var job: Deferred<Result<HeaderFetchResult>>
         job = scope.async(start = CoroutineStart.LAZY) {
             if (generation.get() != reqGen) {
@@ -462,9 +774,11 @@ internal class MeshSliceDownloader(
                 // 2. Fetch header over HTTP Range: bytes=0-4095.
                 val (parsedOutcome, shouldPersistHeader) = downloadHeaderFromNetwork(
                     id = id,
-                    activeGate = activeGate,
+                    priorityToken = entryToken,
                     reqGen = reqGen,
                     allowOpaqueBody = allowOpaqueBody,
+                    activeHttpCounter = activeHttpCount,
+                    onActiveHttpChanged = onActiveHttpChanged,
                 )
                 if (generation.get() != reqGen) {
                     throw CancellationException("MeshSliceDownloader reset for grid switch")
@@ -489,29 +803,30 @@ internal class MeshSliceDownloader(
             }
         }
 
-        val prior = inFlightHeaders.putIfAbsent(id, job)
+        val entry = InFlightEntry(job, entryToken, activeHttpCount)
+        val prior = inFlightHeaders.putIfAbsent(id, entry)
         if (prior != null) {
             job.cancel()
-            prior.start()
-            return prior.await()
+            return awaitInFlight(inFlightHeaders, id, prior, priority)
         }
         if (generation.get() != reqGen) {
-            val _ = inFlightHeaders.remove(id, job)
+            val _ = inFlightHeaders.remove(id, entry)
             job.cancel()
             throw CancellationException("MeshSliceDownloader reset for grid switch")
         }
         job.invokeOnCompletion {
-            val _ = inFlightHeaders.remove(id, job)
+            val _ = inFlightHeaders.remove(id, entry)
         }
-        job.start()
-        return job.await()
+        return awaitInFlight(inFlightHeaders, id, entry, priority)
     }
 
     private suspend fun downloadHeaderFromNetwork(
         id: UUID,
-        activeGate: DynamicConcurrencyGate,
+        priorityToken: PriorityToken<MeshRequestPriority>,
         reqGen: Long,
         allowOpaqueBody: Boolean,
+        activeHttpCounter: AtomicInteger,
+        onActiveHttpChanged: ((Boolean) -> Unit)?,
     ): Pair<HeaderFetchResult, Boolean> {
         val activeCap = capability() ?: throw NoCapabilityException("No capability for Mesh $id")
         val url = capabilityAssetUrl(activeCap, QUERY_PARAM, id)
@@ -527,9 +842,11 @@ internal class MeshSliceDownloader(
                 "Accept" to MESH_ACCEPT_HEADER,
                 "Range" to "bytes=0-$initialRangeEnd",
             ),
-            activeGate = activeGate,
+            priorityToken = priorityToken,
             reqGen = reqGen,
             responseLimit = responseLimit,
+            activeHttpCounter = activeHttpCounter,
+            onActiveHttpChanged = onActiveHttpChanged,
         )
 
         if (response.status == 416) {
@@ -538,9 +855,11 @@ internal class MeshSliceDownloader(
                 id = id,
                 url = url,
                 headers = mapOf("Accept" to MESH_ACCEPT_HEADER),
-                activeGate = activeGate,
+                priorityToken = priorityToken,
                 reqGen = reqGen,
                 responseLimit = responseLimit,
+                activeHttpCounter = activeHttpCounter,
+                onActiveHttpChanged = onActiveHttpChanged,
             )
         }
 
@@ -604,18 +923,22 @@ internal class MeshSliceDownloader(
                             "Accept" to MESH_ACCEPT_HEADER,
                             "Range" to "bytes=$nextStart-$nextEnd",
                         ),
-                        activeGate = activeGate,
+                        priorityToken = priorityToken,
                         reqGen = reqGen,
                         responseLimit = responseLimit,
+                        activeHttpCounter = activeHttpCounter,
+                        onActiveHttpChanged = onActiveHttpChanged,
                     )
                     if (nextResp.status == 416) {
                         nextResp = executeHttpGet(
                             id = id,
                             url = url,
                             headers = mapOf("Accept" to MESH_ACCEPT_HEADER),
-                            activeGate = activeGate,
+                            priorityToken = priorityToken,
                             reqGen = reqGen,
                             responseLimit = responseLimit,
+                            activeHttpCounter = activeHttpCounter,
+                            onActiveHttpChanged = onActiveHttpChanged,
                         )
                     }
                     ensureOkOrThrow(id, nextResp)
@@ -654,9 +977,10 @@ internal class MeshSliceDownloader(
         lod: String,
         lodRange: LlMesh.BlockRange,
         skinRange: LlMesh.BlockRange?,
-        highPriority: Boolean,
+        priority: MeshRequestPriority,
         reqGen: Long,
         bypassDisk: Boolean,
+        onActiveHttpChanged: ((Boolean) -> Unit)? = null,
     ): Result<MeshSlicePayload.Sliced> {
         var lodBytes: ByteArray? = if (!bypassDisk) ramSlices[id to lod]?.also { touchRamKey(sliceRamKey(id, lod)) } else null
         var lodFromDisk = false
@@ -699,8 +1023,8 @@ internal class MeshSliceDownloader(
 
         // If both LOD and skin are missing and contiguous in file byte order, fetch both in a single Range GET.
         if (needLod && needSkin && areContiguous(lodRange, skinRange)) {
-            val lodAlreadyInFlight = inFlightSlices[id to lod]?.let { !it.isCancelled } == true
-            val skinAlreadyInFlight = inFlightSlices[id to SKIN_SLICE_NAME]?.let { !it.isCancelled } == true
+            val lodAlreadyInFlight = inFlightSlices[id to lod]?.let { !it.deferred.isCancelled } == true
+            val skinAlreadyInFlight = inFlightSlices[id to SKIN_SLICE_NAME]?.let { !it.deferred.isCancelled } == true
             if (!lodAlreadyInFlight && !skinAlreadyInFlight) {
                 val combined = fetchContiguousLodAndSkin(
                     id = id,
@@ -708,8 +1032,9 @@ internal class MeshSliceDownloader(
                     lod = lod,
                     lodRange = lodRange,
                     skinRange = skinRange,
-                    highPriority = highPriority,
+                    priority = priority,
                     reqGen = reqGen,
+                    onActiveHttpChanged = onActiveHttpChanged,
                 )
                 return combined.map { (fetchedHeader, fetchedRawHeader, fetchedLod, fetchedSkin, dirGen) ->
                     MeshSlicePayload.Sliced(
@@ -737,8 +1062,9 @@ internal class MeshSliceDownloader(
                 header = effectiveHeader,
                 sliceName = lod,
                 range = lodRange,
-                highPriority = highPriority,
+                priority = priority,
                 reqGen = reqGen,
+                onActiveHttpChanged = onActiveHttpChanged,
             ).getOrElse { err ->
                 return Result.failure(err)
             }
@@ -770,8 +1096,9 @@ internal class MeshSliceDownloader(
                 header = effectiveHeader,
                 sliceName = SKIN_SLICE_NAME,
                 range = activeSkinRange,
-                highPriority = highPriority,
+                priority = priority,
                 reqGen = reqGen,
+                onActiveHttpChanged = onActiveHttpChanged,
             ).getOrElse { err ->
                 return Result.failure(err)
             }
@@ -809,40 +1136,44 @@ internal class MeshSliceDownloader(
         lod: String,
         lodRange: LlMesh.BlockRange,
         skinRange: LlMesh.BlockRange,
-        highPriority: Boolean,
+        priority: MeshRequestPriority,
         reqGen: Long,
+        onActiveHttpChanged: ((Boolean) -> Unit)? = null,
     ): Result<ContiguousFetchOutcome> {
         val lodKey = id to lod
         val skinKey = id to SKIN_SLICE_NAME
+        val sharedToken = PriorityToken(priority)
+        val activeHttpCount = AtomicInteger(0)
         val lodDeferred = CompletableDeferred<Result<SliceFetchResult>>()
         val skinDeferred = CompletableDeferred<Result<SliceFetchResult>>()
+        val lodEntry = InFlightEntry(lodDeferred, sharedToken, activeHttpCount, waitersCount = AtomicInteger(1))
+        val skinEntry = InFlightEntry(skinDeferred, sharedToken, activeHttpCount, waitersCount = AtomicInteger(1))
 
-        val priorLod = inFlightSlices.putIfAbsent(lodKey, lodDeferred)
+        val priorLod = inFlightSlices.putIfAbsent(lodKey, lodEntry)
         if (priorLod != null) {
-            // Another coroutine started fetching LOD; fall back to individual coalesced waits.
-            val lRes = priorLod.await().getOrElse { return Result.failure(it) }
-            val sRes = fetchSingleSlice(id, header, SKIN_SLICE_NAME, skinRange, highPriority, reqGen)
+            // Another coroutine started fetching LOD; promote and fall back to individual coalesced waits.
+            val lRes = awaitInFlight(inFlightSlices, lodKey, priorLod, priority).getOrElse { return Result.failure(it) }
+            val sRes = fetchSingleSlice(id, header, SKIN_SLICE_NAME, skinRange, priority, reqGen, onActiveHttpChanged)
                 .getOrElse { return Result.failure(it) }
             return Result.success(
                 ContiguousFetchOutcome(header, ramHeaders[id]?.rawBytes ?: ByteArray(0), lRes.bytes, sRes.bytes, lRes.expectedDirGen ?: sRes.expectedDirGen),
             )
         }
-        val priorSkin = inFlightSlices.putIfAbsent(skinKey, skinDeferred)
+        val priorSkin = inFlightSlices.putIfAbsent(skinKey, skinEntry)
         if (priorSkin != null) {
-            val _ = inFlightSlices.remove(lodKey, lodDeferred)
-            val lRes = fetchSingleSlice(id, header, lod, lodRange, highPriority, reqGen)
+            val _ = inFlightSlices.remove(lodKey, lodEntry)
+            val lRes = fetchSingleSlice(id, header, lod, lodRange, priority, reqGen, onActiveHttpChanged)
                 .getOrElse {
                     val _ = lodDeferred.complete(Result.failure(it))
                     return Result.failure(it)
                 }
             val _ = lodDeferred.complete(Result.success(lRes))
-            val sRes = priorSkin.await().getOrElse { return Result.failure(it) }
+            val sRes = awaitInFlight(inFlightSlices, skinKey, priorSkin, priority).getOrElse { return Result.failure(it) }
             return Result.success(
                 ContiguousFetchOutcome(header, ramHeaders[id]?.rawBytes ?: ByteArray(0), lRes.bytes, sRes.bytes, lRes.expectedDirGen ?: sRes.expectedDirGen),
             )
         }
 
-        val activeGate = if (highPriority) priorityGate else gate
         return try {
             val activeCap = capability() ?: throw NoCapabilityException("No capability for Mesh $id")
             val url = capabilityAssetUrl(activeCap, QUERY_PARAM, id)
@@ -866,13 +1197,26 @@ internal class MeshSliceDownloader(
                     "Accept" to MESH_ACCEPT_HEADER,
                     "Range" to "bytes=$combinedStart-$combinedEndInclusive",
                 ),
-                activeGate = activeGate,
+                priorityToken = sharedToken,
                 reqGen = reqGen,
                 responseLimit = responseLimit,
+                activeHttpCounter = activeHttpCount,
+                onActiveHttpChanged = onActiveHttpChanged,
             )
 
             val outcome = if (resp.status == 416) {
-                handleRangeNotSatisfiableFallback(id, url, activeGate, reqGen, responseLimit, expectedDirGen, lod, includeSkin = true)
+                handleRangeNotSatisfiableFallback(
+                    id = id,
+                    url = url,
+                    priorityToken = sharedToken,
+                    reqGen = reqGen,
+                    responseLimit = responseLimit,
+                    expectedDirGen = expectedDirGen,
+                    lod = lod,
+                    includeSkin = true,
+                    activeHttpCounter = activeHttpCount,
+                    onActiveHttpChanged = onActiveHttpChanged,
+                )
             } else {
                 ensureOkOrThrow(id, resp)
                 if (resp.status == 200) {
@@ -907,8 +1251,8 @@ internal class MeshSliceDownloader(
             val _ = skinDeferred.complete(Result.failure(t))
             Result.failure(t)
         } finally {
-            val _ = inFlightSlices.remove(lodKey, lodDeferred)
-            val _ = inFlightSlices.remove(skinKey, skinDeferred)
+            val _ = inFlightSlices.remove(lodKey, lodEntry)
+            val _ = inFlightSlices.remove(skinKey, skinEntry)
         }
     }
 
@@ -917,20 +1261,21 @@ internal class MeshSliceDownloader(
         header: LlMesh.Header,
         sliceName: String,
         range: LlMesh.BlockRange,
-        highPriority: Boolean,
+        priority: MeshRequestPriority,
         reqGen: Long,
+        onActiveHttpChanged: ((Boolean) -> Unit)? = null,
     ): Result<SliceFetchResult> {
         val sliceKey = id to sliceName
         inFlightSlices[sliceKey]?.let { existing ->
-            if (!existing.isCancelled) {
-                existing.start()
-                return existing.await()
+            if (!existing.deferred.isCancelled) {
+                return awaitInFlight(inFlightSlices, sliceKey, existing, priority)
             } else {
                 val _ = inFlightSlices.remove(sliceKey, existing)
             }
         }
 
-        val activeGate = if (highPriority) priorityGate else gate
+        val entryToken = PriorityToken(priority)
+        val activeHttpCount = AtomicInteger(0)
         lateinit var job: Deferred<Result<SliceFetchResult>>
         job = scope.async(start = CoroutineStart.LAZY) {
             if (generation.get() != reqGen) {
@@ -952,21 +1297,25 @@ internal class MeshSliceDownloader(
                         "Accept" to MESH_ACCEPT_HEADER,
                         "Range" to "bytes=$reqStart-$reqEndInclusive",
                     ),
-                    activeGate = activeGate,
+                    priorityToken = entryToken,
                     reqGen = reqGen,
                     responseLimit = responseLimit,
+                    activeHttpCounter = activeHttpCount,
+                    onActiveHttpChanged = onActiveHttpChanged,
                 )
 
                 if (resp.status == 416) {
                     val full = handleRangeNotSatisfiableFallback(
                         id = id,
                         url = url,
-                        activeGate = activeGate,
+                        priorityToken = entryToken,
                         reqGen = reqGen,
                         responseLimit = responseLimit,
                         expectedDirGen = expectedDirGen,
                         lod = if (sliceName == SKIN_SLICE_NAME) header.lodFallbackOrder().first() else sliceName,
                         includeSkin = sliceName == SKIN_SLICE_NAME,
+                        activeHttpCounter = activeHttpCount,
+                        onActiveHttpChanged = onActiveHttpChanged,
                     )
                     val bytes = if (sliceName == SKIN_SLICE_NAME) full.skinBytes else full.lodBytes
                     return@runCatching SliceFetchResult(bytes, fromDisk = false, expectedDirGen = expectedDirGen)
@@ -998,33 +1347,34 @@ internal class MeshSliceDownloader(
             }
         }
 
-        val prior = inFlightSlices.putIfAbsent(sliceKey, job)
+        val entry = InFlightEntry(job, entryToken, activeHttpCount)
+        val prior = inFlightSlices.putIfAbsent(sliceKey, entry)
         if (prior != null) {
             job.cancel()
-            prior.start()
-            return prior.await()
+            return awaitInFlight(inFlightSlices, sliceKey, prior, priority)
         }
         if (generation.get() != reqGen) {
-            val _ = inFlightSlices.remove(sliceKey, job)
+            val _ = inFlightSlices.remove(sliceKey, entry)
             job.cancel()
             throw CancellationException("MeshSliceDownloader reset for grid switch")
         }
         job.invokeOnCompletion {
-            val _ = inFlightSlices.remove(sliceKey, job)
+            val _ = inFlightSlices.remove(sliceKey, entry)
         }
-        job.start()
-        return job.await()
+        return awaitInFlight(inFlightSlices, sliceKey, entry, priority)
     }
 
     private suspend fun handleRangeNotSatisfiableFallback(
         id: UUID,
         url: String,
-        activeGate: DynamicConcurrencyGate,
+        priorityToken: PriorityToken<MeshRequestPriority>,
         reqGen: Long,
         responseLimit: Int,
         expectedDirGen: Long?,
         lod: String,
         includeSkin: Boolean,
+        activeHttpCounter: AtomicInteger,
+        onActiveHttpChanged: ((Boolean) -> Unit)?,
     ): ContiguousFetchOutcome {
         // Evict stale header from RAM and disk before issuing a full GET without Range.
         removeRamKey(headerRamKey(id))
@@ -1036,9 +1386,11 @@ internal class MeshSliceDownloader(
             id = id,
             url = url,
             headers = mapOf("Accept" to MESH_ACCEPT_HEADER),
-            activeGate = activeGate,
+            priorityToken = priorityToken,
             reqGen = reqGen,
             responseLimit = responseLimit,
+            activeHttpCounter = activeHttpCounter,
+            onActiveHttpChanged = onActiveHttpChanged,
         )
         ensureOkOrThrow(id, fullResp)
         return extractFromFullBody200(id, fullResp.body, reqGen, expectedDirGen, lod, includeSkin)
@@ -1085,10 +1437,51 @@ internal class MeshSliceDownloader(
         id: UUID,
         url: String,
         headers: Map<String, String>,
-        activeGate: DynamicConcurrencyGate,
+        priorityToken: PriorityToken<MeshRequestPriority>,
         reqGen: Long,
         responseLimit: Int,
-    ): HttpResponse = activeGate.withPermit {
+        activeHttpCounter: AtomicInteger,
+        onActiveHttpChanged: ((Boolean) -> Unit)?,
+    ): HttpResponse = downloadGate.withPermit(priorityToken) {
+        activeHttpCounter.incrementAndGet()
+        onActiveHttpChanged?.invoke(true)
+        try {
+            performHttpGet(
+                id = id,
+                url = url,
+                headers = headers,
+                reqGen = reqGen,
+                responseLimit = responseLimit,
+            )
+        } finally {
+            onActiveHttpChanged?.invoke(false)
+            activeHttpCounter.decrementAndGet()
+        }
+    }
+
+    private suspend fun executePhysicsHttpGet(
+        id: UUID,
+        url: String,
+        headers: Map<String, String>,
+        reqGen: Long,
+        responseLimit: Int,
+    ): HttpResponse = physicsGate.withPermit {
+        performHttpGet(
+            id = id,
+            url = url,
+            headers = headers,
+            reqGen = reqGen,
+            responseLimit = responseLimit,
+        )
+    }
+
+    private suspend fun performHttpGet(
+        id: UUID,
+        url: String,
+        headers: Map<String, String>,
+        reqGen: Long,
+        responseLimit: Int,
+    ): HttpResponse {
         if (generation.get() != reqGen) {
             throw CancellationException("MeshSliceDownloader reset for grid switch")
         }
@@ -1127,7 +1520,7 @@ internal class MeshSliceDownloader(
             telemetry.recordHttpError()
             throw IOException("Mesh $id exceeds $responseLimit byte limit (${r.body.size} bytes)")
         }
-        r
+        return r
     }
 
     private fun ensureOkOrThrow(id: UUID, response: HttpResponse) {
@@ -1288,8 +1681,10 @@ internal class MeshSliceDownloader(
         maxPriorityConcurrent: Int = this.maxPriorityConcurrent,
         maxResponseBytes: Int = this.maxResponseBytes,
     ) {
-        gate.updateLimit(maxConcurrent.coerceAtLeast(1))
-        priorityGate.updateLimit(maxPriorityConcurrent.coerceAtLeast(1))
+        downloadGate.updateLimit(
+            newLimit = maxConcurrent.coerceAtLeast(1),
+            newReservedHighPriorityPermits = maxPriorityConcurrent.coerceAtLeast(1),
+        )
         _maxResponseBytes = maxResponseBytes.coerceAtLeast(1)
     }
 
@@ -1350,10 +1745,15 @@ internal class MeshSliceDownloader(
         inFlightHeaders.clear()
         val sliceJobs = ArrayList(inFlightSlices.values)
         inFlightSlices.clear()
-        for (d in headerJobs) {
-            if (!d.isCompleted) d.cancel()
+        val physicsJobs = ArrayList(inFlightPhysicsSlices.values)
+        inFlightPhysicsSlices.clear()
+        for (entry in headerJobs) {
+            if (!entry.deferred.isCompleted) entry.deferred.cancel()
         }
-        for (d in sliceJobs) {
+        for (entry in sliceJobs) {
+            if (!entry.deferred.isCompleted) entry.deferred.cancel()
+        }
+        for (d in physicsJobs) {
             if (!d.isCompleted) d.cancel()
         }
     }
@@ -1466,6 +1866,9 @@ internal class MeshSliceDownloader(
         const val MESH_ACCEPT_HEADER: String = "application/vnd.ll.mesh"
         const val QUERY_PARAM: String = "mesh_id"
         const val SKIN_SLICE_NAME: String = "skin"
+        const val PHYSICS_CONVEX_SLICE_NAME: String = "physics_convex"
+        const val PHYSICS_MESH_SLICE_NAME: String = "physics_mesh"
+        const val DEFAULT_MAX_PHYSICS_CONCURRENT: Int = 2
         const val HTTP_TIMEOUT_MS: Int = 60_000
         const val DEFAULT_RETRY_AFTER_MS: Long = BoundedFailureCache.DEFAULT_RETRY_AFTER_MS
         const val MAX_RETRY_AFTER_MS: Long = BoundedFailureCache.MAX_RETRY_AFTER_MS
@@ -1473,6 +1876,13 @@ internal class MeshSliceDownloader(
         internal fun headerDiskKey(id: UUID): String = "mesh_hdr_$id"
         internal fun lodSliceDiskKey(id: UUID, lod: String): String = "mesh_slice_${id}_$lod"
         internal fun skinSliceDiskKey(id: UUID): String = "mesh_slice_${id}_skin"
+        internal fun physicsConvexSliceDiskKey(id: UUID): String = "mesh_slice_${id}_physics_convex"
+        internal fun physicsMeshSliceDiskKey(id: UUID): String = "mesh_slice_${id}_physics_mesh"
+        internal fun physicsSliceDiskKey(id: UUID, sliceName: String): String = when (sliceName) {
+            PHYSICS_CONVEX_SLICE_NAME -> physicsConvexSliceDiskKey(id)
+            PHYSICS_MESH_SLICE_NAME -> physicsMeshSliceDiskKey(id)
+            else -> "mesh_slice_${id}_$sliceName"
+        }
         internal fun legacyDiskKey(id: UUID): String = "mesh_$id"
 
         private fun headerRamKey(id: UUID): String = "hdr:$id"

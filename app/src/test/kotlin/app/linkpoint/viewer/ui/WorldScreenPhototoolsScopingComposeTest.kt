@@ -192,7 +192,7 @@ class WorldScreenPhototoolsScopingComposeTest {
                 detectedGlesMinor = 2,
             ),
         )
-        host.updateCinematicLook(CinematicLookSettings.DEFAULT)
+        host.auroraWeather.updateCinematicLook(CinematicLookSettings.DEFAULT)
 
         val focusDistanceFlow = MutableStateFlow(3.2f)
         var rootRecompositions = 0

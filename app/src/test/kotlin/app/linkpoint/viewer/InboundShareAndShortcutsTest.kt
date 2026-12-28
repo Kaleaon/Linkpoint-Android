@@ -22,11 +22,7 @@ class InboundShareAndShortcutsTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     // ---- InboundShareParser: SLURL extraction --------------------------------------------------
 
@@ -957,6 +953,86 @@ class InboundShareAndShortcutsTest {
     }
 
     @Test
+    fun nilUuidIsNoIdentityForLauncherShortcuts() {
+        val nil = "00000000-0000-0000-0000-000000000000"
+        // Nil landmark asset falls back to the region location, never teleports by nil id.
+        assertEquals(
+            LauncherShortcutAction.TeleportLocation(
+                regionName = "Ahern",
+                x = 128,
+                y = 128,
+                z = 25,
+                landmarkName = "Home",
+            ),
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
+                landmarkAssetId = nil,
+                landmarkName = "Home",
+                landmarkRegionName = "Ahern",
+            ),
+        )
+        assertNull(
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
+                landmarkAssetId = nil,
+                landmarkName = "Home",
+            ),
+        )
+        assertNull(
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_EQUIP_OUTFIT,
+                outfitFolderId = nil,
+                outfitName = "Outfit",
+            ),
+        )
+        assertNull(
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_OPEN_FRIEND_IM,
+                friendAgentId = nil,
+                friendName = "Resident",
+            ),
+        )
+        assertNull(
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_OPEN_FRIEND_PROFILE,
+                friendAgentId = nil,
+                friendName = "Resident",
+            ),
+        )
+        // Partial-zero is a real identity and is kept.
+        val partialZero = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        assertEquals(
+            LauncherShortcutAction.OpenFriendIm(partialZero, "Resident"),
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_OPEN_FRIEND_IM,
+                friendAgentId = partialZero.toString(),
+                friendName = "Resident",
+            ),
+        )
+        // Planner skips a nil-asset favorite and publishes the next real landmark.
+        fun landmark(name: String, asset: UUID) = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = name,
+            assetId = asset,
+            assetType = 3,
+            invType = 3,
+            description = "",
+        )
+        val realAsset = UUID.randomUUID()
+        val specs = LauncherShortcutPlanner.planDynamicShortcuts(
+            savedAccounts = emptyList(),
+            favoriteLandmarks = listOf(
+                landmark("Nil Plaza", UUID.fromString(nil)),
+                landmark("Real Plaza", realAsset),
+            ),
+        )
+        assertEquals(1, specs.size)
+        assertEquals("Real Plaza", specs[0].shortLabel)
+        assertEquals(realAsset.toString(), specs[0].extras[LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID])
+    }
+
+    @Test
     fun plansAndParsesPinnedRoutineShortcutAndRejectsInvalidRoutineIds() {
         val routine = app.linkpoint.core.mcp.BuiltInRoutines.PHOTO_STUDIO
         val spec = LauncherShortcutPlanner.planPinnedRoutineShortcut(routine)
@@ -991,6 +1067,106 @@ class InboundShareAndShortcutsTest {
             LauncherShortcutPlanner.parseShortcutAction(
                 action = LauncherShortcutActions.ACTION_RUN_ROUTINE,
                 routineId = "",
+            ),
+        )
+    }
+
+    @Test
+    fun plansRefreshedLocalizedLabelsForManagedDynamicAndPinnedShortcutsOnly() {
+        val savedAccounts = listOf(
+            SavedAccountProfile(
+                gridKey = "agni",
+                gridLabel = "Second Life",
+                residentName = "Alice Resident",
+                lastLoginMs = 5_000L,
+            ),
+        )
+
+        // Dynamic account shortcut resolves gridLabel from saved accounts when matched.
+        val refreshedAccount = LauncherShortcutPlanner.planRefreshedLocalizedShortcut(
+            shortcutId = LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT,
+            action = LauncherShortcutActions.ACTION_SWITCH_ACCOUNT,
+            extras = mapOf(
+                LauncherShortcutActions.EXTRA_GRID_KEY to "agni",
+                LauncherShortcutActions.EXTRA_RESIDENT_NAME to "Alice Resident",
+            ),
+            rank = 0,
+            savedAccounts = savedAccounts,
+            formatSwitchAccountLongLabel = { resident, grid -> "$resident（$grid）に切り替え" },
+        )
+        assertNotNull(refreshedAccount)
+        assertEquals("Alice Resident", refreshedAccount!!.shortLabel)
+        assertEquals("Alice Resident（Second Life）に切り替え", refreshedAccount.longLabel)
+        assertEquals(0, refreshedAccount.rank)
+        assertEquals(ShortcutIconKind.ACCOUNT, refreshedAccount.iconKind)
+
+        // Dynamic account shortcut falls back to EXTRA_GRID_KEY when no saved account matches.
+        val fallbackAccount = LauncherShortcutPlanner.planRefreshedLocalizedShortcut(
+            shortcutId = LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT,
+            action = LauncherShortcutActions.ACTION_SWITCH_ACCOUNT,
+            extras = mapOf(
+                LauncherShortcutActions.EXTRA_GRID_KEY to "osgrid",
+                LauncherShortcutActions.EXTRA_RESIDENT_NAME to "Unknown Alt",
+            ),
+            savedAccounts = savedAccounts,
+            formatSwitchAccountLongLabel = { resident, grid -> "$resident ($grid) wechseln" },
+        )
+        assertNotNull(fallbackAccount)
+        assertEquals("Unknown Alt (osgrid) wechseln", fallbackAccount!!.longLabel)
+
+        // Dynamic favorite landmark shortcut preserves rank and localizes long label.
+        val landmarkAssetId = UUID.randomUUID()
+        val refreshedLandmark = LauncherShortcutPlanner.planRefreshedLocalizedShortcut(
+            shortcutId = LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK,
+            action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
+            extras = mapOf(
+                LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID to landmarkAssetId.toString(),
+                LauncherShortcutActions.EXTRA_LANDMARK_NAME to "Ahern Plaza",
+            ),
+            rank = 1,
+            formatTeleportLandmarkLongLabel = { name -> "$name へテレポート" },
+        )
+        assertNotNull(refreshedLandmark)
+        assertEquals("Ahern Plaza", refreshedLandmark!!.shortLabel)
+        assertEquals("Ahern Plaza へテレポート", refreshedLandmark.longLabel)
+        assertEquals(1, refreshedLandmark.rank)
+        assertEquals(landmarkAssetId.toString(), refreshedLandmark.extras[LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID])
+
+        // Pinned routine shortcut localizes built-in routine name and long label.
+        val refreshedRoutine = LauncherShortcutPlanner.planRefreshedLocalizedShortcut(
+            shortcutId = LauncherShortcutPlanner.pinnedRoutineShortcutId("photo_studio"),
+            action = LauncherShortcutActions.ACTION_RUN_ROUTINE,
+            extras = mapOf(
+                LauncherShortcutActions.EXTRA_ROUTINE_ID to "photo_studio",
+                LauncherShortcutActions.EXTRA_ROUTINE_NAME to "Photo Studio",
+            ),
+            resolveRoutineDisplayName = { id, fallback -> if (id == "photo_studio") "フォトスタジオ" else fallback },
+            formatRunRoutineLongLabel = { name -> "ルーチンを実行: $name" },
+        )
+        assertNotNull(refreshedRoutine)
+        assertEquals("フォトスタジオ", refreshedRoutine!!.shortLabel)
+        assertEquals("ルーチンを実行: フォトスタジオ", refreshedRoutine.longLabel)
+        assertEquals("フォトスタジオ", refreshedRoutine.extras[LauncherShortcutActions.EXTRA_ROUTINE_NAME])
+        assertEquals(ShortcutIconKind.ROUTINE, refreshedRoutine.iconKind)
+
+        // Unmanaged shortcuts (such as conversation shortcuts) are left untouched.
+        assertNull(
+            LauncherShortcutPlanner.planRefreshedLocalizedShortcut(
+                shortcutId = "im_conversation_1234",
+                action = LauncherShortcutActions.ACTION_OPEN_FRIEND_IM,
+                extras = mapOf(LauncherShortcutActions.EXTRA_FRIEND_NAME to "Maya"),
+            ),
+        )
+
+        // Malformed managed shortcuts return null instead of crashing.
+        assertNull(
+            LauncherShortcutPlanner.planRefreshedLocalizedShortcut(
+                shortcutId = LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK,
+                action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
+                extras = mapOf(
+                    LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID to "not-a-uuid",
+                    LauncherShortcutActions.EXTRA_LANDMARK_NAME to "Broken",
+                ),
             ),
         )
     }

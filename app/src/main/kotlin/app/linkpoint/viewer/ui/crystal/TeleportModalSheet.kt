@@ -12,8 +12,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +53,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.theme.MotionResolver
 import app.linkpoint.viewer.theme.ResolvedMotionTokens
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -65,9 +66,11 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.formatLocalized
 import app.linkpoint.viewer.ui.runConnectedSessionAction
 import app.linkpoint.viewer.ui.safeTopBarPadding
 
@@ -79,7 +82,7 @@ data class TeleportMilestone(
 )
 
 val TELEPORT_MILESTONES = listOf(
-    TeleportMilestone("initiating", R.string.teleport_milestone_resolve, 15, Icons.Filled.Place),
+    TeleportMilestone("initiating", R.string.teleport_milestone_resolve, 15, LinkpointIcons.World.LocationPlace),
     TeleportMilestone("contacting", R.string.teleport_milestone_contact, 40, LinkpointIcons.Media.AudioStream),
     TeleportMilestone("preparing", R.string.teleport_milestone_prepare, 65, LinkpointIcons.Inventory.Notecard),
     TeleportMilestone("arriving", R.string.teleport_milestone_arrive, 90, LinkpointIcons.World.Compass),
@@ -360,19 +363,36 @@ fun TeleportModalSheetContent(
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         contentAlignment = Alignment.TopCenter,
     ) {
+        val look = LocalLinkpointLook.current
         val failedPaneTitle = stringResource(R.string.world_map_teleport_failed)
         val progressPaneTitle = stringResource(R.string.teleport_progress_cd)
+        val bannerContainerColor = if (isFailed) {
+            cs.errorContainer.copy(alpha = look.hudBannerSurfaceAlpha)
+        } else {
+            cs.hudOverlaySurface(look)
+        }
         ThemedSurface(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .semantics { paneTitle = if (isFailed) failedPaneTitle else progressPaneTitle }
                 .testTag("teleport_status_banner"),
-            role = ThemedSurfaceRole.CARD,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = MaterialTheme.shapes.medium,
-            containerColor = if (isFailed) cs.errorContainer.copy(alpha = 0.96f) else cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+            containerColor = bannerContainerColor,
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
-            border = LocalLinkpointLook.current.borderStroke(color = if (isFailed) errColor else cs.primary.copy(alpha = 0.55f)),
+            border = look.borderStroke(
+                color = if (isFailed) {
+                    errColor
+                } else {
+                    cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = cs.primary,
+                        minAlpha = look.hudBannerBorderAlpha,
+                        surfaceBackground = bannerContainerColor,
+                    )
+                },
+            ),
         ) {
             Column(
                 modifier = Modifier
@@ -380,114 +400,160 @@ fun TeleportModalSheetContent(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = if (isFailed) {
+                val effectiveFontScale = currentEffectiveFontScale()
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackHeaderActions = isCompactActionBarSpace(
+                        maxWidth = maxWidth,
+                        fontScale = effectiveFontScale,
+                        compactWidthThreshold = 360.dp,
+                        compactFontScaleThreshold = 1.5f,
+                    )
+                    val headerLeading: @Composable RowScope.() -> Unit = {
+                        val heroBadgeContainerColor = if (isFailed) {
                             errColor.copy(alpha = 0.14f)
                         } else {
-                            cs.surfaceContainerHighest.copy(alpha = 0.72f)
-                        },
-                        border = LocalLinkpointLook.current.borderStroke(color = (if (isFailed) errColor else cs.primary).copy(alpha = 0.28f)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .padding(2.dp),
-                            contentAlignment = Alignment.Center,
+                            cs.surfaceContainerHighest.copy(alpha = look.hudBannerSurfaceAlpha)
+                        }
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                            shape = MaterialTheme.shapes.small,
+                            containerColor = heroBadgeContainerColor,
+                            border = look.borderStroke(
+                                color = cs.hudOverlayBorderColor(
+                                    look = look,
+                                    baseColor = if (isFailed) errColor else cs.primary,
+                                    minAlpha = look.hudBannerBorderAlpha,
+                                    surfaceBackground = heroBadgeContainerColor,
+                                ),
+                            ),
                         ) {
-                            TeleportCrystalHero(
-                                stepPercent = percent.toFloat(),
-                                phase = teleport.phase,
-                                size = 36.dp,
-                                contentDescription = null,
-                                modifier = Modifier.testTag("teleport_banner_crystal_hero"),
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .padding(2.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                TeleportCrystalHero(
+                                    stepPercent = percent.toFloat(),
+                                    phase = teleport.phase,
+                                    size = 36.dp,
+                                    contentDescription = null,
+                                    modifier = Modifier.testTag("teleport_banner_crystal_hero"),
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            val destLabel = teleport.regionName
+                                ?: teleport.destination.ifBlank { stringResource(R.string.world_teleport_destination_fallback) }
+                            Text(
+                                text = if (isFailed) {
+                                    stringResource(R.string.world_teleport_failed_destination, destLabel)
+                                } else {
+                                    stringResource(R.string.world_teleporting_to_destination, destLabel)
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = statusDisplayText,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = if (isFailed) cs.onErrorContainer else cs.onSurfaceVariant,
+                                ),
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = if (isFailed) {
+                                    Modifier.linkpointAssertiveAlert(
+                                        announcement = failureAnnouncement,
+                                        mergeDescendants = false,
+                                    )
+                                } else {
+                                    Modifier.linkpointPoliteStatus()
+                                },
                             )
                         }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        val destLabel = teleport.regionName
-                            ?: teleport.destination.ifBlank { stringResource(R.string.world_teleport_destination_fallback) }
-                        Text(
-                            text = if (isFailed) {
-                                stringResource(R.string.world_teleport_failed_destination, destLabel)
-                            } else {
-                                stringResource(R.string.world_teleporting_to_destination, destLabel)
-                            },
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = statusDisplayText,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = if (isFailed) cs.onErrorContainer else cs.onSurfaceVariant,
+                    val headerActions: @Composable () -> Unit = {
+                        if (!isFailed) {
+                            Text(
+                                text = "$percent%",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.primary,
+                                ),
+                            )
+                        }
+                        ThemedIconButton(
+                            onClick = { historyExpanded = !historyExpanded },
+                            colors = IconButtonDefaults.iconButtonColors(
+                                contentColor = if (historyExpanded) {
+                                    cs.primary
+                                } else if (isFailed) {
+                                    cs.onErrorContainer
+                                } else {
+                                    cs.onSurfaceVariant
+                                },
                             ),
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = if (isFailed) {
-                                Modifier.linkpointAssertiveAlert(
-                                    announcement = failureAnnouncement,
-                                    mergeDescendants = false,
-                                )
-                            } else {
-                                Modifier.linkpointPoliteStatus()
-                            },
-                        )
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("teleport_banner_history_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.History,
+                                contentDescription = if (historyExpanded) {
+                                    stringResource(R.string.world_teleport_history_hide_cd)
+                                } else {
+                                    stringResource(R.string.world_teleport_history_search_cd)
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        ThemedButton(
+                            onClick = onCancel,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(
+                                text = if (isFailed) {
+                                    stringResource(R.string.shell_notification_center_dismiss)
+                                } else {
+                                    stringResource(R.string.action_cancel)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
-                    if (!isFailed) {
-                        Text(
-                            text = "$percent%",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = cs.primary,
-                            ),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { historyExpanded = !historyExpanded },
-                        colors = IconButtonDefaults.iconButtonColors(
-                            contentColor = if (historyExpanded) {
-                                cs.primary
-                            } else if (isFailed) {
-                                cs.onErrorContainer
-                            } else {
-                                cs.onSurfaceVariant
-                            },
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("teleport_banner_history_toggle"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.History,
-                            contentDescription = if (historyExpanded) {
-                                stringResource(R.string.world_teleport_history_hide_cd)
-                            } else {
-                                stringResource(R.string.world_teleport_history_search_cd)
-                            },
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    ThemedButton(
-                        onClick = onCancel,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Text(
-                            text = if (isFailed) {
-                                stringResource(R.string.shell_notification_center_dismiss)
-                            } else {
-                                stringResource(R.string.action_cancel)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                        )
+
+                    if (stackHeaderActions) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                                content = headerLeading,
+                            )
+                            ThemedFlowActionRow(
+                                horizontalSpacing = look.densityTokens.listSpacing,
+                                verticalSpacing = look.densityTokens.compactSpacing,
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                headerActions()
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
+                            headerLeading()
+                            headerActions()
+                        }
                     }
                 }
 
@@ -600,10 +666,11 @@ fun TeleportModalSheetContent(
                             modifier = Modifier.testTag("teleport_maturity_account_summary"),
                         )
                     }
-                    if (isMaturityRestricted && !accountMaturity.lastError.isNullOrBlank()) {
+                    val maturityErrorReason = accountMaturity.lastErrorReason
+                    if (isMaturityRestricted && maturityErrorReason != null) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = accountMaturity.lastError.orEmpty(),
+                            text = maturityErrorReason.formatLocalized(),
                             style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
                             modifier = Modifier.testTag("teleport_maturity_update_error"),
                         )

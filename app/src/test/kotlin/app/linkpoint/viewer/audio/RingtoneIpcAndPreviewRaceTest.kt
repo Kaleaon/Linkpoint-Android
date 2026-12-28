@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Looper
@@ -27,13 +28,31 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.DebugSettingResetResult
+import app.linkpoint.viewer.data.DebugSettingRollback
+import app.linkpoint.viewer.data.DebugSettingWriteResult
+import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.data.appUpdatesChannelRevision
+import app.linkpoint.viewer.data.appUpdatesToneUri
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
+import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
+import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
+import app.linkpoint.viewer.data.missedVoiceCallToneUri
+import app.linkpoint.viewer.data.notificationToneUri
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.resetDebugSetting
+import app.linkpoint.viewer.restoreDebugSettingRollback
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
@@ -45,6 +64,7 @@ import app.linkpoint.viewer.ui.NotificationAlertsAndTonesPanel
 import app.linkpoint.viewer.ui.NotificationsSettingsPanel
 import app.linkpoint.viewer.ui.SoundScreen
 import app.linkpoint.viewer.ui.rememberResolvedNotificationToneTitle
+import app.linkpoint.viewer.writeDebugSetting
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -150,7 +170,7 @@ class RingtoneIpcAndPreviewRaceTest {
     @Config(shadows = [ShadowPreviewRingtoneManager::class, ShadowPreviewRingtone::class])
     fun soundScreenUiPreviewChipPreemptsActiveNotificationTonePreviewAndAllowsUiChime() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val audioManager = app.getSystemService(android.media.AudioManager::class.java)!!
         audioManager.ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL
         val host = createHost("sound_screen_ui_preview_preempt_test")
         host.onActivityStarted()
@@ -179,7 +199,9 @@ class RingtoneIpcAndPreviewRaceTest {
         host.audioFocusCoordinator.abandonTonePreviewFocus(focusOwner)
         val previewStarted = host.previewNotificationTone(BackgroundNotificationChannel.PRIVATE_IM)
         assertTrue("Expected notification tone preview to start", previewStarted)
-        assertTrue(host.audioFocusCoordinator.isTonePreviewFocusActive)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            host.audioFocusCoordinator.isTonePreviewFocusActive
+        }
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -198,15 +220,29 @@ class RingtoneIpcAndPreviewRaceTest {
             "Tapping a UI preview chip must stop active notificationTonePreview",
             host.notificationTonePreview.isPreviewing.value,
         )
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            !host.audioFocusCoordinator.isTonePreviewFocusActive
+        }
         assertFalse(
             "Tapping a UI preview chip must release tone preview focus so UI chime can play",
             host.audioFocusCoordinator.isTonePreviewFocusActive,
         )
         assertTrue(
             "UiAudioPolicyCoordinator should allow UI chime after preview chip preempts tone preview",
-            policyCoordinator.canPlay(UiSoundEffect.PAYMENT, volume = 1f, userInitiated = true),
+            policyCoordinator.canPlay(UiSoundEffect.MONEY_INCREASE, volume = 1f, userInitiated = true),
         )
         host.scope.cancel()
+    }
+
+    private fun persistReadGrant(app: Application, uri: Uri) {
+        app.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        )
+    }
+
+    private fun hasPersistedReadGrant(app: Application, uri: Uri): Boolean = app.contentResolver.persistedUriPermissions.any { perm ->
+        perm.uri == uri && perm.isReadPermission
     }
 
     @Test
@@ -223,9 +259,14 @@ class RingtoneIpcAndPreviewRaceTest {
         host.toneRotationDispatcher = ioDispatcher
 
         try {
-            val toneA = "content://media/internal/audio/media/101"
-            val toneB = "content://media/internal/audio/media/102"
-            val toneC = "content://media/internal/audio/media/103"
+            val toneA = "content://app.linkpoint.test.saf/rapid/tone_a.ogg"
+            val toneB = "content://app.linkpoint.test.saf/rapid/tone_b.ogg"
+            val toneC = "content://app.linkpoint.test.saf/rapid/tone_c.ogg"
+            listOf(toneA, toneB, toneC).forEach { persistReadGrant(app, it.toUri()) }
+
+            // Gate the worker thread so all 3 rapid calls enqueue before draining.
+            val imGate = CountDownLatch(1)
+            val _ = executor.submit { val _ = imGate.await(10, TimeUnit.SECONDS) }
 
             host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, toneA)
             assertEquals(toneA, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
@@ -234,31 +275,42 @@ class RingtoneIpcAndPreviewRaceTest {
             host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, toneC)
             assertEquals(toneC, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
 
+            imGate.countDown()
             runBlocking { host.awaitPendingToneRotations() }
 
-            // 3 distinct tones rotate v1 -> v2 -> v3 -> v4 in strict revision order.
-            assertEquals(4, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+            // 3 rapid tones coalesce into 1 final OS rotation (v1 -> v2) and release intermediate grants.
+            assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
             assertEquals(toneC, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertEquals(toneC, host.prefs.notificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId))
             assertNull(nm.getNotificationChannel("private_im_v1"))
-            assertNull(nm.getNotificationChannel("private_im_v2"))
-            assertNull(nm.getNotificationChannel("private_im_v3"))
-            assertNotNull(nm.getNotificationChannel("private_im_v4"))
+            assertNotNull(nm.getNotificationChannel("private_im_v2"))
+            assertFalse("Superseded intermediate tone A grant must be released", hasPersistedReadGrant(app, toneA.toUri()))
+            assertFalse("Superseded intermediate tone B grant must be released", hasPersistedReadGrant(app, toneB.toUri()))
+            assertTrue("Final tone C grant must remain persisted", hasPersistedReadGrant(app, toneC.toUri()))
 
-            // Rapid incoming voice call ringtone changes also update immediately and rotate in order.
-            val ring1 = "content://media/internal/audio/media/201"
-            val ring2 = "content://media/internal/audio/media/202"
+            // Rapid incoming voice call ringtone changes also coalesce into 1 final OS rotation.
+            val ring1 = "content://app.linkpoint.test.saf/rapid/ring_1.ogg"
+            val ring2 = "content://app.linkpoint.test.saf/rapid/ring_2.ogg"
+            listOf(ring1, ring2).forEach { persistReadGrant(app, it.toUri()) }
+
+            val ringGate = CountDownLatch(1)
+            val _ = executor.submit { val _ = ringGate.await(10, TimeUnit.SECONDS) }
+
             host.setIncomingVoiceCallRingtone(ring1)
             assertEquals(ring1, host.incomingVoiceCallRingtoneUri.value)
             host.setIncomingVoiceCallRingtone(ring2)
             assertEquals(ring2, host.incomingVoiceCallRingtoneUri.value)
 
+            ringGate.countDown()
             runBlocking { host.awaitPendingToneRotations() }
 
-            assertEquals(4, host.incomingVoiceCallChannelRevision.value)
+            assertEquals(3, host.incomingVoiceCallChannelRevision.value)
             assertEquals(ring2, host.incomingVoiceCallRingtoneUri.value)
+            assertEquals(ring2, host.prefs.incomingVoiceCallRingtoneUri)
             assertNull(nm.getNotificationChannel("voice_incoming_call_v2"))
-            assertNull(nm.getNotificationChannel("voice_incoming_call_v3"))
-            assertNotNull(nm.getNotificationChannel("voice_incoming_call_v4"))
+            assertNotNull(nm.getNotificationChannel("voice_incoming_call_v3"))
+            assertFalse("Superseded intermediate ringtone grant must be released", hasPersistedReadGrant(app, ring1.toUri()))
+            assertTrue("Final ringtone grant must remain persisted", hasPersistedReadGrant(app, ring2.toUri()))
         } finally {
             host.scope.cancel()
             ioDispatcher.close()
@@ -341,8 +393,13 @@ class RingtoneIpcAndPreviewRaceTest {
             assertEquals(3, host.appUpdatesChannelRevision.value)
 
             // Interleave an interactive edit immediately followed by backup restore without awaiting in between.
-            val interactiveImTone = "content://media/internal/audio/media/799"
-            val interactiveRingTone = "content://media/internal/audio/media/798"
+            val interactiveImTone = "content://app.linkpoint.test.saf/backup_race/interactive_im.ogg"
+            val interactiveRingTone = "content://app.linkpoint.test.saf/backup_race/interactive_ring.ogg"
+            listOf(interactiveImTone, interactiveRingTone).forEach { persistReadGrant(app, it.toUri()) }
+
+            val restoreGate = CountDownLatch(1)
+            val _ = executor.submit { val _ = restoreGate.await(10, TimeUnit.SECONDS) }
+
             host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, interactiveImTone)
             host.setIncomingVoiceCallRingtone(interactiveRingTone)
             val _ = host.importSettingsBackup(backupDoc, setOf(SettingsCategory.SOCIAL_AO))
@@ -353,24 +410,27 @@ class RingtoneIpcAndPreviewRaceTest {
             assertEquals(backupMissedTone, host.missedVoiceCallToneUri.value)
             assertEquals(backupUpdatesTone, host.appUpdatesToneUri.value)
 
+            restoreGate.countDown()
             runBlocking { host.awaitPendingToneRotations() }
 
-            // Strict revision order:
-            // PRIVATE_IM: rev 3 -> rev 4 (interactive) -> rev 5 (backup restore)
-            // INCOMING_VOICE_CALL: rev 4 -> rev 5 (interactive) -> rev 6 (backup restore)
+            // Latest-wins coalescing skips the superseded interactive rotations:
+            // PRIVATE_IM: rev 3 -> rev 4 (backup restore only)
+            // INCOMING_VOICE_CALL: rev 4 -> rev 5 (backup restore only)
             // MISSED_VOICE_CALL: rev 3 -> rev 4 (backup restore)
             // APP_UPDATES: rev 3 -> rev 4 (backup restore)
-            assertEquals(5, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertEquals(4, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
             assertEquals(backupImTone, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
             assertEquals(backupImTone, host.prefs.notificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId))
-            assertNull(nm.getNotificationChannel("private_im_v4"))
-            assertNotNull(nm.getNotificationChannel("private_im_v5"))
+            assertNull(nm.getNotificationChannel("private_im_v3"))
+            assertNotNull(nm.getNotificationChannel("private_im_v4"))
+            assertFalse("Superseded interactive IM grant must be released", hasPersistedReadGrant(app, interactiveImTone.toUri()))
 
-            assertEquals(6, host.incomingVoiceCallChannelRevision.value)
+            assertEquals(5, host.incomingVoiceCallChannelRevision.value)
             assertEquals(backupRingTone, host.incomingVoiceCallRingtoneUri.value)
             assertEquals(backupRingTone, host.prefs.incomingVoiceCallRingtoneUri)
-            assertNull(nm.getNotificationChannel("voice_incoming_call_v5"))
-            assertNotNull(nm.getNotificationChannel("voice_incoming_call_v6"))
+            assertNull(nm.getNotificationChannel("voice_incoming_call_v4"))
+            assertNotNull(nm.getNotificationChannel("voice_incoming_call_v5"))
+            assertFalse("Superseded interactive ringtone grant must be released", hasPersistedReadGrant(app, interactiveRingTone.toUri()))
 
             assertEquals(4, host.missedVoiceCallChannelRevision.value)
             assertEquals(backupMissedTone, host.missedVoiceCallToneUri.value)
@@ -385,8 +445,8 @@ class RingtoneIpcAndPreviewRaceTest {
             // Rollback of the earlier reset restores the pre-reset backup tones (already active -> no extra rotation).
             host.restoreSettingsRollback(rollback)
             runBlocking { host.awaitPendingToneRotations() }
-            assertEquals(5, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
-            assertEquals(6, host.incomingVoiceCallChannelRevision.value)
+            assertEquals(4, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertEquals(5, host.incomingVoiceCallChannelRevision.value)
         } finally {
             host.scope.cancel()
             ioDispatcher.close()
@@ -497,5 +557,204 @@ class RingtoneIpcAndPreviewRaceTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("11 of 13 channels active", substring = true).assertExists()
         host.scope.cancel()
+    }
+
+    @Test
+    fun backgroundingUiAudioSurfacePreservesWarmPolicyCacheWhenBackgroundObserversActiveAndInvalidatesWhenIdle() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        audioManager.ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL
+        val host = createHost("viewer_host_observer_owned_policy_cache_test")
+        try {
+            host.onActivityStarted()
+            host.systemAudioPolicyGate.warmUpAsync()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.systemAudioPolicyGate.policyState.value.isCacheWarm
+            }
+            assertTrue(host.systemAudioPolicyGate.isObserving)
+
+            // 1. Backgrounding UI while spoken readout is enabled keeps observers registered and cache warm.
+            host.setSpokenReadoutEnabled(true)
+            host.onActivityStopped()
+            ShadowLooper.idleMainLooper()
+            assertTrue(
+                "Policy observers must remain registered while spoken readout is active",
+                host.systemAudioPolicyGate.isObserving,
+            )
+            assertTrue(
+                "Policy cache must remain warm when UI backgrounds with spoken readout active",
+                host.systemAudioPolicyGate.policyState.value.isCacheWarm,
+            )
+
+            // 2. Backgrounding UI while DND presence sync is enabled keeps observers registered and cache warm.
+            host.onActivityStarted()
+            host.setSpokenReadoutEnabled(false)
+            host.setSyncAndroidDndToBusy(true)
+            host.onActivityStopped()
+            ShadowLooper.idleMainLooper()
+            assertTrue(host.systemAudioPolicyGate.isObserving)
+            assertTrue(host.systemAudioPolicyGate.policyState.value.isCacheWarm)
+
+            // 3. Backgrounding UI with no active background observers unregisters observers and resets cache to cold.
+            host.onActivityStarted()
+            host.setSyncAndroidDndToBusy(false)
+            host.systemAudioPolicyGate.warmUpAsync()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.systemAudioPolicyGate.policyState.value.isCacheWarm
+            }
+            host.onActivityStopped()
+            ShadowLooper.idleMainLooper()
+            assertFalse(
+                "Policy observers must unregister when UI backgrounds with no active background observers",
+                host.systemAudioPolicyGate.isObserving,
+            )
+            assertFalse(
+                "Policy cache must reset to cold when all policy observers stop",
+                host.systemAudioPolicyGate.policyState.value.isCacheWarm,
+            )
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun rapidToneRevertToActiveTonePreservesDndOverrideWithZeroRotations() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val host = createHost("rapid_tone_revert_dnd_preserved_test")
+        host.backgroundNotifications.ensureChannelsRegistered()
+
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "tone-revert-dnd-io-test")
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        host.toneRotationDispatcher = ioDispatcher
+
+        try {
+            val toneA = "content://app.linkpoint.test.saf/dnd_revert/tone_a.ogg"
+            val toneB = "content://app.linkpoint.test.saf/dnd_revert/tone_b.ogg"
+            listOf(toneA, toneB).forEach { persistReadGrant(app, it.toUri()) }
+
+            // Establish toneA as the active channel sound and enable Override Do Not Disturb.
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, toneA)
+            runBlocking { host.awaitPendingToneRotations() }
+            val initialRev = host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM]!!
+            assertEquals(2, initialRev)
+            val initialChannelId = BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(initialRev)
+            val activeChannel = nm.getNotificationChannel(initialChannelId)!!
+            activeChannel.setBypassDnd(true)
+            assertTrue("Precondition: active channel must bypass DND", nm.getNotificationChannel(initialChannelId)!!.canBypassDnd())
+
+            // Gate worker so A -> B -> A enqueues back-to-back before draining.
+            val gate = CountDownLatch(1)
+            val _ = executor.submit { val _ = gate.await(10, TimeUnit.SECONDS) }
+
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, toneA)
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, toneB)
+            assertEquals(toneB, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, toneA)
+            assertEquals(toneA, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+
+            gate.countDown()
+            runBlocking { host.awaitPendingToneRotations() }
+
+            assertEquals(
+                "Reverting A -> B -> A must perform zero OS channel rotations",
+                initialRev,
+                host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM],
+            )
+            val channelAfter = nm.getNotificationChannel(initialChannelId)
+            assertNotNull("Original versioned channel must remain intact", channelAfter)
+            assertTrue("canBypassDnd() must remain enabled after zero-rotation revert", channelAfter!!.canBypassDnd())
+            assertEquals(toneA, host.prefs.notificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId))
+            assertFalse(
+                "PRIVATE_IM must not be recorded in dndOverrideLostChannelIds",
+                BackgroundNotificationChannel.PRIVATE_IM.channelId in host.dndOverrideLostChannelIds.value,
+            )
+            assertTrue("Active tone A SAF grant must remain persisted", hasPersistedReadGrant(app, toneA.toUri()))
+            assertFalse("Discarded intermediate tone B SAF grant must be released", hasPersistedReadGrant(app, toneB.toUri()))
+        } finally {
+            host.scope.cancel()
+            ioDispatcher.close()
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun failedAndUnrelatedDebugSettingMutationsPreserveQueuedToneUpdateAndSafGrants() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val host = createHost("debug_setting_failed_and_unrelated_race_test")
+        host.backgroundNotifications.ensureChannelsRegistered()
+
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "debug-setting-race-io-test")
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        host.toneRotationDispatcher = ioDispatcher
+
+        try {
+            val toneA = "content://app.linkpoint.test.saf/debug_race/tone_a.ogg"
+            val toneB = "content://app.linkpoint.test.saf/debug_race/tone_b.ogg"
+            listOf(toneA, toneB).forEach { persistReadGrant(app, it.toUri()) }
+
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, toneA)
+            runBlocking { host.awaitPendingToneRotations() }
+            assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+
+            // Gate worker and queue a tone update to toneB.
+            val gate = CountDownLatch(1)
+            val _ = executor.submit { val _ = gate.await(10, TimeUnit.SECONDS) }
+
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, toneB)
+            assertEquals(toneB, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+
+            // Race against failing writeDebugSetting, resetDebugSetting, and restoreDebugSettingRollback.
+            val failedWrite = host.writeDebugSetting(
+                "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}",
+                TypedPrefValue.IntVal(42),
+            )
+            assertTrue("Type-mismatched debug write must fail", failedWrite is DebugSettingWriteResult.Failure)
+
+            val failedReset = host.resetDebugSetting("nonexistent_forbidden_debug_key")
+            assertTrue("Unknown debug reset must fail", failedReset is DebugSettingResetResult.Failure)
+
+            val failedRollback = host.restoreDebugSettingRollback(
+                DebugSettingRollback(
+                    key = "nonexistent_forbidden_debug_key",
+                    category = SettingsCategory.SOCIAL_AO,
+                    valueType = PrefValueType.STRING,
+                    previousValue = TypedPrefValue.StringVal("ignored"),
+                ),
+            )
+            assertFalse("Unknown debug rollback must return false", failedRollback)
+
+            // Also race against an unrelated successful debug-setting mutation.
+            val unrelatedWrite = host.writeDebugSetting(
+                "draw_distance_meters",
+                TypedPrefValue.FloatVal(160f),
+            )
+            assertTrue("Unrelated debug write should succeed", unrelatedWrite is DebugSettingWriteResult.Success)
+            assertEquals(
+                "Unrelated debug write must not clobber optimistic queued tone URI",
+                toneB,
+                host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM],
+            )
+
+            gate.countDown()
+            runBlocking { host.awaitPendingToneRotations() }
+
+            // Queued toneB update must have completed cleanly with Prefs, StateFlow, OS channel, and SAF grants aligned.
+            assertEquals(3, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertEquals(toneB, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertEquals(toneB, host.prefs.notificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId))
+            assertNotNull(nm.getNotificationChannel("private_im_v3"))
+            assertTrue("Queued tone B SAF grant must remain persisted", hasPersistedReadGrant(app, toneB.toUri()))
+            assertFalse("Replaced tone A SAF grant must be released", hasPersistedReadGrant(app, toneA.toUri()))
+        } finally {
+            host.scope.cancel()
+            ioDispatcher.close()
+            val _ = executor.shutdownNow()
+        }
     }
 }

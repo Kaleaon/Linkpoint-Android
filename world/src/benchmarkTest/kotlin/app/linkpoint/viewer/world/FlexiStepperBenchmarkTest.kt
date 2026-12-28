@@ -151,16 +151,17 @@ class FlexiStepperBenchmarkTest {
         val sanityAcc = runFlexiStepBatch(frames = 1)
         assertNotEquals("Expected non-zero flexi step checksum", 0L, sanityAcc)
 
-        // Warmup JIT
-        repeat(15) {
-            blackhole.consume(runFlexiStepBatch(frames = 5))
+        // Warmup JIT thoroughly so HotSpot C2 compilation settles before timed sampling.
+        repeat(40) {
+            blackhole.consume(runFlexiStepBatch(frames = 10))
         }
 
-        val samples = 30
+        val samples = 45
+        val batchesPerSample = 4
         val stepSamplesNs = LongArray(samples)
         for (s in 0 until samples) {
             val t0 = System.nanoTime()
-            val acc = runFlexiStepBatch(frames = 10)
+            val acc = runFlexiStepBatch(frames = 10 * batchesPerSample)
             stepSamplesNs[s] = System.nanoTime() - t0
             blackhole.consume(acc)
         }
@@ -173,6 +174,7 @@ class FlexiStepperBenchmarkTest {
             suite = "FlexiStepperBenchmarkTest",
             metric = "step_48_flexi_prims_10_frames",
             samplesNanos = stepSamplesNs,
+            scaleDivisor = 1_000_000.0 * batchesPerSample,
         )
     }
 }

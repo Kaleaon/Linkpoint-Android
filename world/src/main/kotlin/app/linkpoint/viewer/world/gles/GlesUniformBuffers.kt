@@ -5,16 +5,73 @@ import android.opengl.GLES30
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Manages ES 3.0 std140 UBO buffers for per-frame camera/lighting/fog, bone palettes, and static instance palettes. */
+/** Manages ES 3.0 std140 UBO ring buffers for per-frame camera/lighting/fog, bone palettes, and static instance palettes. */
 class GlesUniformBuffers {
+    internal class UboRingCursor(
+        val blockSizeBytes: Int,
+        val slotCount: Int,
+    ) {
+        var slotStrideBytes: Int = alignUp(blockSizeBytes, DEFAULT_UBO_OFFSET_ALIGNMENT)
+            private set
+        var capacityBytes: Int = slotStrideBytes * slotCount
+            private set
+        var nextOffsetBytes: Int = 0
+            private set
+        var lastOffsetBytes: Int = 0
+            private set
+        var writtenSinceOrphan: Boolean = false
+            private set
+
+        fun configure(alignmentBytes: Int) {
+            slotStrideBytes = alignUp(blockSizeBytes, alignmentBytes)
+            capacityBytes = slotStrideBytes * slotCount
+            nextOffsetBytes = 0
+            lastOffsetBytes = 0
+            writtenSinceOrphan = false
+        }
+
+        fun beginFrame() {
+            nextOffsetBytes = 0
+        }
+
+        fun reset() {
+            configure(DEFAULT_UBO_OFFSET_ALIGNMENT)
+        }
+
+        /**
+         * Advances the ring cursor to the next aligned slot, storing the chosen byte offset in
+         * [lastOffsetBytes]. Returns `true` when the caller should orphan the backing UBO with
+         * `glBufferData(..., capacityBytes, null, GL_STREAM_DRAW)` before uploading.
+         */
+        fun advance(): Boolean {
+            if (nextOffsetBytes + slotStrideBytes > capacityBytes) {
+                nextOffsetBytes = 0
+            }
+            val offset = nextOffsetBytes
+            val shouldOrphan = offset == 0 && writtenSinceOrphan
+            lastOffsetBytes = offset
+            nextOffsetBytes = offset + slotStrideBytes
+            writtenSinceOrphan = true
+            return shouldOrphan
+        }
+    }
+
     private var frameUbo = 0
     private var boneUbo = 0
     private var instanceUbo = 0
+    private val glIntScratch = IntArray(1)
+    internal var uboOffsetAlignment: Int = DEFAULT_UBO_OFFSET_ALIGNMENT
+        private set
+    internal val frameRing = UboRingCursor(FRAME_UBO_BYTES, FRAME_RING_SLOTS)
+    internal val boneRing = UboRingCursor(GlesShaderCatalog.BONE_UBO_BYTES, BONE_RING_SLOTS)
+    internal val instanceRing = UboRingCursor(GlesShaderCatalog.INSTANCE_UBO_BYTES, INSTANCE_RING_SLOTS)
+
     private val frameArray = FloatArray(GlesShaderCatalog.FRAME_UBO_FLOATS)
     private val frameBuf =
         ByteBuffer
-            .allocateDirect(GlesShaderCatalog.FRAME_UBO_FLOATS * 4)
+            .allocateDirect(FRAME_UBO_BYTES)
             .order(ByteOrder.nativeOrder())
+    private val frameFloatBuf = frameBuf.asFloatBuffer()
     private val boneBuf =
         ByteBuffer
             .allocateDirect(GlesShaderCatalog.BONE_UBO_BYTES)
@@ -31,8 +88,19 @@ class GlesUniformBuffers {
     val isInstanceReady: Boolean get() = instanceUbo != 0
     internal val boneBufferCapacityBytes: Int get() = boneBuf.capacity()
 
+    internal fun configureRings(queriedAlignment: Int) {
+        val alignment = sanitizeUboOffsetAlignment(queriedAlignment)
+        uboOffsetAlignment = alignment
+        frameRing.configure(alignment)
+        boneRing.configure(alignment)
+        instanceRing.configure(alignment)
+    }
+
     fun init() {
         if (frameUbo != 0) return
+        glIntScratch[0] = 0
+        GLES20.glGetIntegerv(GLES30.GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, glIntScratch, 0)
+        configureRings(glIntScratch[0])
         val ids = IntArray(3)
         GLES20.glGenBuffers(3, ids, 0)
         frameUbo = ids[0]
@@ -42,30 +110,37 @@ class GlesUniformBuffers {
             GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, frameUbo)
             GLES20.glBufferData(
                 GLES30.GL_UNIFORM_BUFFER,
-                GlesShaderCatalog.FRAME_UBO_FLOATS * 4,
+                frameRing.capacityBytes,
                 null,
-                GLES30.GL_DYNAMIC_DRAW,
+                GLES30.GL_STREAM_DRAW,
             )
         }
         if (boneUbo != 0) {
             GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, boneUbo)
             GLES20.glBufferData(
                 GLES30.GL_UNIFORM_BUFFER,
-                GlesShaderCatalog.BONE_UBO_BYTES,
+                boneRing.capacityBytes,
                 null,
-                GLES30.GL_DYNAMIC_DRAW,
+                GLES30.GL_STREAM_DRAW,
             )
         }
         if (instanceUbo != 0) {
             GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, instanceUbo)
             GLES20.glBufferData(
                 GLES30.GL_UNIFORM_BUFFER,
-                GlesShaderCatalog.INSTANCE_UBO_BYTES,
+                instanceRing.capacityBytes,
                 null,
-                GLES30.GL_DYNAMIC_DRAW,
+                GLES30.GL_STREAM_DRAW,
             )
         }
         GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
+    }
+
+    /** Resets ring cursors to slot 0 at the start of a GLES frame. */
+    fun beginFrame() {
+        frameRing.beginFrame()
+        boneRing.beginFrame()
+        instanceRing.beginFrame()
     }
 
     fun uploadFrame(
@@ -113,18 +188,78 @@ class GlesUniformBuffers {
             waterClipZ = waterClipZ,
         )
 
-        frameBuf.clear()
-        frameBuf.asFloatBuffer().put(frameArray)
-        frameBuf.limit(GlesShaderCatalog.FRAME_UBO_FLOATS * 4)
-        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, frameUbo)
-        GLES20.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, GlesShaderCatalog.FRAME_UBO_FLOATS * 4, frameBuf)
-        GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, GlesShaderCatalog.UBO_FRAME_BINDING, frameUbo)
+        frameFloatBuf.clear()
+        frameFloatBuf.put(frameArray)
+        frameBuf.position(0)
+        frameBuf.limit(FRAME_UBO_BYTES)
+        uploadRingSlot(
+            ubo = frameUbo,
+            binding = GlesShaderCatalog.UBO_FRAME_BINDING,
+            ring = frameRing,
+            uploadBytes = FRAME_UBO_BYTES,
+            data = frameBuf,
+        )
+    }
+
+    private fun uploadRingSlot(
+        ubo: Int,
+        binding: Int,
+        ring: UboRingCursor,
+        uploadBytes: Int,
+        data: ByteBuffer,
+    ) {
+        val shouldOrphan = ring.advance()
+        val offset = ring.lastOffsetBytes
+        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, ubo)
+        if (shouldOrphan) {
+            GLES20.glBufferData(
+                GLES30.GL_UNIFORM_BUFFER,
+                ring.capacityBytes,
+                null,
+                GLES30.GL_STREAM_DRAW,
+            )
+        }
+        GLES20.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, offset, uploadBytes, data)
+        GLES30.glBindBufferRange(
+            GLES30.GL_UNIFORM_BUFFER,
+            binding,
+            ubo,
+            offset,
+            ring.blockSizeBytes,
+        )
         GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
     }
 
     companion object {
         /** Sentinel `uWaterClipZ` value disabling horizontal water-plane fragment clipping. */
         const val NO_WATER_CLIP_Z: Float = -1_000_000f
+        internal const val DEFAULT_UBO_OFFSET_ALIGNMENT: Int = 256
+        internal const val MIN_UBO_OFFSET_ALIGNMENT: Int = 16
+        internal const val FRAME_UBO_BYTES: Int = GlesShaderCatalog.FRAME_UBO_FLOATS * 4
+        internal const val FRAME_RING_SLOTS: Int = 16
+        internal const val BONE_RING_SLOTS: Int = 16
+        internal const val INSTANCE_RING_SLOTS: Int = 32
+
+        /**
+         * Clamps a driver-reported `GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT` to at least
+         * [MIN_UBO_OFFSET_ALIGNMENT] bytes, falling back to [DEFAULT_UBO_OFFSET_ALIGNMENT]
+         * when the query returns zero or a negative value.
+         */
+        internal fun sanitizeUboOffsetAlignment(queriedAlignment: Int): Int {
+            if (queriedAlignment <= 0) return DEFAULT_UBO_OFFSET_ALIGNMENT
+            return queriedAlignment.coerceAtLeast(MIN_UBO_OFFSET_ALIGNMENT)
+        }
+
+        /** Rounds [sizeBytes] up to the nearest multiple of [sanitizeUboOffsetAlignment]. */
+        internal fun alignUp(
+            sizeBytes: Int,
+            alignmentBytes: Int,
+        ): Int {
+            val safeAlignment = sanitizeUboOffsetAlignment(alignmentBytes)
+            if (sizeBytes <= 0) return safeAlignment
+            val rem = sizeBytes % safeAlignment
+            return if (rem == 0) sizeBytes else sizeBytes + (safeAlignment - rem)
+        }
 
         fun packFrameArray(
             out: FloatArray,
@@ -239,10 +374,13 @@ class GlesUniformBuffers {
         instanceFloatBuf.put(instanceArray, 0, floatCount)
         instanceBuf.position(0)
         instanceBuf.limit(byteCount)
-        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, instanceUbo)
-        GLES20.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, byteCount, instanceBuf)
-        GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, GlesShaderCatalog.UBO_INSTANCE_BINDING, instanceUbo)
-        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
+        uploadRingSlot(
+            ubo = instanceUbo,
+            binding = GlesShaderCatalog.UBO_INSTANCE_BINDING,
+            ring = instanceRing,
+            uploadBytes = byteCount,
+            data = instanceBuf,
+        )
         return packedCount
     }
 
@@ -258,16 +396,20 @@ class GlesUniformBuffers {
         boneFloatBuf.put(boneMatrices, 0, floatCount)
         boneBuf.position(0)
         boneBuf.limit(byteCount)
-        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, boneUbo)
-        GLES20.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, byteCount, boneBuf)
-        GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, GlesShaderCatalog.UBO_BONE_BINDING, boneUbo)
-        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
+        uploadRingSlot(
+            ubo = boneUbo,
+            binding = GlesShaderCatalog.UBO_BONE_BINDING,
+            ring = boneRing,
+            uploadBytes = byteCount,
+            data = boneBuf,
+        )
     }
 
     fun resetAfterContextLoss() {
         frameUbo = 0
         boneUbo = 0
         instanceUbo = 0
+        resetRingState()
     }
 
     fun destroy() {
@@ -277,5 +419,13 @@ class GlesUniformBuffers {
         frameUbo = 0
         boneUbo = 0
         instanceUbo = 0
+        resetRingState()
+    }
+
+    private fun resetRingState() {
+        uboOffsetAlignment = DEFAULT_UBO_OFFSET_ALIGNMENT
+        frameRing.reset()
+        boneRing.reset()
+        instanceRing.reset()
     }
 }

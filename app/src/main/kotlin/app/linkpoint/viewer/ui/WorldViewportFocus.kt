@@ -22,7 +22,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
@@ -36,14 +35,19 @@ internal fun resolveViewportHoldsFocus(
     anyOverlayOpen: Boolean,
     textInputFocused: Boolean,
     imeVisible: Boolean,
-): Boolean = if (theaterCockpitActive) {
+    desktopFloaterFocused: Boolean = false,
+    windowHasFocus: Boolean = true,
+): Boolean = if (!windowHasFocus) {
+    false
+} else if (theaterCockpitActive) {
     theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
         !composeHudFocused &&
+        !desktopFloaterFocused &&
         !anyOverlayOpen &&
         !textInputFocused &&
         !imeVisible
 } else {
-    !composeHudFocused && surfaceHasViewFocus
+    !composeHudFocused && !desktopFloaterFocused && surfaceHasViewFocus
 }
 
 internal fun resolveWorldInputOverlaySuppressed(
@@ -110,12 +114,14 @@ internal fun isHudReturnToViewportKey(event: androidx.compose.ui.input.key.KeyEv
 internal fun shouldEnableWorldSoftKeys(
     isActive: Boolean,
     isInPip: Boolean,
+    zenMode: Boolean = false,
     theaterCockpitActive: Boolean,
     anyOverlayOpen: Boolean,
     textInputFocused: Boolean,
     imeVisible: Boolean,
 ): Boolean = isActive &&
     !isInPip &&
+    !zenMode &&
     !theaterCockpitActive &&
     !anyOverlayOpen &&
     !textInputFocused &&
@@ -193,7 +199,7 @@ internal fun BoxScope.WorldViewportFocusModeHintSlot(
             hudFocused = hudFocused,
             modifier = modifier
                 .align(Alignment.TopCenter)
-                .padding(top = hudTopClearance + 6.dp)
+                .padding(top = hudTopClearance + LocalLinkpointDensity.current.compactSpacing)
                 .testTag("world_viewport_focus_mode_hint"),
         )
     }
@@ -211,7 +217,10 @@ internal fun ViewportFocusModeHintPill(
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.listSpacing,
+                vertical = LocalLinkpointDensity.current.microSpacing,
+            ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -231,6 +240,7 @@ internal fun Modifier.worldHudFocusAndEscape(
     canClearFocusOnEscape: () -> Boolean,
     onClearFocusOnEscape: () -> Unit,
 ): Modifier = this
+    // ui-audio-quiet: Escape key returns focus to 3D viewport without control activation
     .onKeyEvent { event ->
         if (isHudReturnToViewportKey(event) && canClearFocusOnEscape()) {
             onClearFocusOnEscape()

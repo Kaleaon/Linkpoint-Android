@@ -6,6 +6,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,11 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -48,12 +46,46 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
+
+internal fun resolveTeleportHistoryTriggerBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isExpanded: Boolean,
+    expandedContainerColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(
+        color = if (isExpanded) {
+            colorScheme.hudOverlayBorderColor(
+                look = look,
+                baseColor = colorScheme.primary,
+                surfaceBackground = expandedContainerColor,
+            )
+        } else {
+            colorScheme.outlineVariant
+        },
+    )
+}
+
+internal fun resolveTeleportHistoryPanelBorder(
+    look: ResolvedLook,
+    outlineColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(color = outlineColor)
+}
 
 internal fun formatRecentTeleportAge(
     timestampMs: Long,
@@ -125,12 +157,19 @@ fun SearchableTeleportHistoryDropdown(
                 label = "teleportHistoryChevron",
             )
             val expandedColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+            val collapsedSurfaceColor = cs.hudOverlaySurface(look)
             ThemedClickableSurface(
                 onClick = { setExpanded(!isExpanded) },
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
-                color = if (isExpanded) expandedColors.container else cs.surfaceContainerHigh.copy(alpha = 0.78f),
+                color = if (isExpanded) expandedColors.container else collapsedSurfaceColor,
                 contentColor = if (isExpanded) expandedColors.content else cs.onSurface,
-                border = LocalLinkpointLook.current.borderStroke(color = if (isExpanded) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant),
+                border = resolveTeleportHistoryTriggerBorder(
+                    look = look,
+                    colorScheme = cs,
+                    isExpanded = isExpanded,
+                    expandedContainerColor = expandedColors.container,
+                ),
                 modifier = run {
                     val triggerCd = if (isExpanded) {
                         stringResource(R.string.world_teleport_history_collapse_cd)
@@ -189,7 +228,7 @@ fun SearchableTeleportHistoryDropdown(
                         )
                     }
                     Icon(
-                        imageVector = Icons.Filled.ExpandMore,
+                        imageVector = LinkpointIcons.Nav.ExpandMore,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier
@@ -211,7 +250,10 @@ fun SearchableTeleportHistoryDropdown(
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainerLow,
                 contentColor = cs.onSurface,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                border = resolveTeleportHistoryPanelBorder(
+                    look = LocalLinkpointLook.current,
+                    outlineColor = cs.outlineVariant,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(panelTag),
@@ -233,6 +275,7 @@ fun SearchableTeleportHistoryDropdown(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag(searchTag),
+                            accessibilityLabel = stringResource(R.string.world_teleport_history_search_cd),
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.shell_teleport_history_dropd_search_region_or_coords),
@@ -257,7 +300,7 @@ fun SearchableTeleportHistoryDropdown(
                                             .testTag("${searchTag}_clear"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Clear,
+                                            imageVector = LinkpointIcons.Action.ClearInput,
                                             contentDescription = stringResource(R.string.world_tp_history_clear_search_cd),
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -276,7 +319,7 @@ fun SearchableTeleportHistoryDropdown(
                                     .testTag("teleport_history_clear_all"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.DeleteSweep,
+                                    imageVector = LinkpointIcons.Action.ClearList,
                                     contentDescription = stringResource(R.string.world_tp_history_clear_recent_cd),
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
@@ -311,7 +354,7 @@ fun SearchableTeleportHistoryDropdown(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Place,
+                                    imageVector = LinkpointIcons.World.LocationPlace,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp),
@@ -387,7 +430,7 @@ fun SearchableTeleportHistoryDropdown(
                                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Place,
+                                            imageVector = LinkpointIcons.World.LocationPlace,
                                             contentDescription = null,
                                             tint = cs.primary,
                                             modifier = Modifier.size(18.dp),

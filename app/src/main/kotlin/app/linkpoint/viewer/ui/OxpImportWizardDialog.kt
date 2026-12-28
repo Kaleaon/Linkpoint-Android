@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -72,8 +73,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -138,8 +140,13 @@ internal fun OxpImportWizardDialog(
     val resolvedTierDefaults = deviceTierDefaults ?: remember(context) {
         LocalGridRuntime.resolveDeviceTierDefaults(context)
     }
-    val coordinator = remember(importSession, rezObjectTimeoutMs) {
-        OxpImportCoordinator(importSession, rezObjectTimeoutMs = rezObjectTimeoutMs)
+    val assetBatchConcurrency = resolvedTierDefaults.assetBatchConcurrency
+    val coordinator = remember(importSession, rezObjectTimeoutMs, assetBatchConcurrency) {
+        OxpImportCoordinator(
+            session = importSession,
+            rezObjectTimeoutMs = rezObjectTimeoutMs,
+            assetBatchConcurrency = assetBatchConcurrency,
+        )
     }
 
     val connectionState by importSession.state.collectAsStateWithLifecycle()
@@ -423,6 +430,8 @@ internal fun OxpImportWizardDialog(
         canDismiss = !isRunning,
         showCloseButton = !isRunning,
         closeTestTag = "oxp_import_close_icon",
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        fillMaxHeight = true,
         modifier = Modifier.testTag("oxp_import_wizard_dialog"),
         dismissButton = {
             if (isRunning) {
@@ -578,7 +587,8 @@ private fun OxpImportArchiveSummarySection(
     onPickFile: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
 
     ThemedSectionTitle(stringResource(R.string.world_oxp_import_archive_section))
     ThemedCard(
@@ -634,58 +644,66 @@ private fun OxpImportArchiveSummarySection(
                     )
                 }
 
-                Column(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = cs.surfaceContainerLowest,
+                    border = look.borderStroke(cs.outlineVariant, 1.dp),
+                    useDefaultBorder = false,
+                    applySurfaceTreatment = false,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.small)
-                        .background(cs.surfaceContainerLowest)
-                        .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small)
-                        .padding(
-                            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-                            vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
-                        )
                         .testTag("oxp_import_counts_grid"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = density.cardPadding,
+                                vertical = density.rowVerticalPadding,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
-                        OxpCountCell(
-                            dotColor = cs.primary,
-                            label = pluralStringResource(R.plurals.world_oxp_count_prims, summary.primCount, summary.primCount),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OxpCountCell(
-                            dotColor = cs.primary,
-                            label = pluralStringResource(R.plurals.world_oxp_count_textures, summary.textureCount, summary.textureCount),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OxpCountCell(
-                            dotColor = cs.primary,
-                            label = pluralStringResource(R.plurals.world_oxp_count_materials, summary.pbrMaterialCount, summary.pbrMaterialCount),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        OxpCountCell(
-                            dotColor = cs.onSurfaceVariant,
-                            label = pluralStringResource(R.plurals.world_oxp_count_scripts, summary.scriptCount, summary.scriptCount),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OxpCountCell(
-                            dotColor = cs.onSurfaceVariant,
-                            label = pluralStringResource(R.plurals.world_oxp_count_notecards, summary.notecardCount, summary.notecardCount),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OxpCountCell(
-                            dotColor = cs.onSurfaceVariant,
-                            label = pluralStringResource(R.plurals.world_oxp_count_sounds, summary.soundCount, summary.soundCount),
-                            modifier = Modifier.weight(1f),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            OxpCountCell(
+                                dotColor = cs.primary,
+                                label = pluralStringResource(R.plurals.world_oxp_count_prims, summary.primCount, summary.primCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OxpCountCell(
+                                dotColor = cs.primary,
+                                label = pluralStringResource(R.plurals.world_oxp_count_textures, summary.textureCount, summary.textureCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OxpCountCell(
+                                dotColor = cs.primary,
+                                label = pluralStringResource(R.plurals.world_oxp_count_materials, summary.pbrMaterialCount, summary.pbrMaterialCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            OxpCountCell(
+                                dotColor = cs.onSurfaceVariant,
+                                label = pluralStringResource(R.plurals.world_oxp_count_scripts, summary.scriptCount, summary.scriptCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OxpCountCell(
+                                dotColor = cs.onSurfaceVariant,
+                                label = pluralStringResource(R.plurals.world_oxp_count_notecards, summary.notecardCount, summary.notecardCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OxpCountCell(
+                                dotColor = cs.onSurfaceVariant,
+                                label = pluralStringResource(R.plurals.world_oxp_count_sounds, summary.soundCount, summary.soundCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -741,6 +759,7 @@ private fun OxpCountCell(
     label: String,
     modifier: Modifier = Modifier,
 ) {
+    val look = LocalLinkpointLook.current
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -749,7 +768,7 @@ private fun OxpCountCell(
         Box(
             modifier = Modifier
                 .size(6.dp)
-                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                .clip(look.hudStatusIndicatorShape)
                 .background(dotColor),
         )
         Text(
@@ -1118,6 +1137,13 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
                     tone = StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("oxp_import_outcome_banner"),
                 )
+                if (outcome.warnings.isNotEmpty()) {
+                    ThemedInlineStatusBanner(
+                        message = outcome.warnings.joinToString(separator = "\n"),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("oxp_import_outcome_warnings"),
+                    )
+                }
             }
 
             is OxpImportOutcome.Blocked -> {
@@ -1178,12 +1204,15 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
 }
 
 @Composable
-private fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
+internal fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
     StudioPlanPreflightBlocker.NotConnected ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_disconnected)
 
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
+
+    StudioPlanPreflightBlocker.RlvaEditRestricted ->
+        stringResource(R.string.world_drop_err_rlva_edit)
 
     StudioPlanPreflightBlocker.AnchorUnavailable ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
@@ -1209,6 +1238,20 @@ private fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): Str
             R.string.world_build_rez_studio_plan_blocker_linkset_limit,
             blocker.primCount,
             blocker.maxPrims,
+        )
+
+    is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_linkset_distance,
+            blocker.maxDistanceMeters,
+            blocker.maxAllowedMeters,
+        )
+
+    is StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired ->
+        pluralStringResource(
+            R.plurals.world_build_rez_studio_plan_blocker_in_place_update_approval,
+            blocker.updateCount,
+            blocker.updateCount,
         )
 }
 
