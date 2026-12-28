@@ -42,6 +42,23 @@ class NavigationAndSplitCockpitTest {
             NavDestination.ALL_ITEMS,
         )
 
+        assertEquals(6, NavDestination.PRIMARY_ITEMS.size)
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.RADAR,
+                NavDestination.MAP,
+                NavDestination.WORLD,
+                NavDestination.MORE,
+            ),
+            NavDestination.PRIMARY_ITEMS,
+        )
+        assertEquals(NavDestination.PRIMARY_ITEMS, NavigationLayoutProjection.DEFAULT.wideItems)
+        assertEquals(NavDestination.INVENTORY.labelRes, NavDestination.INVENTORY.railLabelRes)
+        assertEquals(NavDestination.TRANSACTIONS.labelRes, NavDestination.TRANSACTIONS.railLabelRes)
+        assertEquals(NavDestination.MUTE_LIST.labelRes, NavDestination.MUTE_LIST.railLabelRes)
+
         assertEquals(6, NavDestination.COMPACT_ITEMS.size)
         assertEquals(
             listOf(
@@ -309,10 +326,10 @@ class NavigationAndSplitCockpitTest {
     fun navigationLayoutProjection_defaultMatchesCanonicalStaticLists() {
         val projection = NavigationLayoutProjection.DEFAULT
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
-        assertEquals(NavDestination.ALL_ITEMS, projection.wideItems)
+        assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
         assertEquals(NavDestination.COMPACT_PIVOT_ITEMS, projection.pivotItems)
         assertEquals(
-            NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS },
+            NavDestination.PRIMARY_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS },
             projection.overflowItems,
         )
         NavDestination.ALL_ITEMS.forEach { dest ->

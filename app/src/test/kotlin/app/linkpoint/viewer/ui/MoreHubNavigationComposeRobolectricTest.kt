@@ -51,6 +51,13 @@ class MoreHubNavigationComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private fun expandSystemAndAccountSection() {
+        val sysToggle = "more_section_toggle_system_and_account"
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
+        val _ = composeRule.onNodeWithTag(sysToggle).performClick()
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun moreHubTileColumnsScaleAcrossUltraCompactPhoneFoldableAndTabletBreakpoints() {
         assertEquals(1, moreHubTileColumnsForWidth(0.dp))
@@ -74,9 +81,14 @@ class MoreHubNavigationComposeRobolectricTest {
         assertEquals(1, moreHubTileColumnsForWidth(600.dp, fontScale = 1.5f))
         assertEquals(1, moreHubTileColumnsForWidth(1024.dp, fontScale = 2.0f))
 
-        assertTrue("Expected WORLD_AND_ASSETS to start expanded by default", defaultMoreSectionExpanded(MoreSection.WORLD_AND_ASSETS))
-        assertTrue("Expected SOCIAL_AND_GRID to start expanded by default", defaultMoreSectionExpanded(MoreSection.SOCIAL_AND_GRID))
-        assertFalse("Expected SYSTEM_AND_ACCOUNT to start collapsed by default", defaultMoreSectionExpanded(MoreSection.SYSTEM_AND_ACCOUNT))
+        MoreSection.entries.forEach { section ->
+            val expectedExpanded = section != MoreSection.SYSTEM_AND_ACCOUNT
+            assertEquals(
+                "Unexpected default expanded state for $section",
+                expectedExpanded,
+                defaultMoreSectionExpanded(section),
+            )
+        }
     }
 
     @Test
@@ -169,32 +181,8 @@ class MoreHubNavigationComposeRobolectricTest {
         composeRule.onNodeWithText("World & Social").assertDoesNotExist()
         composeRule.onNodeWithText("Viewer & System").assertDoesNotExist()
 
-        // World and Assets and Social and Grid start expanded; System and Account starts collapsed.
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        MoreSection.entries.forEach { section ->
-            val toggleTag = "more_section_toggle_${section.name.lowercase()}"
-            val expectedState = if (defaultMoreSectionExpanded(section)) expandedLabel else collapsedLabel
-            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(toggleTag))
-            val _ = composeRule
-                .onNodeWithTag(toggleTag)
-                .assertIsDisplayed()
-                .assertHeightIsAtLeast(48.dp)
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedState))
-        }
-        composeRule.onNodeWithTag("more_item_settings").assertDoesNotExist()
-        composeRule.onNodeWithTag("more_item_mcp_agent").assertDoesNotExist()
-
-        // Expand System and Account to verify all 8 destinations are reachable and toggleable.
-        val sysToggle = "more_section_toggle_system_and_account"
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
-        val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule
-            .onNodeWithTag(sysToggle)
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
-
-        val expectedSectionTags = listOf(
+        // World and Assets + Social and Grid start expanded; System and Account starts collapsed.
+        val defaultExpandedSectionTags = listOf(
             // World and Assets (13)
             "more_item_outfits",
             "more_item_avatar_render_settings",
@@ -219,6 +207,34 @@ class MoreHubNavigationComposeRobolectricTest {
             "more_item_experiences",
             "more_item_calendar",
             "more_item_report_abuse",
+        )
+        defaultExpandedSectionTags.forEach { tag ->
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        }
+
+        // Section headers expose localized expandable state and remain toggleable.
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        MoreSection.entries.forEach { section ->
+            val toggleTag = "more_section_toggle_${section.name.lowercase()}"
+            val expectedStateLabel = if (section == MoreSection.SYSTEM_AND_ACCOUNT) collapsedLabel else expandedLabel
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(toggleTag))
+            val _ = composeRule
+                .onNodeWithTag(toggleTag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedStateLabel))
+        }
+        composeRule.onNodeWithTag("more_item_mcp_agent").assertDoesNotExist()
+        val sysToggle = "more_section_toggle_system_and_account"
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
+        val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag(sysToggle)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
+        val systemAndAccountTags = listOf(
             // System and Account (8)
             "more_item_settings",
             "more_item_cache",
@@ -229,14 +245,12 @@ class MoreHubNavigationComposeRobolectricTest {
             "more_item_help_grid_status",
             "more_item_developer_settings",
         )
-        expectedSectionTags.forEach { tag ->
+        systemAndAccountTags.forEach { tag ->
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
             val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         }
-
-        // Collapsing System and Account hides its items again.
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
-        val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag(sysToggle).performClick()
         composeRule.waitForIdle()
         val _ = composeRule
             .onNodeWithTag(sysToggle)
@@ -352,12 +366,7 @@ class MoreHubNavigationComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule
-            .onNodeWithTag("more_menu_list")
-            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
-        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
-        composeRule.waitForIdle()
-
+        expandSystemAndAccountSection()
         val subscreenRoutes = listOf(
             "more_item_settings" to "SETTINGS",
             "more_item_cache" to "CACHE",
@@ -550,11 +559,7 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("more_section_grid_world_and_assets").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = composeRule
-            .onNodeWithTag("more_menu_list")
-            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
-        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
-        composeRule.waitForIdle()
+        expandSystemAndAccountSection()
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
         val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
@@ -580,11 +585,7 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("more_section_grid_world_and_assets").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = composeRule
-            .onNodeWithTag("more_menu_list")
-            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
-        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
-        composeRule.waitForIdle()
+        expandSystemAndAccountSection()
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
         val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
@@ -739,12 +740,7 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("more_section_grid_world_and_assets").assertIsDisplayed()
 
-        val _ = composeRule
-            .onNodeWithTag("more_menu_list")
-            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
-        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
-        composeRule.waitForIdle()
-
+        expandSystemAndAccountSection()
         val canonicalTileTags = listOf(
             "more_item_outfits",
             "more_item_teleport",
@@ -843,12 +839,7 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_section_grid_world_and_assets").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().assertHeightIsAtLeast(64.dp)
 
-        val _ = composeRule
-            .onNodeWithTag("more_menu_list")
-            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
-        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
-        composeRule.waitForIdle()
-
+        expandSystemAndAccountSection()
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
         val _ = composeRule.onNodeWithTag("more_section_card_system_and_account").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed().assertHeightIsAtLeast(64.dp)

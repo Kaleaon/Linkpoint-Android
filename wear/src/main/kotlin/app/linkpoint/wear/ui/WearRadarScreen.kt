@@ -1,7 +1,6 @@
 package app.linkpoint.wear.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -10,7 +9,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
@@ -32,6 +30,7 @@ internal fun WearRadarScreen(
     modifier: Modifier = Modifier,
 ) {
     val avatars = radar.normalized().avatars
+    val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
 
     TransformingLazyColumn(
@@ -39,8 +38,8 @@ internal fun WearRadarScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.RADAR_LIST),
         state = listState,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
             ListHeader(
@@ -49,7 +48,7 @@ internal fun WearRadarScreen(
             ) {
                 Text(
                     text = stringResource(R.string.wear_radar_title),
-                    color = WearStatusPalette.TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -60,7 +59,7 @@ internal fun WearRadarScreen(
             item {
                 Text(
                     text = stringResource(R.string.wear_radar_empty),
-                    color = WearStatusPalette.TextSecondary,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -81,7 +80,7 @@ internal fun WearRadarScreen(
                     label = {
                         Text(
                             text = avatar.displayName,
-                            color = WearStatusPalette.TextPrimary,
+                            color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -89,7 +88,7 @@ internal fun WearRadarScreen(
                     secondaryLabel = {
                         Text(
                             text = distanceLabel,
-                            color = WearStatusPalette.TextSecondary,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

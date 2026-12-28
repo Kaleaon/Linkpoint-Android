@@ -83,7 +83,8 @@ internal fun GroupsNoticesDigestSubView(
         mergedNotices.mapNotNull { item -> item.liveNotice?.let { item.noticeId to it } }.toMap()
     }
 
-    fun requestNoticeBodySafe(noticeId: UUID) {
+    fun requestNoticeBodySafe(groupId: UUID, noticeId: UUID) {
+        if (!host.isDigestNoticeActionAllowed(groupId, noticeId)) return
         noticeLoadError = null
         loadingNoticeId = noticeId
         noticeLoadAttempt++
@@ -513,7 +514,9 @@ internal fun GroupsNoticesDigestSubView(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("groups_digest_row_${item.noticeId}")
                             .audioClickable(role = Role.Button) {
-                                host.markDigestNoticeRead(item.noticeId)
+                                if (host.isDigestNoticeActionAllowed(item.groupId, item.noticeId)) {
+                                    host.markDigestNoticeRead(item.noticeId)
+                                }
                                 if (isExpanded) {
                                     expandedNoticeId = null
                                     if (loadingNoticeId == item.noticeId) {
@@ -525,7 +528,7 @@ internal fun GroupsNoticesDigestSubView(
                                 } else {
                                     expandedNoticeId = item.noticeId
                                     if (loadedNotice == null) {
-                                        requestNoticeBodySafe(item.noticeId)
+                                        requestNoticeBodySafe(item.groupId, item.noticeId)
                                     } else {
                                         loadingNoticeId = null
                                         if (noticeLoadError?.first == item.noticeId) {
@@ -650,6 +653,7 @@ internal fun GroupsNoticesDigestSubView(
                                     host = host,
                                     exportScope = uiScope,
                                     showGroupName = true,
+                                    digestScoped = true,
                                 )
                             }
                         } else if (isLoading) {
@@ -681,7 +685,7 @@ internal fun GroupsNoticesDigestSubView(
                                     modifier = Modifier.weight(1f),
                                 )
                                 ThemedButton(
-                                    onClick = { requestNoticeBodySafe(item.noticeId) },
+                                    onClick = { requestNoticeBodySafe(item.groupId, item.noticeId) },
                                     variant = ThemedButtonVariant.OUTLINED,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)

@@ -13,6 +13,8 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.data.ChatHistoryHydrator
+import app.linkpoint.viewer.data.ChatLogAccountScope
+import app.linkpoint.viewer.data.ChatLogExportRequest
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.GroupChatSilenceState
@@ -995,6 +997,11 @@ internal fun ViewerHost.defaultChatLogDisplayWindowImpl(): Int = if (deviceTier 
     ChatLogStore.DEFAULT_DISPLAY_WINDOW
 }
 
+internal fun ViewerHost.captureChatLogAccountScopeImpl(): ChatLogAccountScope {
+    val (grid, name) = activeGridAndResident()
+    return ChatLogAccountScope(prefs.canonicalAccountScope(grid, name), "${grid}_$name", name)
+}
+
 internal suspend fun ViewerHost.loadChatLogWindowImpl(
     query: String = "",
     channelKey: String = ChatLogStore.CHANNEL_ALL,
@@ -1002,13 +1009,14 @@ internal suspend fun ViewerHost.loadChatLogWindowImpl(
     icOnly: Boolean = false,
     startTimestampMs: Long? = null,
     endTimestampMs: Long? = null,
+    accountScope: ChatLogAccountScope = captureChatLogAccountScope(),
 ): ChatLogWindow = withContext(Dispatchers.IO) {
     chatLogStore.loadWindow(
-        accountKey = activeAccountKey(),
+        accountKey = accountScope.accountKey,
         query = query,
         channelKey = channelKey,
         limit = limit,
-        legacyAccountKey = legacyActiveAccountKey(),
+        legacyAccountKey = accountScope.legacyAccountKey,
         icOnly = icOnly,
         startTimestampMs = startTimestampMs,
         endTimestampMs = endTimestampMs,
@@ -1038,12 +1046,22 @@ internal suspend fun ViewerHost.exportChatLogsToStreamImpl(
     )
 }
 
-internal suspend fun ViewerHost.clearChatLogsImpl() = withContext(Dispatchers.IO) {
+internal suspend fun ViewerHost.exportChatLogsToStreamImpl(
+    output: java.io.OutputStream,
+    request: ChatLogExportRequest,
+): Int = withContext(Dispatchers.IO) {
+    request.write(chatLogStore, output, captureChatLogAccountScope())
+}
+
+internal suspend fun ViewerHost.clearChatLogsImpl(
+    accountScope: ChatLogAccountScope = captureChatLogAccountScope(),
+) = withContext(Dispatchers.IO) {
+    check(accountScope == captureChatLogAccountScope()) { "Chat log account changed" }
     chatHydrationJob?.cancel()
     chatHydrationJob = null
     groupChatHydratedForSession.set(false)
-    chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
-    session.clearHistoricalChat()
+    chatLogStore.clear(accountScope.accountKey, accountScope.legacyAccountKey)
+    if (accountScope == captureChatLogAccountScope()) session.clearHistoricalChat()
 }
 
 internal fun ViewerHost.updateLindenSpendGuardrailsImpl(config: LindenSpendGuardrailConfig) {

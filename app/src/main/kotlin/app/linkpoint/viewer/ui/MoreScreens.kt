@@ -129,9 +129,9 @@ internal enum class MoreSection(
 }
 
 /**
- * World & Assets and Social & Grid start expanded so primary destinations are immediately
- * scannable, while System & Account starts collapsed by default per the canonical navigation
- * taxonomy; every section header remains toggleable.
+ * World and Assets and Social and Grid start expanded by default while System and Account
+ * starts collapsed per `declutter-contracts.v1.json` and the canonical navigation taxonomy;
+ * every section header remains toggleable.
  */
 internal fun defaultMoreSectionExpanded(section: MoreSection): Boolean = section != MoreSection.SYSTEM_AND_ACCOUNT
 

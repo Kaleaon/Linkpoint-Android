@@ -193,6 +193,9 @@ internal fun formatOfflineOutboxSyncFailure(
     OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH ->
         context.getString(R.string.offline_outbox_sync_error_build_parcel_mismatch)
 
+    OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS ->
+        context.getString(R.string.offline_outbox_sync_error_build_linkset_warnings)
+
     OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED ->
         context.getString(R.string.offline_outbox_sync_error_build_interrupted)
 
