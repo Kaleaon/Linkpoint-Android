@@ -27,6 +27,7 @@ if _CI_DIR not in sys.path:
 from baseline_common import (
     DEFAULT_DEVICE_PROFILE,
     DEFAULT_GPU_MODE,
+    DEFAULT_MIN_DELTA_REL_CAP,
     EMULATOR_FUNCTIONAL_CLASSIFICATION,
     EMULATOR_SHORTCUT_VIEWPORT_PX,
     HARDWARE_SOAK_CLASSIFICATION,
@@ -34,14 +35,18 @@ from baseline_common import (
     build_baseline_provenance,
     build_baseline_workload_contract,
     extract_provenance_kwargs,
+    is_uncapped_noise_floor_allowed,
     load_baseline as _load_baseline_common,
     require_finite_number as _require_finite_number,
     require_non_empty_str as _require_non_empty_str,
+    resolve_min_delta_rel_cap,
+    resolve_noise_floor,
     resolve_threshold_defaults,
     run_validate_baseline_cli,
     validate_baseline_header,
     validate_baseline_workload_contract,
     validate_hardware_soak_fidelity_errors,
+    validate_noise_floor_not_blinding,
     validate_report_workload_contract,
     validate_utc_timestamp as _validate_utc_timestamp,
     write_baseline_file,
@@ -342,10 +347,12 @@ def validate_baseline_document(
     )
 
     metric_thresholds = defaults.get("metricThresholds")
+    resolved_metric_soft: dict[str, float] = {}
+    resolved_metric_allow_uncapped: dict[str, bool] = {}
     if metric_thresholds is not None:
         if not isinstance(metric_thresholds, dict):
             raise ValueError(f"Baseline {source!r} defaults.metricThresholds must be a JSON object")
-        allowed_keys = {"softThresholdPct", "hardThresholdPct"}
+        allowed_keys = {"softThresholdPct", "hardThresholdPct", "allowUncappedNoiseFloor"}
         for metric_key, raw_override in metric_thresholds.items():
             if not isinstance(metric_key, str) or not metric_key.strip():
                 raise ValueError(
@@ -389,10 +396,23 @@ def validate_baseline_document(
                     f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}].softThresholdPct ({m_soft}) "
                     f"must be <= hardThresholdPct ({m_hard})"
                 )
+            if "allowUncappedNoiseFloor" in raw_override:
+                raw_opt_out = raw_override["allowUncappedNoiseFloor"]
+                if not isinstance(raw_opt_out, bool):
+                    raise ValueError(
+                        f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}].allowUncappedNoiseFloor "
+                        f"must be a boolean (got {raw_opt_out!r})"
+                    )
+                resolved_metric_allow_uncapped[metric_key] = raw_opt_out
+            resolved_metric_soft[metric_key] = m_soft
 
     backends = data.get("backends")
     if not isinstance(backends, dict) or not backends:
         raise ValueError(f"Baseline file {source!r} must contain a non-empty 'backends' mapping")
+
+    spec_min_delta_abs = {metric_key: spec_min for metric_key, _, _, spec_min in METRIC_SPECS}
+    min_delta_abs_map = defaults["minDeltaAbs"]
+    min_delta_rel_cap = resolve_min_delta_rel_cap(defaults)
 
     for backend_name, metrics in backends.items():
         if not isinstance(backend_name, str) or not backend_name.strip():
@@ -404,6 +424,21 @@ def validate_baseline_document(
                 raise ValueError(
                     f"Baseline file {source!r} backend {backend_name!r} metric {metric_key!r} must be a finite number"
                 )
+            raw_min_abs = float(min_delta_abs_map.get(metric_key, spec_min_delta_abs.get(metric_key, 0.0)))
+            metric_soft = resolved_metric_soft.get(metric_key, soft)
+            allow_uncapped = is_uncapped_noise_floor_allowed(
+                defaults,
+                metric_key,
+                metric_override=resolved_metric_allow_uncapped.get(metric_key),
+            )
+            validate_noise_floor_not_blinding(
+                context=f"Baseline {source!r} backend={backend_name} metric={metric_key!r}",
+                base_value=float(raw_val),
+                raw_min_abs=raw_min_abs,
+                soft_threshold_pct=metric_soft,
+                min_delta_rel_cap=min_delta_rel_cap,
+                allow_uncapped=allow_uncapped,
+            )
 
     return data
 
@@ -493,6 +528,7 @@ def compare_against_baseline(
         else float(defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT))
     )
     default_min_abs_map = defaults.get("minDeltaAbs", {}) if isinstance(defaults.get("minDeltaAbs"), dict) else {}
+    min_delta_rel_cap = resolve_min_delta_rel_cap(defaults)
     metric_thresholds_raw = (
         defaults.get("metricThresholds", {})
         if isinstance(defaults.get("metricThresholds"), dict)
@@ -647,7 +683,25 @@ def compare_against_baseline(
                 continue
 
             base_val = float(base_val_raw)
-            min_abs = float(default_min_abs_map.get(metric_key, spec_min_abs))
+            raw_min_abs = float(default_min_abs_map.get(metric_key, spec_min_abs))
+            metric_override_cfg = metric_thresholds_raw.get(metric_key)
+            metric_allow_uncapped = (
+                metric_override_cfg.get("allowUncappedNoiseFloor")
+                if isinstance(metric_override_cfg, dict)
+                and isinstance(metric_override_cfg.get("allowUncappedNoiseFloor"), bool)
+                else None
+            )
+            allow_uncapped = is_uncapped_noise_floor_allowed(
+                defaults,
+                metric_key,
+                metric_override=metric_allow_uncapped,
+            )
+            min_abs = resolve_noise_floor(
+                base_val,
+                raw_min_abs,
+                min_delta_rel_cap=min_delta_rel_cap,
+                allow_uncapped=allow_uncapped,
+            )
             abs_diff = abs(actual - base_val)
             regression_pct = compute_regression_pct(actual, base_val, direction)
 
@@ -757,16 +811,18 @@ def build_baseline_document(
         metric_key: float(existing_min_abs.get(metric_key, spec_min_abs))
         for metric_key, _, _, spec_min_abs in METRIC_SPECS
     }
-    metric_thresholds: dict[str, dict[str, float]] = {}
+    metric_thresholds: dict[str, dict[str, Any]] = {}
     if existing_metric_thresholds:
         for metric_key, override in existing_metric_thresholds.items():
             if not isinstance(override, dict):
                 continue
-            entry_override: dict[str, float] = {}
+            entry_override: dict[str, Any] = {}
             if "softThresholdPct" in override and isinstance(override["softThresholdPct"], (int, float)) and not isinstance(override["softThresholdPct"], bool):
                 entry_override["softThresholdPct"] = float(override["softThresholdPct"])
             if "hardThresholdPct" in override and isinstance(override["hardThresholdPct"], (int, float)) and not isinstance(override["hardThresholdPct"], bool):
                 entry_override["hardThresholdPct"] = float(override["hardThresholdPct"])
+            if "allowUncappedNoiseFloor" in override and isinstance(override["allowUncappedNoiseFloor"], bool):
+                entry_override["allowUncappedNoiseFloor"] = override["allowUncappedNoiseFloor"]
             if entry_override:
                 metric_thresholds[str(metric_key)] = entry_override
 
@@ -811,7 +867,18 @@ def build_baseline_document(
     defaults_doc: dict[str, Any] = {
         "softThresholdPct": resolved_soft,
         "hardThresholdPct": resolved_hard,
+        "minDeltaRelCap": resolve_min_delta_rel_cap(existing_defaults, default_cap=DEFAULT_MIN_DELTA_REL_CAP),
     }
+    if isinstance(existing_defaults.get("allowUncappedNoiseFloor"), bool):
+        defaults_doc["allowUncappedNoiseFloor"] = existing_defaults["allowUncappedNoiseFloor"]
+    if isinstance(existing_defaults.get("allowUncappedNoiseFloorByMetric"), dict):
+        preserved_by_metric = {
+            str(k): v
+            for k, v in existing_defaults["allowUncappedNoiseFloorByMetric"].items()
+            if isinstance(k, str) and k.strip() and isinstance(v, bool)
+        }
+        if preserved_by_metric:
+            defaults_doc["allowUncappedNoiseFloorByMetric"] = preserved_by_metric
     if metric_thresholds:
         defaults_doc["metricThresholds"] = metric_thresholds
     defaults_doc["minDeltaAbs"] = min_delta_abs

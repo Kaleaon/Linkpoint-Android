@@ -306,6 +306,112 @@ class BaselineCommonTest(unittest.TestCase):
             },
         )
 
+    def test_resolve_noise_floor_caps_relative_and_handles_zero_and_opt_out(self) -> None:
+        # Capped by abs(base_value) * min_delta_rel_cap when raw_min_abs is larger.
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(512.0, 256.0, min_delta_rel_cap=0.08),
+            40.96,
+        )
+        # Retains raw_min_abs when smaller than relative cap.
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(465000.0, 16384.0, min_delta_rel_cap=0.08),
+            16384.0,
+        )
+        # Zero baseline retains uncapped raw_min_abs.
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(0.0, 5.0, min_delta_rel_cap=0.08),
+            5.0,
+        )
+        # min_delta_rel_cap == 0 disables relative cap.
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(100.0, 50.0, min_delta_rel_cap=0.0),
+            50.0,
+        )
+        # Negative baseline uses abs(base_value).
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(-100.0, 50.0, min_delta_rel_cap=0.10),
+            10.0,
+        )
+        # allow_uncapped bypasses min_delta_rel_cap up to MAX_UNCAPPED_NOISE_FLOOR_REL_CAP (1.0).
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(100.0, 50.0, min_delta_rel_cap=0.08, allow_uncapped=True),
+            50.0,
+        )
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(100.0, 250.0, min_delta_rel_cap=0.08, allow_uncapped=True),
+            100.0,
+        )
+
+    def test_validate_noise_floor_not_blinding_and_header_validation(self) -> None:
+        # Effective floor below soft threshold passes.
+        eff = baseline_common.validate_noise_floor_not_blinding(
+            context="metricA",
+            base_value=100.0,
+            raw_min_abs=50.0,
+            soft_threshold_pct=15.0,
+            min_delta_rel_cap=0.10,
+        )
+        self.assertAlmostEqual(eff, 10.0)
+
+        # Effective floor >= soft threshold raises ValueError naming metric, floor, and soft delta.
+        with self.assertRaisesRegex(ValueError, r"metricA.*blinding effective noise floor.*soft threshold delta"):
+            baseline_common.validate_noise_floor_not_blinding(
+                context="metricA",
+                base_value=100.0,
+                raw_min_abs=50.0,
+                soft_threshold_pct=15.0,
+                min_delta_rel_cap=0.15,
+            )
+
+        # Zero baseline never fails blinding check.
+        self.assertAlmostEqual(
+            baseline_common.validate_noise_floor_not_blinding(
+                context="metricZero",
+                base_value=0.0,
+                raw_min_abs=5.0,
+                soft_threshold_pct=15.0,
+                min_delta_rel_cap=0.10,
+            ),
+            5.0,
+        )
+
+        # Explicit allow_uncapped opt-out bypasses blinding rejection.
+        self.assertAlmostEqual(
+            baseline_common.validate_noise_floor_not_blinding(
+                context="metricOptOut",
+                base_value=100.0,
+                raw_min_abs=50.0,
+                soft_threshold_pct=15.0,
+                min_delta_rel_cap=0.20,
+                allow_uncapped=True,
+            ),
+            50.0,
+        )
+
+        # Header validation accepts valid optional fields and rejects invalid types/values.
+        ok_doc = _sample_baseline_header()
+        ok_doc["defaults"]["minDeltaRelCap"] = 0.08
+        ok_doc["defaults"]["allowUncappedNoiseFloor"] = False
+        ok_doc["defaults"]["allowUncappedNoiseFloorByMetric"] = {"metricA": True}
+        baseline_common.validate_baseline_header(ok_doc)
+
+        for bad_cap in (-0.01, True, "0.1", float("nan"), float("inf")):
+            with self.subTest(bad_cap=bad_cap):
+                bad_doc = _sample_baseline_header()
+                bad_doc["defaults"]["minDeltaRelCap"] = bad_cap
+                with self.assertRaisesRegex(ValueError, "minDeltaRelCap"):
+                    baseline_common.validate_baseline_header(bad_doc)
+
+        bad_flag = _sample_baseline_header()
+        bad_flag["defaults"]["allowUncappedNoiseFloor"] = "yes"
+        with self.assertRaisesRegex(ValueError, "allowUncappedNoiseFloor"):
+            baseline_common.validate_baseline_header(bad_flag)
+
+        bad_map = _sample_baseline_header()
+        bad_map["defaults"]["allowUncappedNoiseFloorByMetric"] = {"metricA": 1}
+        with self.assertRaisesRegex(ValueError, "allowUncappedNoiseFloorByMetric"):
+            baseline_common.validate_baseline_header(bad_map)
+
 
 if __name__ == "__main__":
     unittest.main()

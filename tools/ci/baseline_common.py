@@ -30,6 +30,8 @@ from strict_json import (
 SCHEMA_VERSION = 1
 DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
 DEFAULT_GPU_MODE = "swiftshader_indirect"
+DEFAULT_MIN_DELTA_REL_CAP = 0.08
+MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 1.0
 HARDWARE_SOAK_CLASSIFICATION = "hardware_soak"
 EMULATOR_FUNCTIONAL_CLASSIFICATION = "emulator_functional"
 EMULATOR_SHORTCUT_VIEWPORT_PX = 512
@@ -307,6 +309,97 @@ def validate_utc_timestamp(raw: str, context: str) -> None:
         ) from exc
 
 
+def resolve_noise_floor(
+    base_value: float,
+    raw_min_abs: float,
+    *,
+    min_delta_rel_cap: float = DEFAULT_MIN_DELTA_REL_CAP,
+    allow_uncapped: bool = False,
+) -> float:
+    """Resolve the effective absolute noise floor for a baseline metric.
+
+    Mirrors ``resolve_noise_floor`` in ``tools/ci/report_benchmarks.py``.
+    For non-zero ``base_value`` when ``min_delta_rel_cap > 0`` and
+    ``allow_uncapped`` is ``False``, the floor is capped by
+    ``abs(base_value) * min_delta_rel_cap`` so oversized ``minDeltaAbs``
+    values never blind regression gates. Zero-baseline metrics and baselines
+    with ``minDeltaRelCap == 0`` retain their uncapped absolute floor, while
+    explicit ``allowUncappedNoiseFloor`` opt-out entries remain bounded by
+    ``MAX_UNCAPPED_NOISE_FLOOR_REL_CAP`` for non-zero baselines.
+    """
+    base_floor = max(0.0, float(raw_min_abs))
+    base_val = float(base_value)
+    rel_cap = float(min_delta_rel_cap)
+    if base_val != 0.0:
+        if not allow_uncapped and rel_cap > 0.0:
+            return min(base_floor, abs(base_val) * rel_cap)
+        if allow_uncapped and MAX_UNCAPPED_NOISE_FLOOR_REL_CAP > 0.0:
+            return min(base_floor, abs(base_val) * MAX_UNCAPPED_NOISE_FLOOR_REL_CAP)
+    return base_floor
+
+
+def resolve_min_delta_rel_cap(
+    defaults: dict[str, Any] | None,
+    *,
+    default_cap: float = DEFAULT_MIN_DELTA_REL_CAP,
+) -> float:
+    """Return ``defaults.minDeltaRelCap`` when present and valid, else ``default_cap``."""
+    if isinstance(defaults, dict) and "minDeltaRelCap" in defaults:
+        raw = defaults["minDeltaRelCap"]
+        if is_finite_number(raw) and float(raw) >= 0.0:
+            return float(raw)
+    return float(default_cap)
+
+
+def is_uncapped_noise_floor_allowed(
+    defaults: dict[str, Any] | None,
+    metric_key: str,
+    *,
+    metric_override: bool | None = None,
+) -> bool:
+    """Return True when an uncapped noise floor opt-out applies to ``metric_key``."""
+    if metric_override is not None:
+        return bool(metric_override)
+    if not isinstance(defaults, dict):
+        return False
+    by_metric = defaults.get("allowUncappedNoiseFloorByMetric")
+    if isinstance(by_metric, dict) and metric_key in by_metric and isinstance(by_metric[metric_key], bool):
+        return by_metric[metric_key]
+    return defaults.get("allowUncappedNoiseFloor") is True
+
+
+def validate_noise_floor_not_blinding(
+    *,
+    context: str,
+    base_value: float,
+    raw_min_abs: float,
+    soft_threshold_pct: float,
+    min_delta_rel_cap: float = DEFAULT_MIN_DELTA_REL_CAP,
+    allow_uncapped: bool = False,
+) -> float:
+    """Reject any non-zero baseline metric whose effective noise floor blinds ``soft_threshold_pct``.
+
+    Returns the resolved effective noise floor.
+    """
+    effective_floor = resolve_noise_floor(
+        base_value,
+        raw_min_abs,
+        min_delta_rel_cap=min_delta_rel_cap,
+        allow_uncapped=allow_uncapped,
+    )
+    base_val = float(base_value)
+    soft_pct = float(soft_threshold_pct)
+    if base_val != 0.0 and not allow_uncapped:
+        soft_abs = abs(base_val) * (soft_pct / 100.0)
+        if effective_floor > 0.0 and effective_floor >= soft_abs:
+            raise ValueError(
+                f"{context} has blinding effective noise floor ({effective_floor:.6g}) "
+                f">= soft threshold delta ({soft_abs:.6g}, {soft_pct:.1f}% of baseline {base_val:.6g}); "
+                f"lower minDeltaRelCap/minDeltaAbs or set 'allowUncappedNoiseFloor': true."
+            )
+    return effective_floor
+
+
 def validate_baseline_header(
     data: Any,
     source: str = "<baseline>",
@@ -380,6 +473,39 @@ def validate_baseline_header(
             raise ValueError(
                 f"Baseline {source!r} defaults.minDeltaAbs[{metric_key!r}] must be a non-negative finite number"
             )
+
+    if "minDeltaRelCap" in defaults:
+        raw_rel_cap = defaults.get("minDeltaRelCap")
+        if not is_finite_number(raw_rel_cap) or float(raw_rel_cap) < 0.0:
+            raise ValueError(
+                f"Baseline {source!r} defaults.minDeltaRelCap must be a non-negative finite number "
+                f"(got {raw_rel_cap!r})"
+            )
+
+    if "allowUncappedNoiseFloor" in defaults:
+        raw_allow_uncapped = defaults.get("allowUncappedNoiseFloor")
+        if not isinstance(raw_allow_uncapped, bool):
+            raise ValueError(
+                f"Baseline {source!r} defaults.allowUncappedNoiseFloor must be a boolean "
+                f"(got {raw_allow_uncapped!r})"
+            )
+
+    if "allowUncappedNoiseFloorByMetric" in defaults:
+        raw_by_metric = defaults.get("allowUncappedNoiseFloorByMetric")
+        if not isinstance(raw_by_metric, dict):
+            raise ValueError(
+                f"Baseline {source!r} defaults.allowUncappedNoiseFloorByMetric must be a JSON object"
+            )
+        for metric_key, raw_flag in raw_by_metric.items():
+            if not isinstance(metric_key, str) or not metric_key.strip():
+                raise ValueError(
+                    f"Baseline {source!r} defaults.allowUncappedNoiseFloorByMetric has invalid metric key {metric_key!r}"
+                )
+            if not isinstance(raw_flag, bool):
+                raise ValueError(
+                    f"Baseline {source!r} defaults.allowUncappedNoiseFloorByMetric[{metric_key!r}] "
+                    f"must be a boolean (got {raw_flag!r})"
+                )
 
     return provenance, defaults, soft, hard
 

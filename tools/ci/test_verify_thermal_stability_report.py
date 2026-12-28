@@ -744,7 +744,8 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
         baseline = verifier.load_baseline(baseline_path)
         assert baseline is not None
-        # Lower baseline to 8.0ms so +50% is +4.0ms (< minDeltaAbs 5.0ms).
+        # With relative noise-floor capping (minDeltaRelCap=0.10), a +50% regression on an
+        # 8.0ms baseline (+4.0ms vs capped floor 0.8ms) must NOT be masked unless opted out.
         baseline["backends"]["filament"]["phases"]["nominal"] = {
             "finalEmaFrameTimeMs": 8.0,
             "maxEmaFrameTimeMs": 22.0,
@@ -768,12 +769,41 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 json.dumps(_valid_diagnostics_snapshot()),
                 encoding="utf-8",
             )
-            _, _, errors, warnings, _ = verifier.verify_directory_with_baseline(
+            _, _, capped_errors, _, _ = verifier.verify_directory_with_baseline(
                 str(root),
                 baseline=baseline,
             )
-            self.assertEqual(errors, [])
-            self.assertEqual(warnings, [])
+            self.assertTrue(
+                any("metric=finalEmaFrameTimeMs" in e and "Hard thermal pacing regression" in e for e in capped_errors),
+                capped_errors,
+            )
+
+            # A small delta within the effective capped floor (8.0 -> 8.5ms, +0.5ms < 0.8ms) is ignored.
+            small_report = _valid_report("filament", nominal_final_ema=8.5, nominal_max_ema=18.0)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(small_report),
+                encoding="utf-8",
+            )
+            _, _, small_errors, small_warnings, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertEqual(small_errors, [])
+            self.assertEqual(small_warnings, [])
+
+            # Explicit allowUncappedNoiseFloor opt-out restores the uncapped 5.0ms floor.
+            opted_out = json.loads(json.dumps(baseline))
+            opted_out["defaults"]["allowUncappedNoiseFloor"] = True
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(report),
+                encoding="utf-8",
+            )
+            _, _, opt_out_errors, opt_out_warnings, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=opted_out,
+            )
+            self.assertEqual(opt_out_errors, [])
+            self.assertEqual(opt_out_warnings, [])
 
     def test_baseline_provenance_validation_and_preservation(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
@@ -1273,7 +1303,8 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 p95_errors,
             )
 
-            # 4) Noise floor ignores small jankPercent / p95Ms / pacingRatio deltas (< minDeltaAbs)
+            # 4) Capped noise floor ignores small deltas within effective floor (abs(base) * minDeltaRelCap)
+            # while catching large regressions (+150% jankPercent, +46.7% p95Ms) that previously slipped through.
             baseline["backends"]["filament"]["phases"]["nominal"] = {
                 "finalEmaFrameTimeMs": 80.0,
                 "maxEmaFrameTimeMs": 140.0,
@@ -1282,23 +1313,23 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 "jankPercent": 2.0,
                 "p95Ms": 15.0,
             }
-            noisy_report = _valid_report("filament")
-            noisy_report["phases"][0] = _valid_phase(
+            small_noisy_report = _valid_report("filament")
+            small_noisy_report["phases"][0] = _valid_phase(
                 "nominal",
                 "FULL",
                 "NONE",
                 0.25,
                 "NORMAL",
                 False,
-                final_ema_ms=25.0,
+                final_ema_ms=21.5,
                 max_ema_ms=40.0,
-                target_ms=50.0,  # pacingRatio = 0.50 (+25%, delta=0.10 < 0.20)
+                target_ms=50.0,  # pacingRatio = 0.43 (+7.5%, delta=0.03 < 0.04 capped floor)
                 max_allowed_pacing_ratio=2.6,
-                jank_percent=5.0,  # +150%, delta=3.0 < 5.0
-                p95_ms=22.0,  # +46.7%, delta=7.0 < 10.0
+                jank_percent=2.15,  # +7.5%, delta=0.15 < 0.20 capped floor
+                p95_ms=16.0,  # +6.7%, delta=1.0 < 1.5 capped floor
             )
             (root / "thermal-stability-report-filament.json").write_text(
-                json.dumps(noisy_report),
+                json.dumps(small_noisy_report),
                 encoding="utf-8",
             )
             _, _, noise_errors, noise_warnings, _ = verifier.verify_directory_with_baseline(
@@ -1307,6 +1338,33 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             )
             self.assertEqual(noise_errors, [])
             self.assertEqual(noise_warnings, [])
+
+            large_regression_report = _valid_report("filament")
+            large_regression_report["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=25.0,
+                max_ema_ms=40.0,
+                target_ms=50.0,  # pacingRatio = 0.50 (+25% >= 20% soft)
+                max_allowed_pacing_ratio=2.6,
+                jank_percent=5.0,  # +150% >= 30% hard
+                p95_ms=22.0,  # +46.7% >= 30% hard
+            )
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(large_regression_report),
+                encoding="utf-8",
+            )
+            _, _, caught_errors, caught_warnings, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertTrue(any("metric=jankPercent" in e for e in caught_errors), caught_errors)
+            self.assertTrue(any("metric=p95Ms" in e for e in caught_errors), caught_errors)
+            self.assertTrue(any("metric=pacingRatio" in w for w in caught_warnings), caught_warnings)
 
     def test_validate_baseline_rejects_missing_or_invalid_pacing_jank_and_p95(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
@@ -2481,6 +2539,65 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
             verifier.validate_baseline_document(redundant_pending, "redundant_pending.json")
+
+    def test_blinding_noise_floor_validation_zero_jank_and_cap_preservation(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline_physical.json")
+        baseline_doc = verifier.load_baseline(baseline_path)
+        assert baseline_doc is not None
+
+        # 1) Blinding minDeltaRelCap (>= softThresholdPct / 100) with oversized minDeltaAbs is rejected.
+        blinding = json.loads(json.dumps(baseline_doc))
+        blinding["defaults"]["minDeltaRelCap"] = 0.20  # 20% >= 15% softThresholdPct
+        blinding["defaults"]["minDeltaAbs"]["jankPercent"] = 5.0
+        with self.assertRaisesRegex(ValueError, r"jankPercent.*blinding effective noise floor.*soft threshold delta"):
+            verifier.validate_baseline_document(blinding, "blinding_thermal.json")
+
+        # 2) Explicit per-metric opt-out allows the blinding floor.
+        blinding["defaults"]["allowUncappedNoiseFloorByMetric"] = {"jankPercent": True}
+        verifier.validate_baseline_document(blinding, "blinding_thermal_opt_out.json")
+
+        # 3) Zero-baseline jankPercent passes validation and retains raw minDeltaAbs.
+        zero_jank = json.loads(json.dumps(baseline_doc))
+        zero_jank["backends"]["filament"]["phases"]["nominal"]["jankPercent"] = 0.0
+        verifier.validate_baseline_document(zero_jank, "zero_jank.json")
+        summary_fil, _ = verifier.validate_report_payload(_valid_report("filament", nominal_jank_percent=0.5), "f.json")
+        summary_gles, _ = verifier.validate_report_payload(_valid_report("gles"), "g.json")
+        assert summary_fil is not None and summary_gles is not None
+        cmp_zero = verifier.compare_against_baseline([summary_fil, summary_gles], zero_jank)
+        jank_row = next(r for r in cmp_zero["rows"] if r["key"] == "filament::nominal::jankPercent")
+        self.assertEqual(jank_row["status"], verifier.STATUS_OK)
+
+        # 4) build_baseline_document preserves existing minDeltaRelCap and sets safe default when absent.
+        custom = json.loads(json.dumps(baseline_doc))
+        custom["defaults"]["minDeltaRelCap"] = 0.09
+        rebuilt = verifier.build_baseline_document([summary_fil], existing_baseline=custom)
+        self.assertEqual(rebuilt["defaults"]["minDeltaRelCap"], 0.09)
+        fresh = verifier.build_baseline_document([summary_fil], existing_baseline=None)
+        self.assertEqual(fresh["defaults"]["minDeltaRelCap"], baseline_common.DEFAULT_MIN_DELTA_REL_CAP)
+
+    def test_committed_physical_baseline_detects_synthetic_jank_and_p95_regressions(self) -> None:
+        phys_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline_physical.json")
+        baseline = verifier.load_baseline(phys_path)
+        assert baseline is not None
+        self.assertLess(baseline["defaults"]["minDeltaRelCap"], 0.15)
+
+        nom_fil = baseline["backends"]["filament"]["phases"]["nominal"]
+        regressed_report = _valid_report(
+            "filament",
+            nominal_final_ema=nom_fil["finalEmaFrameTimeMs"],
+            nominal_max_ema=nom_fil["maxEmaFrameTimeMs"],
+            nominal_jank_percent=nom_fil["jankPercent"] * 1.49,
+            nominal_p95_ms=nom_fil["p95Ms"] * 1.40,
+        )
+        ok_gles = _valid_report("gles")
+        summary_fil, _ = verifier.validate_report_payload(regressed_report, "filament.json")
+        summary_gles, _ = verifier.validate_report_payload(ok_gles, "gles.json")
+        assert summary_fil is not None and summary_gles is not None
+
+        comparison = verifier.compare_against_baseline([summary_fil, summary_gles], baseline)
+        status_by_key = {row["key"]: row["status"] for row in comparison["rows"]}
+        self.assertEqual(status_by_key["filament::nominal::jankPercent"], verifier.STATUS_FAIL)
+        self.assertEqual(status_by_key["filament::nominal::p95Ms"], verifier.STATUS_FAIL)
 
 
 if __name__ == "__main__":
