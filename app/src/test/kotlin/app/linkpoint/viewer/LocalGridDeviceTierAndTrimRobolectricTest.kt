@@ -3,10 +3,12 @@ package app.linkpoint.viewer
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.OarExportResult
 import app.linkpoint.core.sim.OarImportResult
 import app.linkpoint.core.sim.OarLimitExceededException
 import app.linkpoint.core.sim.OarLimitType
 import app.linkpoint.core.sim.OarReadLimits
+import app.linkpoint.viewer.ui.formatOarExportNotice
 import app.linkpoint.viewer.ui.formatOarImportError
 import app.linkpoint.viewer.ui.formatOarImportNotice
 import app.linkpoint.viewer.ui.importOarFromStream
@@ -151,5 +153,31 @@ class LocalGridDeviceTierAndTrimRobolectricTest {
             "Imported 1 prim (2 assets loaded, 3 skipped) from ${LocalGridServer.REGION_NAME}.",
             partialWithSkipped,
         )
+    }
+
+    @Test
+    fun destinationScreensFormatOarExportNoticeSurfacesLinksetNormalizationWarnings() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        val clean = formatOarExportNotice(
+            app,
+            OarExportResult(primCount = 3, bytesWritten = 2048L, assetCount = 1),
+        )
+        assertTrue("Clean export should report prim count without warnings, got: $clean", clean.startsWith("Exported 3 prims ("))
+        assertTrue("Clean export should not mention flattening, got: $clean", !clean.contains("Flattened"))
+        assertTrue("Clean export should not mention cycles, got: $clean", !clean.contains("Broke"))
+
+        val flattened = formatOarExportNotice(
+            app,
+            OarExportResult(primCount = 3, bytesWritten = 2048L, flattenedPrimCount = 1),
+        )
+        assertTrue("Flattened export should include singular warning, got: $flattened", flattened.contains("Flattened 1 nested child prim."))
+
+        val both = formatOarExportNotice(
+            app,
+            OarExportResult(primCount = 5, bytesWritten = 4096L, flattenedPrimCount = 2, brokenCycleCount = 1),
+        )
+        assertTrue("Combined export should report flattened prims, got: $both", both.contains("Flattened 2 nested child prims."))
+        assertTrue("Combined export should report broken cycles, got: $both", both.contains("Broke 1 parent cycle."))
     }
 }

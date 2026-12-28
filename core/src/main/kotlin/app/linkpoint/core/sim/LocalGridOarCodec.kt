@@ -1,17 +1,23 @@
 package app.linkpoint.core.sim
 
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdList
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacyMaterialCodec
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
@@ -30,6 +36,8 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
 import app.linkpoint.core.scene.parseRenderMaterialParams
 import app.linkpoint.core.scene.renderMaterialPayload
 import app.linkpoint.core.util.XmlSupport
@@ -126,7 +134,11 @@ data class OarExportResult(
     val primCount: Int,
     val bytesWritten: Long,
     val assetCount: Int = 0,
-)
+    val flattenedPrimCount: Int = 0,
+    val brokenCycleCount: Int = 0,
+) {
+    val hasNormalizationWarnings: Boolean get() = flattenedPrimCount > 0 || brokenCycleCount > 0
+}
 
 /** Limit category exceeded while importing an `.oar` archive. */
 enum class OarLimitType {
@@ -200,6 +212,9 @@ object LocalGridOarCodec {
 
     private const val CUT_STEP = 0.00002f
     private const val PARAMS_SCULPT_ALT = 0x60
+    private const val DYN_ATTRS_NAMESPACE = "Linkpoint"
+    private const val DYN_ATTRS_KEY_MATERIAL_OVERRIDES = "faceMaterialOverrides"
+    private const val DYN_ATTRS_KEY_LEGACY_MATERIALS = "faceLegacyMaterials"
     private val ZERO_UUID = UUID(0L, 0L)
 
     private val ASSET_PREFIX_UUID_REGEX =
@@ -246,8 +261,11 @@ object LocalGridOarCodec {
         for (prim in prims) {
             prim.textures?.let { te ->
                 addRef(te.default.textureId, ASSET_TYPE_TEXTURE)
+                addRef(te.default.materialId, ASSET_TYPE_MATERIAL)
                 for (faceIdx in te.explicitFaces) {
-                    addRef(te.face(faceIdx).textureId, ASSET_TYPE_TEXTURE)
+                    val face = te.face(faceIdx)
+                    addRef(face.textureId, ASSET_TYPE_TEXTURE)
+                    addRef(face.materialId, ASSET_TYPE_MATERIAL)
                 }
             }
             prim.sculpt?.let { sculpt ->
@@ -268,8 +286,118 @@ object LocalGridOarCodec {
                 addRef(legacy.normMap, ASSET_TYPE_TEXTURE)
                 addRef(legacy.specMap, ASSET_TYPE_TEXTURE)
             }
+            for (item in prim.taskInventory) {
+                addRef(item.assetId, item.assetType)
+            }
         }
         return refs
+    }
+
+    private data class NormalizedLinkset(
+        val root: LocalScenePrim,
+        val children: List<LocalScenePrim>,
+    )
+
+    private data class LinksetNormalizationPlan(
+        val groups: List<NormalizedLinkset>,
+        val flattenedPrimCount: Int,
+        val brokenCycleCount: Int,
+    )
+
+    private fun normalizeLinksets(prims: List<LocalScenePrim>): LinksetNormalizationPlan {
+        val primById = LinkedHashMap<Long, LocalScenePrim>(prims.size)
+        for (prim in prims) {
+            primById[prim.localId] = prim
+        }
+        val effectiveParent = LinkedHashMap<Long, Long?>(primById.size)
+        for ((id, prim) in primById) {
+            effectiveParent[id] = if (prim.parentId != 0L && prim.parentId in primById) prim.parentId else null
+        }
+
+        // Detect and deterministically break every parent cycle by promoting the lowest localId in the cycle.
+        val visitState = HashMap<Long, Int>(primById.size) // 0 = unvisited, 1 = visiting, 2 = done
+        var brokenCycleCount = 0
+        for (startId in primById.keys) {
+            if ((visitState[startId] ?: 0) != 0) continue
+            val path = ArrayList<Long>()
+            val indexInPath = HashMap<Long, Int>()
+            var curr: Long? = startId
+            while (curr != null && (visitState[curr] ?: 0) == 0) {
+                indexInPath[curr] = path.size
+                path.add(curr)
+                visitState[curr] = 1
+                curr = effectiveParent[curr]
+            }
+            if (curr != null && visitState[curr] == 1) {
+                val cycleStart = indexInPath.getValue(curr)
+                var promotedRootId = path[cycleStart]
+                for (i in (cycleStart + 1) until path.size) {
+                    if (path[i] < promotedRootId) promotedRootId = path[i]
+                }
+                effectiveParent[promotedRootId] = null
+                brokenCycleCount++
+            }
+            for (nodeId in path) {
+                visitState[nodeId] = 2
+            }
+        }
+
+        val roots = ArrayList<LocalScenePrim>()
+        val childrenByParent = LinkedHashMap<Long, MutableList<LocalScenePrim>>()
+        for ((id, prim) in primById) {
+            val parentId = effectiveParent[id]
+            if (parentId == null) {
+                roots.add(if (prim.parentId == 0L) prim else prim.copy(parentId = 0L))
+            } else {
+                childrenByParent.getOrPut(parentId) { ArrayList() }.add(prim)
+            }
+        }
+
+        var flattenedPrimCount = 0
+        val groups = ArrayList<NormalizedLinkset>(roots.size)
+        for (root in roots) {
+            val flattenedChildren = ArrayList<LocalScenePrim>()
+            fun collectDescendants(
+                parentId: Long,
+                depth: Int,
+                parentOffset: Vec3,
+                parentRot: Quat,
+            ) {
+                val direct = childrenByParent[parentId]
+                    ?.sortedWith(compareBy<LocalScenePrim> { it.linkOrder }.thenBy { it.localId })
+                    ?: return
+                for (child in direct) {
+                    val childOffset = Vec3(child.x, child.y, child.z)
+                    val childRot = child.rotation.normalized()
+                    val (composedOffset, composedRot) = if (depth == 1) {
+                        childOffset to childRot
+                    } else {
+                        flattenedPrimCount++
+                        (parentOffset + parentRot.rotate(childOffset)) to (parentRot * childRot).normalized()
+                    }
+                    val normalizedChild = if (depth == 1) {
+                        child
+                    } else {
+                        child.copy(
+                            x = composedOffset.x,
+                            y = composedOffset.y,
+                            z = composedOffset.z,
+                            rotation = composedRot,
+                            parentId = root.localId,
+                        )
+                    }
+                    flattenedChildren.add(normalizedChild)
+                    collectDescendants(child.localId, depth + 1, composedOffset, composedRot)
+                }
+            }
+            collectDescendants(root.localId, 1, Vec3.ZERO, Quat.IDENTITY)
+            groups.add(NormalizedLinkset(root = root, children = flattenedChildren))
+        }
+        return LinksetNormalizationPlan(
+            groups = groups,
+            flattenedPrimCount = flattenedPrimCount,
+            brokenCycleCount = brokenCycleCount,
+        )
     }
 
     fun exportOar(
@@ -279,22 +407,26 @@ object LocalGridOarCodec {
         assets: Map<UUID, OarArchiveAsset> = emptyMap(),
     ): OarExportResult {
         val nonEmptyAssets = assets.values.filter { it.data.isNotEmpty() }
+        val plan = normalizeLinksets(prims)
+        var writtenPrimCount = 0
         val bytesWritten = OpenSimTarArchive.writeGzip(output) { tar ->
-            writeOarTar(tar, regionName, prims, nonEmptyAssets)
+            writtenPrimCount = writeOarTar(tar, regionName, plan.groups, nonEmptyAssets)
         }
         return OarExportResult(
-            primCount = prims.size,
+            primCount = writtenPrimCount,
             bytesWritten = bytesWritten,
             assetCount = nonEmptyAssets.size,
+            flattenedPrimCount = plan.flattenedPrimCount,
+            brokenCycleCount = plan.brokenCycleCount,
         )
     }
 
     private fun writeOarTar(
         tar: OpenSimTarArchive.TarWriter,
         regionName: String,
-        prims: List<LocalScenePrim>,
+        groups: List<NormalizedLinkset>,
         nonEmptyAssets: List<OarArchiveAsset>,
-    ) {
+    ): Int {
         val archiveXml = buildString {
             append("""<?xml version="1.0" encoding="utf-8"?>""")
             append("""<archive major_version="0" minor_version="8">""")
@@ -308,24 +440,12 @@ object LocalGridOarCodec {
             "<RegionSettings><RegionName>${escapeXml(regionName)}</RegionName></RegionSettings>"
         tar.add("settings/${sanitizeFileName(regionName)}.xml", settingsXml.toByteArray(Charsets.UTF_8))
 
-        val primById = prims.associateBy { it.localId }
-        val childrenByParent = LinkedHashMap<Long, MutableList<LocalScenePrim>>()
-        val roots = ArrayList<LocalScenePrim>()
-        for (prim in prims) {
-            if (prim.parentId != 0L && prim.parentId != prim.localId && prim.parentId in primById) {
-                childrenByParent.getOrPut(prim.parentId) { ArrayList() }.add(prim)
-            } else {
-                roots.add(prim)
-            }
-        }
-
-        roots.forEachIndexed { idx, root ->
-            val children = childrenByParent[root.localId]
-                ?.sortedWith(compareBy<LocalScenePrim> { it.linkOrder }.thenBy { it.localId })
-                .orEmpty()
-            val objXml = serializeSceneObjectGroup(root, children)
-            val fileName = "objects/${sanitizeFileName(root.name)}_${idx + 1}_${root.fullId}.xml"
+        var writtenPrimCount = 0
+        groups.forEachIndexed { idx, group ->
+            val objXml = serializeSceneObjectGroup(group.root, group.children)
+            val fileName = "objects/${sanitizeFileName(group.root.name)}_${idx + 1}_${group.root.fullId}.xml"
             tar.add(fileName, objXml.toByteArray(Charsets.UTF_8))
+            writtenPrimCount += 1 + group.children.size
         }
 
         for (asset in nonEmptyAssets) {
@@ -333,6 +453,7 @@ object LocalGridOarCodec {
             val assetPath = "assets/${asset.assetId}_$suffix"
             tar.add(assetPath, asset.data)
         }
+        return writtenPrimCount
     }
 
     fun importOar(
@@ -604,11 +725,54 @@ object LocalGridOarCodec {
         encodeExtraParams(prim)?.let { extra ->
             append("<ExtraParams>${Base64.Default.encode(extra)}</ExtraParams>")
         }
+        if (prim.mediaEntries.isNotEmpty()) {
+            val llsdPayload = prim.mediaEntries.map { it?.let(ObjectMedia::serializeEntry) }
+            val llsdXml = stripXmlProlog(Llsd.toXml(llsdPayload))
+            append("<Media>${escapeXml(llsdXml)}</Media>")
+        }
         append("</Shape>")
 
         append("<Scale><X>${prim.sx}</X><Y>${prim.sy}</Y><Z>${prim.sz}</Z></Scale>")
         append("<ParentID>${prim.parentId}</ParentID>")
         append("<Flags>${formatObjectFlags(prim.updateFlags)}</Flags>")
+        prim.textureAnim?.let { anim ->
+            append("<TextureAnimation>${Base64.Default.encode(encodeTextureAnim(anim))}</TextureAnimation>")
+        }
+        prim.particles?.let { particles ->
+            append("<ParticleSystem>${Base64.Default.encode(particles.encode())}</ParticleSystem>")
+        }
+        prim.physicsData?.clamped()?.let { phys ->
+            append("<PhysicsShapeType>${phys.physicsShapeType}</PhysicsShapeType>")
+            append("<Density>${phys.density}</Density>")
+            append("<Friction>${phys.friction}</Friction>")
+            append("<Restitution>${phys.restitution}</Restitution>")
+            append("<GravityModifier>${phys.gravityMultiplier}</GravityModifier>")
+        }
+        prim.inspectInfo?.let { info ->
+            info.creatorId?.let { append("<CreatorID><Guid>$it</Guid></CreatorID>") }
+            info.ownerId?.let { append("<OwnerID><Guid>$it</Guid></OwnerID>") }
+            info.groupId?.let { append("<GroupID><Guid>$it</Guid></GroupID>") }
+            info.lastOwnerId?.let { append("<LastOwnerID><Guid>$it</Guid></LastOwnerID>") }
+            append("<Description>${escapeXml(info.description)}</Description>")
+            append("<TouchName>${escapeXml(info.touchName)}</TouchName>")
+            append("<SitName>${escapeXml(info.sitName)}</SitName>")
+            append("<CreationDate>${info.creationDate}</CreationDate>")
+            append("<ObjectSaleType>${info.saleType}</ObjectSaleType>")
+            append("<SalePrice>${info.salePrice}</SalePrice>")
+            append("<BaseMask>${info.baseMask}</BaseMask>")
+            append("<OwnerMask>${info.ownerMask}</OwnerMask>")
+            append("<GroupMask>${info.groupMask}</GroupMask>")
+            append("<EveryoneMask>${info.everyoneMask}</EveryoneMask>")
+            append("<NextOwnerMask>${info.nextOwnerMask}</NextOwnerMask>")
+        }
+        if (prim.taskInventory.isNotEmpty()) {
+            append("<TaskInventory>")
+            for (item in prim.taskInventory) {
+                append(serializeTaskInventoryItem(item))
+            }
+            append("</TaskInventory>")
+        }
+        serializeDynAttrs(prim)?.let { append(it) }
         append("</SceneObjectPart>")
     }
 
@@ -754,6 +918,14 @@ object LocalGridOarCodec {
         val particles = decodeBase64Child(partEl, "ParticleSystem")?.takeIf { it.isNotEmpty() }?.let { bytes ->
             runCatching { ParticleParams.parse(bytes, 0, bytes.size) }.getOrNull()
         }
+        val textureAnim = decodeBase64Child(partEl, "TextureAnimation")?.takeIf { it.isNotEmpty() }?.let { bytes ->
+            runCatching { TextureAnimParams.parse(bytes) }.getOrNull()
+        }
+        val physicsData = parsePhysicsData(partEl)
+        val inspectInfo = parseInspectInfo(partEl, fullId, name)
+        val taskInventory = parseTaskInventory(partEl, fullId)
+        val mediaEntries = parseMediaEntries(shapeEl, partEl)
+        val (faceMaterialOverrides, faceLegacyMaterials) = parseDynAttrs(partEl)
 
         return LocalScenePrim(
             localId = localId,
@@ -774,8 +946,10 @@ object LocalGridOarCodec {
             light = extra.light,
             lightImage = extra.lightImage,
             flexible = extra.flexible,
+            physicsData = physicsData,
             sculpt = sculpt,
             reflectionProbe = extra.reflectionProbe,
+            textureAnim = textureAnim,
             particles = particles,
             isAnimesh = extra.isAnimesh,
             pcode = pcode,
@@ -784,6 +958,11 @@ object LocalGridOarCodec {
             updateFlags = updateFlags,
             text = text,
             textColor = textColor,
+            mediaEntries = mediaEntries,
+            inspectInfo = inspectInfo,
+            taskInventory = taskInventory,
+            faceMaterialOverrides = faceMaterialOverrides,
+            faceLegacyMaterials = faceLegacyMaterials,
         )
     }
 
@@ -1020,7 +1199,335 @@ object LocalGridOarCodec {
 
     private fun childInt(parent: Element?, tag: String): Int? = childText(parent, tag)?.trim()?.toIntOrNull()
 
+    private fun childLong(parent: Element?, tag: String): Long? = childText(parent, tag)?.trim()?.toLongOrNull()
+
     private fun childFloat(parent: Element?, tag: String): Float? = childText(parent, tag)?.trim()?.toFloatOrNull()
+
+    private fun childBool(parent: Element?, tag: String): Boolean? = when (childText(parent, tag)?.trim()?.lowercase(Locale.ROOT)) {
+        "true", "1" -> true
+        "false", "0" -> false
+        else -> null
+    }
+
+    private fun serializeTaskInventoryItem(item: TaskInventoryItem): String = buildString {
+        append("<TaskInventoryItem>")
+        append("<AssetID><Guid>${item.assetId ?: ZERO_UUID}</Guid></AssetID>")
+        append("<BasePermissions>${item.baseMask}</BasePermissions>")
+        append("<CreationDate>${item.creationDate}</CreationDate>")
+        append("<CreatorID><Guid>${item.creatorId ?: ZERO_UUID}</Guid></CreatorID>")
+        append("<Description>${escapeXml(item.description)}</Description>")
+        append("<EveryonePermissions>${item.everyoneMask}</EveryonePermissions>")
+        append("<Flags>${item.flags}</Flags>")
+        append("<GroupID><Guid>${item.groupId ?: ZERO_UUID}</Guid></GroupID>")
+        append("<GroupPermissions>${item.groupMask}</GroupPermissions>")
+        append("<InvType>${item.invType}</InvType>")
+        append("<ItemID><Guid>${item.itemId}</Guid></ItemID>")
+        append("<OldItemID><Guid>${item.itemId}</Guid></OldItemID>")
+        append("<LastOwnerID><Guid>${item.lastOwnerId ?: ZERO_UUID}</Guid></LastOwnerID>")
+        append("<Name>${escapeXml(item.name)}</Name>")
+        append("<NextPermissions>${item.nextOwnerMask}</NextPermissions>")
+        append("<OwnerID><Guid>${item.ownerId ?: ZERO_UUID}</Guid></OwnerID>")
+        append("<CurrentPermissions>${item.ownerMask}</CurrentPermissions>")
+        append("<ParentID><Guid>${item.parentId}</Guid></ParentID>")
+        append("<ParentPartID><Guid>${item.parentId}</Guid></ParentPartID>")
+        append("<PermsGranter><Guid>$ZERO_UUID</Guid></PermsGranter>")
+        append("<PermsMask>0</PermsMask>")
+        append("<Type>${item.assetType}</Type>")
+        append("<OwnerChanged>false</OwnerChanged>")
+        append("<SalePrice>${item.salePrice}</SalePrice>")
+        append("<SaleType>${item.saleType}</SaleType>")
+        append("<GroupOwned>${item.groupOwned}</GroupOwned>")
+        append("</TaskInventoryItem>")
+    }
+
+    private fun parsePhysicsData(partEl: Element): ObjectPhysicsData? {
+        val shapeEl = XmlSupport.firstChildByTag(partEl, "PhysicsShapeType")
+        val densityEl = XmlSupport.firstChildByTag(partEl, "Density")
+        val frictionEl = XmlSupport.firstChildByTag(partEl, "Friction")
+        val restitutionEl = XmlSupport.firstChildByTag(partEl, "Restitution")
+        val gravityEl = XmlSupport.firstChildByTag(partEl, "GravityModifier")
+            ?: XmlSupport.firstChildByTag(partEl, "GravityMultiplier")
+        if (shapeEl == null && densityEl == null && frictionEl == null && restitutionEl == null && gravityEl == null) {
+            return null
+        }
+        val shapeType = shapeEl?.textContent?.trim()?.toIntOrNull() ?: ObjectPhysicsData.PHYSICS_SHAPE_PRIM
+        val density = densityEl?.textContent?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() }
+            ?: ObjectPhysicsData.DEFAULT_DENSITY
+        val friction = frictionEl?.textContent?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() }
+            ?: ObjectPhysicsData.DEFAULT_FRICTION
+        val restitution = restitutionEl?.textContent?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() }
+            ?: ObjectPhysicsData.DEFAULT_RESTITUTION
+        val gravity = gravityEl?.textContent?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() }
+            ?: ObjectPhysicsData.DEFAULT_GRAVITY_MULTIPLIER
+        return ObjectPhysicsData(
+            physicsShapeType = shapeType,
+            density = density,
+            friction = friction,
+            restitution = restitution,
+            gravityMultiplier = gravity,
+        ).clamped()
+    }
+
+    private fun parseInspectInfo(partEl: Element, fullId: UUID, name: String): ObjectInspectInfo? {
+        val hasAny = INSPECT_TAGS.any { XmlSupport.firstChildByTag(partEl, it) != null }
+        if (!hasAny) return null
+        return ObjectInspectInfo(
+            objectId = fullId,
+            creatorId = parseGuidChild(partEl, "CreatorID")?.takeUnless { it == ZERO_UUID },
+            ownerId = parseGuidChild(partEl, "OwnerID")?.takeUnless { it == ZERO_UUID },
+            groupId = parseGuidChild(partEl, "GroupID")?.takeUnless { it == ZERO_UUID },
+            lastOwnerId = parseGuidChild(partEl, "LastOwnerID")?.takeUnless { it == ZERO_UUID },
+            baseMask = childLong(partEl, "BaseMask") ?: 0L,
+            ownerMask = childLong(partEl, "OwnerMask") ?: 0L,
+            groupMask = childLong(partEl, "GroupMask") ?: 0L,
+            everyoneMask = childLong(partEl, "EveryoneMask") ?: 0L,
+            nextOwnerMask = childLong(partEl, "NextOwnerMask") ?: 0L,
+            saleType = childInt(partEl, "ObjectSaleType") ?: 0,
+            salePrice = childInt(partEl, "SalePrice") ?: 0,
+            name = name,
+            description = childText(partEl, "Description").orEmpty(),
+            touchName = childText(partEl, "TouchName").orEmpty(),
+            sitName = childText(partEl, "SitName").orEmpty(),
+            creationDate = childLong(partEl, "CreationDate") ?: 0L,
+        )
+    }
+
+    private fun parseTaskInventory(partEl: Element, partFullId: UUID): List<TaskInventoryItem> {
+        val invEl = XmlSupport.firstChildByTag(partEl, "TaskInventory") ?: return emptyList()
+        val itemElements = XmlSupport.childElementsByTag(invEl, "TaskInventoryItem")
+        if (itemElements.isEmpty()) return emptyList()
+        val items = ArrayList<TaskInventoryItem>(itemElements.size)
+        for (el in itemElements) {
+            val itemId = parseGuidChild(el, "ItemID") ?: ZERO_UUID
+            val parentId = parseGuidChild(el, "ParentID")
+                ?: parseGuidChild(el, "ParentPartID")
+                ?: partFullId
+            val assetId = parseGuidChild(el, "AssetID")?.takeUnless { it == ZERO_UUID }
+            items.add(
+                TaskInventoryItem(
+                    itemId = itemId,
+                    parentId = parentId,
+                    assetId = assetId,
+                    name = childText(el, "Name").orEmpty(),
+                    description = childText(el, "Description").orEmpty(),
+                    assetType = childInt(el, "Type") ?: 0,
+                    invType = childInt(el, "InvType") ?: 0,
+                    flags = childLong(el, "Flags") ?: 0L,
+                    ownerMask = childLong(el, "CurrentPermissions") ?: childLong(el, "OwnerMask") ?: 0L,
+                    nextOwnerMask = childLong(el, "NextPermissions") ?: childLong(el, "NextOwnerMask") ?: 0L,
+                    ownerId = parseGuidChild(el, "OwnerID")?.takeUnless { it == ZERO_UUID },
+                    baseMask = childLong(el, "BasePermissions") ?: childLong(el, "BaseMask") ?: 0L,
+                    groupMask = childLong(el, "GroupPermissions") ?: childLong(el, "GroupMask") ?: 0L,
+                    everyoneMask = childLong(el, "EveryonePermissions") ?: childLong(el, "EveryoneMask") ?: 0L,
+                    groupId = parseGuidChild(el, "GroupID")?.takeUnless { it == ZERO_UUID },
+                    creatorId = parseGuidChild(el, "CreatorID")?.takeUnless { it == ZERO_UUID },
+                    lastOwnerId = parseGuidChild(el, "LastOwnerID")?.takeUnless { it == ZERO_UUID },
+                    saleType = childInt(el, "SaleType") ?: 0,
+                    salePrice = childInt(el, "SalePrice") ?: 0,
+                    creationDate = childInt(el, "CreationDate") ?: 0,
+                    groupOwned = childBool(el, "GroupOwned") ?: false,
+                ),
+            )
+        }
+        return items
+    }
+
+    private fun parseMediaEntries(shapeEl: Element?, partEl: Element): List<MediaEntry?> {
+        val mediaEl = XmlSupport.firstChildByTag(shapeEl, "Media")
+            ?: XmlSupport.firstChildByTag(partEl, "Media")
+            ?: return emptyList()
+        val inlineLlsd = XmlSupport.firstChildByTag(mediaEl, "llsd")
+        val parsed = if (inlineLlsd != null) {
+            parseLlsdDomElement(inlineLlsd)
+        } else {
+            val raw = mediaEl.textContent?.trim().orEmpty()
+            if (raw.isEmpty()) return emptyList()
+            runCatching { Llsd.parseXml(raw) }.getOrNull()
+        }
+        val list = parsed.asLlsdList() ?: return emptyList()
+        return list.map { item -> item.asLlsdMap()?.let(ObjectMedia::parseEntry) }
+    }
+
+    private fun serializeDynAttrs(prim: LocalScenePrim): String? {
+        if (prim.faceMaterialOverrides.isEmpty() && prim.faceLegacyMaterials.isEmpty()) return null
+        val storeMap = LinkedHashMap<String, Any?>()
+        if (prim.faceMaterialOverrides.isNotEmpty()) {
+            val overridesMap = LinkedHashMap<String, Any?>(prim.faceMaterialOverrides.size)
+            for ((faceIdx, override) in prim.faceMaterialOverrides.entries.sortedBy { it.key }) {
+                overridesMap[faceIdx.toString()] = encodeMaterialOverrideMap(override)
+            }
+            storeMap[DYN_ATTRS_KEY_MATERIAL_OVERRIDES] = overridesMap
+        }
+        if (prim.faceLegacyMaterials.isNotEmpty()) {
+            val legacyMap = LinkedHashMap<String, Any?>(prim.faceLegacyMaterials.size)
+            for ((faceIdx, legacy) in prim.faceLegacyMaterials.entries.sortedBy { it.key }) {
+                legacyMap[faceIdx.toString()] = LegacyMaterialCodec.encodeMaterialMap(legacy)
+            }
+            storeMap[DYN_ATTRS_KEY_LEGACY_MATERIALS] = legacyMap
+        }
+        val llsdBody = stripXmlProlog(Llsd.toXml(storeMap))
+        return "<DynAttrs><RStore><Name>$DYN_ATTRS_NAMESPACE</Name><Store>$llsdBody</Store></RStore></DynAttrs>"
+    }
+
+    private fun encodeMaterialOverrideMap(override: MaterialOverride): Map<String, Any?> {
+        val map = LinkedHashMap<String, Any?>()
+        override.baseColor?.takeIf { it.size >= 4 }?.let { bc ->
+            map["bc"] = List(4) { i -> bc[i].toDouble() }
+        }
+        override.emissive?.takeIf { it.size >= 3 }?.let { ec ->
+            map["ec"] = List(3) { i -> ec[i].toDouble() }
+        }
+        override.metallicFactor?.let { map["mf"] = it.toDouble() }
+        override.roughnessFactor?.let { map["rf"] = it.toDouble() }
+        override.alphaMode?.let { mode ->
+            map["am"] = when (mode) {
+                AlphaMode.OPAQUE -> 0
+                AlphaMode.BLEND -> 1
+                AlphaMode.MASK -> 2
+            }
+        }
+        override.alphaCutoff?.let { map["ac"] = it.toDouble() }
+        override.doubleSided?.let { map["ds"] = it }
+        if (override.textures.isNotEmpty()) {
+            map["tex"] = override.textures
+        }
+        if (override.transforms.isNotEmpty()) {
+            map["ti"] = WIRE_OVERRIDE_TEXTURE_SLOTS.map { slot ->
+                val xform = override.transforms[slot]
+                if (xform == null || xform.isEmpty) {
+                    null
+                } else {
+                    LinkedHashMap<String, Any?>().apply {
+                        if (xform.offsetU != null || xform.offsetV != null) {
+                            put("o", listOf(xform.offsetU?.toDouble(), xform.offsetV?.toDouble()))
+                        }
+                        if (xform.scaleU != null || xform.scaleV != null) {
+                            put("s", listOf(xform.scaleU?.toDouble(), xform.scaleV?.toDouble()))
+                        }
+                        xform.rotation?.let { put("r", it.toDouble()) }
+                    }
+                }
+            }
+        }
+        override.ior?.let { map["ior"] = it.toDouble() }
+        override.specularFactor?.let { map["sf"] = it.toDouble() }
+        override.specularColorFactor?.takeIf { it.size >= 3 }?.let { sc ->
+            map["sc"] = List(3) { i -> sc[i].toDouble() }
+        }
+        return map
+    }
+
+    private fun parseDynAttrs(partEl: Element): Pair<Map<Int, MaterialOverride>, Map<Int, LegacyMaterial>> {
+        val dynAttrsEl = XmlSupport.firstChildByTag(partEl, "DynAttrs") ?: return emptyMap<Int, MaterialOverride>() to emptyMap()
+        var linkpointStoreEl: Element? = null
+        for (rStore in XmlSupport.childElementsByTag(dynAttrsEl, "RStore")) {
+            val storeName = childText(rStore, "Name")?.trim()
+            if (storeName == DYN_ATTRS_NAMESPACE) {
+                linkpointStoreEl = XmlSupport.firstChildByTag(rStore, "Store")
+                break
+            }
+        }
+        val storeEl = linkpointStoreEl ?: return emptyMap<Int, MaterialOverride>() to emptyMap()
+        val inlineLlsd = XmlSupport.firstChildByTag(storeEl, "llsd")
+        val parsed = if (inlineLlsd != null) {
+            parseLlsdDomElement(inlineLlsd)
+        } else {
+            val raw = storeEl.textContent?.trim().orEmpty()
+            if (raw.isEmpty()) null else runCatching { Llsd.parseXml(raw) }.getOrNull()
+        }
+        val storeMap = parsed.asLlsdMap() ?: return emptyMap<Int, MaterialOverride>() to emptyMap()
+
+        val overrides = LinkedHashMap<Int, MaterialOverride>()
+        storeMap[DYN_ATTRS_KEY_MATERIAL_OVERRIDES].asLlsdMap()?.let { rawOverrides ->
+            for ((k, v) in rawOverrides) {
+                val faceIdx = k.toIntOrNull()?.takeIf { it >= 0 } ?: continue
+                val entryMap = v.asLlsdMap() ?: continue
+                overrides[faceIdx] = MaterialOverride.parse(entryMap)
+            }
+        }
+
+        val legacyMaterials = LinkedHashMap<Int, LegacyMaterial>()
+        storeMap[DYN_ATTRS_KEY_LEGACY_MATERIALS].asLlsdMap()?.let { rawLegacy ->
+            for ((k, v) in rawLegacy) {
+                val faceIdx = k.toIntOrNull()?.takeIf { it >= 0 } ?: continue
+                val entryMap = v.asLlsdMap() ?: continue
+                legacyMaterials[faceIdx] = LegacyMaterialCodec.decodeMaterialMap(entryMap)
+            }
+        }
+        return overrides to legacyMaterials
+    }
+
+    private fun parseLlsdDomElement(el: Element): Any? = when (el.tagName) {
+        "llsd" -> XmlSupport.childElements(el).firstOrNull()?.let(::parseLlsdDomElement)
+
+        "undef" -> null
+
+        "boolean" -> {
+            val t = el.textContent?.trim()?.lowercase(Locale.ROOT)
+            t == "1" || t == "true"
+        }
+
+        "integer" -> el.textContent?.trim()?.toIntOrNull() ?: 0
+
+        "real" -> el.textContent?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
+
+        "string" -> el.textContent.orEmpty()
+
+        "uuid" -> el.textContent?.trim()?.let(OpenSimTarArchive::parseUuidOrNull) ?: ZERO_UUID
+
+        "binary" -> {
+            val cleaned = el.textContent.orEmpty().filterNot { it.isWhitespace() }
+            if (cleaned.isEmpty()) ByteArray(0) else runCatching { Base64.Default.decode(cleaned) }.getOrDefault(ByteArray(0))
+        }
+
+        "array" -> XmlSupport.childElements(el).map(::parseLlsdDomElement)
+
+        "map" -> {
+            val children = XmlSupport.childElements(el)
+            val map = LinkedHashMap<String, Any?>()
+            var i = 0
+            while (i + 1 < children.size) {
+                val keyEl = children[i]
+                if (keyEl.tagName == "key") {
+                    map[keyEl.textContent.orEmpty()] = parseLlsdDomElement(children[i + 1])
+                    i += 2
+                } else {
+                    i += 1
+                }
+            }
+            map
+        }
+
+        else -> null
+    }
+
+    private fun stripXmlProlog(xml: String): String {
+        val trimmed = xml.trimStart()
+        return if (trimmed.startsWith("<?xml")) {
+            val end = trimmed.indexOf("?>")
+            if (end >= 0) trimmed.substring(end + 2).trimStart() else trimmed
+        } else {
+            trimmed
+        }
+    }
+
+    private val INSPECT_TAGS = listOf(
+        "CreatorID",
+        "OwnerID",
+        "GroupID",
+        "LastOwnerID",
+        "Description",
+        "TouchName",
+        "SitName",
+        "CreationDate",
+        "ObjectSaleType",
+        "SalePrice",
+        "BaseMask",
+        "OwnerMask",
+        "GroupMask",
+        "EveryoneMask",
+        "NextOwnerMask",
+    )
 
     private fun parseGuidChild(parent: Element?, tag: String): UUID? {
         val wrapper = XmlSupport.firstChildByTag(parent, tag) ?: return null

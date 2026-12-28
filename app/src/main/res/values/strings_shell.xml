@@ -1512,6 +1512,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_starting">Starting</string>
     <string name="shell_dest_local_grid_stopped">Stopped</string>
     <string name="shell_dest_oar_export_failed">OAR export failed: %1$s</string>
+    <plurals name="shell_dest_oar_export_warning_cycles">
+        <item quantity="one">Broke %1$d parent cycle.</item>
+        <item quantity="other">Broke %1$d parent cycles.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_export_warning_flattened">
+        <item quantity="one">Flattened %1$d nested child prim.</item>
+        <item quantity="other">Flattened %1$d nested child prims.</item>
+    </plurals>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Exported %1$d prim (%2$s).</item>
         <item quantity="other">Exported %1$d prims (%2$s).</item>

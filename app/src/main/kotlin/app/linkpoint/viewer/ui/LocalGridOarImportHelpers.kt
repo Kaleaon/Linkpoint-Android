@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.text.format.Formatter
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.sim.LocalGridServer
+import app.linkpoint.core.sim.OarExportResult
 import app.linkpoint.core.sim.OarImportResult
 import app.linkpoint.core.sim.OarLimitType
 import app.linkpoint.core.sim.OarReadLimits
@@ -38,6 +40,37 @@ internal fun formatOarImportNotice(context: Context, result: OarImportResult): S
             regionLabel,
         )
     }
+}
+
+internal fun formatOarExportNotice(context: Context, result: OarExportResult): String {
+    val base = context.resources.getQuantityString(
+        R.plurals.shell_dest_oar_exported,
+        result.primCount,
+        result.primCount,
+        AssetCacheManager.formatBytes(result.bytesWritten),
+    )
+    if (!result.hasNormalizationWarnings) return base
+    val parts = ArrayList<String>(3)
+    parts.add(base)
+    if (result.flattenedPrimCount > 0) {
+        parts.add(
+            context.resources.getQuantityString(
+                R.plurals.shell_dest_oar_export_warning_flattened,
+                result.flattenedPrimCount,
+                result.flattenedPrimCount,
+            ),
+        )
+    }
+    if (result.brokenCycleCount > 0) {
+        parts.add(
+            context.resources.getQuantityString(
+                R.plurals.shell_dest_oar_export_warning_cycles,
+                result.brokenCycleCount,
+                result.brokenCycleCount,
+            ),
+        )
+    }
+    return parts.joinToString(" ")
 }
 
 internal fun formatOarImportError(context: Context, error: Throwable): String {

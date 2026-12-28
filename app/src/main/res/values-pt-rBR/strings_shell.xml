@@ -1564,6 +1564,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_starting">Iniciando</string>
     <string name="shell_dest_local_grid_stopped">Parado</string>
     <string name="shell_dest_oar_export_failed">Falha ao exportar OAR: %1$s</string>
+    <plurals name="shell_dest_oar_export_warning_cycles">
+        <item quantity="one">%1$d ciclo de pais foi desfeito.</item>
+        <item quantity="many">%1$d ciclos de pais foram desfeitos.</item>
+        <item quantity="other">%1$d ciclos de pais foram desfeitos.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_export_warning_flattened">
+        <item quantity="one">%1$d prim filho aninhado foi nivelado.</item>
+        <item quantity="many">%1$d prims filhos aninhados foram nivelados.</item>
+        <item quantity="other">%1$d prims filhos aninhados foram nivelados.</item>
+    </plurals>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">%1$d prim exportado (%2$s).</item>
         <item quantity="many">%1$d prims exportados (%2$s).</item>

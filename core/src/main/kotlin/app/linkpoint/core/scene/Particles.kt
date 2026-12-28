@@ -3,6 +3,7 @@ package app.linkpoint.core.scene
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -50,6 +51,127 @@ data class ParticleParams(
 
     /** Packed `(blendFuncSource, blendFuncDest)` key for zero-allocation batching. */
     val blendMode: Int get() = packBlendMode(blendFuncSource, blendFuncDest)
+
+    /**
+     * Encode this particle system into the Second Life / OpenSim binary PSBlock wire format
+     * matching [parse]. Emits the 86-byte legacy layout when neither glow nor blend extensions
+     * are needed, or the 94..98-byte extended layout with `SYS_SIZE` / data-block headers when
+     * glow or custom blend modes are active.
+     */
+    fun encode(): ByteArray {
+        val includeGlow = (dataFlags and FLAG_GLOW_EXT) != 0L || startGlow != 0f || endGlow != 0f
+        val safeBlendSrc = sanitizeBlendFunc(blendFuncSource, BF_SOURCE_ALPHA)
+        val safeBlendDst = sanitizeBlendFunc(blendFuncDest, BF_ONE_MINUS_SOURCE_ALPHA)
+        val includeBlend = (dataFlags and FLAG_BLEND_EXT) != 0L ||
+            safeBlendSrc != BF_SOURCE_ALPHA ||
+            safeBlendDst != BF_ONE_MINUS_SOURCE_ALPHA
+        val extended = includeGlow || includeBlend
+        val effectiveDataFlags = if (extended) {
+            (dataFlags and (FLAG_GLOW_EXT or FLAG_BLEND_EXT).inv()) or
+                (if (includeGlow) FLAG_GLOW_EXT else 0L) or
+                (if (includeBlend) FLAG_BLEND_EXT else 0L)
+        } else {
+            dataFlags and (FLAG_GLOW_EXT or FLAG_BLEND_EXT).inv()
+        }
+        val dataBlockSize = (LEGACY_SIZE - SYS_SIZE) +
+            (if (includeGlow) 2 else 0) +
+            (if (includeBlend) 2 else 0)
+        val totalSize = if (extended) 4 + SYS_SIZE + 4 + dataBlockSize else LEGACY_SIZE
+        val out = ByteArray(totalSize)
+        var pos = 0
+
+        fun putU8(v: Int) {
+            out[pos++] = (v and 0xFF).toByte()
+        }
+
+        fun putU16(v: Int) {
+            out[pos++] = (v and 0xFF).toByte()
+            out[pos++] = ((v ushr 8) and 0xFF).toByte()
+        }
+
+        fun putU32(v: Long) {
+            out[pos++] = (v and 0xFFL).toByte()
+            out[pos++] = ((v ushr 8) and 0xFFL).toByte()
+            out[pos++] = ((v ushr 16) and 0xFFL).toByte()
+            out[pos++] = ((v ushr 24) and 0xFFL).toByte()
+        }
+
+        fun putUuid(id: UUID) {
+            val msb = id.mostSignificantBits
+            val lsb = id.leastSignificantBits
+            for (s in 56 downTo 0 step 8) putU8(((msb ushr s) and 0xFFL).toInt())
+            for (s in 56 downTo 0 step 8) putU8(((lsb ushr s) and 0xFFL).toInt())
+        }
+
+        fun putFixed(value: Float, signed: Boolean, intBits: Int, fracBits: Int) {
+            val safe = if (value.isFinite()) value else 0f
+            val totalBits = intBits + fracBits + if (signed) 1 else 0
+            val maxRaw = (1 shl totalBits) - 1
+            val shifted = if (signed) safe + (1 shl intBits).toFloat() else safe
+            val raw = (shifted * (1 shl fracBits).toFloat()).roundToInt().coerceIn(0, maxRaw)
+            if (totalBits <= 8) {
+                putU8(raw)
+            } else if (totalBits <= 16) {
+                putU16(raw)
+            } else {
+                putU32(raw.toLong())
+            }
+        }
+
+        fun putColor4(rgba: FloatArray) {
+            for (i in 0 until 4) {
+                val c = if (i < rgba.size && rgba[i].isFinite()) rgba[i].coerceIn(0f, 1f) else 1f
+                putU8((c * 255f).roundToInt().coerceIn(0, 255))
+            }
+        }
+
+        if (extended) {
+            putU32(SYS_SIZE.toLong())
+        }
+        putU32(0L) // CRC (ignored by viewers and simulators)
+        putU32(partFlags)
+        putU8(pattern)
+        putFixed(maxAge, signed = false, intBits = 8, fracBits = 8)
+        putFixed(startAge, signed = false, intBits = 8, fracBits = 8)
+        putFixed(innerAngle, signed = false, intBits = 3, fracBits = 5)
+        putFixed(outerAngle, signed = false, intBits = 3, fracBits = 5)
+        putFixed(burstRate, signed = false, intBits = 8, fracBits = 8)
+        putFixed(burstRadius, signed = false, intBits = 8, fracBits = 8)
+        putFixed(burstSpeedMin, signed = false, intBits = 8, fracBits = 8)
+        putFixed(burstSpeedMax, signed = false, intBits = 8, fracBits = 8)
+        putU8(burstPartCount.coerceIn(0, 255))
+        putFixed(angularVelocity.x, signed = true, intBits = 8, fracBits = 7)
+        putFixed(angularVelocity.y, signed = true, intBits = 8, fracBits = 7)
+        putFixed(angularVelocity.z, signed = true, intBits = 8, fracBits = 7)
+        putFixed(partAcceleration.x, signed = true, intBits = 8, fracBits = 7)
+        putFixed(partAcceleration.y, signed = true, intBits = 8, fracBits = 7)
+        putFixed(partAcceleration.z, signed = true, intBits = 8, fracBits = 7)
+        putUuid(textureId)
+        putUuid(targetId)
+
+        if (extended) {
+            putU32(dataBlockSize.toLong())
+        }
+        putU32(effectiveDataFlags)
+        putFixed(partMaxAge, signed = false, intBits = 8, fracBits = 8)
+        putColor4(startColor)
+        putColor4(endColor)
+        putFixed(startScaleX, signed = false, intBits = 3, fracBits = 5)
+        putFixed(startScaleY, signed = false, intBits = 3, fracBits = 5)
+        putFixed(endScaleX, signed = false, intBits = 3, fracBits = 5)
+        putFixed(endScaleY, signed = false, intBits = 3, fracBits = 5)
+        if (includeGlow) {
+            val sg = if (startGlow.isFinite()) startGlow.coerceIn(0f, 1f) else 0f
+            val eg = if (endGlow.isFinite()) endGlow.coerceIn(0f, 1f) else 0f
+            putU8((sg * 255f).roundToInt().coerceIn(0, 255))
+            putU8((eg * 255f).roundToInt().coerceIn(0, 255))
+        }
+        if (includeBlend) {
+            putU8(safeBlendSrc)
+            putU8(safeBlendDst)
+        }
+        return out
+    }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

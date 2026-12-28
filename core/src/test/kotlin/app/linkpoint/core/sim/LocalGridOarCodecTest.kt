@@ -5,20 +5,33 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.util.XmlSupport
 import app.linkpoint.core.viewerAssetUrl
@@ -986,6 +999,574 @@ class LocalGridOarCodecTest {
         } finally {
             val _ = temp.deleteRecursively()
         }
+    }
+
+    @Test
+    fun exportAndImportRoundTripPreservesParticlesTextureAnimPhysicsInspectInventoryMediaAndDynAttrs() {
+        val partFullId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeee1001")
+        val particleTexId = UUID.fromString("11111111-2222-4333-8444-555555551001")
+        val particleTargetId = UUID.fromString("11111111-2222-4333-8444-555555551002")
+        val creatorId = UUID.fromString("22222222-3333-4444-8555-666666661001")
+        val ownerId = UUID.fromString("22222222-3333-4444-8555-666666661002")
+        val groupId = UUID.fromString("22222222-3333-4444-8555-666666661003")
+        val lastOwnerId = UUID.fromString("22222222-3333-4444-8555-666666661004")
+        val scriptItemId = UUID.fromString("33333333-4444-4555-8666-777777771001")
+        val scriptAssetId = UUID.fromString("33333333-4444-4555-8666-777777771002")
+        val noteItemId = UUID.fromString("33333333-4444-4555-8666-777777771003")
+        val noteAssetId = UUID.fromString("33333333-4444-4555-8666-777777771004")
+        val pbrBaseTexId = UUID.fromString("44444444-5555-4666-8777-888888881001")
+        val pbrNormTexId = UUID.fromString("44444444-5555-4666-8777-888888881002")
+        val legacyNormId = UUID.fromString("55555555-6666-4777-8888-999999991001")
+        val legacySpecId = UUID.fromString("55555555-6666-4777-8888-999999991002")
+
+        val particles = ParticleParams(
+            partFlags = 0x01L,
+            pattern = ParticleParams.PATTERN_ANGLE_CONE,
+            maxAge = 12.5f,
+            startAge = 1.25f,
+            innerAngle = 0.5f,
+            outerAngle = 1.5f,
+            burstRate = 0.25f,
+            burstRadius = 1.5f,
+            burstSpeedMin = 0.5f,
+            burstSpeedMax = 2.5f,
+            burstPartCount = 8,
+            angularVelocity = Vec3(0.5f, -0.25f, 1.0f),
+            partAcceleration = Vec3(0f, 0f, -0.5f),
+            textureId = particleTexId,
+            targetId = particleTargetId,
+            dataFlags = ParticleParams.FLAG_INTERP_COLOR or
+                ParticleParams.FLAG_INTERP_SCALE or
+                ParticleParams.FLAG_EMISSIVE or
+                ParticleParams.FLAG_GLOW_EXT or
+                ParticleParams.FLAG_BLEND_EXT,
+            partMaxAge = 4.5f,
+            startColor = floatArrayOf(1f, 0.5f, 0.25f, 1f),
+            endColor = floatArrayOf(0.2f, 0.4f, 0.8f, 0f),
+            startScaleX = 0.5f,
+            startScaleY = 0.75f,
+            endScaleX = 1.5f,
+            endScaleY = 2.0f,
+            startGlow = 0.4f,
+            endGlow = 0.8f,
+            blendFuncSource = ParticleParams.BF_ONE,
+            blendFuncDest = ParticleParams.BF_ONE_MINUS_SOURCE_COLOR,
+        )
+        val textureAnim = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+            face = 2,
+            sizeX = 4,
+            sizeY = 2,
+            start = 0.5f,
+            length = 8.0f,
+            rate = 1.75f,
+        )
+        val physicsData = ObjectPhysicsData(
+            physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL,
+            density = 1250f,
+            friction = 0.75f,
+            restitution = 0.35f,
+            gravityMultiplier = 1.5f,
+        )
+        val inspectInfo = ObjectInspectInfo(
+            objectId = partFullId,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            groupId = groupId,
+            lastOwnerId = lastOwnerId,
+            baseMask = 0x7FFFFFFFL,
+            ownerMask = 0x000E0000L,
+            groupMask = 0x00020000L,
+            everyoneMask = 0x00008000L,
+            nextOwnerMask = 0x00082000L,
+            saleType = 2,
+            salePrice = 250,
+            name = "Rich Studio Prim",
+            description = "Scripted <PBR> & Media Prim",
+            touchName = "Activate",
+            sitName = "Perch",
+            creationDate = 1_700_000_123L,
+        )
+        val taskInventory = listOf(
+            TaskInventoryItem(
+                itemId = scriptItemId,
+                parentId = partFullId,
+                assetId = scriptAssetId,
+                name = "Main Script",
+                description = "Handles touch & particles",
+                assetType = LocalGridOarCodec.ASSET_TYPE_LSL,
+                invType = 10,
+                flags = 0x10L,
+                ownerMask = 0x7FFFFFFFL,
+                nextOwnerMask = 0x00082000L,
+                ownerId = ownerId,
+                baseMask = 0x7FFFFFFFL,
+                groupMask = 0x00020000L,
+                everyoneMask = 0L,
+                groupId = groupId,
+                creatorId = creatorId,
+                lastOwnerId = lastOwnerId,
+                saleType = 0,
+                salePrice = 0,
+                creationDate = 1_700_000_200,
+                groupOwned = true,
+            ),
+            TaskInventoryItem(
+                itemId = noteItemId,
+                parentId = partFullId,
+                assetId = noteAssetId,
+                name = "Readme",
+                description = "Builder notes",
+                assetType = LocalGridOarCodec.ASSET_TYPE_NOTECARD,
+                invType = 7,
+                ownerMask = 0x00082000L,
+                nextOwnerMask = 0x00082000L,
+                ownerId = ownerId,
+                creatorId = creatorId,
+                creationDate = 1_700_000_250,
+            ),
+        )
+        val mediaEntries = listOf(
+            null,
+            MediaEntry(
+                homeUrl = "https://example.org/home?a=1&b=2",
+                currentUrl = "https://example.org/live",
+                autoLoop = true,
+                autoPlay = true,
+                autoScale = true,
+                autoZoom = false,
+                controls = 1,
+                widthPx = 1024,
+                heightPx = 512,
+                altImageEnable = true,
+                firstClickInteract = true,
+                whitelistEnable = true,
+                whitelist = listOf("https://example.org/*"),
+                permsInteract = 0x03,
+                permsControl = 0x01,
+            ),
+            null,
+        )
+        val faceOverrides = mapOf(
+            0 to MaterialOverride(
+                baseColor = floatArrayOf(0.9f, 0.4f, 0.2f, 0.85f),
+                emissive = floatArrayOf(0.1f, 0.2f, 0.3f),
+                metallicFactor = 0.75f,
+                roughnessFactor = 0.25f,
+                alphaMode = AlphaMode.MASK,
+                alphaCutoff = 0.45f,
+                doubleSided = true,
+                textures = listOf(pbrBaseTexId, pbrNormTexId, null, null, null),
+                transforms = mapOf(
+                    TextureSlot.BASE_COLOR to TextureTransformOverride(
+                        offsetU = 0.125f,
+                        offsetV = -0.25f,
+                        scaleU = 2.0f,
+                        scaleV = 3.0f,
+                        rotation = 0.5f,
+                    ),
+                ),
+                ior = 1.45f,
+                specularFactor = 0.6f,
+                specularColorFactor = floatArrayOf(0.8f, 0.7f, 0.6f),
+            ),
+        )
+        val faceLegacy = mapOf(
+            1 to LegacyMaterial(
+                diffuseAlphaMode = LegacyAlphaMode.MASK,
+                alphaMaskCutoff = 128,
+                normMap = legacyNormId,
+                normTransform = TextureTransform(0.1f, -0.2f, 2f, 3f, 0.25f),
+                specMap = legacySpecId,
+                specTransform = TextureTransform(-0.05f, 0.15f, 1.5f, 1.5f, 0.75f),
+                specColorR = 0.9f,
+                specColorG = 0.8f,
+                specColorB = 0.7f,
+                specColorA = 1.0f,
+                specExp = 96,
+                envIntensity = 42,
+            ),
+        )
+
+        val prim = LocalScenePrim(
+            localId = 42L,
+            name = "Rich Studio Prim",
+            x = 128f,
+            y = 132f,
+            z = 28f,
+            sx = 2f,
+            sy = 2f,
+            sz = 2f,
+            fullId = partFullId,
+            physicsData = physicsData,
+            textureAnim = textureAnim,
+            particles = particles,
+            mediaEntries = mediaEntries,
+            inspectInfo = inspectInfo,
+            taskInventory = taskInventory,
+            faceMaterialOverrides = faceOverrides,
+            faceLegacyMaterials = faceLegacy,
+        )
+
+        val out = ByteArrayOutputStream()
+        val exported = LocalGridOarCodec.exportOar("Rich Region", listOf(prim), out)
+        assertEquals(1, exported.primCount)
+        assertEquals(0, exported.flattenedPrimCount)
+        assertEquals(0, exported.brokenCycleCount)
+        assertTrue(!exported.hasNormalizationWarnings)
+
+        val oarBytes = out.toByteArray()
+        val entryNames = listTarEntryNames(oarBytes)
+        assertTrue(
+            "OAR must not contain unknown top-level tar entries; got $entryNames",
+            entryNames.all { name ->
+                name == "archive.xml" ||
+                    name.startsWith("settings/") ||
+                    name.startsWith("objects/") ||
+                    name.startsWith("assets/")
+            },
+        )
+        val objectEntryName = entryNames.single { it.startsWith("objects/") }
+        val objectXmlBytes = readTarEntryBytes(oarBytes, objectEntryName)!!
+        val objectDoc = XmlSupport.parseDocument(objectXmlBytes)
+        assertEquals("SceneObjectGroup", objectDoc.documentElement.tagName)
+        val objectXmlText = String(objectXmlBytes, Charsets.UTF_8)
+        assertTrue("Expected <DynAttrs> Linkpoint store", objectXmlText.contains("<DynAttrs><RStore><Name>Linkpoint</Name>"))
+
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes))
+        assertEquals(1, imported.prims.size)
+        val restored = imported.prims.single()
+
+        // Particles
+        val impParticles = restored.particles
+        assertNotNull("particles must round-trip", impParticles)
+        assertEquals(particles.partFlags, impParticles!!.partFlags)
+        assertEquals(particles.pattern, impParticles.pattern)
+        assertEquals(particles.maxAge, impParticles.maxAge, 0.01f)
+        assertEquals(particles.startAge, impParticles.startAge, 0.01f)
+        assertEquals(particles.innerAngle, impParticles.innerAngle, 0.04f)
+        assertEquals(particles.outerAngle, impParticles.outerAngle, 0.04f)
+        assertEquals(particles.burstRate, impParticles.burstRate, 0.01f)
+        assertEquals(particles.burstRadius, impParticles.burstRadius, 0.01f)
+        assertEquals(particles.burstSpeedMin, impParticles.burstSpeedMin, 0.01f)
+        assertEquals(particles.burstSpeedMax, impParticles.burstSpeedMax, 0.01f)
+        assertEquals(particles.burstPartCount, impParticles.burstPartCount)
+        assertEquals(particles.angularVelocity.x, impParticles.angularVelocity.x, 0.02f)
+        assertEquals(particles.angularVelocity.y, impParticles.angularVelocity.y, 0.02f)
+        assertEquals(particles.angularVelocity.z, impParticles.angularVelocity.z, 0.02f)
+        assertEquals(particles.partAcceleration.z, impParticles.partAcceleration.z, 0.02f)
+        assertEquals(particleTexId, impParticles.textureId)
+        assertEquals(particleTargetId, impParticles.targetId)
+        assertEquals(particles.dataFlags, impParticles.dataFlags)
+        assertEquals(particles.partMaxAge, impParticles.partMaxAge, 0.01f)
+        assertEquals(particles.startGlow, impParticles.startGlow, 0.01f)
+        assertEquals(particles.endGlow, impParticles.endGlow, 0.01f)
+        assertEquals(ParticleParams.BF_ONE, impParticles.blendFuncSource)
+        assertEquals(ParticleParams.BF_ONE_MINUS_SOURCE_COLOR, impParticles.blendFuncDest)
+
+        // Texture animation
+        assertEquals(textureAnim, restored.textureAnim)
+
+        // Physics
+        assertEquals(physicsData, restored.physicsData)
+
+        // Inspect info
+        assertEquals(inspectInfo, restored.inspectInfo)
+
+        // Task inventory
+        assertEquals(taskInventory, restored.taskInventory)
+
+        // Media entries
+        assertEquals(mediaEntries, restored.mediaEntries)
+
+        // DynAttrs: PBR overrides & legacy materials
+        val impOverride = restored.faceMaterialOverrides[0]
+        assertNotNull("faceMaterialOverrides[0] must round-trip", impOverride)
+        assertArrayEquals(faceOverrides[0]!!.baseColor, impOverride!!.baseColor, 0.001f)
+        assertArrayEquals(faceOverrides[0]!!.emissive, impOverride.emissive, 0.001f)
+        assertEquals(0.75f, impOverride.metallicFactor!!, 0.001f)
+        assertEquals(0.25f, impOverride.roughnessFactor!!, 0.001f)
+        assertEquals(AlphaMode.MASK, impOverride.alphaMode)
+        assertEquals(0.45f, impOverride.alphaCutoff!!, 0.001f)
+        assertEquals(true, impOverride.doubleSided)
+        assertEquals(faceOverrides[0]!!.textures, impOverride.textures)
+        assertEquals(faceOverrides[0]!!.transforms, impOverride.transforms)
+        assertEquals(1.45f, impOverride.ior!!, 0.001f)
+        assertEquals(0.6f, impOverride.specularFactor!!, 0.001f)
+        assertArrayEquals(faceOverrides[0]!!.specularColorFactor, impOverride.specularColorFactor, 0.001f)
+
+        val impLegacy = restored.faceLegacyMaterials[1]
+        assertNotNull("faceLegacyMaterials[1] must round-trip", impLegacy)
+        assertEquals(faceLegacy[1], impLegacy)
+    }
+
+    @Test
+    fun exportOarFlattensThreeLevelHierarchyAndBreaksParentCyclesDeterministically() {
+        val rot90Z = Quat(0f, 0f, sin((PI / 4.0).toFloat()), cos((PI / 4.0).toFloat())).normalized()
+        val rot180Z = Quat(0f, 0f, 1f, 0f)
+
+        // 3-level nested hierarchy: root -> child -> grandchild
+        val root = LocalScenePrim(
+            localId = 10L,
+            name = "Root",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 2f,
+            sy = 2f,
+            sz = 2f,
+            fullId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000010"),
+        )
+        val child = LocalScenePrim(
+            localId = 11L,
+            name = "Child",
+            x = 2f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            fullId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000011"),
+            parentId = 10L,
+            linkOrder = 2,
+            rotation = rot90Z,
+        )
+        val grandchild = LocalScenePrim(
+            localId = 12L,
+            name = "Grandchild",
+            x = 0f,
+            y = 3f,
+            z = 1f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            fullId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000012"),
+            parentId = 11L,
+            linkOrder = 3,
+            rotation = rot90Z,
+        )
+
+        val nestedOut = ByteArrayOutputStream()
+        val nestedExport = LocalGridOarCodec.exportOar("Nested Region", listOf(root, child, grandchild), nestedOut)
+        assertEquals(3, nestedExport.primCount)
+        assertEquals(1, nestedExport.flattenedPrimCount)
+        assertEquals(0, nestedExport.brokenCycleCount)
+        assertTrue(nestedExport.hasNormalizationWarnings)
+
+        val nestedImport = LocalGridOarCodec.importOar(ByteArrayInputStream(nestedOut.toByteArray()))
+        assertEquals(3, nestedImport.prims.size)
+        val byNameNested = nestedImport.prims.associateBy { it.name }
+        val impRoot = byNameNested.getValue("Root")
+        val impChild = byNameNested.getValue("Child")
+        val impGrandchild = byNameNested.getValue("Grandchild")
+        assertEquals(0L, impRoot.parentId)
+        assertEquals(impRoot.localId, impChild.parentId)
+        assertEquals(impRoot.localId, impGrandchild.parentId)
+        // rot90Z rotates (0, 3, 1) -> (-3, 0, 1); adding child offset (2, 0, 0) yields (-1, 0, 1)
+        assertEquals(-1f, impGrandchild.x, 0.001f)
+        assertEquals(0f, impGrandchild.y, 0.001f)
+        assertEquals(1f, impGrandchild.z, 0.001f)
+        assertQuatApproxEquals(rot180Z, impGrandchild.rotation)
+
+        // 2-node parent cycle: nodeB (20 -> 10) and nodeA (10 -> 20); lowest localId (10) promoted to root
+        val nodeB = LocalScenePrim(
+            localId = 20L,
+            name = "CycleHigh",
+            x = 1.5f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            fullId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000020"),
+            parentId = 10L,
+            linkOrder = 2,
+        )
+        val nodeA = LocalScenePrim(
+            localId = 10L,
+            name = "CycleLow",
+            x = 128f,
+            y = 128f,
+            z = 26f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            fullId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000010"),
+            parentId = 20L,
+        )
+
+        val cycleOut = ByteArrayOutputStream()
+        val cycleExport = LocalGridOarCodec.exportOar("Cycle Region", listOf(nodeB, nodeA), cycleOut)
+        assertEquals(2, cycleExport.primCount)
+        assertEquals(0, cycleExport.flattenedPrimCount)
+        assertEquals(1, cycleExport.brokenCycleCount)
+        assertTrue(cycleExport.hasNormalizationWarnings)
+
+        val cycleImport = LocalGridOarCodec.importOar(ByteArrayInputStream(cycleOut.toByteArray()))
+        assertEquals(2, cycleImport.prims.size)
+        val byNameCycle = cycleImport.prims.associateBy { it.name }
+        val impLow = byNameCycle.getValue("CycleLow")
+        val impHigh = byNameCycle.getValue("CycleHigh")
+        assertEquals(0L, impLow.parentId)
+        assertEquals(impLow.localId, impHigh.parentId)
+        assertEquals(1.5f, impHigh.x, 0.001f)
+    }
+
+    @Test
+    fun collectReferencedAssetTypesIncludesTextureEntryMaterialIdsAndTaskInventoryAssets() {
+        val defaultTexId = UUID.fromString("66666666-0000-4000-8000-000000000001")
+        val defaultMatId = UUID.fromString("66666666-0000-4000-8000-000000000002")
+        val face2MatId = UUID.fromString("66666666-0000-4000-8000-000000000003")
+        val scriptAssetId = UUID.fromString("66666666-0000-4000-8000-000000000004")
+        val soundAssetId = UUID.fromString("66666666-0000-4000-8000-000000000005")
+        val overrideTexId = UUID.fromString("66666666-0000-4000-8000-000000000006")
+        val legacyNormId = UUID.fromString("66666666-0000-4000-8000-000000000007")
+
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "Asset Host",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = defaultTexId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                    materialId = defaultMatId,
+                ),
+                faces = mapOf(
+                    2 to FaceAppearance(
+                        textureId = FaceAppearance.BLANK_ID,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                        materialId = face2MatId,
+                    ),
+                ),
+            ),
+            taskInventory = listOf(
+                TaskInventoryItem(
+                    itemId = UUID.randomUUID(),
+                    parentId = UUID.randomUUID(),
+                    assetId = scriptAssetId,
+                    name = "Script",
+                    description = "",
+                    assetType = LocalGridOarCodec.ASSET_TYPE_LSL,
+                    invType = 10,
+                ),
+                TaskInventoryItem(
+                    itemId = UUID.randomUUID(),
+                    parentId = UUID.randomUUID(),
+                    assetId = soundAssetId,
+                    name = "Chime",
+                    description = "",
+                    assetType = LocalGridOarCodec.ASSET_TYPE_SOUND,
+                    invType = 1,
+                ),
+            ),
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(textures = listOf(overrideTexId))),
+            faceLegacyMaterials = mapOf(0 to LegacyMaterial(normMap = legacyNormId)),
+        )
+
+        val refs = LocalGridOarCodec.collectReferencedAssetTypes(listOf(prim))
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[defaultTexId])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_MATERIAL, refs[defaultMatId])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_MATERIAL, refs[face2MatId])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_LSL, refs[scriptAssetId])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_SOUND, refs[soundAssetId])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[overrideTexId])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[legacyNormId])
+    }
+
+    @Test
+    fun importOarHandlesMalformedNewFieldsAndLegacyArchivesGracefully() {
+        val malformedXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <SceneObjectGroup>
+              <RootPart>
+                <SceneObjectPart>
+                  <Name>Resilient Prim</Name>
+                  <GroupPosition><X>128</X><Y>128</Y><Z>25</Z></GroupPosition>
+                  <Scale><X>1</X><Y>1</Y><Z>1</Z></Scale>
+                  <Shape>
+                    <Media>not valid llsd xml</Media>
+                  </Shape>
+                  <TextureAnimation>!!!not-base64!!!</TextureAnimation>
+                  <ParticleSystem>AQID</ParticleSystem>
+                  <PhysicsShapeType>NaN</PhysicsShapeType>
+                  <Density>not-a-float</Density>
+                  <Friction>Infinity</Friction>
+                  <Restitution>-5</Restitution>
+                  <GravityModifier>999</GravityModifier>
+                  <CreatorID><Guid>not-a-uuid</Guid></CreatorID>
+                  <SalePrice>bad-int</SalePrice>
+                  <TaskInventory>
+                    <TaskInventoryItem>
+                      <ItemID><Guid>broken-uuid</Guid></ItemID>
+                      <AssetID><Guid>also-broken</Guid></AssetID>
+                      <Name>Bad Item</Name>
+                      <Type>not-an-int</Type>
+                    </TaskInventoryItem>
+                  </TaskInventory>
+                  <DynAttrs>
+                    <RStore>
+                      <Name>Linkpoint</Name>
+                      <Store>broken-llsd</Store>
+                    </RStore>
+                  </DynAttrs>
+                </SceneObjectPart>
+              </RootPart>
+            </SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val oarBytes = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/malformed.xml", malformedXml)
+        }
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes))
+        assertEquals(1, imported.prims.size)
+        val prim = imported.prims.single()
+        assertEquals("Resilient Prim", prim.name)
+        assertNull(prim.textureAnim)
+        assertNull(prim.particles)
+        assertNotNull(prim.physicsData)
+        assertEquals(ObjectPhysicsData.PHYSICS_SHAPE_PRIM, prim.physicsData!!.physicsShapeType)
+        assertEquals(ObjectPhysicsData.DEFAULT_DENSITY, prim.physicsData.density, 0.001f)
+        assertEquals(ObjectPhysicsData.DEFAULT_FRICTION, prim.physicsData.friction, 0.001f)
+        assertEquals(ObjectPhysicsData.MIN_RESTITUTION, prim.physicsData.restitution, 0.001f)
+        assertEquals(ObjectPhysicsData.MAX_GRAVITY_MULTIPLIER, prim.physicsData.gravityMultiplier, 0.001f)
+        assertNotNull(prim.inspectInfo)
+        assertNull(prim.inspectInfo!!.creatorId)
+        assertEquals(0, prim.inspectInfo.salePrice)
+        assertEquals(1, prim.taskInventory.size)
+        assertNull(prim.taskInventory.single().assetId)
+        assertTrue(prim.mediaEntries.isEmpty())
+        assertTrue(prim.faceMaterialOverrides.isEmpty())
+        assertTrue(prim.faceLegacyMaterials.isEmpty())
+    }
+
+    private fun listTarEntryNames(oarBytes: ByteArray): List<String> {
+        val tarBytes = GZIPInputStream(ByteArrayInputStream(oarBytes)).use { it.readBytes() }
+        val names = ArrayList<String>()
+        var offset = 0
+        while (offset + 512 <= tarBytes.size) {
+            val header = tarBytes.copyOfRange(offset, offset + 512)
+            offset += 512
+            if (header.all { it.toInt() == 0 }) break
+            val end = header.indexOfFirst { it.toInt() == 0 }.let { if (it < 0 || it > 100) 100 else it }
+            val name = String(header, 0, end, Charsets.UTF_8)
+            val sizeOctal = String(header, 124, 11, Charsets.US_ASCII).trim()
+            val size = sizeOctal.toInt(8)
+            names.add(name)
+            offset += ((size + 511) / 512) * 512
+        }
+        return names
     }
 
     private fun oarPrimXml(name: String): ByteArray = "<SceneObjectGroup><RootPart><SceneObjectPart><Name>$name</Name></SceneObjectPart></RootPart></SceneObjectGroup>".toByteArray()

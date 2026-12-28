@@ -1564,6 +1564,16 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_starting">Avvio in corso</string>
     <string name="shell_dest_local_grid_stopped">Arrestato</string>
     <string name="shell_dest_oar_export_failed">Esportazione OAR non riuscita: %1$s</string>
+    <plurals name="shell_dest_oar_export_warning_cycles">
+        <item quantity="one">Interrotto %1$d ciclo padre.</item>
+        <item quantity="many">Interrotti %1$d cicli padre.</item>
+        <item quantity="other">Interrotti %1$d cicli padre.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_export_warning_flattened">
+        <item quantity="one">Appiattito %1$d prim figlio annidato.</item>
+        <item quantity="many">Appiattiti %1$d prim figli annidati.</item>
+        <item quantity="other">Appiattiti %1$d prim figli annidati.</item>
+    </plurals>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Esportato %1$d prim (%2$s).</item>
         <item quantity="many">Esportati %1$d prim (%2$s).</item>

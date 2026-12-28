@@ -1564,6 +1564,16 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dest_local_grid_starting">Démarrage</string>
     <string name="shell_dest_local_grid_stopped">Arrêté</string>
     <string name="shell_dest_oar_export_failed">Échec de l\'exportation OAR : %1$s</string>
+    <plurals name="shell_dest_oar_export_warning_cycles">
+        <item quantity="one">%1$d cycle parent rompu.</item>
+        <item quantity="many">%1$d cycles parents rompus.</item>
+        <item quantity="other">%1$d cycles parents rompus.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_export_warning_flattened">
+        <item quantity="one">%1$d prim enfant imbriqué aplati.</item>
+        <item quantity="many">%1$d prims enfants imbriqués aplatis.</item>
+        <item quantity="other">%1$d prims enfants imbriqués aplatis.</item>
+    </plurals>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">%1$d prim exporté (%2$s).</item>
         <item quantity="many">%1$d prims exportés (%2$s).</item>

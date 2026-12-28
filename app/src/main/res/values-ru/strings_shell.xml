@@ -1620,6 +1620,18 @@
     <string name="shell_dest_local_grid_starting">Запуск</string>
     <string name="shell_dest_local_grid_stopped">Остановлено</string>
     <string name="shell_dest_oar_export_failed">Ошибка экспорта OAR: %1$s</string>
+    <plurals name="shell_dest_oar_export_warning_cycles">
+        <item quantity="one">Разорван %1$d цикл родителей.</item>
+        <item quantity="few">Разорвано %1$d цикла родителей.</item>
+        <item quantity="many">Разорвано %1$d циклов родителей.</item>
+        <item quantity="other">Разорвано %1$d циклов родителей.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_export_warning_flattened">
+        <item quantity="one">Сглажен %1$d вложенный дочерний прим.</item>
+        <item quantity="few">Сглажено %1$d вложенных дочерних прима.</item>
+        <item quantity="many">Сглажено %1$d вложенных дочерних примов.</item>
+        <item quantity="other">Сглажено %1$d вложенных дочерних примов.</item>
+    </plurals>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Экспортирован %1$d прим (%2$s).</item>
         <item quantity="few">Экспортировано %1$d прима (%2$s).</item>

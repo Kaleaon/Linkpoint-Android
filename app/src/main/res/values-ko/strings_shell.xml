@@ -1452,6 +1452,12 @@
     <string name="shell_dest_local_grid_starting">시작 중</string>
     <string name="shell_dest_local_grid_stopped">중지됨</string>
     <string name="shell_dest_oar_export_failed">OAR 내보내기 실패: %1$s</string>
+    <plurals name="shell_dest_oar_export_warning_cycles">
+        <item quantity="other">상위 순환 참조 %1$d개를 해제했습니다.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_export_warning_flattened">
+        <item quantity="other">중첩된 하위 프림 %1$d개를 평탄화했습니다.</item>
+    </plurals>
     <plurals name="shell_dest_oar_exported">
         <item quantity="other">프림 %1$d개를 내보냈습니다(%2$s).</item>
     </plurals>

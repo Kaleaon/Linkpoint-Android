@@ -1508,6 +1508,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_starting">Startet</string>
     <string name="shell_dest_local_grid_stopped">Gestoppt</string>
     <string name="shell_dest_oar_export_failed">OAR-Export fehlgeschlagen: %1$s</string>
+    <plurals name="shell_dest_oar_export_warning_cycles">
+        <item quantity="one">%1$d Elternzyklus aufgebrochen.</item>
+        <item quantity="other">%1$d Elternzyklen aufgebrochen.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_export_warning_flattened">
+        <item quantity="one">%1$d verschachteltes Kind-Prim abgeflacht.</item>
+        <item quantity="other">%1$d verschachtelte Kind-Prims abgeflacht.</item>
+    </plurals>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">%1$d Prim exportiert (%2$s).</item>
         <item quantity="other">%1$d Prims exportiert (%2$s).</item>
