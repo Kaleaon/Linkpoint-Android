@@ -160,6 +160,10 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
     "rez" -> stringResource(R.string.social_rlva_desc_rez)
     "fartouch" -> stringResource(R.string.social_rlva_desc_fartouch)
     "showhud" -> stringResource(R.string.social_rlva_desc_showhud)
+    "showhovertext" -> stringResource(R.string.social_rlva_desc_showhovertext)
+    "showhovertextall" -> stringResource(R.string.social_rlva_desc_showhovertextall)
+    "showhovertextworld" -> stringResource(R.string.social_rlva_desc_showhovertextworld)
+    "showhovertexthud" -> stringResource(R.string.social_rlva_desc_showhovertexthud)
     "touchhud", "touchall" -> stringResource(R.string.social_rlva_desc_touchhud)
     else -> stringResource(R.string.social_rlva_desc_generic)
 }
@@ -383,6 +387,13 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 if (!rlva.canShowLocation()) add(stringResource(R.string.social_rlva_flag_location_hidden))
                 if (!rlva.canShowHud()) add(stringResource(R.string.social_rlva_flag_huds_hidden))
                 if (!rlva.canTouchHud()) add(stringResource(R.string.social_rlva_flag_hud_touch_locked))
+                val hideWorldHoverText = !rlva.canShowHoverTextWorld()
+                val hideHudHoverText = !rlva.canShowHoverTextHud()
+                when {
+                    hideWorldHoverText && hideHudHoverText -> add(stringResource(R.string.social_rlva_flag_hovertext_hidden))
+                    hideWorldHoverText -> add(stringResource(R.string.social_rlva_flag_world_hovertext_hidden))
+                    hideHudHoverText -> add(stringResource(R.string.social_rlva_flag_hud_hovertext_hidden))
+                }
                 if (!rlva.canAcceptTeleportLure()) add(stringResource(R.string.social_rlva_flag_tp_lures_blocked))
                 if (!rlva.canSetEnvironment()) add(stringResource(R.string.social_rlva_flag_env_locked))
                 rlva.maxTouchDistanceMeters()?.let { dist ->

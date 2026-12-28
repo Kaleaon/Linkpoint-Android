@@ -717,4 +717,64 @@ class AreaSearchFilterTest {
         assertEquals(0f, avatarItem.bearingDegrees, 0.5f)
         assertEquals(-2f, avatarItem.altitudeDeltaMeters, 0.01f)
     }
+
+    @Test
+    fun canShowHoverTextPredicateRedactsHoverTextFallbackNameSearchAndFilter() {
+        val scene = SceneStore()
+        val refPos = Vec3(128f, 128f, 30f)
+        val blockedId = UUID.randomUUID()
+        val allowedId = UUID.randomUUID()
+
+        scene.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = blockedId,
+                pcode = PCode.PRIM,
+                position = Vec3(130f, 128f, 30f),
+                text = "Secret Passcode 9876",
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 202L,
+                fullId = allowedId,
+                pcode = PCode.PRIM,
+                position = Vec3(132f, 128f, 30f),
+                text = "Public Signpost",
+            ),
+        )
+
+        val predicate: (UUID?) -> Boolean = { it != blockedId }
+
+        val all = AreaSearchEngine.search(
+            scene = scene,
+            referencePos = refPos,
+            query = AreaSearchQuery(),
+            canShowHoverText = predicate,
+        )
+        val blockedItem = all.first { it.localId == 201L }
+        val allowedItem = all.first { it.localId == 202L }
+        assertEquals("Object #201", blockedItem.name)
+        assertEquals(null, blockedItem.hoverText)
+        assertEquals("Public Signpost", allowedItem.name)
+        assertEquals("Public Signpost", allowedItem.hoverText)
+
+        // Text search must not match redacted hovertext.
+        val secretMatches = AreaSearchEngine.search(
+            scene = scene,
+            referencePos = refPos,
+            query = AreaSearchQuery(text = "Passcode"),
+            canShowHoverText = predicate,
+        )
+        assertTrue(secretMatches.isEmpty())
+
+        // onlyWithHoverText must exclude objects whose hovertext is blocked.
+        val withHoverOnly = AreaSearchEngine.search(
+            scene = scene,
+            referencePos = refPos,
+            query = AreaSearchQuery(onlyWithHoverText = true),
+            canShowHoverText = predicate,
+        )
+        assertEquals(listOf(202L), withHoverOnly.map { it.localId })
+    }
 }

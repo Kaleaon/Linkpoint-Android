@@ -634,9 +634,10 @@ internal fun McpSessionBridgeImpl.searchSceneObjects(arguments: JsonObject): Mcp
             val dz = wt.z - myZ
             val dist = sqrt((dx * dx + dy * dy + dz * dz).toDouble())
             if (maxDist != null && dist > maxDist) return@mapNotNull null
+            val canShowHoverText = s.rlva.canShowHoverTextForObject(obj.fullId, isHud = false)
             val name = obj.fullId?.let { propsMap[it]?.name }
                 ?.takeIf { it.isNotBlank() }
-                ?: obj.text?.lineSequence()?.firstOrNull()?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
+                ?: obj.text?.takeIf { canShowHoverText }?.lineSequence()?.firstOrNull()?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
                 ?: "Object #${obj.localId}"
             if (query.isNotEmpty() && !name.contains(query, ignoreCase = true)) return@mapNotNull null
             Triple(obj, name, Triple(wt, dist, obj.fullId?.toString().orEmpty()))

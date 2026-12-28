@@ -319,4 +319,46 @@ class WorldTargetPickerSheetTest {
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
     }
+
+    @Test
+    fun queryNearbyTargetPickerEntriesRedactsBlockedHoverTextAndFallbackName() {
+        val scene = SceneStore()
+        val refPos = Vec3(100f, 100f, 25f)
+        val blockedId = UUID.randomUUID()
+        val visibleId = UUID.randomUUID()
+
+        scene.putForTest(
+            SimObject(
+                localId = 501L,
+                fullId = blockedId,
+                pcode = PCode.PRIM,
+                position = Vec3(104f, 100f, 25f),
+                text = "Hidden Hover Clues",
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 502L,
+                fullId = visibleId,
+                pcode = PCode.PRIM,
+                position = Vec3(106f, 100f, 25f),
+                text = "Visible Sign",
+            ),
+        )
+
+        val entries = queryNearbyTargetPickerEntries(
+            scene = scene,
+            referencePos = refPos,
+            filter = TargetPickerFilter.OBJECTS,
+            selfId = null,
+            canShowHoverText = { it != blockedId },
+        )
+
+        val blocked = entries.first { it.localId == 501L }
+        val visible = entries.first { it.localId == 502L }
+        assertEquals("Object #501", blocked.displayName)
+        assertFalse(blocked.hasHoverText)
+        assertEquals("Visible Sign", visible.displayName)
+        assertTrue(visible.hasHoverText)
+    }
 }

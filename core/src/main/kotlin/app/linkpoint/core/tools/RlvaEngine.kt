@@ -499,7 +499,6 @@ class RlvaEngine(
                         param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                             effects += RlvaEffect.GetDebugSetting(channel = ch, settingName = canonicalKey)
                         }
-                    
                     } else if (behaviour in SUPPORTED_RESTRICTION_BEHAVIOURS &&
                         param.lowercase().let { it == "n" || it == "y" || it == "add" || it == "rem" }
                     ) {
@@ -894,6 +893,19 @@ class RlvaEngine(
         return !store.hasRestrictionKey("showhovertexthud") &&
             !store.hasRestrictionKey("showhovertextall") &&
             !store.hasRestrictionKey("showhovertext")
+    }
+
+    /**
+     * True if `llSetText` hovertext for the object identified by [objectId] may be displayed.
+     * Checks the global world or HUD hovertext gate first, then rejects per-object
+     * `@showhovertext:<uuid>=n` locks.
+     */
+    fun canShowHoverTextForObject(objectId: UUID?, isHud: Boolean = false): Boolean {
+        if (!enabled || store.isRestrictionsEmpty()) return true
+        val allowedGlobally = if (isHud) canShowHoverTextHud() else canShowHoverTextWorld()
+        if (!allowedGlobally) return false
+        if (objectId != null && isRestricted("showhovertext", objectId.toString())) return false
+        return true
     }
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock") && !isRestricted("setcam_unlock") && !isRestricted("setcam")

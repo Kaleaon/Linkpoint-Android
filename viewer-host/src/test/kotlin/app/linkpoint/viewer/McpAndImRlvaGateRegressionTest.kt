@@ -12,6 +12,9 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.OfflineOutboxItemStatus
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
@@ -357,5 +360,52 @@ class McpAndImRlvaGateRegressionTest {
         assertFalse("Expected get_inventory_summary to succeed after @showinv=y, got ${allowed.text}", allowed.isError)
         assertTrue("Expected topFolders in unlocked summary", allowed.text.contains("SecretTextures"))
         assertTrue("Expected matching item in unlocked summary", allowed.text.contains("TopSecretTexture"))
+    }
+
+    @Test
+    fun mcpSearchSceneObjectsRedactsBlockedHoverTextFallbackName() = runTest {
+        val host = newHost("mcp_search_scene_hovertext")
+        val lockObj = UUID.randomUUID()
+        val blockedObjId = UUID.randomUUID()
+        val openObjId = UUID.randomUUID()
+
+        host.session.scene.putForTest(
+            SimObject(
+                localId = 801L,
+                fullId = blockedObjId,
+                pcode = PCode.PRIM,
+                position = Vec3(129f, 128f, 30f),
+                text = "Classified Hover Hint",
+            ),
+        )
+        host.session.scene.putForTest(
+            SimObject(
+                localId = 802L,
+                fullId = openObjId,
+                pcode = PCode.PRIM,
+                position = Vec3(130f, 128f, 30f),
+                text = "Open Market Kiosk",
+            ),
+        )
+
+        host.setRlvaEnabled(true)
+        val bridge = McpSessionBridgeImpl(host)
+
+        // Per-object @showhovertext:<uuid>=n redacts only the targeted object's hovertext fallback.
+        val _ = host.session.rlva.processCommand(lockObj, "Collar", "@showhovertext:$blockedObjId=n")
+        val perObjectResult = bridge.executeTool("search_scene_objects", buildJsonObject {})
+        assertFalse(perObjectResult.isError)
+        assertFalse("Per-object blocked hovertext must not leak", perObjectResult.text.contains("Classified Hover Hint"))
+        assertTrue("Per-object blocked object should fall back to Object #801", perObjectResult.text.contains("Object #801"))
+        assertTrue("Unaffected object hovertext fallback should remain visible", perObjectResult.text.contains("Open Market Kiosk"))
+
+        // Global @showhovertextworld=n redacts all world object hovertext fallbacks.
+        val _ = host.session.rlva.processCommand(lockObj, "Collar", "@showhovertextworld=n")
+        val worldBlockedResult = bridge.executeTool("search_scene_objects", buildJsonObject {})
+        assertFalse(worldBlockedResult.isError)
+        assertFalse("World-blocked hovertext must not leak", worldBlockedResult.text.contains("Classified Hover Hint"))
+        assertFalse("World-blocked hovertext must not leak", worldBlockedResult.text.contains("Open Market Kiosk"))
+        assertTrue(worldBlockedResult.text.contains("Object #801"))
+        assertTrue(worldBlockedResult.text.contains("Object #802"))
     }
 }
