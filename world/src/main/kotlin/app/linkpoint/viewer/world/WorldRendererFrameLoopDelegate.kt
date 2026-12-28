@@ -203,6 +203,7 @@ internal class WorldRendererFrameLoopDelegate(
             onExternalSurfaceReadyChanged = null
             previous?.holder?.removeCallback(externalSurfaceCallback)
             val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
+            secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
             externalDisplayMirrorPacer.reset()
             surfaceFrameRateApplier.reset()
             displayPowerMonitor.updateDisplay(attachedSurface?.display)
@@ -226,6 +227,7 @@ internal class WorldRendererFrameLoopDelegate(
             if (screenOverlayLayerEnabled == enabled) return
             screenOverlayLayerEnabled = enabled
             view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, enabled)
+            syncSecondaryOverlayLayerEnabled(enabled)
         }
     }
 
@@ -281,12 +283,14 @@ internal class WorldRendererFrameLoopDelegate(
                 }
                 if (stopTrigger != null) {
                     activeRecorder.stop(stopTrigger.toVideoStopReason())
+                    secondaryViews.release(SecondaryViewRole.VIDEO_RECORDING)
                 } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
                     val activeArLayer = if (arCoreSessionActive) arCoreSceneLayer else null
                     var videoUvsApplied = false
+                    val videoView = secondaryViews.acquire(SecondaryViewRole.VIDEO_RECORDING)
                     val _ = activeRecorder.renderFrameIfDue(
                         renderer = renderer,
-                        view = view,
+                        view = videoView,
                         camera = camera,
                         fovDegrees = fovDegrees,
                         displayWidth = displayWidth,
@@ -319,8 +323,11 @@ internal class WorldRendererFrameLoopDelegate(
                         },
                     )
                 }
-            } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
-                activeRecorder.cleanupPendingFaultOnFilamentThread()
+            } else {
+                secondaryViews.release(SecondaryViewRole.VIDEO_RECORDING)
+                if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
+                    activeRecorder.cleanupPendingFaultOnFilamentThread()
+                }
             }
         }
     }
@@ -392,6 +399,7 @@ internal class WorldRendererFrameLoopDelegate(
                             activeAspect = extAspect,
                         )
                         runPreViewFramePasses(renderer, preparedOffscreen)
+                        secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
                         view.viewport = Viewport(0, 0, extW, extH)
                         camera.setProjection(
                             fovDegrees.toDouble(),
@@ -1435,81 +1443,19 @@ internal class WorldRendererFrameLoopDelegate(
                         gpuOverloadedOrConserve = framePacing.isGpuOverloaded ||
                             currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
                         postProcessingSupported = postProcessingSupported,
+                        acquireSplitLeftView = { secondaryViews.acquire(SecondaryViewRole.SPLIT_WIPE_LEFT) },
+                        releaseSplitLeftView = { secondaryViews.release(SecondaryViewRole.SPLIT_WIPE_LEFT) },
+                        onSplitWipeTemporalSuspendChanged = { onSplitWipeTemporalSuspendChanged() },
                     )
                 },
             )
         }
     }
 
-    /**
-     * Secondary render pass to [extSc] when mirroring alongside the primary window, following
-     * the same viewport and projection save/restore pattern as `ViewportVideoRecorder`.
-     *
-     * Returns the measured secondary swap submission duration in nanoseconds (`0L` if skipped
-     * or if `renderer.beginFrame` returned `false`).
-     */
     private fun renderSecondaryExternalFrame(
         extSc: SwapChain,
         frameTimeNanos: Long,
-    ): Long {
-        with(host) {
-            val extW = externalViewportWidth
-            val extH = externalViewportHeight
-            if (extW <= 0 || extH <= 0) return 0L
-            val extAspect = extW.toDouble() / extH.coerceAtLeast(1)
-            return try {
-                view.viewport = Viewport(0, 0, extW, extH)
-                camera.setProjection(
-                    fovDegrees.toDouble(),
-                    extAspect,
-                    CAMERA_NEAR.toDouble(),
-                    CAMERA_FAR.toDouble(),
-                    Camera.Fov.VERTICAL,
-                )
-                executeSecondaryExternalMirrorPass(
-                    beginFrameBackoff = beginFrameBackoff,
-                    mirrorPacer = externalDisplayMirrorPacer,
-                    beginFrame = { renderer.beginFrame(extSc, frameTimeNanos) },
-                    renderPass = {
-                        renderSecondaryExternalFramePasses(
-                            arCoreSessionActive = arCoreSessionActive,
-                            renderArCoreBackground = {
-                                arCoreSceneLayer?.renderCameraBackground(renderer, extW, extH)
-                            },
-                            renderMainView = {
-                                renderer.render(view)
-                            },
-                            shouldRenderHuds = showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds(),
-                            renderHuds = {
-                                hudRenderer.setViewport(extW, extH)
-                                hudRenderer.render(renderer)
-                            },
-                        )
-                    },
-                    endFrame = {
-                        WorldFrameTrace.swapAndSubmit {
-                            renderer.endFrame()
-                        }
-                    },
-                    onConsecutiveSkipsUpdated = { skips ->
-                        consecutiveSkippedBeginFrames = skips
-                    },
-                )
-            } finally {
-                if (viewportWidth > 0 && viewportHeight > 0) {
-                    view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
-                    camera.setProjection(
-                        fovDegrees.toDouble(),
-                        aspect,
-                        CAMERA_NEAR.toDouble(),
-                        CAMERA_FAR.toDouble(),
-                        Camera.Fov.VERTICAL,
-                    )
-                    hudRenderer.setViewport(viewportWidth, viewportHeight)
-                }
-            }
-        }
-    }
+    ): Long = host.renderSecondaryExternalFrameWithDedicatedView(extSc, frameTimeNanos)
 
     fun recomputeDrawnLoadMetrics() {
         with(host) {
@@ -2016,6 +1962,7 @@ internal class WorldRendererFrameLoopDelegate(
                             lastAppliedFov = -1.0 // force restore after cubemap capture finishes
                         } else if (isStereoFrame) {
                             // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
+                            releaseSplitWipeForNonMonoPass()
                             setScreenOverlayLayerEnabled(false)
                             val halfW = viewportWidth / 2
                             val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
@@ -2104,7 +2051,8 @@ internal class WorldRendererFrameLoopDelegate(
                                     unbindWaterPlanarReflectionForNonMonoPass()
                                 },
                                 renderStereoEyes = {
-                                    view.viewport = Viewport(0, 0, halfW, viewportHeight)
+                                    val rightEyeView = secondaryViews.acquire(SecondaryViewRole.STEREO_RIGHT_EYE)
+                                    view.setViewportIfChanged(0, 0, halfW, viewportHeight)
                                     camera.lookAt(
                                         leftEye.eye.x.toDouble(), leftEye.eye.y.toDouble(), leftEye.eye.z.toDouble(),
                                         leftEye.center.x.toDouble(), leftEye.center.y.toDouble(), leftEye.center.z.toDouble(),
@@ -2163,7 +2111,7 @@ internal class WorldRendererFrameLoopDelegate(
                                             eyeInsideWaterPrim = eyeInsideWaterPrim,
                                             near = CAMERA_NEAR,
                                         )
-                                    view.viewport = Viewport(halfW, 0, viewportWidth - halfW, viewportHeight)
+                                    rightEyeView.setViewportIfChanged(halfW, 0, viewportWidth - halfW, viewportHeight)
                                     camera.lookAt(
                                         rightEye.eye.x.toDouble(), rightEye.eye.y.toDouble(), rightEye.eye.z.toDouble(),
                                         rightEye.center.x.toDouble(), rightEye.center.y.toDouble(), rightEye.center.z.toDouble(),
@@ -2198,7 +2146,7 @@ internal class WorldRendererFrameLoopDelegate(
                                                 bindParticleSceneDepthMap(if (rightPass.texture != null) rightPass.depthTexture else null)
                                             }
                                         },
-                                        renderEyeView = { renderer.render(view) },
+                                        renderEyeView = { renderer.render(rightEyeView) },
                                     )
                                     if (runRightRefraction) {
                                         if (!redrawRight) {
@@ -2214,6 +2162,9 @@ internal class WorldRendererFrameLoopDelegate(
                             refractionPassActiveNow = runLeftRefraction || runRightRefraction
                             lastStereoApplied = true
                         } else {
+                            if (!stereoPreviewEnabled) {
+                                secondaryViews.release(SecondaryViewRole.STEREO_RIGHT_EYE)
+                            }
                             setScreenOverlayLayerEnabled(true)
                             if (!arCoreSessionActive && (lastStereoApplied || abs(lastAppliedFov - fovDegrees.toDouble()) > 0.05)) {
                                 view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
@@ -2228,6 +2179,7 @@ internal class WorldRendererFrameLoopDelegate(
                                     sceneDepthLastPose = null
                                     sceneDepthFramesSinceRedraw = 0
                                     releaseStereoRefractionTargets()
+                                    secondaryViews.release(SecondaryViewRole.STEREO_RIGHT_EYE)
                                     attachedSurface?.invalidateVirtualNodes()
                                 }
                             }
