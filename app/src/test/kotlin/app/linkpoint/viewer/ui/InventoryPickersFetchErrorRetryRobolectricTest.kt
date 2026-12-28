@@ -357,6 +357,263 @@ class InventoryPickersFetchErrorRetryRobolectricTest {
     }
 
     @Test
+    fun assetPickerPreservesNavigatedFolderAcrossCrawlUpdates() {
+        val host = createHost("asset_picker_crawl_preserve_navigated_test")
+        val rootId = UUID.randomUUID()
+        val customFolderId = UUID.randomUUID()
+        val texturesId = UUID.randomUUID()
+        val customTexture = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = customFolderId,
+            name = "Custom Marble",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val systemTexture = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = texturesId,
+            name = "System Wood",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val initialInv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                customFolderId to InventoryFolder(customFolderId, rootId, "Custom Folder", -1, 1),
+            ),
+            items = mapOf(customFolderId to listOf(customTexture)),
+            loaded = setOf(rootId, customFolderId),
+        )
+        setInventory(host, initialInv)
+
+        val fetchedFolders = mutableListOf<UUID>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryAssetPickerSheet(
+                    host = host,
+                    assetType = InventoryActionLogic.ASSET_TEXTURE,
+                    title = "Pick Texture",
+                    onSelect = { _, _ -> },
+                    onDismiss = {},
+                    onFetchFolder = { folderId, _ ->
+                        fetchedFolders += folderId
+                    },
+                )
+            }
+        }
+
+        // Starts at root because the typeDefault Textures folder has not loaded yet.
+        awaitNodeWithTag("inventory_picker_folder_$customFolderId")
+        val _ = composeRule.onNodeWithTag("inventory_picker_folder_$customFolderId").performClick()
+        awaitNodeWithTag("inventory_picker_item_${customTexture.id}")
+
+        // Background crawl delivers the typeDefault Textures folder; picker must stay in Custom Folder.
+        setInventory(
+            host,
+            initialInv.copy(
+                folders = initialInv.folders + (texturesId to InventoryFolder(texturesId, rootId, "Textures", 0, 1)),
+                items = initialInv.items + (texturesId to listOf(systemTexture)),
+                loaded = setOf(rootId, customFolderId, texturesId),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_picker_item_${customTexture.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_picker_item_${systemTexture.id}").assertDoesNotExist()
+        assertEquals(emptyList<UUID>(), fetchedFolders)
+
+        // Navigating up to root keeps hasUserNavigated = true so later crawl batches stay at root.
+        val _ = composeRule.onNodeWithTag("inventory_picker_up").performClick()
+        awaitNodeWithTag("inventory_picker_folder_$customFolderId")
+        awaitNodeWithTag("inventory_picker_folder_$texturesId")
+
+        val extraFolderId = UUID.randomUUID()
+        setInventory(
+            host,
+            initialInv.copy(
+                folders = initialInv.folders + mapOf(
+                    texturesId to InventoryFolder(texturesId, rootId, "Textures", 0, 1),
+                    extraFolderId to InventoryFolder(extraFolderId, rootId, "Extra Folder", -1, 1),
+                ),
+                items = initialInv.items + (texturesId to listOf(systemTexture)),
+                loaded = setOf(rootId, customFolderId, texturesId, extraFolderId),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_picker_folder_$extraFolderId").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_picker_item_${systemTexture.id}").assertDoesNotExist()
+    }
+
+    @Test
+    fun assetPickerAppliesDefaultFolderOnceWhenCrawlLoadsBeforeNavigation() {
+        val host = createHost("asset_picker_crawl_default_before_nav_test")
+        val rootId = UUID.randomUUID()
+        val customFolderId = UUID.randomUUID()
+        val texturesId = UUID.randomUUID()
+        val systemTexture = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = texturesId,
+            name = "Default Sky",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val initialInv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                customFolderId to InventoryFolder(customFolderId, rootId, "Custom Folder", -1, 1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId, customFolderId),
+        )
+        setInventory(host, initialInv)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryAssetPickerSheet(
+                    host = host,
+                    assetType = InventoryActionLogic.ASSET_TEXTURE,
+                    title = "Pick Texture",
+                    onSelect = { _, _ -> },
+                    onDismiss = {},
+                    onFetchFolder = { _, _ -> },
+                )
+            }
+        }
+
+        // Starts at root before the typeDefault folder arrives.
+        awaitNodeWithTag("inventory_picker_folder_$customFolderId")
+
+        // Background crawl delivers Textures while the user has not navigated -> advances to Textures.
+        setInventory(
+            host,
+            initialInv.copy(
+                folders = initialInv.folders + (texturesId to InventoryFolder(texturesId, rootId, "Textures", 0, 1)),
+                items = mapOf(texturesId to listOf(systemTexture)),
+                loaded = setOf(rootId, customFolderId, texturesId),
+            ),
+        )
+        awaitNodeWithTag("inventory_picker_item_${systemTexture.id}")
+        val _ = composeRule.onNodeWithTag("inventory_picker_item_${systemTexture.id}").assertIsDisplayed()
+    }
+
+    @Test
+    fun assetPickerResetsNavigationTrackingAcrossLibrarySwitches() {
+        val host = createHost("asset_picker_library_switch_crawl_test")
+        val rootId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+        val personalSubfolderId = UUID.randomUUID()
+        val personalTexturesId = UUID.randomUUID()
+        val libSubfolderId = UUID.randomUUID()
+        val libTexturesId = UUID.randomUUID()
+        val personalSubTexture = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalSubfolderId,
+            name = "Personal Brick",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val personalDefaultTexture = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalTexturesId,
+            name = "Personal Default Texture",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val libTexture = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = libTexturesId,
+            name = "Library Water",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val libSubTexture = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = libSubfolderId,
+            name = "Library Stone",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val initialInv = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                personalSubfolderId to InventoryFolder(personalSubfolderId, rootId, "Personal Sub", -1, 1),
+                libSubfolderId to InventoryFolder(libSubfolderId, libRootId, "Library Sub", -1, 1),
+            ),
+            items = mapOf(
+                personalSubfolderId to listOf(personalSubTexture),
+                libSubfolderId to listOf(libSubTexture),
+            ),
+            loaded = setOf(rootId, libRootId, personalSubfolderId, libSubfolderId),
+        )
+        setInventory(host, initialInv)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryAssetPickerSheet(
+                    host = host,
+                    assetType = InventoryActionLogic.ASSET_TEXTURE,
+                    title = "Pick Texture",
+                    onSelect = { _, _ -> },
+                    onDismiss = {},
+                    onFetchFolder = { _, _ -> },
+                )
+            }
+        }
+
+        // Navigate into a personal subfolder (marks hasUserNavigated = true for personal scope).
+        awaitNodeWithTag("inventory_picker_folder_$personalSubfolderId")
+        val _ = composeRule.onNodeWithTag("inventory_picker_folder_$personalSubfolderId").performClick()
+        awaitNodeWithTag("inventory_picker_item_${personalSubTexture.id}")
+
+        // Switch to Library -> resets navigation tracking; Library starts at libRootId.
+        val _ = composeRule.onNodeWithTag("inventory_picker_root_library").performClick()
+        awaitNodeWithTag("inventory_picker_folder_$libSubfolderId")
+
+        // Background crawl delivers Library Textures -> advances once to Library Textures.
+        val withLibTextures = initialInv.copy(
+            folders = initialInv.folders + (libTexturesId to InventoryFolder(libTexturesId, libRootId, "Textures", 0, 1)),
+            items = initialInv.items + (libTexturesId to listOf(libTexture)),
+            loaded = initialInv.loaded + libTexturesId,
+        )
+        setInventory(host, withLibTextures)
+        awaitNodeWithTag("inventory_picker_item_${libTexture.id}")
+
+        // Switch back to My Inventory -> starts at rootId with navigation tracking reset.
+        val _ = composeRule.onNodeWithTag("inventory_picker_root_personal").performClick()
+        awaitNodeWithTag("inventory_picker_folder_$personalSubfolderId")
+
+        // Background crawl delivers personal Textures -> advances once to personal Textures.
+        setInventory(
+            host,
+            withLibTextures.copy(
+                folders = withLibTextures.folders + (personalTexturesId to InventoryFolder(personalTexturesId, rootId, "Textures", 0, 1)),
+                items = withLibTextures.items + (personalTexturesId to listOf(personalDefaultTexture)),
+                loaded = withLibTextures.loaded + personalTexturesId,
+            ),
+        )
+        awaitNodeWithTag("inventory_picker_item_${personalDefaultTexture.id}")
+        val _ = composeRule.onNodeWithTag("inventory_picker_item_${personalDefaultTexture.id}").assertIsDisplayed()
+    }
+
+    @Test
     fun materialPickerShowsBoundedLoadingThenErrorThenRetriesWithForceTrue() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val host = createHost("material_picker_loading_error_retry_test")

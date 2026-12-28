@@ -681,6 +681,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "build.gradle.kts",
             "build.gradle",
             "gradle/libs.versions.toml",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/SpotlessConventionPlugin.kt",
         ):
             with self.subTest(formatter_config=rel_path):
                 repo = self._create_git_fixture()

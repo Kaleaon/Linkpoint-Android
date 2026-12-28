@@ -63,6 +63,10 @@ internal val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
     "setenv",
     "rez",
     "showhud",
+    "showhovertext",
+    "showhovertextall",
+    "showhovertexthud",
+    "showhovertextworld",
     "touchhud",
     "touchthis",
     "touchworld",
@@ -206,6 +210,12 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "setsphere_tint",
     "setsphere_mode",
     -> RlvaCommandCategory.CAMERA_AND_VISION
+
+    "showhovertext",
+    "showhovertextall",
+    "showhovertexthud",
+    "showhovertextworld",
+    -> RlvaCommandCategory.WORLD_AND_ENVIRONMENT
 
     else -> RlvaCommandCategory.WORLD_AND_ENVIRONMENT
 }

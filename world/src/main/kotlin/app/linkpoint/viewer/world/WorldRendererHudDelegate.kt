@@ -454,6 +454,7 @@ internal class WorldRendererHudDelegate(
             }
             opts.sharpness = profile.upscalingSharpness
             view.dynamicResolutionOptions = opts
+            environmentDelegate.syncActiveSecondaryViews()
             val fsrActive = profile.enabled && profile.upscalingQuality == FilamentQualityLevel.ULTRA
             if (appliedDynamicResolutionEnabled != profile.enabled || appliedDynamicResolutionFsrActive != fsrActive) {
                 appliedDynamicResolutionEnabled = profile.enabled

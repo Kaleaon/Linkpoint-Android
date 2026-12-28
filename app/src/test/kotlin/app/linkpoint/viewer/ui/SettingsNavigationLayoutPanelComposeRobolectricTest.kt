@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -107,7 +110,24 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Verify all 12 rows render and protected destinations disable Hide while keeping >=48.dp targets
+        // Verify all 13 rows render (including Groups), default labels match compact vs rail/overflow,
+        // and protected destinations disable Hide while keeping >=48.dp targets.
+        val compactStatus = app.getString(R.string.settings_nav_layout_status_compact_bar)
+        val railOnlyStatus = app.getString(R.string.settings_nav_layout_status_rail_only)
+
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_row_inventory")
+            .performScrollTo()
+            .assert(hasAnyDescendant(hasText(compactStatus, substring = true)))
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_row_radar")
+            .performScrollTo()
+            .assert(hasAnyDescendant(hasText(railOnlyStatus, substring = true)))
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_row_groups")
+            .performScrollTo()
+            .assert(hasAnyDescendant(hasText(railOnlyStatus, substring = true)))
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_visibility_groups")
+            .performScrollTo()
+            .assertIsEnabled()
+
         val worldVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_world")
         val _ = worldVis.performScrollTo()
         val _ = worldVis.assertIsNotEnabled()
@@ -128,6 +148,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         )
 
         // Verify >=48.dp controls and Move Up behavior + polite live announcement
+        // Default index of radar is 5; moving up places it at index 4 (swapping with inventory).
         val radarMoveUp = composeRule.onNodeWithTag("settings_nav_layout_move_up_radar")
         val _ = radarMoveUp.performScrollTo()
         val _ = radarMoveUp.assertWidthIsAtLeast(48.dp)
@@ -136,11 +157,12 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = radarMoveUp.performClick()
         composeRule.waitForIdle()
 
-        assertEquals(1, host.navigationLayoutSettings.value.destinationOrder.indexOf("radar"))
+        assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf("radar"))
+        assertEquals(5, host.navigationLayoutSettings.value.destinationOrder.indexOf("inventory"))
         val _ = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
             .assertTextContains("Radar", substring = true)
 
-        // Verify Swap flow (Swap Radar with Inventory)
+        // Verify Swap flow (Swap Radar at index 4 with Groups at index 6)
         val radarSwap = composeRule.onNodeWithTag("settings_nav_layout_swap_radar")
         val _ = radarSwap.performScrollTo()
         val _ = radarSwap.assertWidthIsAtLeast(48.dp)
@@ -148,13 +170,13 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = radarSwap.performClick()
         composeRule.waitForIdle()
 
-        val inventorySwap = composeRule.onNodeWithTag("settings_nav_layout_swap_inventory")
-        val _ = inventorySwap.performScrollTo()
-        val _ = inventorySwap.performClick()
+        val groupsSwap = composeRule.onNodeWithTag("settings_nav_layout_swap_groups")
+        val _ = groupsSwap.performScrollTo()
+        val _ = groupsSwap.performClick()
         composeRule.waitForIdle()
 
-        assertEquals(1, host.navigationLayoutSettings.value.destinationOrder.indexOf("inventory"))
-        assertEquals(5, host.navigationLayoutSettings.value.destinationOrder.indexOf("radar"))
+        assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf("groups"))
+        assertEquals(6, host.navigationLayoutSettings.value.destinationOrder.indexOf("radar"))
 
         // Verify Hide/Show toggle on non-protected destination
         val parcelVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_parcel")

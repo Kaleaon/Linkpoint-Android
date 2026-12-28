@@ -256,7 +256,7 @@ PRECOMMIT_GRADLE_ARGS=(
     --dependency-verification=strict
     --build-cache
 )
-if [ -n "$ALL_STAGED" ] && printf '%s\n' "$ALL_STAGED" | grep -Eq '^(\.editorconfig|build\.gradle(\.kts)?|gradle/libs\.versions\.toml)$'; then
+if [ -n "$ALL_STAGED" ] && printf '%s\n' "$ALL_STAGED" | grep -Eq '^(\.editorconfig|build\.gradle(\.kts)?|gradle/libs\.versions\.toml|build-logic/src/main/kotlin/app/linkpoint/buildlogic/SpotlessConventionPlugin\.kt)$'; then
     echo "[pre-commit] Formatter configuration staged; running Spotless in full-repository mode (-PspotlessRatchetFrom=none)."
     PRECOMMIT_GRADLE_ARGS+=(-PspotlessRatchetFrom=none)
 fi

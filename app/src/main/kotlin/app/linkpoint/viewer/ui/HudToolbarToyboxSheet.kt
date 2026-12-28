@@ -338,6 +338,7 @@ internal fun HudToolbarToyboxSheetBody(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 singleLine = true,
+                accessibilityLabel = stringResource(R.string.hud_toolbar_search_placeholder),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.hud_toolbar_search_placeholder),

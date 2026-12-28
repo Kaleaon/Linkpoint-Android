@@ -1043,6 +1043,30 @@ class RlvaEngine(
     fun canShowNames(): Boolean = !isRestricted("shownames")
     fun canShowNametags(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
     fun canShowLocation(): Boolean = !isRestricted("showloc")
+
+    /**
+     * True if in-world object `llSetText` hovertext may be displayed.
+     * Blocked while `@showhovertext=n`, `@showhovertextall=n`, or `@showhovertextworld=n` is active.
+     * Allocation-free fast path for per-frame render checks.
+     */
+    fun canShowHoverTextWorld(): Boolean {
+        if (!enabled || store.isRestrictionsEmpty()) return true
+        return !store.hasRestrictionKey("showhovertextworld") &&
+            !store.hasRestrictionKey("showhovertextall") &&
+            !store.hasRestrictionKey("showhovertext")
+    }
+
+    /**
+     * True if worn HUD `llSetText` hovertext may be displayed.
+     * Blocked while `@showhovertext=n`, `@showhovertextall=n`, or `@showhovertexthud=n` is active.
+     * Allocation-free fast path for per-frame render checks.
+     */
+    fun canShowHoverTextHud(): Boolean {
+        if (!enabled || store.isRestrictionsEmpty()) return true
+        return !store.hasRestrictionKey("showhovertexthud") &&
+            !store.hasRestrictionKey("showhovertextall") &&
+            !store.hasRestrictionKey("showhovertext")
+    }
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
     fun canRez(): Boolean = !isRestricted("rez")
@@ -1081,6 +1105,27 @@ class RlvaEngine(
         if (hudKey != null && isRestrictedExact("touchhud", hudKey)) return false
         if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
         return hudKey != null && hasException("touchhud", hudKey)
+    }
+
+    /**
+     * True if the user may touch a worn HUD prim identified by [childId] whose attachment root is
+     * [rootId]. Rejects exact per-HUD `@touchhud:<uuid>=n` and `@touchthis:<uuid>=n` restrictions
+     * targeting either prim before evaluating global `@touchhud=n` / `@touchall=n` locks and
+     * `@touchhud:<uuid>=add` exceptions.
+     */
+    fun canTouchHud(childId: UUID?, rootId: UUID?): Boolean {
+        if (!enabled) return true
+        if (!canShowHud()) return false
+        val hasDistinctRoot = rootId != null && rootId != childId
+        if (!canTouchThis(childId)) return false
+        if (hasDistinctRoot && !canTouchThis(rootId)) return false
+        val childKey = childId?.toString()
+        val rootKey = if (hasDistinctRoot) rootId.toString() else null
+        if (childKey != null && isRestrictedExact("touchhud", childKey)) return false
+        if (rootKey != null && isRestrictedExact("touchhud", rootKey)) return false
+        if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
+        return (childKey != null && hasException("touchhud", childKey)) ||
+            (rootKey != null && hasException("touchhud", rootKey))
     }
 
     /**

@@ -147,10 +147,33 @@ internal fun resolveLcarsChromeColors(
             alternate = colorScheme.scrim,
             minRatio = textFloor,
         )
+        val needsSlot3HighContrastSeparator = highContrast &&
+            idx == 3 &&
+            ColorContrast.contrastRatio(bg, activePrimaryBg) < chromeFloor
+        val slotBorderSeparatorColor = if (needsSlot3HighContrastSeparator) {
+            ColorContrast.ensureMinContrast(
+                fg = railBackdrop,
+                bg = bg,
+                minRatio = chromeFloor,
+            )
+        } else {
+            Color.Unspecified
+        }
+        val slotBorderColor = if (needsSlot3HighContrastSeparator) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.primary.copy(alpha = 1f),
+                backgrounds = primaryBackdrops + slotBorderSeparatorColor,
+                minRatio = chromeFloor,
+            )
+        } else {
+            Color.Unspecified
+        }
         LcarsRailBlockColors(
             background = bg,
             foreground = fg,
             codeColor = resolveDimmedLcarsForeground(fg, bg, alpha = 0.8f, highContrast = highContrast),
+            borderColor = slotBorderColor,
+            borderSeparatorColor = slotBorderSeparatorColor,
         )
     }
 
@@ -413,7 +436,7 @@ private fun resolveLcarsSlot3Background(
     ) >= textFloor
     fun passesAll(color: Color): Boolean = supportsText(color) &&
         opaquePrimaryBgs.all { ColorContrast.contrastRatio(color, it) >= chromeFloor } &&
-        ColorContrast.contrastRatio(color, opaqueActiveBg) >= ColorContrast.WCAG_AA_CHROME
+        ColorContrast.contrastRatio(color, opaqueActiveBg) >= chromeFloor
 
     if (passesAll(opaqueSeed)) return opaqueSeed
     for (step in 1..64) {
@@ -427,7 +450,7 @@ private fun resolveLcarsSlot3Background(
         candidate = resolveLcarsContrastBandColor(
             seed = opaqueSeed,
             backgrounds = opaquePrimaryBgs + opaqueActiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
         backgrounds = opaquePrimaryBgs,
         chromeFloor = chromeFloor,

@@ -9,6 +9,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.PaymentDirection
@@ -51,7 +52,6 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -415,7 +415,7 @@ class LiveDeviceTierPropagationTest {
         val backendUnset = CountingAppSearchBackend()
         hostUnset.appSearchIndexManager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backendUnset },
             initialMaxLandmarks = prefsUnset.deviceTierDefaults.appSearchMaxLandmarks,
             initialMaxFriends = prefsUnset.deviceTierDefaults.appSearchMaxFriends,
@@ -441,7 +441,7 @@ class LiveDeviceTierPropagationTest {
         val backendPersisted = CountingAppSearchBackend()
         hostPersisted.appSearchIndexManager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backendPersisted },
             initialMaxLandmarks = prefsPersisted.deviceTierDefaults.appSearchMaxLandmarks,
             initialMaxFriends = prefsPersisted.deviceTierDefaults.appSearchMaxFriends,
@@ -499,7 +499,7 @@ class LiveDeviceTierPropagationTest {
         val backend = CountingAppSearchBackend()
         host.appSearchIndexManager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backend },
         )
 
@@ -543,7 +543,7 @@ class LiveDeviceTierPropagationTest {
         val backend = CountingAppSearchBackend()
         host.appSearchIndexManager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backend },
             initialMaxLandmarks = 8,
             initialMaxFriends = 2,
@@ -607,7 +607,7 @@ class LiveDeviceTierPropagationTest {
         val backend = CountingAppSearchBackend()
         host.appSearchIndexManager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backend },
         )
         host.appSearchLandmarksSyncDebounceMs = 80L
