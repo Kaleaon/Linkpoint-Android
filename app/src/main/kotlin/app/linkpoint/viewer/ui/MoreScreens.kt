@@ -29,7 +29,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +49,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -98,7 +96,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
@@ -1695,7 +1692,13 @@ internal fun MoreProfileCard(
             PreviewCardChrome.LIQUID_GLASS -> Modifier
 
             PreviewCardChrome.BEVEL_3D -> {
-                Modifier.retroBevelChrome(look = look)
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = rememberRetroBevelPolarity(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
+                )
             }
 
             PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
@@ -1934,112 +1937,4 @@ internal fun MoreProfileCard(
             }
         }
     }
-}
-
-internal const val MORE_SECTION_FROSTED_ALPHA: Float = 0.78f
-internal const val MORE_SECTION_FROSTED_REFRACTION: Float = 0.85f
-internal const val FROSTED_MORE_TILE_FILL_ALPHA: Float = 0.52f
-
-internal fun resolveMoreHubTileSubtitleColor(
-    isFrosted: Boolean,
-    tileSurfaceColor: Color,
-    sectionBaseColor: Color,
-    preferredSubtitleColor: Color,
-    specularHighlight: Color,
-    isLight: Boolean,
-    overlayColor: Color = Color.Unspecified,
-    overlayOpacity: Float = 0f,
-    overlayBlendMode: String? = null,
-    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
-): Color {
-    if (!isFrosted) return preferredSubtitleColor
-    val opaqueSectionBase = sectionBaseColor.copy(alpha = 1f)
-    val overlaidSectionBase = applyLiquidGlassOverlayTint(
-        tint = opaqueSectionBase,
-        overlayColor = overlayColor,
-        overlayOpacity = overlayOpacity,
-        overlayBlendMode = overlayBlendMode,
-    )
-    val sectionTint = ColorContrast.resolveLiquidGlassTint(
-        baseTint = overlaidSectionBase,
-        alpha = MORE_SECTION_FROSTED_ALPHA,
-        highlight = specularHighlight,
-        isLight = isLight,
-        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
-        minTextContrast = minTextContrast,
-    )
-    val envelope = listOf(opaqueSectionBase) + ColorContrast.liquidGlassCompositeEnvelope(
-        tint = sectionTint,
-        highlight = specularHighlight,
-        isLight = isLight,
-        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
-    )
-    val compositedBackgrounds = envelope.map { sectionBg ->
-        tileSurfaceColor.compositeOver(sectionBg)
-    }
-    return ColorContrast.ensureMinContrastAgainstAll(
-        fg = preferredSubtitleColor,
-        backgrounds = compositedBackgrounds,
-        minRatio = minTextContrast,
-    )
-}
-
-internal fun resolveMoreProfileAvatarBorder(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): BorderStroke? = when (look.previewCardChrome) {
-    PreviewCardChrome.BRUTALIST_FRAME,
-    PreviewCardChrome.SWISS_HAIRLINE,
-    PreviewCardChrome.ART_DECO_STEPPED,
-    PreviewCardChrome.CYBERPUNK_CHAMFER,
-    PreviewCardChrome.STARGATE_COMMAND,
-    PreviewCardChrome.CRT_TERMINAL,
-    -> look.borderStroke(color = look.controlBorder, width = look.controlBorderWidth)
-
-    PreviewCardChrome.LCARS_CAP -> look.borderStroke(color = look.cardAccentBarColor, width = look.lcars.hudSurfaceBorderWidth)
-
-    PreviewCardChrome.SKEUOMORPH_TACTILE,
-    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-    -> look.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
-
-    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: look.borderStroke(color = look.liquidGlassRimBorder, width = 1.dp)
-
-    PreviewCardChrome.LIQUID_GLASS,
-    PreviewCardChrome.BEVEL_3D,
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
-    PreviewCardChrome.METRO_FLAT,
-    PreviewCardChrome.STANDARD,
-    -> null
-}
-
-internal fun resolveMoreQuickTileIconBadgeShape(
-    navChrome: NavChrome,
-    shapes: Shapes,
-): Shape = when (navChrome) {
-    NavChrome.LIQUID_GLASS,
-    NavChrome.M3_EXPRESSIVE,
-    NavChrome.FRUTIGER_AERO,
-    NavChrome.ORBITAL_HUD,
-    -> shapes.medium
-
-    NavChrome.WINAMP_CLASSIC,
-    NavChrome.WIN95_CLASSIC,
-    NavChrome.BRUTALIST,
-    NavChrome.SWISS_GRID,
-    NavChrome.CYBERPUNK,
-    NavChrome.TOP_PIVOT,
-    -> RectangleShape
-
-    NavChrome.BOTTOM_DOCK,
-    NavChrome.LCARS_SPLIT_FRAME,
-    NavChrome.LEFT_RAIL,
-    NavChrome.BOTTOM_EDITORIAL,
-    NavChrome.BOTTOM_TERMINAL,
-    NavChrome.COMPACT_DOCK,
-    NavChrome.PIP_BOY,
-    NavChrome.STARGATE_COMMAND,
-    NavChrome.PSP_XMB,
-    NavChrome.MAC_AQUA,
-    NavChrome.SKEUOMORPH,
-    -> shapes.small
 }
