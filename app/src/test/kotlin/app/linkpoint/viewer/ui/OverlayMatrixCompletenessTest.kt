@@ -570,7 +570,7 @@ class OverlayMatrixCompletenessTest {
                 "Private generic inline option-picker ThemedDialog helper scoped to PersonaStudioSheet.",
             "RoutinesAndRulesScreen.kt#RoutinesAndRulesDialog" to
                 "Dialog wrapper around RoutinesAndRulesScreen content; covered via screen matrix.",
-            "RoutinesAndRulesScreen.kt#RoutineBuilderSheet" to
+            "RoutineBuilderUi.kt#RoutineBuilderSheet" to
                 "Private inline routine builder sheet helper scoped to RoutinesAndRulesScreen.",
             "RoutinesAndRulesScreen.kt#AutomationRuleEditorSheet" to
                 "Private inline automation rule editor sheet helper scoped to RoutinesAndRulesScreen.",
