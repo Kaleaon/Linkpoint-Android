@@ -30,7 +30,7 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
  *   intermediate 448 MiB effective-heap tier between 4 GiB constrained and 8 GiB+ high-end tiers.
  * - On constrained heaps (`< 512 MiB`) or constrained physical RAM (`isLowRamDevice == true` or
  *   `totalDeviceRamBytes <= 4 GiB`, even when `android:largeHeap="true"` grants a 512 MiB heap),
- *   cumulative byte-capped JVM heap caches (all 21 caches including `AnimFetcher`,
+ *   cumulative byte-capped JVM heap caches (all 22 caches including `AnimFetcher`,
  *   `LegacyMaterialFetcher`, `BackgroundAssetCacheEngine`, `LocalTextureRegistry`, and
  *   `LocalMeshRegistry`) are bounded to `<= 55%` of the
  *   effective heap ceiling (targeting 52%) and off-heap native/GPU pools scale down proportionally
@@ -110,7 +110,7 @@ data class MemoryBudgetProfile(
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
     /**
-     * Sum of all 21 independent JVM-heap-resident caches.
+     * Sum of all 22 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -136,7 +136,8 @@ data class MemoryBudgetProfile(
             sharedTexturePoolBytes +
             sharedGeometryPoolBytes +
             splitSpecularPackCacheBytes +
-            splitTransmissionThicknessPackCacheBytes
+            splitTransmissionThicknessPackCacheBytes +
+            ormRepackPackCacheBytes
 
     /** Sum of off-heap native direct-buffer staging pools. */
     val totalNativeStagingPoolBytes: Long
@@ -312,7 +313,7 @@ data class MemoryBudgetProfile(
             // or DeviceTier.CONSTRAINED (e.g. weak GPU on > 4 GiB RAM):
             // cap effective heap by physical RAM class and constrained-tier ceiling so largeHeap
             // and > 4 GiB RAM cannot inflate caches, and allocate 52% of effectiveHeapBytes
-            // across all 21 JVM-heap caches so cumulative ceilings stay comfortably <= 55%.
+            // across all 22 JVM-heap caches so cumulative ceilings stay comfortably <= 55%.
             val physicalCeiling = physicalRamHeapCeilingBytes(
                 totalDeviceRamBytes = safeTotalRamBytes,
                 isLowRamDevice = isLowRamDevice,
@@ -383,7 +384,7 @@ data class MemoryBudgetProfile(
 
             val vramScale = (effVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
             val minSharedFloorBytes = if (effectiveHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
-            val maxSharedTex = heapShare(14L, RenderMemoryBudget.DEFAULT_MAX_TEXTURE_POOL_BYTES)
+            val maxSharedTex = heapShare(13L, RenderMemoryBudget.DEFAULT_MAX_TEXTURE_POOL_BYTES)
             val maxSharedGeom = heapShare(13L, RenderMemoryBudget.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
             val splitSpecularPackBytes = heapShare(2L, RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES)
             val splitSpecularPackEntries = (RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES * heapRatio)

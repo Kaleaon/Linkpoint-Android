@@ -1013,7 +1013,8 @@ class MemoryBudgetProfileTest {
             constrainedLowRam.sharedTexturePoolBytes +
             constrainedLowRam.sharedGeometryPoolBytes +
             constrainedLowRam.splitSpecularPackCacheBytes +
-            constrainedLowRam.splitTransmissionThicknessPackCacheBytes
+            constrainedLowRam.splitTransmissionThicknessPackCacheBytes +
+            constrainedLowRam.ormRepackPackCacheBytes
         assertEquals(expectedSum, constrainedLowRam.totalJvmHeapCacheBytes)
         assertTrue(
             "2 GiB low-RAM mapTileCacheBytes (${constrainedLowRam.mapTileCacheBytes / MIB} MiB) must scale below 16 MiB",

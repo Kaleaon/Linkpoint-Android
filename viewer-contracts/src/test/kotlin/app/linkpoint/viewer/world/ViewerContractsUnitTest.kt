@@ -149,6 +149,55 @@ class ViewerContractsUnitTest {
     }
 
     @Test
+    fun memoryBudgetProfileIncludesOrmRepackCacheAndStaysWithin55PercentCeiling() {
+        val mib = 1024L * 1024L
+        val gib = 1024L * mib
+        val cases = listOf(
+            Triple(128L * mib, 2L * gib, true),
+            Triple(192L * mib, 2L * gib, false),
+            Triple(256L * mib, 3L * gib, false),
+            Triple(384L * mib, 4L * gib, false),
+            Triple(448L * mib, 6L * gib, false),
+        )
+        for ((expectedEffectiveHeap, ramBytes, isLowRam) in cases) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * mib,
+                totalDeviceRamBytes = ramBytes,
+                vramBudgetMb = 256,
+                isLowRamDevice = isLowRam,
+                deviceTier = if (ramBytes <= 4L * gib) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
+            )
+            val expectedSum = profile.textureDecodedCacheBytes +
+                profile.textureMipCacheBytes +
+                profile.textureStagedRawBytes +
+                profile.meshRawCacheBytes +
+                profile.meshDecodedCacheBytes +
+                profile.meshPhysicsCacheBytes +
+                profile.materialCacheBytes +
+                profile.sculptCacheBytes +
+                profile.animCacheBytes +
+                profile.legacyMaterialCacheBytes +
+                profile.backgroundPendingWriteBytes +
+                profile.soundRawCacheBytes +
+                profile.soundPcmCacheBytes +
+                profile.coilMemoryCacheBytes +
+                profile.mapTileCacheBytes +
+                profile.localTextureCacheBytes +
+                profile.localMeshCacheBytes +
+                profile.sharedTexturePoolBytes +
+                profile.sharedGeometryPoolBytes +
+                profile.splitSpecularPackCacheBytes +
+                profile.splitTransmissionThicknessPackCacheBytes +
+                profile.ormRepackPackCacheBytes
+            assertEquals(expectedSum, profile.totalJvmHeapCacheBytes)
+            assertTrue(
+                "Total JVM heap cache (${profile.totalJvmHeapCacheBytes}) must be <= 55% of $expectedEffectiveHeap",
+                profile.totalJvmHeapCacheBytes <= (expectedEffectiveHeap * 55L) / 100L,
+            )
+        }
+    }
+
+    @Test
     fun viewerContractStringBridgeResolvesFallbackWithoutAppBridge() {
         val resId = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_SNAPSHOT_FORMAT_JPEG)
         assertTrue(resId != 0)

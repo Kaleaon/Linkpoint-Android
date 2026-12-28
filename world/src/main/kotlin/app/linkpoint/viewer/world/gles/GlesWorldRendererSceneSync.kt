@@ -36,6 +36,7 @@ import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
+import app.linkpoint.viewer.world.resolveGlesTerrainTriplanarEnabled
 import app.linkpoint.viewer.world.resolveTerrainPbrEnabled
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
@@ -432,11 +433,16 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             gpuOverloaded = framePacing.isGpuOverloaded,
         )
         val activePreset = currentGraphicsPreset()
-        val terrainTriplanar = es3Pipeline &&
-            softwareRendererCaps.allowOffscreenPostProcessing &&
-            !effectiveBatterySaver &&
-            currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.FULL &&
-            activePreset.level >= GraphicsPreset.HIGH.level
+        val terrainTriplanar = resolveGlesTerrainTriplanarEnabled(
+            es3Pipeline = es3Pipeline,
+            allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = currentBudget.tier,
+            preset = activePreset,
+            deviceTier = deviceTier,
+            thermalThrottling = terrainThermalThrottling,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+        )
         val triplanarFadeStart = if (terrainTriplanar) activePreset.terrainTriplanarFadeStartMeters else 0f
         val triplanarFadeEnd = if (terrainTriplanar) activePreset.terrainTriplanarFadeEndMeters else 0f
         envPasses?.updateTerrain(

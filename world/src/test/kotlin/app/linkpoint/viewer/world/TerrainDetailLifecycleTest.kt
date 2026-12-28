@@ -1718,6 +1718,140 @@ class TerrainDetailLifecycleTest {
     }
 
     @Test
+    fun resolveGlesTerrainTriplanarEnabledGatesOnThermalGpuOverloadAndDeviceTier() {
+        assertTrue(
+            "ES3 with offscreen post-processing, FULL budget, HIGH preset, and STANDARD tier must enable triplanar",
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = GraphicsPreset.HIGH,
+                deviceTier = DeviceTier.STANDARD,
+                thermalThrottling = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertTrue(
+            "HIGH_END tier on ULTRA preset without throttling must enable triplanar",
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = GraphicsPreset.ULTRA,
+                deviceTier = DeviceTier.HIGH_END,
+                thermalThrottling = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "Thermal throttling (including PRE_THROTTLE) must disable GLES terrain triplanar",
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = GraphicsPreset.HIGH,
+                deviceTier = DeviceTier.HIGH_END,
+                thermalThrottling = ThermalHeadroomTier.PRE_THROTTLE != ThermalHeadroomTier.NORMAL,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "GPU overload must disable GLES terrain triplanar",
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = GraphicsPreset.HIGH,
+                deviceTier = DeviceTier.HIGH_END,
+                thermalThrottling = false,
+                gpuOverloaded = true,
+            ),
+        )
+        assertFalse(
+            "DeviceTier.CONSTRAINED must disable GLES terrain triplanar",
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = GraphicsPreset.HIGH,
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalThrottling = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "Battery Saver must disable GLES terrain triplanar",
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = GraphicsPreset.HIGH,
+                deviceTier = DeviceTier.STANDARD,
+                thermalThrottling = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "Non-ES3 pipeline must disable GLES terrain triplanar",
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = false,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = GraphicsPreset.HIGH,
+                deviceTier = DeviceTier.STANDARD,
+                thermalThrottling = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "Disabled offscreen post-processing must disable GLES terrain triplanar",
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = false,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = GraphicsPreset.HIGH,
+                deviceTier = DeviceTier.STANDARD,
+                thermalThrottling = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "BALANCED budget tier must disable GLES terrain triplanar",
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                preset = GraphicsPreset.HIGH,
+                deviceTier = DeviceTier.STANDARD,
+                thermalThrottling = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "Presets below HIGH must disable GLES terrain triplanar",
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = GraphicsPreset.MID,
+                deviceTier = DeviceTier.HIGH_END,
+                thermalThrottling = false,
+                gpuOverloaded = false,
+            ),
+        )
+    }
+
+    @Test
     fun disablingPbrOrClearingChannelDetachesAndRetiresSecondaryArraysWhileKeepingDetailBound() {
         val dim = 4
         val sliceBytes = dim * dim * 4
