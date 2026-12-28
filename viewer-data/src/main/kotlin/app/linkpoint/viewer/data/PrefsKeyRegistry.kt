@@ -390,6 +390,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("phototools_camera_bookmarks_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_cinematic_look_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_saved_look_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec("snapshot_show_hud", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("snapshot_show_ui", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("avatar_pose_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("avatar_group_pose_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("custom_camera_snap", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
@@ -473,6 +475,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("voice_echo_cancellation", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("voice_automatic_gain_control", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("voice_noise_suppression_level", SettingsCategory.CONTROLS_AUDIO, PrefValueType.INT))
+        add(ExactPrefKeySpec("voice_mic_gain", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("media_auto_play_enable", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("media_tentative_auto_play", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
 

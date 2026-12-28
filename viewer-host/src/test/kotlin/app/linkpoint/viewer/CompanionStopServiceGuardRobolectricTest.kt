@@ -42,6 +42,16 @@ import java.util.UUID
 @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
 class CompanionStopServiceGuardRobolectricTest {
 
+    private class TestActionDisconnectViewerService : ViewerService() {
+        override fun buildNotification(
+            context: Context,
+            statusText: String,
+            voiceActive: Boolean,
+            mediaActive: Boolean,
+            nowPlaying: String?,
+        ): android.app.Notification = android.app.Notification()
+    }
+
     private val createdHosts = mutableListOf<ViewerHost>()
 
     @Before
@@ -294,5 +304,86 @@ class CompanionStopServiceGuardRobolectricTest {
             assertFalse(observer.isRegistered)
         }
         assertFalse(host.powerAndWifiLocks.isWifiLockHeld)
+    }
+
+    @Test
+    fun primaryLogoutAndHandoffRetainActiveCompanionsWhileDisconnectAllSessionsStopsService(): Unit = runBlocking {
+        val (app, host) = createHost("disconnect_all_vs_primary_logout")
+        ViewerService.isRunning = true
+        val _ = startActiveCompanion(host)
+        host.connectivityObserver?.start()
+        host.syncPowerWifiLock()
+        assertTrue(host.powerAndWifiLocks.isWifiLockHeld)
+        val _ = drainStoppedServices(app)
+
+        // In-app ViewerHost.logout() must keep companion sessions connected and retain ViewerService.
+        host.logout()
+        val logoutJobField = ViewerHost::class.java.getDeclaredField("logoutJob").apply { isAccessible = true }
+        (logoutJobField.get(host) as? kotlinx.coroutines.Job)?.join()
+        assertTrue("Primary logout() must leave active companions connected", host.companionSessionManager.hasActiveCompanionSessions())
+        assertSharedResourcesRetained(app, host, "ViewerHost.logout()")
+
+        // logoutForHandoff() must also keep companion sessions connected and retain ViewerService.
+        val handoffCompleted = host.logoutForHandoff(timeoutMs = 1_000L)
+        assertTrue(handoffCompleted)
+        assertTrue("logoutForHandoff() must leave active companions connected", host.companionSessionManager.hasActiveCompanionSessions())
+        assertSharedResourcesRetained(app, host, "ViewerHost.logoutForHandoff()")
+
+        // Full teardown via disconnectAllSessions() must disconnect all companions and stop ViewerService.
+        host.disconnectAllSessions()
+        (logoutJobField.get(host) as? kotlinx.coroutines.Job)?.join()
+
+        assertFalse("disconnectAllSessions() must disconnect all companions", host.companionSessionManager.hasActiveCompanionSessions())
+        assertFalse("disconnectAllSessions() must cancel companion auto-reconnect", host.companionSessionManager.hasActiveAutoReconnect())
+        assertTrue("disconnectAllSessions() must mark ViewerService.stopPending", ViewerService.stopPending)
+        val stopped = drainStoppedServices(app)
+        assertNotNull(
+            "disconnectAllSessions() must call stopService(ViewerService)",
+            stopped.firstOrNull { it.component?.className == ViewerService::class.java.name },
+        )
+        assertFalse("disconnectAllSessions() must release Wi-Fi lock", host.powerAndWifiLocks.isWifiLockHeld)
+    }
+
+    @Test
+    fun actionDisconnectRoutesToDisconnectAllSessionsInCompanionOnlyMode(): Unit = runBlocking {
+        val (app, host) = createHost("action_disconnect_companion_only")
+        ViewerService.isRunning = true
+        val _ = startActiveCompanion(host)
+        host.connectivityObserver?.start()
+        host.syncPowerWifiLock()
+        val _ = drainStoppedServices(app)
+
+        val hostProviderField = ViewerHostBridge::class.java.getDeclaredField("hostOrNullProviderImpl").apply {
+            isAccessible = true
+        }
+        val previousProvider = hostProviderField.get(ViewerHostBridge)
+        try {
+            hostProviderField.set(ViewerHostBridge, { _: Context -> host })
+            val service = Robolectric.buildService(TestActionDisconnectViewerService::class.java).get()
+            ViewerService.activeInstance = service
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                val _ = service.onStartCommand(Intent(ViewerService.ACTION_DISCONNECT), 0, 101)
+            }
+
+            val logoutJobField = ViewerHost::class.java.getDeclaredField("logoutJob").apply { isAccessible = true }
+            (logoutJobField.get(host) as? kotlinx.coroutines.Job)?.join()
+
+            assertFalse(
+                "ACTION_DISCONNECT must disconnect companion-only sessions",
+                host.companionSessionManager.hasActiveCompanionSessions(),
+            )
+            assertFalse(
+                "ACTION_DISCONNECT must cancel companion auto-reconnect",
+                host.companionSessionManager.hasActiveAutoReconnect(),
+            )
+            assertTrue("ACTION_DISCONNECT must mark ViewerService.stopPending", ViewerService.stopPending)
+            val stopped = drainStoppedServices(app)
+            assertNotNull(
+                "ACTION_DISCONNECT must stop ViewerService after companion-only teardown",
+                stopped.firstOrNull { it.component?.className == ViewerService::class.java.name },
+            )
+        } finally {
+            hostProviderField.set(ViewerHostBridge, previousProvider)
+        }
     }
 }

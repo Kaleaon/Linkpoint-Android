@@ -574,7 +574,7 @@ internal fun FloaterWindowFrame(
 
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
-    val resizeOutset = if (shaded) 0.dp else FLOATER_RESIZE_EDGE_THICKNESS
+    val resizeOutset = if (shaded) 0.dp else FLOATER_RESIZE_OUTER_OUTSET
     val resizeOutsetPx = with(density) { resizeOutset.roundToPx() }
     val focusInteractionSource = remember(panelId) { MutableInteractionSource() }
     var focusedByPointer by remember(panelId) { mutableStateOf(false) }
@@ -593,26 +593,6 @@ internal fun FloaterWindowFrame(
                 },
             ),
     ) {
-        if (!shaded) {
-            FloaterPerimeterResizeLayer(
-                panelId = panelId,
-                chrome = chrome,
-                canClose = canClose,
-                resizeCd = resizeCd,
-                resizeCustomActions = resizeCustomActions,
-                activeResizeEdge = activeResizeEdge,
-                onActiveResizeEdgeChange = { edge -> activeResizeEdge = edge },
-                currentRect = { currentRect },
-                currentViewport = { currentViewport },
-                currentShaded = { currentShaded },
-                currentHeaderHeightDp = { currentShadedHeaderHeightDp },
-                onFocus = { currentOnFocus() },
-                onRectChange = { updated -> currentOnRectChange(updated) },
-                onTransientRectChange = { updated -> (currentOnTransientRectChange ?: currentOnRectChange).invoke(updated) },
-                onRectCommit = { currentOnRectCommit?.invoke() },
-                onClose = { currentOnClose() },
-            )
-        }
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -1354,26 +1334,26 @@ internal fun FloaterWindowFrame(
                     }
                 }
             }
-            if (!shaded) {
-                FloaterPrimaryResizeHandle(
-                    panelId = panelId,
-                    chrome = chrome,
-                    canClose = canClose,
-                    resizeCd = resizeCd,
-                    resizeCustomActions = resizeCustomActions,
-                    activeResizeEdge = activeResizeEdge,
-                    onActiveResizeEdgeChange = { edge -> activeResizeEdge = edge },
-                    currentRect = { currentRect },
-                    currentViewport = { currentViewport },
-                    currentShaded = { currentShaded },
-                    currentHeaderHeightDp = { currentShadedHeaderHeightDp },
-                    onFocus = { currentOnFocus() },
-                    onRectChange = { updated -> currentOnRectChange(updated) },
-                    onTransientRectChange = { updated -> (currentOnTransientRectChange ?: currentOnRectChange).invoke(updated) },
-                    onRectCommit = { currentOnRectCommit?.invoke() },
-                    onClose = { currentOnClose() },
-                )
-            }
+        }
+        if (!shaded) {
+            FloaterPerimeterResizeLayer(
+                panelId = panelId,
+                chrome = chrome,
+                canClose = canClose,
+                resizeCd = resizeCd,
+                resizeCustomActions = resizeCustomActions,
+                activeResizeEdge = activeResizeEdge,
+                onActiveResizeEdgeChange = { edge -> activeResizeEdge = edge },
+                currentRect = { currentRect },
+                currentViewport = { currentViewport },
+                currentShaded = { currentShaded },
+                currentHeaderHeightDp = { currentShadedHeaderHeightDp },
+                onFocus = { currentOnFocus() },
+                onRectChange = { updated -> currentOnRectChange(updated) },
+                onTransientRectChange = { updated -> (currentOnTransientRectChange ?: currentOnRectChange).invoke(updated) },
+                onRectCommit = { currentOnRectCommit?.invoke() },
+                onClose = { currentOnClose() },
+            )
         }
     }
 }

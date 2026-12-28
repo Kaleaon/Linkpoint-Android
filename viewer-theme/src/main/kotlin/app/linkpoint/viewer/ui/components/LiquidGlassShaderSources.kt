@@ -169,8 +169,6 @@ object LiquidGlassShaderSources {
     """
 }
 
-const val LIQUID_GLASS_MAX_CORNER_RADIUS_PX: Float = 128f
-
 /**
  * Logical four-corner radius specification for surface shaders and chrome decorations.
  * Resolves to physical left/right corners according to [LayoutDirection] without allocations.
@@ -227,9 +225,10 @@ internal fun hasAsymmetricCorners(
     topLeftRadiusPx != bottomLeftRadiusPx
 
 /**
- * Clamps a Liquid Glass AGSL shader corner radius in pixels to `[0, min(min(w, h) * 0.5, 128)]`
- * so pill call sites (e.g. `999.dp`) stay within the `skin-contracts.v1.json` 128px uniform bound
- * and degenerate zero/negative dimensions never produce `NaN` in `sdRoundBox`.
+ * Clamps a Liquid Glass AGSL shader corner radius in pixels to `[0, min(w, h) * 0.5]`
+ * so pill call sites (e.g. `999.dp`) and circular overlays clamp to half the shortest side,
+ * matching Compose `drawRoundRect` and `REFRACTIVE_GLASS_AGSL`, while degenerate zero,
+ * negative, or non-finite dimensions never produce `NaN` in `sdRoundBox`.
  */
 fun clampLiquidGlassCornerRadiusPx(
     radiusPx: Float,
@@ -238,7 +237,7 @@ fun clampLiquidGlassCornerRadiusPx(
 ): Float {
     val safeWidth = if (widthPx.isFinite()) widthPx.coerceAtLeast(1f) else 1f
     val safeHeight = if (heightPx.isFinite()) heightPx.coerceAtLeast(1f) else 1f
-    val maxAllowed = minOf(minOf(safeWidth, safeHeight) * 0.5f, LIQUID_GLASS_MAX_CORNER_RADIUS_PX)
+    val maxAllowed = minOf(safeWidth, safeHeight) * 0.5f
     if (radiusPx.isNaN()) return 0f
     return radiusPx.coerceIn(0f, maxAllowed)
 }
@@ -784,20 +783,83 @@ internal fun liquidGlassSpecularCapBrush(
     ),
 )
 
-/** Shared glass-surface round rect (fill or rim stroke) for the fallback/shader paths below. */
+private fun chamferedRectPath(
+    size: Size,
+    cutPx: Float,
+    topLeft: Offset = Offset.Zero,
+): Path {
+    val cut = cutPx.coerceIn(0f, minOf(size.width, size.height) * 0.5f)
+    val left = topLeft.x
+    val top = topLeft.y
+    val right = left + size.width
+    val bottom = top + size.height
+    return Path().apply {
+        moveTo(left + cut, top)
+        lineTo(right - cut, top)
+        lineTo(right, top + cut)
+        lineTo(right, bottom - cut)
+        lineTo(right - cut, bottom)
+        lineTo(left + cut, bottom)
+        lineTo(left, bottom - cut)
+        lineTo(left, top + cut)
+        close()
+    }
+}
+
+/** Shared glass-surface round/chamfered rect (fill or rim stroke) for the fallback/shader paths below. */
 internal fun DrawScope.drawGlassRoundRect(
     color: Color,
     cornerRadius: CornerRadius,
     style: DrawStyle = Fill,
+    topLeft: Offset = Offset.Zero,
+    size: Size = this.size,
+    isChamfered: Boolean = false,
 ) {
-    drawRoundRect(color = color, cornerRadius = cornerRadius, style = style)
+    if (isChamfered) {
+        drawPath(
+            path = chamferedRectPath(
+                size = size,
+                cutPx = maxOf(cornerRadius.x, cornerRadius.y),
+                topLeft = topLeft,
+            ),
+            color = color,
+            style = style,
+        )
+    } else {
+        drawRoundRect(
+            color = color,
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = cornerRadius,
+            style = style,
+        )
+    }
 }
 
 internal fun DrawScope.drawGlassRoundRect(
     brush: Brush,
     cornerRadius: CornerRadius,
+    topLeft: Offset = Offset.Zero,
+    size: Size = this.size,
+    isChamfered: Boolean = false,
 ) {
-    drawRoundRect(brush = brush, cornerRadius = cornerRadius)
+    if (isChamfered) {
+        drawPath(
+            path = chamferedRectPath(
+                size = size,
+                cutPx = maxOf(cornerRadius.x, cornerRadius.y),
+                topLeft = topLeft,
+            ),
+            brush = brush,
+        )
+    } else {
+        drawRoundRect(
+            brush = brush,
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = cornerRadius,
+        )
+    }
 }
 
 internal fun DrawScope.drawOpaqueGlassFallback(
@@ -806,6 +868,7 @@ internal fun DrawScope.drawOpaqueGlassFallback(
     asymmetricPath: Path?,
     borderColor: Color,
     rimStroke: Stroke?,
+    isChamfered: Boolean = false,
 ) {
     val opaqueFill = fillColor.copy(alpha = 1f)
     if (asymmetricPath != null) {
@@ -817,12 +880,14 @@ internal fun DrawScope.drawOpaqueGlassFallback(
         drawGlassRoundRect(
             color = opaqueFill,
             cornerRadius = topCorner,
+            isChamfered = isChamfered,
         )
         if (rimStroke != null) {
             drawGlassRoundRect(
                 color = borderColor,
                 cornerRadius = topCorner,
                 style = rimStroke,
+                isChamfered = isChamfered,
             )
         }
     }
@@ -846,6 +911,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
     borderColor: Color,
     fallbackFillBrush: Brush,
     specularCapBrush: Brush,
+    isChamfered: Boolean = false,
 ) {
     // RuntimeShader throws on software canvases (Robolectric draw, bitmap
     // capture, HW acceleration off); fall back to the frosted brushes there.
@@ -899,6 +965,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
             drawGlassRoundRect(
                 brush = shaderBrush,
                 cornerRadius = topCorner,
+                isChamfered = isChamfered,
             )
             if (rimStroke != null) {
                 // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
@@ -906,6 +973,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
                     color = borderColor,
                     cornerRadius = topCorner,
                     style = rimStroke,
+                    isChamfered = isChamfered,
                 )
             }
         }
@@ -919,16 +987,19 @@ internal fun DrawScope.drawLiquidGlassSurface(
         drawGlassRoundRect(
             brush = fallbackFillBrush,
             cornerRadius = topCorner,
+            isChamfered = isChamfered,
         )
         drawGlassRoundRect(
             brush = specularCapBrush,
             cornerRadius = topCorner,
+            isChamfered = isChamfered,
         )
         if (rimStroke != null) {
-            drawRoundRect(
+            drawGlassRoundRect(
                 color = borderColor,
                 cornerRadius = topCorner,
                 style = rimStroke,
+                isChamfered = isChamfered,
             )
         }
     }
@@ -1092,6 +1163,7 @@ internal fun DrawScope.drawFrutigerAeroGloss(
     innerPath: Path?,
     upperGloss: Brush,
     drawRim: Boolean = true,
+    isChamfered: Boolean = false,
 ) {
     val rimStroke = Stroke(width = insetPx)
     if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -1105,14 +1177,14 @@ internal fun DrawScope.drawFrutigerAeroGloss(
         if (outerPath != null) {
             drawPath(path = outerPath, brush = shaderBrush)
         } else {
-            drawGlassRoundRect(brush = shaderBrush, cornerRadius = topCorner)
+            drawGlassRoundRect(brush = shaderBrush, cornerRadius = topCorner, isChamfered = isChamfered)
         }
     } else if (outerPath != null) {
         drawPath(path = outerPath, color = base)
         drawPath(path = outerPath, brush = upperGloss)
     } else {
-        drawGlassRoundRect(color = base, cornerRadius = topCorner)
-        drawGlassRoundRect(brush = upperGloss, cornerRadius = topCorner)
+        drawGlassRoundRect(color = base, cornerRadius = topCorner, isChamfered = isChamfered)
+        drawGlassRoundRect(brush = upperGloss, cornerRadius = topCorner, isChamfered = isChamfered)
     }
     if (drawRim) {
         // Signature Aero inner glass highlight + contrast-verified single 1dp outer rim
@@ -1128,7 +1200,7 @@ internal fun DrawScope.drawFrutigerAeroGloss(
                 style = rimStroke,
             )
         } else {
-            drawRoundRect(
+            drawGlassRoundRect(
                 color = highlight.copy(alpha = 0.42f),
                 topLeft = Offset(insetPx, insetPx),
                 size = Size(
@@ -1137,11 +1209,13 @@ internal fun DrawScope.drawFrutigerAeroGloss(
                 ),
                 cornerRadius = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f)),
                 style = rimStroke,
+                isChamfered = isChamfered,
             )
-            drawRoundRect(
+            drawGlassRoundRect(
                 color = outerRimColor,
                 cornerRadius = topCorner,
                 style = rimStroke,
+                isChamfered = isChamfered,
             )
         }
     }
@@ -1200,6 +1274,7 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
     borderWidthPx: Float = 1.dp.toPx(),
     drawRim: Boolean = true,
     alphaScale: Float = 1f,
+    isChamfered: Boolean = false,
 ) {
     val clampedScale = alphaScale.coerceIn(0f, 1f)
     if (size.width <= 0f || size.height <= 0f || clampedScale <= 0f) return
@@ -1232,22 +1307,24 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
         endY = topLeft.y + size.height,
     )
 
-    drawRoundRect(
+    drawGlassRoundRect(
         color = effectiveBase,
         topLeft = topLeft,
         size = size,
         cornerRadius = corner,
+        isChamfered = isChamfered,
     )
-    drawRoundRect(
+    drawGlassRoundRect(
         brush = glossBrush,
         topLeft = topLeft,
         size = size,
         cornerRadius = corner,
+        isChamfered = isChamfered,
     )
     if (drawRim) {
         val insetPx = 1.dp.toPx()
         if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
-            drawRoundRect(
+            drawGlassRoundRect(
                 color = highlight.copy(alpha = 0.42f * clampedScale),
                 topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
                 size = Size(
@@ -1256,14 +1333,16 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
                 ),
                 cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
                 style = Stroke(width = insetPx),
+                isChamfered = isChamfered,
             )
         }
-        drawRoundRect(
+        drawGlassRoundRect(
             color = outerRimColor,
             topLeft = topLeft,
             size = size,
             cornerRadius = corner,
             style = Stroke(width = borderWidthPx),
+            isChamfered = isChamfered,
         )
     }
 }

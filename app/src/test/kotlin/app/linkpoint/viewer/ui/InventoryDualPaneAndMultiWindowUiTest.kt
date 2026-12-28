@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
@@ -25,12 +27,14 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -1029,5 +1033,190 @@ class InventoryDualPaneAndMultiWindowUiTest {
         assertTrue("Surviving primary folderAlpha must remain pinned", folderAlpha in loadedAfterSecondaryClosed)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+    }
+
+    @Test
+    fun dualPaneSearchSelectionAndUnrelatedNavigationDoNotRecomposeSiblingPane() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryPaneCoordinator.clear()
+        host.inventoryUndoCoordinator.clear()
+        host.inventoryNavigation.reset()
+        host.subViews.reset()
+        host.session.rlva.clearAll()
+        host.setRlvaEnabled(false)
+
+        val itemBoots = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000002"),
+            parentId = folderAlpha,
+            name = "Winter Boots",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = null,
+        )
+        val itemHat = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000003"),
+            parentId = folderAlpha,
+            name = "Trail Hat",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = null,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderAlpha to InventoryFolder(folderAlpha, rootId, "Folder Alpha", -1, 1),
+                folderBeta to InventoryFolder(folderBeta, rootId, "Folder Beta", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderAlpha to listOf(itemJacket, itemBoots, itemHat),
+                folderBeta to emptyList(),
+            ),
+            loaded = setOf(rootId, folderAlpha, folderBeta),
+        )
+        setSessionInventory(host.session, inv)
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        host.inventoryNavigation.navigateToAllPath(listOf(folderAlpha), recordHistory = false)
+        val _ = host.inventoryPaneCoordinator.updatePane(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID) {
+            it.copy(path = listOf(folderBeta), currentFolderId = folderBeta)
+        }
+
+        val primaryId = InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID
+        val secondaryId = InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID
+        val compositionCounts = linkedMapOf(primaryId to 0, secondaryId to 0)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            CompositionLocalProvider(
+                LocalSnackbarHostState provides snack,
+                LocalDecorativeMotionAllowed provides false,
+                LocalInventoryCompositionObserver provides { id ->
+                    compositionCounts[id] = (compositionCounts[id] ?: 0) + 1
+                },
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Row(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("primary_pane_host"),
+                        ) {
+                            InventoryScreen(host = host, instanceId = primaryId)
+                        }
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("secondary_pane_host"),
+                        ) {
+                            InventoryScreen(host = host, instanceId = secondaryId, showInlineTabs = true)
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("inventory_target_folder_banner").assertCountEquals(2)
+
+        // 1. Toggling K = 3 item selections in the primary pane triggers 0 recompositions in the
+        //    secondary pane and no double recomposition in the primary pane.
+        composeRule.onNode(
+            hasTestTag("inventory_multi_select_toggle") and hasAnyAncestor(hasTestTag("primary_pane_host")),
+        ).performClick()
+        composeRule.waitForIdle()
+
+        compositionCounts[primaryId] = 0
+        compositionCounts[secondaryId] = 0
+        for (itemName in listOf("Summer Jacket", "Winter Boots", "Trail Hat")) {
+            composeRule.onNode(
+                hasText(itemName) and hasAnyAncestor(hasTestTag("primary_pane_host")),
+                useUnmergedTree = true,
+            ).performClick()
+            composeRule.waitForIdle()
+        }
+        assertEquals(
+            "Toggling 3 selections in primary must not recompose secondary pane",
+            0,
+            compositionCounts[secondaryId],
+        )
+        assertEquals(
+            "Toggling 3 selections in primary must recompose primary once per toggle (no double recomposition)",
+            3,
+            compositionCounts[primaryId],
+        )
+
+        // Exit multi-select mode before testing search keystrokes.
+        composeRule.onNode(
+            hasTestTag("inventory_multi_select_close") and hasAnyAncestor(hasTestTag("primary_pane_host")),
+        ).performClick()
+        composeRule.waitForIdle()
+
+        // 2. Typing K = 5 search characters in the primary pane (after entering search mode)
+        //    triggers 0 recompositions in the secondary pane and no double recomposition in primary.
+        val primarySearchInput = composeRule.onNode(
+            hasTestTag("inventory_search_input") and hasAnyAncestor(hasTestTag("primary_pane_host")),
+        )
+        primarySearchInput.performTextInput("s")
+        composeRule.waitForIdle()
+
+        compositionCounts[primaryId] = 0
+        compositionCounts[secondaryId] = 0
+        for (ch in listOf("u", "m", "m", "e", "r")) {
+            primarySearchInput.performTextInput(ch)
+            composeRule.waitForIdle()
+        }
+        assertEquals(
+            "Typing 5 search characters in primary must not recompose secondary pane",
+            0,
+            compositionCounts[secondaryId],
+        )
+        assertEquals(
+            "Typing 5 search characters in primary must recompose primary once per keystroke (no double recomposition)",
+            5,
+            compositionCounts[primaryId],
+        )
+
+        // 3. Switching ScreenSubViewRegistry for an unrelated screen (SCREEN_CHAT) triggers
+        //    0 recompositions in both primary and secondary inventory panes.
+        compositionCounts[primaryId] = 0
+        compositionCounts[secondaryId] = 0
+        composeRule.runOnIdle {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, "online")
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Switching unrelated screen sub-views must not recompose primary inventory pane",
+            0,
+            compositionCounts[primaryId],
+        )
+        assertEquals(
+            "Switching unrelated screen sub-views must not recompose secondary inventory pane",
+            0,
+            compositionCounts[secondaryId],
+        )
+
+        // 4. Navigating primary folders while currentFolderId stays null (active search) triggers
+        //    0 recompositions in the secondary pane.
+        compositionCounts[primaryId] = 0
+        compositionCounts[secondaryId] = 0
+        composeRule.runOnIdle {
+            host.inventoryNavigation.navigateToAllPath(listOf(folderBeta), recordHistory = true)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Primary pane should still observe its own navigation change",
+            (compositionCounts[primaryId] ?: 0) >= 1,
+        )
+        assertEquals(
+            "Navigating primary folders without changing target status must not recompose secondary pane",
+            0,
+            compositionCounts[secondaryId],
+        )
     }
 }

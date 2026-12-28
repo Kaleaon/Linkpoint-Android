@@ -20,9 +20,6 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.net.truncateUtf8Bytes
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEngine
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -401,7 +398,7 @@ class ProtocolUtf8AndRlvaFixesTest {
         val outfitId = UUID.randomUUID()
 
         MiniFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
@@ -472,7 +469,7 @@ class ProtocolUtf8AndRlvaFixesTest {
         val outfitId = UUID.randomUUID()
 
         MiniFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
@@ -533,7 +530,7 @@ class ProtocolUtf8AndRlvaFixesTest {
         val myOutfitsId = UUID.randomUUID()
         val outfitId = UUID.randomUUID()
         MiniFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))

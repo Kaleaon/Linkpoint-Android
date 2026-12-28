@@ -722,6 +722,7 @@ private fun FriendsHeaderSection(
                 val currentSortLabel = stringResource(sortOrder.labelRes)
                 ThemedChip(
                     label = stringResource(R.string.social_people_friends_sort_button, currentSortLabel),
+                    labelMaxLines = 2,
                     icon = Icons.AutoMirrored.Filled.Sort,
                     active = sortOrder != FriendSortOrder.STATUS,
                     stateDescription = currentSortLabel,

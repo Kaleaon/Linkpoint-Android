@@ -61,8 +61,11 @@ internal fun InventoryFilterSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val selection = remember(filterState, selectedAssetTypes) {
-        InventoryChipFilterSelection(filterState = filterState, selectedAssetTypes = selectedAssetTypes)
+    val selection = remember(filterState, emptyFolderVisibility, selectedAssetTypes) {
+        InventoryChipFilterSelection(
+            filterState = filterState.copy(emptyFolderVisibility = emptyFolderVisibility),
+            selectedAssetTypes = selectedAssetTypes,
+        )
     }
     val activeFilterCount = selection.activeFilterCount
     val assetChipItems = remember {
