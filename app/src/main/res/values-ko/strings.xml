@@ -57,6 +57,18 @@
     <string name="async_state_empty_default">아직 표시할 항목이 없습니다.</string>
     <string name="async_state_error_default">문제가 발생했습니다. 다시 시도해 주세요.</string>
     <string name="async_state_timeout_default">요청 시간이 초과되었습니다. 다시 시도해 주세요.</string>
+    <plurals name="attach_picker_confirm_replace_items">
+        <item quantity="other">%1$d개 항목 교체</item>
+    </plurals>
+    <string name="attach_picker_displacement_preview">%1$s에서 교체하면 다음 항목이 분리됩니다: %2$s</string>
+    <string name="attach_picker_filter_all">전체</string>
+    <string name="attach_picker_filter_free">빈 슬롯만</string>
+    <string name="attach_picker_filter_hud">HUD</string>
+    <string name="attach_picker_filter_occupied">사용 중</string>
+    <string name="attach_picker_no_matching_points">이 필터와 일치하는 부착 지점이 없습니다.</string>
+    <string name="attach_picker_point_free">비어 있음</string>
+    <string name="attach_picker_point_occupied_multiple">%1$dx: %2$s</string>
+    <string name="attach_picker_point_occupied_single">사용 중: %1$s</string>
     <string name="auto_media_commute_briefing">음성 브리핑</string>
     <string name="auto_media_commute_briefing_empty">읽지 않은 요약 없음</string>
     <string name="auto_media_commute_briefing_no_updates">모두 확인했습니다. 현재 읽지 않은 채팅 요약이 없습니다.</string>
@@ -111,6 +123,21 @@
     <string name="chat_link_open_link">링크 열기</string>
     <string name="chat_link_open_specific_link">링크 열기: %1$s</string>
     <string name="chat_logs_channels_more_cd">더 많은 로그 채널 (%1$d)</string>
+    <string name="conflict_resolver_action_add_stack">추가 (겹쳐 착용) · %1$d/%2$d</string>
+    <string name="conflict_resolver_action_pick_free_slot">빈 슬롯 선택</string>
+    <plurals name="conflict_resolver_action_replace_items">
+        <item quantity="other">%1$d개 항목 교체</item>
+    </plurals>
+    <string name="conflict_resolver_action_replace_on_point">%1$s에서 교체 (%2$d/%3$d)</string>
+    <string name="conflict_resolver_action_retry_attach">지금 \'%1$s\' 부착</string>
+    <string name="conflict_resolver_cap_ready_subtitle">현재 %1$d / %2$d개의 부착물을 착용 중입니다. \'%3$s\' 부착을 진행할 수 있습니다.</string>
+    <string name="conflict_resolver_cap_subtitle">Second Life에서는 최대 %1$d개의 부착물을 착용할 수 있습니다. \'%2$s\'을(를) 착용할 공간을 만들려면 아래에서 항목을 분리하세요.</string>
+    <string name="conflict_resolver_cap_title">부착물 한도 도달 (%1$d / %2$d)</string>
+    <string name="conflict_resolver_rlva_locked">RLVa로 잠김</string>
+    <plurals name="conflict_resolver_slot_subtitle">
+        <item quantity="other">\'%1$s\'을(를) 착용하면 %3$s의 %2$d개 항목이 교체됩니다</item>
+    </plurals>
+    <string name="conflict_resolver_slot_title">슬롯 충돌: %1$s</string>
     <string name="contact_sheet_action_confirm_upload_sl">업로드 확인 (L$%1$d)</string>
     <string name="contact_sheet_action_save_all_frames">전체 %1$d프레임 저장</string>
     <string name="contact_sheet_action_save_sheet">시트 저장</string>
@@ -253,6 +280,7 @@
     <string name="core_notice_ancestor_contains_worn_item_delete">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 삭제할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 비울 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">폴더 %1$s에 착용 중인 복사 불가 항목 %2$s이(가) 포함되어 있어 공유할 수 없습니다. 먼저 벗거나 분리하세요.</string>
+    <string name="core_notice_attachment_limit_reached">부착물 한도에 도달했습니다 (%1$d / %2$d). 다른 항목을 추가하기 전에 하나를 분리하세요.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">의상에서 손상된 링크 %1$d개를 건너뛰었습니다.</item>
     </plurals>
@@ -2057,6 +2085,11 @@
     <string name="outfits_arc_unavailable">지역 장면이 로드될 때까지 아바타 복잡도를 사용할 수 없습니다.</string>
     <string name="outfits_arc_unlimited">무제한</string>
     <string name="outfits_arc_within_limit">한도 %1$s 이내</string>
+    <string name="outfits_attachment_budget_count">부착물 %1$d / %2$d</string>
+    <string name="outfits_attachment_budget_full">한도 도달</string>
+    <string name="outfits_attachment_budget_percent">%1$d%% 사용 중</string>
+    <string name="outfits_attachments_view_list">목록</string>
+    <string name="outfits_attachments_view_slots">슬롯</string>
     <string name="outfits_collapse_contents_cd">의상 구성 숨기기</string>
     <string name="outfits_color_dominant_dots_cd">의상의 주요 색상</string>
     <string name="outfits_color_filter_empty">이 색상 견본과 일치하는 저장된 의상이 없습니다.</string>
@@ -2102,6 +2135,19 @@
     <string name="outfits_folder_tree_empty_folder">이 폴더에 아직 의상이 없습니다.</string>
     <string name="outfits_folder_tree_folders_section">폴더 (%1$d)</string>
     <string name="outfits_folder_tree_root">내 의상</string>
+    <string name="outfits_hud_anchor_count">(%1$d)</string>
+    <string name="outfits_hud_anchor_free">비어 있음</string>
+    <string name="outfits_hud_anchor_stacked">(%1$dx)</string>
+    <string name="outfits_hud_anchors_screen_label">화면</string>
+    <string name="outfits_hud_anchors_title">HUD 앵커 (%2$d개 중 %1$d개 사용 중)</string>
+    <string name="outfits_hud_short_bottom">하단</string>
+    <string name="outfits_hud_short_bottom_left">좌측 하단</string>
+    <string name="outfits_hud_short_bottom_right">우측 하단</string>
+    <string name="outfits_hud_short_center">중앙</string>
+    <string name="outfits_hud_short_center_2">중앙 2</string>
+    <string name="outfits_hud_short_top">상단</string>
+    <string name="outfits_hud_short_top_left">좌측 상단</string>
+    <string name="outfits_hud_short_top_right">우측 상단</string>
     <string name="outfits_hygiene_broken_links_row">끊어진 링크 (%1$d)</string>
     <string name="outfits_hygiene_button">정리</string>
     <string name="outfits_hygiene_button_cd">옷장 정리 점검 열기</string>
@@ -2178,6 +2224,17 @@
     <string name="outfits_save_in_place_cd">활성 의상에 변경 사항 저장</string>
     <string name="outfits_search_clear_cd">의상 검색 지우기</string>
     <string name="outfits_search_placeholder">의상 및 착용 항목 검색…</string>
+    <string name="outfits_slot_empty_region_hint">이 부위의 모든 슬롯이 비어 있습니다.</string>
+    <string name="outfits_slot_free_badge">비어 있음</string>
+    <string name="outfits_slot_move_to_free">빈 슬롯으로 이동</string>
+    <string name="outfits_slot_occupied_count">%1$d / %2$d 사용 중</string>
+    <string name="outfits_slot_region_arms_hands">팔 및 손</string>
+    <string name="outfits_slot_region_extra">추가</string>
+    <string name="outfits_slot_region_head">머리</string>
+    <string name="outfits_slot_region_legs_feet">다리 및 발</string>
+    <string name="outfits_slot_region_other">미지정</string>
+    <string name="outfits_slot_region_torso">몸통</string>
+    <string name="outfits_slot_stacked_badge">%1$dx 겹침</string>
     <string name="outfits_tag_editor_add_cd">태그 추가</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="other">태그 %1$d / %2$d</item>

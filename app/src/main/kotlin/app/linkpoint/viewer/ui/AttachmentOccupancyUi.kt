@@ -1,0 +1,990 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AttachConflictPreview
+import app.linkpoint.core.model.AttachmentBodyRegion
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
+import app.linkpoint.core.model.AttachmentSlotOccupancy
+import app.linkpoint.core.model.OccupiedAttachmentEntry
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.themedEnabledState
+import java.util.UUID
+import kotlin.math.roundToInt
+
+internal enum class WornAttachmentsViewMode {
+    LIST,
+    SLOTS,
+}
+
+/**
+ * Compact `X / 38 Attachments` budget meter rendered in [CurrentlyWornHeaderSection] with
+ * normal (`0..33`), amber warning (`34..37`), and full (`38`) visual states.
+ */
+@Composable
+internal fun AttachmentBudgetMeter(
+    wornCount: Int,
+    maxCount: Int = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val clampedCount = wornCount.coerceAtLeast(0)
+    val safeMax = maxCount.coerceAtLeast(1)
+    val fraction = (clampedCount.toFloat() / safeMax.toFloat()).coerceIn(0f, 1f)
+    val percent = (fraction * 100f).roundToInt().coerceIn(0, 100)
+    val isFull = clampedCount >= safeMax
+    val isWarning = clampedCount in AttachmentOccupancySnapshot.WARNING_THRESHOLD until safeMax
+
+    val accentColor = when {
+        isFull -> cs.error
+        isWarning -> cs.tertiary
+        else -> cs.primary
+    }
+    val countLabel = stringResource(R.string.outfits_attachment_budget_count, clampedCount, safeMax)
+    val statusLabel = if (isFull) {
+        stringResource(R.string.outfits_attachment_budget_full)
+    } else {
+        stringResource(R.string.outfits_attachment_budget_percent, percent)
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.small,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = if (isFull || isWarning) accentColor else cs.outlineVariant,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("outfits_attachment_budget_meter"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = densityTokens.listSpacing, vertical = densityTokens.microSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+        ) {
+            if (isWarning || isFull) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Warning,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = countLabel,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                color = accentColor,
+                maxLines = 1,
+                modifier = Modifier.testTag("outfits_attachment_budget_count"),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(cs.surfaceContainerHigh)
+                    .testTag("outfits_attachment_budget_bar"),
+            ) {
+                if (fraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(accentColor),
+                    )
+                }
+            }
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = if (isFull) cs.error else cs.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.testTag("outfits_attachment_budget_status"),
+            )
+        }
+    }
+}
+
+/**
+ * Slots view for `worn_group_attachments_huds`: renders the 3x3 HUD anchor grid (`31..38`)
+ * followed by collapsible Body Region groups (`Head`, `Torso`, `Arms & Hands`, `Legs & Feet`, `Extra`).
+ */
+@Composable
+internal fun AttachmentSlotsOccupancySection(
+    snapshot: AttachmentOccupancySnapshot,
+    canMutate: Boolean,
+    onMoveItemToFreeSlot: (OccupiedAttachmentEntry) -> Unit,
+    onDetachItem: (OccupiedAttachmentEntry, pointName: String) -> Unit,
+    onInspectItem: ((OccupiedAttachmentEntry) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    var selectedHudPointId by remember { mutableStateOf<Int?>(null) }
+    val expandedRegions = remember { mutableStateMapOf<AttachmentBodyRegion, Boolean>() }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("worn_attachments_slots_section"),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+    ) {
+        HudAnchorsGridCard(
+            snapshot = snapshot,
+            selectedHudPointId = selectedHudPointId,
+            canMutate = canMutate,
+            onSelectHudPoint = { pointId ->
+                selectedHudPointId = if (selectedHudPointId == pointId) null else pointId
+            },
+            onMoveItemToFreeSlot = onMoveItemToFreeSlot,
+            onDetachItem = onDetachItem,
+            onInspectItem = onInspectItem,
+        )
+
+        AttachmentBodyRegion.BODY_REGIONS.forEach { region ->
+            val regionSlots = remember(snapshot, region) { snapshot.slotsForRegion(region) }
+            val occupiedCount = remember(regionSlots) { regionSlots.count { it.isOccupied } }
+            val isExpanded = expandedRegions[region] ?: (occupiedCount > 0)
+            BodyRegionOccupancyCard(
+                region = region,
+                slots = regionSlots,
+                occupiedSlotCount = occupiedCount,
+                expanded = isExpanded,
+                canMutate = canMutate,
+                onToggleExpanded = { expandedRegions[region] = !isExpanded },
+                onMoveItemToFreeSlot = onMoveItemToFreeSlot,
+                onDetachItem = onDetachItem,
+                onInspectItem = onInspectItem,
+            )
+        }
+
+        if (snapshot.unknownPointItems.isNotEmpty()) {
+            UnknownPointOccupancyCard(
+                items = snapshot.unknownPointItems,
+                canMutate = canMutate,
+                onMoveItemToFreeSlot = onMoveItemToFreeSlot,
+                onDetachItem = { entry -> onDetachItem(entry, "") },
+                onInspectItem = onInspectItem,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudAnchorsGridCard(
+    snapshot: AttachmentOccupancySnapshot,
+    selectedHudPointId: Int?,
+    canMutate: Boolean,
+    onSelectHudPoint: (Int) -> Unit,
+    onMoveItemToFreeSlot: (OccupiedAttachmentEntry) -> Unit,
+    onDetachItem: (OccupiedAttachmentEntry, pointName: String) -> Unit,
+    onInspectItem: ((OccupiedAttachmentEntry) -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val hudGridRows = remember {
+        listOf(
+            listOf(AttachmentPoint.HUD_TOP_LEFT, AttachmentPoint.HUD_TOP, AttachmentPoint.HUD_TOP_RIGHT),
+            listOf(AttachmentPoint.HUD_CENTER, null, AttachmentPoint.HUD_CENTER_2),
+            listOf(AttachmentPoint.HUD_BOTTOM_LEFT, AttachmentPoint.HUD_BOTTOM, AttachmentPoint.HUD_BOTTOM_RIGHT),
+        )
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainer,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("hud_anchor_grid"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(densityTokens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Layout.Layers,
+                        contentDescription = null,
+                        tint = cs.secondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.outfits_hud_anchors_title,
+                            snapshot.usedHudAnchorCount,
+                            snapshot.hudSlots.size,
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.outfits_hud_anchors_screen_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
+                hudGridRows.forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        row.forEach { pointId ->
+                            if (pointId == null) {
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.TILE,
+                                    shape = MaterialTheme.shapes.small,
+                                    containerColor = cs.surfaceContainerLowest,
+                                    borderColor = cs.outlineVariant,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 56.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.TilesGrid,
+                                            contentDescription = null,
+                                            tint = cs.outlineVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                val slot = snapshot.slotsByPointId[pointId]
+                                val count = slot?.count ?: 0
+                                val isStacked = count > 1
+                                val isOccupied = count > 0
+                                val isSelected = selectedHudPointId == pointId
+                                val cellBg = when {
+                                    isStacked -> cs.themedSubtleContainerTint(ContainerTone.TERTIARY)
+                                    isOccupied -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                                    else -> cs.surfaceContainerLow
+                                }
+                                val cellBorder = when {
+                                    isSelected -> cs.primary
+                                    isStacked -> cs.tertiary
+                                    isOccupied -> cs.primary
+                                    else -> cs.outlineVariant
+                                }
+                                val titleColor = when {
+                                    isStacked -> cs.tertiary
+                                    isOccupied -> cs.primary
+                                    else -> cs.onSurfaceVariant
+                                }
+                                val shortLabel = hudAnchorShortLabel(pointId)
+                                val countText = when {
+                                    isStacked -> stringResource(R.string.outfits_hud_anchor_stacked, count)
+                                    isOccupied -> stringResource(R.string.outfits_hud_anchor_count, count)
+                                    else -> stringResource(R.string.outfits_hud_anchor_free)
+                                }
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.TILE,
+                                    shape = MaterialTheme.shapes.small,
+                                    containerColor = cellBg,
+                                    borderColor = cellBorder,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 56.dp)
+                                        .audioClickable(
+                                            enabled = isOccupied,
+                                            role = Role.Button,
+                                            onClickLabel = shortLabel,
+                                        ) { onSelectHudPoint(pointId) }
+                                        .testTag("hud_anchor_cell_$pointId"),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(densityTokens.compactSpacing),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = shortLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = titleColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = countText,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = if (isOccupied) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = when {
+                                                isStacked -> cs.tertiary
+                                                isOccupied -> cs.onSurface
+                                                else -> cs.outline
+                                            },
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val selectedSlot = selectedHudPointId?.let { snapshot.slotsByPointId[it] }?.takeIf { it.isOccupied }
+            if (selectedSlot != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = densityTokens.microSpacing)
+                        .testTag("hud_anchor_expanded_${selectedSlot.pointId}"),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
+                    SlotPointHeaderRow(slot = selectedSlot)
+                    selectedSlot.items.forEach { entry ->
+                        SlotItemActionRow(
+                            entry = entry,
+                            canMutate = canMutate,
+                            onMove = { onMoveItemToFreeSlot(entry) },
+                            onDetach = { onDetachItem(entry, selectedSlot.pointName.lowercase()) },
+                            onInspect = onInspectItem?.let { cb -> { cb(entry) } },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BodyRegionOccupancyCard(
+    region: AttachmentBodyRegion,
+    slots: List<AttachmentSlotOccupancy>,
+    occupiedSlotCount: Int,
+    expanded: Boolean,
+    canMutate: Boolean,
+    onToggleExpanded: () -> Unit,
+    onMoveItemToFreeSlot: (OccupiedAttachmentEntry) -> Unit,
+    onDetachItem: (OccupiedAttachmentEntry, pointName: String) -> Unit,
+    onInspectItem: ((OccupiedAttachmentEntry) -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val regionLabel = bodyRegionLabel(region)
+    val occupiedSlots = remember(slots) { slots.filter { it.isOccupied } }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainer,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("slot_region_card_${region.name.lowercase()}"),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .audioClickable(
+                        role = Role.Button,
+                        onClickLabel = regionLabel,
+                        onClick = onToggleExpanded,
+                    )
+                    .linkpointExpandableState(
+                        expanded = expanded,
+                        expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                        collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                    )
+                    .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.rowVerticalPadding)
+                    .testTag("slot_region_header_${region.name.lowercase()}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = regionLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.outfits_slot_occupied_count, occupiedSlotCount, slots.size),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = if (occupiedSlotCount > 0) cs.primary else cs.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            if (expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = densityTokens.cardPadding, end = densityTokens.cardPadding, bottom = densityTokens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                ) {
+                    if (occupiedSlots.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.outfits_slot_empty_region_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    } else {
+                        occupiedSlots.forEach { slot ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("slot_point_row_${slot.pointId}"),
+                                verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                            ) {
+                                SlotPointHeaderRow(slot = slot)
+                                slot.items.forEach { entry ->
+                                    SlotItemActionRow(
+                                        entry = entry,
+                                        canMutate = canMutate,
+                                        onMove = { onMoveItemToFreeSlot(entry) },
+                                        onDetach = { onDetachItem(entry, slot.pointName.lowercase()) },
+                                        onInspect = onInspectItem?.let { cb -> { cb(entry) } },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnknownPointOccupancyCard(
+    items: List<OccupiedAttachmentEntry>,
+    canMutate: Boolean,
+    onMoveItemToFreeSlot: (OccupiedAttachmentEntry) -> Unit,
+    onDetachItem: (OccupiedAttachmentEntry) -> Unit,
+    onInspectItem: ((OccupiedAttachmentEntry) -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainer,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("slot_region_card_other"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(densityTokens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.outfits_slot_region_other),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+            items.forEach { entry ->
+                SlotItemActionRow(
+                    entry = entry,
+                    canMutate = canMutate,
+                    onMove = { onMoveItemToFreeSlot(entry) },
+                    onDetach = { onDetachItem(entry) },
+                    onInspect = onInspectItem?.let { cb -> { cb(entry) } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlotPointHeaderRow(slot: AttachmentSlotOccupancy) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val ctx = LocalContext.current
+    val localizedPointName = remember(slot.pointId) {
+        attachmentPointLabelUiText(slot.pointId).asString(ctx)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = densityTokens.microSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = localizedPointName,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = cs.onSurface,
+        )
+        if (slot.isStacked) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = CircleShape,
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
+                borderColor = cs.tertiary,
+                modifier = Modifier.testTag("slot_point_stack_badge_${slot.pointId}"),
+            ) {
+                Text(
+                    text = stringResource(R.string.outfits_slot_stacked_badge, slot.count),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.tertiary,
+                    modifier = Modifier.padding(horizontal = densityTokens.compactSpacing, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlotItemActionRow(
+    entry: OccupiedAttachmentEntry,
+    canMutate: Boolean,
+    onMove: () -> Unit,
+    onDetach: () -> Unit,
+    onInspect: (() -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val moveLabel = stringResource(R.string.outfits_slot_move_to_free)
+    val detachLabel = stringResource(R.string.social_info_detach)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = densityTokens.listSpacing)
+            .defaultMinSize(minHeight = 48.dp)
+            .let { mod ->
+                if (onInspect != null) {
+                    mod.audioClickable(role = Role.Button, onClick = onInspect)
+                } else {
+                    mod
+                }
+            }
+            .testTag("slot_item_row_${entry.itemId}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+    ) {
+        Text(
+            text = entry.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        ThemedEntityIconButton(
+            icon = LinkpointIcons.Action.MoveObject,
+            actionLabel = moveLabel,
+            entityName = entry.name,
+            enabled = canMutate,
+            onClick = onMove,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("slot_item_move_${entry.itemId}"),
+        )
+        ThemedEntityIconButton(
+            icon = LinkpointIcons.Action.RemoveCircle,
+            actionLabel = detachLabel,
+            entityName = entry.name,
+            enabled = canMutate,
+            tint = cs.error,
+            onClick = onDetach,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("slot_item_detach_${entry.itemId}"),
+        )
+    }
+}
+
+/**
+ * Conditional Conflict Resolver bottom sheet shown before transmitting `RezSingleAttachmentFromInv`
+ * when [AttachConflictPreview.requiresResolution] is true (either a slot replacement collision
+ * or a 38-attachment cap violation).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AttachmentConflictResolverSheet(
+    preview: AttachConflictPreview,
+    currentSnapshot: AttachmentOccupancySnapshot,
+    canMutate: Boolean,
+    addStackBlockReason: String? = null,
+    replaceBlockReason: String? = null,
+    detachBlockReasonForItem: ((UUID, String) -> String?)? = null,
+    onDismiss: () -> Unit,
+    onAddStack: () -> Unit,
+    onPickFreeSlot: () -> Unit,
+    onConfirmReplace: () -> Unit,
+    onDetachWornItem: (OccupiedAttachmentEntry, pointName: String) -> Unit,
+    onRetryAttach: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val ctx = LocalContext.current
+    val isCapMode = preview.exceedsAttachmentCap
+    val nowUnderCap = currentSnapshot.totalWorn < preview.maxAttachments
+    val pointLabel = remember(preview.targetPointId, preview.targetPointName) {
+        if (preview.targetPointId > 0) {
+            attachmentPointLabelUiText(preview.targetPointId).asString(ctx)
+        } else {
+            preview.targetPointName.orEmpty()
+        }
+    }
+
+    val title = if (isCapMode) {
+        stringResource(R.string.conflict_resolver_cap_title, currentSnapshot.totalWorn, preview.maxAttachments)
+    } else {
+        stringResource(R.string.conflict_resolver_slot_title, pointLabel)
+    }
+    val subtitle = if (isCapMode) {
+        if (nowUnderCap) {
+            stringResource(
+                R.string.conflict_resolver_cap_ready_subtitle,
+                currentSnapshot.totalWorn,
+                preview.maxAttachments,
+                preview.item.name,
+            )
+        } else {
+            stringResource(
+                R.string.conflict_resolver_cap_subtitle,
+                preview.maxAttachments,
+                preview.item.name,
+            )
+        }
+    } else {
+        pluralStringResource(
+            R.plurals.conflict_resolver_slot_subtitle,
+            preview.displacedItems.size,
+            preview.item.name,
+            preview.displacedItems.size,
+            pointLabel,
+        )
+    }
+
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = title,
+        subtitle = subtitle,
+        modifier = Modifier.testTag("attachment_conflict_resolver_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+        ) {
+            if (!isCapMode) {
+                // Slot conflict mode: amber-tinted list of displaced items + 3 stacked 48dp actions
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
+                    borderColor = cs.tertiary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("conflict_displaced_items_box"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.rowVerticalPadding),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    ) {
+                        preview.displacedItems.forEach { displaced ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Avatar.Outfit,
+                                    contentDescription = null,
+                                    tint = cs.tertiary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = displaced.name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
+                    val canAddStack = canMutate && preview.canStackWithinCap && addStackBlockReason == null
+                    ThemedButton(
+                        onClick = onAddStack,
+                        enabled = canAddStack,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("conflict_action_add_stack"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Layout.Layers,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.conflict_resolver_action_add_stack,
+                                preview.stackedProjectedCount,
+                                preview.maxAttachments,
+                            ),
+                            modifier = Modifier.padding(start = densityTokens.compactSpacing),
+                        )
+                    }
+                    if (addStackBlockReason != null) {
+                        Text(
+                            text = addStackBlockReason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                        )
+                    }
+
+                    ThemedButton(
+                        onClick = onPickFreeSlot,
+                        enabled = canMutate,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("conflict_action_pick_free_slot"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.MoveObject,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.conflict_resolver_action_pick_free_slot),
+                            modifier = Modifier.padding(start = densityTokens.compactSpacing),
+                        )
+                    }
+
+                    val canReplace = canMutate && replaceBlockReason == null
+                    ThemedButton(
+                        onClick = onConfirmReplace,
+                        enabled = canReplace,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("conflict_action_replace"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.ClearList,
+                            contentDescription = null,
+                            tint = if (canReplace) cs.error else cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.conflict_resolver_action_replace_items,
+                                preview.displacedItems.size,
+                                preview.displacedItems.size,
+                            ),
+                            color = if (canReplace) cs.error else cs.onSurfaceVariant,
+                            modifier = Modifier.padding(start = densityTokens.compactSpacing),
+                        )
+                    }
+                    if (replaceBlockReason != null) {
+                        Text(
+                            text = replaceBlockReason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                        )
+                    }
+                }
+            } else {
+                // 38-item cap recovery mode
+                AttachmentBudgetMeter(
+                    wornCount = currentSnapshot.totalWorn,
+                    maxCount = preview.maxAttachments,
+                )
+
+                ThemedButton(
+                    onClick = onRetryAttach,
+                    enabled = canMutate && nowUnderCap && addStackBlockReason == null,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("conflict_action_retry_attach"),
+                ) {
+                    Text(stringResource(R.string.conflict_resolver_action_retry_attach, preview.item.name))
+                }
+
+                val wornPairs = remember(currentSnapshot) {
+                    buildList<Pair<OccupiedAttachmentEntry, String>> {
+                        currentSnapshot.slots.forEach { slot ->
+                            slot.items.forEach { entry ->
+                                val _ = add(entry to slot.pointName)
+                            }
+                        }
+                        currentSnapshot.unknownPointItems.forEach { entry ->
+                            val _ = add(entry to "")
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .testTag("conflict_cap_detach_list"),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
+                    items(wornPairs, key = { (entry, ptName) -> "${entry.itemId}_$ptName" }) { (entry, ptName) ->
+                        val lockReason = detachBlockReasonForItem?.invoke(entry.itemId, ptName.lowercase())
+                        val rowCanDetach = canMutate && lockReason == null
+                        SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    text = entry.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = lockReason ?: ptName.ifBlank { stringResource(R.string.outfits_slot_region_other) },
+                                    color = if (lockReason != null) cs.error else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingContent = {
+                                ThemedChip(
+                                    label = stringResource(R.string.social_info_detach),
+                                    icon = LinkpointIcons.Action.Decrease,
+                                    enabled = rowCanDetach,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        stringResource(R.string.social_info_detach),
+                                        entry.name,
+                                    ),
+                                    onClick = { onDetachWornItem(entry, ptName.lowercase()) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("conflict_cap_detach_${entry.itemId}"),
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .themedEnabledState(rowCanDetach),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun bodyRegionLabel(region: AttachmentBodyRegion): String = when (region) {
+    AttachmentBodyRegion.HEAD -> stringResource(R.string.outfits_slot_region_head)
+    AttachmentBodyRegion.TORSO -> stringResource(R.string.outfits_slot_region_torso)
+    AttachmentBodyRegion.ARMS_AND_HANDS -> stringResource(R.string.outfits_slot_region_arms_hands)
+    AttachmentBodyRegion.LEGS_AND_FEET -> stringResource(R.string.outfits_slot_region_legs_feet)
+    AttachmentBodyRegion.EXTRA -> stringResource(R.string.outfits_slot_region_extra)
+    AttachmentBodyRegion.HUD -> stringResource(R.string.settings_outfits_hud_badge)
+}
+
+@Composable
+private fun hudAnchorShortLabel(pointId: Int): String = when (pointId) {
+    AttachmentPoint.HUD_TOP_LEFT -> stringResource(R.string.outfits_hud_short_top_left)
+    AttachmentPoint.HUD_TOP -> stringResource(R.string.outfits_hud_short_top)
+    AttachmentPoint.HUD_TOP_RIGHT -> stringResource(R.string.outfits_hud_short_top_right)
+    AttachmentPoint.HUD_CENTER -> stringResource(R.string.outfits_hud_short_center)
+    AttachmentPoint.HUD_CENTER_2 -> stringResource(R.string.outfits_hud_short_center_2)
+    AttachmentPoint.HUD_BOTTOM_LEFT -> stringResource(R.string.outfits_hud_short_bottom_left)
+    AttachmentPoint.HUD_BOTTOM -> stringResource(R.string.outfits_hud_short_bottom)
+    AttachmentPoint.HUD_BOTTOM_RIGHT -> stringResource(R.string.outfits_hud_short_bottom_right)
+    else -> attachmentPointLabelUiText(pointId).asString()
+}

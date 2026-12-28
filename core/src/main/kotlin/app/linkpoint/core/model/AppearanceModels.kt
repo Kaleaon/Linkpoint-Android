@@ -293,6 +293,24 @@ sealed interface OutfitActionResult {
         val detail: String? = null,
     ) : OutfitActionResult
 
+    data class AttachmentLimitReached(
+        val currentCount: Int,
+        val maxCount: Int = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
+        val detail: String? = null,
+    ) : OutfitActionResult {
+        private var _noticeAlreadyEmitted: Boolean = false
+
+        override val noticeAlreadyEmitted: Boolean get() = _noticeAlreadyEmitted
+
+        internal fun withNoticeAlreadyEmitted(): AttachmentLimitReached = AttachmentLimitReached(
+            currentCount = currentCount,
+            maxCount = maxCount,
+            detail = detail,
+        ).also {
+            it._noticeAlreadyEmitted = true
+        }
+    }
+
     data class Failed(
         val reason: String,
     ) : OutfitActionResult {
@@ -321,6 +339,9 @@ sealed interface OutfitActionResult {
             ?: "This item type cannot be worn, attached, or rezzed."
 
         is NotWorn -> detail?.takeIf { it.isNotBlank() } ?: "Item is not currently worn."
+
+        is AttachmentLimitReached -> detail?.takeIf { it.isNotBlank() }
+            ?: "Attachment limit reached ($currentCount / $maxCount). Detach an item before adding another."
 
         is Failed -> reason.takeIf { it.isNotBlank() } ?: "Outfit action failed."
     }
