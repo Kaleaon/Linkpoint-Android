@@ -206,6 +206,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            shard_timings_path = root / "tools/ci/app_test_shard_timings.json"
+            shard_timings_path.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "source": "app/build/test-results/testDebugUnitTest",
+                        "classCount": 1,
+                        "totalSeconds": 0.1,
+                        "classTimingsSeconds": {
+                            "app/linkpoint/viewer/NoWallClockPollingGuardrailTest": 0.1,
+                        },
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
             _set_tree_writable(root, writable=False)
             cls._snapshot_root = root
         except Exception:
@@ -681,7 +699,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes]\n"),
             ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes]\n"),
             ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, app-compile-debug]\n"),
-            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-roborazzi", "    name: Android App Roborazzi Snapshots\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
@@ -6287,13 +6305,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ),
             (
                 "app-unit-tests",
-                "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.testShardCount=4 \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
-                "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.testShardCount=4 \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
@@ -6333,20 +6351,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         cases = (
             (
                 "fail-fast enabled",
-                "    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2]\n",
-                "    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2]\n",
+                "    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
                 "job app-unit-tests): strategy.fail-fast must be false",
             ),
             (
                 "wrong shard matrix",
+                "        shard_index: [0, 1, 2, 3]\n",
                 "        shard_index: [0, 1, 2]\n",
-                "        shard_index: [0, 1]\n",
-                "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2]",
+                "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2, 3]",
             ),
             (
                 "unit-tests missing excludeRoborazzi flag",
-                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
-                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.enableSpotless=false \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true",
             ),
             (
@@ -7989,6 +8007,74 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("diff summarizer checkout must pin ref: main", result.stderr)
+
+    def test_aggregates_multiple_python_guardrail_failures_before_exiting(self) -> None:
+        with self.subTest(case="two-guardrail-scripts-fail"):
+            fixture = self._create_repo_fixture(
+                writable_dirs=("app/src/main/kotlin", "tools/ci"),
+            )
+            stub_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/AggregationStub.kt"
+            stub_path = fixture / stub_rel
+            stub_path.parent.mkdir(parents=True, exist_ok=True)
+            stub_path.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "import java.util.UUID\n"
+                "\n"
+                "internal fun aggregationStub(): Int = 1\n",
+                encoding="utf-8",
+            )
+            allowlist_path = fixture / "tools/ci/kotlin_file_size_allowlist.txt"
+            allowlist_path.write_text(
+                allowlist_path.read_text(encoding="utf-8") + f"{stub_rel} 2100\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_kotlin_file_size", result.stderr)
+            self.assertIn("check_unused_kotlin_imports error:", result.stderr)
+            self.assertIn(
+                "check_repo_guardrails error: 2 Python guardrail check(s) failed: "
+                "check_kotlin_file_size.py (exit 1), check_unused_kotlin_imports.py (exit 1)",
+                result.stderr,
+            )
+
+        with self.subTest(case="guardrail-and-baseline-workflow-both-reported"):
+            fixture = self._create_repo_fixture(
+                writable_dirs=("app/src/main/kotlin", ".github"),
+            )
+            stub_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/AggregationBaselineStub.kt"
+            stub_path = fixture / stub_rel
+            stub_path.parent.mkdir(parents=True, exist_ok=True)
+            stub_path.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "import java.util.UUID\n"
+                "\n"
+                "internal fun aggregationBaselineStub(): Int = 2\n",
+                encoding="utf-8",
+            )
+            wf_path = fixture / ".github/workflows/benchmark-record.yml"
+            wf_text = wf_path.read_text(encoding="utf-8")
+            self.assertIn("contents: read", wf_text)
+            wf_path.write_text(
+                wf_text.replace("contents: read", "contents: write", 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_unused_kotlin_imports error:", result.stderr)
+            self.assertIn(
+                "diagnostic benchmark-record workflow must not request contents: write",
+                result.stderr,
+            )
+            self.assertIn(
+                "check_repo_guardrails error: 2 Python guardrail check(s) failed: "
+                "check_unused_kotlin_imports.py (exit 1), benchmark-record.yml (exit 1)",
+                result.stderr,
+            )
 
     def test_docs_only_mode_skips_source_scanners_and_keeps_exec_workflow_and_docs_checks(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res", "tools/ci"))

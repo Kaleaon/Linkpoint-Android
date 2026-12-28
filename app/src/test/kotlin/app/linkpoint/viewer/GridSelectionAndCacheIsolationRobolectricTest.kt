@@ -43,6 +43,8 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.ShoppingWishlistItem
+import app.linkpoint.viewer.data.ShoppingWishlistSnapshot
 import app.linkpoint.viewer.data.TrackJournalEntry
 import app.linkpoint.viewer.data.addCustomGrid
 import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
@@ -2380,6 +2382,123 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             )
         } finally {
             val _ = host.scriptDialogShortcutsStore.clearGrid(agniKey)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun shoppingWishlistStorageContributorReportsColdStartPreservesOnManualClearAndPurgesOnCustomGridDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Wishlist Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val added = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Wishlist Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val customGridKey = GridCacheKey.fromGrid(added)
+            val agniGridKey = GridCacheKey.fromGrid(Grid.AGNI)
+            val customScope = host.prefs.canonicalAccountScope(added.key, "Alice Wishlist")
+            val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Wishlist")
+            val fallbackScope = "legacy-wishlist-fallback-scope"
+
+            // Seed persisted wishlists directly via shoppingWishlistStore without ever accessing
+            // host.shoppingWishlistController, verifying cold-start AssetCacheManager accounting.
+            val customItem = ShoppingWishlistItem(
+                id = "custom-item-1",
+                title = "Velvet Wave Hair",
+                creatorName = "Aurelia Hair",
+                priceLinden = 350,
+                storeSlurl = "secondlife://Fameshed/128/144/25",
+                regionName = "Fameshed",
+                gridScope = customGridKey,
+                createdAtMs = 100L,
+                updatedAtMs = 100L,
+            )
+            val agniItem = ShoppingWishlistItem(
+                id = "agni-item-1",
+                title = "Combat Lace Boots",
+                creatorName = "Nyx Studio",
+                priceLinden = 300,
+                storeSlurl = "secondlife://Uber/84/210/25",
+                regionName = "Uber",
+                gridScope = agniGridKey,
+                createdAtMs = 200L,
+                updatedAtMs = 200L,
+            )
+            host.shoppingWishlistStore.save(customScope, ShoppingWishlistSnapshot(items = listOf(customItem)))
+            host.shoppingWishlistStore.save(agniScope, ShoppingWishlistSnapshot(items = listOf(agniItem)))
+            host.shoppingWishlistStore.save(fallbackScope, ShoppingWishlistSnapshot(items = listOf(agniItem)))
+
+            val expectedPerGrid = host.shoppingWishlistStore.perGridBytesOnDisk()
+            val customBytes = expectedPerGrid[customGridKey] ?: 0L
+            val agniBytes = expectedPerGrid[agniGridKey] ?: 0L
+            val fallbackBytes = host.shoppingWishlistStore.sharedLegacyBytesOnDisk()
+            assertTrue("Custom grid wishlist bytes should be positive", customBytes > 0L)
+            assertTrue("Agni wishlist bytes should be positive", agniBytes > 0L)
+            assertTrue("Fallback wishlist bytes should be positive", fallbackBytes > 0L)
+
+            val overviewBefore = host.caches.overview()
+            assertEquals(
+                customBytes + agniBytes + fallbackBytes,
+                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS],
+            )
+            assertEquals(
+                fallbackBytes,
+                overviewBefore.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS],
+            )
+            assertTrue(
+                "Shared external bytes must include non-canonical fallback wishlist bytes",
+                overviewBefore.sharedExternalBytesUsed >= fallbackBytes,
+            )
+            val byGrid = overviewBefore.gridEntries.associateBy { it.gridKey }
+            val customSummary = requireNotNull(byGrid[customGridKey])
+            val agniSummary = requireNotNull(byGrid[agniGridKey])
+            assertTrue("Active custom grid must be marked active in gridEntries", customSummary.isActive)
+            assertFalse("Inactive Agni grid must appear as inactive in gridEntries", agniSummary.isActive)
+            assertTrue("Active custom grid preserved bytes must include wishlist bytes", customSummary.preservedBytes >= customBytes)
+            assertTrue("Inactive Agni grid preserved bytes must include wishlist bytes", agniSummary.preservedBytes >= agniBytes)
+
+            // Manual grid cache clear must preserve user-authored wishlists.
+            host.clearGridCache(customGridKey)
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(1, host.shoppingWishlistStore.load(customScope).items.size)
+            assertEquals(1, host.shoppingWishlistStore.load(agniScope).items.size)
+            assertEquals(1, host.shoppingWishlistStore.load(fallbackScope).items.size)
+
+            // Deleting the custom grid purges only custom-grid wishlists and removes its bytes from overview.
+            host.deleteCustomGrid(added.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(host.shoppingWishlistStore.load(customScope).items.isEmpty())
+            assertEquals(1, host.shoppingWishlistStore.load(agniScope).items.size)
+            assertEquals(1, host.shoppingWishlistStore.load(fallbackScope).items.size)
+            assertFalse(host.shoppingWishlistStore.perGridBytesOnDisk().containsKey(customGridKey))
+
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniBytes + fallbackBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS],
+            )
+            assertEquals(
+                fallbackBytes,
+                overviewAfter.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS],
+            )
+        } finally {
+            host.shoppingWishlistStore.clearAllGrids()
+            server.stop(0)
             host.webViewStorage.backend = originalBackend
         }
     }
