@@ -4,6 +4,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ScriptDebugEntry
+import app.linkpoint.core.model.ScriptDebugMessageKind
 import app.linkpoint.core.model.ScriptDebugStore
 import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.net.Http
@@ -13,6 +14,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.cancel
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.DatagramPacket
@@ -27,6 +30,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.SocketAddress
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class ScriptDebugSessionTest {
 
@@ -36,6 +40,10 @@ class ScriptDebugSessionTest {
         val agent: UUID = UUID.randomUUID()
         val sessionId: UUID = UUID.randomUUID()
         val regionId: UUID = UUID.randomUUID()
+
+        data class CapturedChat(val text: String, val chatType: Int, val channel: Int)
+
+        val capturedChats = CopyOnWriteArrayList<CapturedChat>()
 
         @Volatile private var running = true
 
@@ -66,6 +74,16 @@ class ScriptDebugSessionTest {
                             .u16(0)
                             .toByteArray()
                         send(Outgoing(Msg.AgentMovementComplete, body, true), zero = true)
+                    }
+
+                    Msg.ChatFromViewer -> {
+                        val r = WireReader(pkt.body)
+                        val _ = r.uuid() // agentId
+                        val _ = r.uuid() // sessionId
+                        val text = r.str2()
+                        val chatType = r.u8()
+                        val channel = r.s32()
+                        capturedChats += CapturedChat(text = text, chatType = chatType, channel = channel)
                     }
 
                     Msg.LogoutRequest -> {
@@ -157,6 +175,83 @@ class ScriptDebugSessionTest {
     @Test
     fun chatTypeDebugMsgConstantIsSix() {
         assertEquals(6, ChatType.DEBUG_MSG)
+    }
+
+    @Test
+    fun chatTypeOwnerConstantIsEight() {
+        assertEquals(8, ChatType.OWNER)
+    }
+
+    @Test
+    fun scriptDebugStoreFiltersByKindAndTracksBoundedPerChannelCommandHistory() {
+        val store = ScriptDebugStore(maxPerObject = 10, maxTotal = 50, maxHistoryPerChannel = 3)
+        val objId = UUID.randomUUID()
+        val _ = store.record(
+            ScriptDebugEntry(
+                id = 1L,
+                objectId = objId,
+                objectName = "Door Controller",
+                ownerId = null,
+                position = Vec3(10f, 20f, 30f),
+                message = "Stack-Heap Collision",
+                timestampMs = 1_000L,
+                kind = ScriptDebugMessageKind.DEBUG_ERROR,
+                chatType = ChatType.DEBUG_MSG,
+            ),
+        )
+        val _ = store.record(
+            ScriptDebugEntry(
+                id = 2L,
+                objectId = objId,
+                objectName = "Door Controller",
+                ownerId = null,
+                position = Vec3(10f, 20f, 30f),
+                message = "Door armed",
+                timestampMs = 1_001L,
+                kind = ScriptDebugMessageKind.OWNER_SAY,
+                chatType = ChatType.OWNER,
+            ),
+        )
+        val _ = store.record(
+            ScriptDebugEntry(
+                id = 3L,
+                objectId = objId,
+                objectName = "Door Controller",
+                ownerId = null,
+                position = Vec3(10f, 20f, 30f),
+                message = "Door opened",
+                timestampMs = 1_002L,
+                kind = ScriptDebugMessageKind.OBJECT_CHAT,
+                chatType = ChatType.NORMAL,
+            ),
+        )
+        // Record 4 commands on channel -420 -> capped to 3 newest; consecutive duplicate skipped
+        val _ = store.recordCommand(id = 4L, channel = -420, message = "status", chatType = ChatType.NORMAL, timestampMs = 1_003L)
+        val _ = store.recordCommand(id = 5L, channel = -420, message = "status", chatType = ChatType.NORMAL, timestampMs = 1_004L)
+        val _ = store.recordCommand(id = 6L, channel = -420, message = "reset", chatType = ChatType.SHOUT, timestampMs = 1_005L)
+        val _ = store.recordCommand(id = 7L, channel = -420, message = "lock", chatType = ChatType.WHISPER, timestampMs = 1_006L)
+        val _ = store.recordCommand(id = 8L, channel = -420, message = "unlock", chatType = ChatType.NORMAL, timestampMs = 1_007L)
+        val _ = store.recordCommand(id = 9L, channel = 42, message = "ping", chatType = ChatType.NORMAL, timestampMs = 1_008L)
+
+        val snap = store.snapshot()
+        assertEquals(listOf("Stack-Heap Collision"), snap.entriesFor(null, ScriptDebugMessageKind.DEBUG_ERROR).map { it.message })
+        assertEquals(listOf("Door armed"), snap.entriesFor(null, ScriptDebugMessageKind.OWNER_SAY).map { it.message })
+        assertEquals(listOf("Door opened"), snap.entriesFor(null, ScriptDebugMessageKind.OBJECT_CHAT).map { it.message })
+        assertEquals(6, snap.entriesFor(null, ScriptDebugMessageKind.OUTBOUND_COMMAND).size)
+        assertEquals(1, snap.groups.single().errorCount)
+        assertEquals(3, snap.groups.single().entries.size)
+        assertEquals(listOf("reset", "lock", "unlock"), snap.historyForChannel(-420))
+        assertEquals(listOf("ping"), snap.historyForChannel(42))
+        assertTrue(snap.historyForChannel(999).isEmpty())
+
+        // clearAll(clearHistory = false) preserves per-channel history
+        val afterClear = store.clearAll(clearHistory = false)
+        assertTrue(afterClear.entries.isEmpty())
+        assertEquals(listOf("reset", "lock", "unlock"), afterClear.historyForChannel(-420))
+
+        // clearAll(clearHistory = true) wipes history too
+        val afterFullClear = store.clearAll(clearHistory = true)
+        assertTrue(afterFullClear.historyForChannel(-420).isEmpty())
     }
 
     @Test
@@ -296,6 +391,151 @@ class ScriptDebugSessionTest {
                 // Clear object and clear all
                 session.clearScriptDebugObject(kioskId)
                 assertTrue(session.scriptDebugState.value.entries.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun objectChatRoutesOwnerSayAndObjectChatWithIndependentLocalChatMirroringAndExcludesRlva(): Unit = runBlocking {
+        var mirrorObjectChat = false
+        MiniDebugSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = noopHttp(),
+                scope = scope,
+                mirrorScriptDebugToLocalChat = { false },
+                mirrorObjectChatToLocalChat = { mirrorObjectChat },
+            )
+            try {
+                session.connect(buildLogin(sim))
+                withTimeout(5_000L) {
+                    session.state.first { it == ConnectionState.CONNECTED }
+                }
+                session.setRlvaEnabled(true)
+
+                val hudId = UUID.randomUUID()
+                // RLVa OwnerSay command must be intercepted and NOT leak into ScriptDebugStore
+                sim.sendChatFromSimulator(
+                    sourceId = hudId,
+                    ownerId = sim.agent,
+                    fromName = "RLV Relay",
+                    message = "@version=42",
+                    chatType = ChatType.OWNER,
+                )
+
+                // Non-RLVa OwnerSay routes to ScriptDebugStore as OWNER_SAY, skipped from local chat when mirrorObjectChat == false
+                sim.sendChatFromSimulator(
+                    sourceId = hudId,
+                    ownerId = sim.agent,
+                    fromName = "HUD Controller",
+                    message = "Calibration complete",
+                    chatType = ChatType.OWNER,
+                )
+
+                // Ordinary object chat routes as OBJECT_CHAT
+                sim.sendChatFromSimulator(
+                    sourceId = hudId,
+                    ownerId = sim.agent,
+                    fromName = "HUD Controller",
+                    message = "Gate opened",
+                    chatType = ChatType.NORMAL,
+                )
+
+                val state = withTimeout(5_000L) {
+                    session.scriptDebugState.first { it.entries.size == 2 }
+                }
+                assertTrue(state.entries.none { it.message.contains("@version") })
+                assertEquals(ScriptDebugMessageKind.OWNER_SAY, state.entries[0].kind)
+                assertEquals(ChatType.OWNER, state.entries[0].chatType)
+                assertEquals(ScriptDebugMessageKind.OBJECT_CHAT, state.entries[1].kind)
+                assertEquals(ChatType.NORMAL, state.entries[1].chatType)
+                assertEquals(0, state.groups.single().errorCount)
+                assertTrue(
+                    "Object chat must not mirror to local chat when mirrorObjectChatToLocalChat is false",
+                    session.chat.value.none { it.kind == ChatKind.OBJECT_IM && it.text.contains("Calibration complete") },
+                )
+
+                // Enabling mirrorObjectChatToLocalChat duplicates subsequent object chat to local chat
+                mirrorObjectChat = true
+                sim.sendChatFromSimulator(
+                    sourceId = hudId,
+                    ownerId = sim.agent,
+                    fromName = "HUD Controller",
+                    message = "Gate closed",
+                    chatType = ChatType.NORMAL,
+                )
+                val _ = withTimeout(5_000L) {
+                    session.scriptDebugState.first { it.entries.size == 3 }
+                }
+                val _ = withTimeout(5_000L) {
+                    session.chat.first { list ->
+                        list.any { it.kind == ChatKind.OBJECT_IM && it.text.contains("Gate closed") }
+                    }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun sendScriptConsoleCommandDispatchesPositiveAndNegativeChannelsAndEnforcesRlva(): Unit = runBlocking {
+        MiniDebugSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = noopHttp(),
+                scope = scope,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                withTimeout(5_000L) {
+                    session.state.first { it == ConnectionState.CONNECTED }
+                }
+
+                // Positive channel Say
+                assertTrue(session.sendScriptConsoleCommand(channel = 42, text = "reset", chatType = ChatType.NORMAL))
+                // Negative channel Shout
+                assertTrue(session.sendScriptConsoleCommand(channel = -420, text = "ping", chatType = ChatType.SHOUT))
+                // Blank input rejected
+                assertFalse(session.sendScriptConsoleCommand(channel = 42, text = "   ", chatType = ChatType.NORMAL))
+
+                withTimeout(5_000L) {
+                    while (sim.capturedChats.size < 2) {
+                        kotlinx.coroutines.delay(15L)
+                    }
+                }
+                assertEquals(MiniDebugSim.CapturedChat("reset", ChatType.NORMAL, 42), sim.capturedChats[0])
+                assertEquals(MiniDebugSim.CapturedChat("ping", ChatType.SHOUT, -420), sim.capturedChats[1])
+
+                val consoleState = session.scriptDebugState.value
+                val sent = consoleState.entriesFor(null, ScriptDebugMessageKind.OUTBOUND_COMMAND)
+                assertEquals(2, sent.size)
+                assertEquals(42, sent[0].channel)
+                assertEquals(-420, sent[1].channel)
+                assertEquals(listOf("reset"), consoleState.historyForChannel(42))
+                assertEquals(listOf("ping"), consoleState.historyForChannel(-420))
+
+                // RLVa @sendchat=n blocks channel 0 console commands
+                session.setRlvaEnabled(true)
+                val collarId = UUID.randomUUID()
+                sim.sendChatFromSimulator(
+                    sourceId = collarId,
+                    ownerId = sim.agent,
+                    fromName = "Collar",
+                    message = "@sendchat=n",
+                    chatType = ChatType.OWNER,
+                )
+                withTimeout(5_000L) {
+                    while (session.rlva.canSendChat(0)) {
+                        kotlinx.coroutines.delay(15L)
+                    }
+                }
+                assertFalse(session.sendScriptConsoleCommand(channel = 0, text = "blocked hello", chatType = ChatType.NORMAL))
+                assertEquals(2, session.scriptDebugState.value.entriesFor(null, ScriptDebugMessageKind.OUTBOUND_COMMAND).size)
             } finally {
                 session.logout()
                 scope.cancel()

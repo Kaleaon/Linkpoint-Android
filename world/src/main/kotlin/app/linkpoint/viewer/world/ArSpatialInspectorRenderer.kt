@@ -10,6 +10,8 @@ import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.core.view.isInvisible
+import androidx.core.view.isVisible
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
@@ -61,7 +63,6 @@ import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
-import android.view.View as AndroidView
 
 /**
  * Viewport contract consumed by `ArSpatialInspectorSheet` so Compose UI and Robolectric tests
@@ -243,74 +244,6 @@ internal fun resolveArInspectorFramePassPolicy(
         discardBeforeClear = true,
         renderCameraBackground = false,
     )
-}
-
-/** Tracks the one attached holder and fences deferred swapchain creation after a surface loss. */
-internal class ArInspectorSurfaceLease<T : Any> {
-    var holder: T? = null
-        private set
-    var ready: Boolean = false
-        private set
-    private var generation: Long = 0L
-
-    fun attach(next: T) {
-        if (holder === next) return
-        holder = next
-        ready = false
-        generation++
-    }
-
-    fun created(candidate: T): Long? {
-        if (holder !== candidate) return null
-        if (!ready) {
-            ready = true
-            generation++
-        }
-        return generation
-    }
-
-    fun destroyed(candidate: T): Boolean {
-        if (holder !== candidate || !ready) return false
-        ready = false
-        generation++
-        return true
-    }
-
-    fun currentGeneration(candidate: T): Long? = generation.takeIf { holder === candidate && ready }
-
-    fun isCurrentReady(candidate: T, token: Long): Boolean = holder === candidate && ready && generation == token
-
-    fun clear() {
-        holder = null
-        ready = false
-        generation++
-    }
-}
-
-/** Only restore SurfaceViews this renderer itself concealed, including reattachment. */
-internal class ArInspectorSurfaceVisibilityLease<T : Any> {
-    private val concealed = java.util.WeakHashMap<T, Unit>()
-
-    fun conceal(surface: T, wasVisible: Boolean): Boolean {
-        if (!wasVisible) return false
-        concealed[surface] = Unit
-        return true
-    }
-
-    fun restore(surface: T, isInvisible: Boolean): Boolean = concealed.remove(surface) != null && isInvisible
-
-    fun clear() = concealed.clear()
-}
-
-/** Probe the backend before native hide/destroy and propagate the actual stream flush result. */
-internal inline fun tryRetireArInspectorCameraLayer(
-    hideLayer: () -> Unit,
-    backendDrained: () -> Boolean,
-    destroyLayer: () -> Boolean,
-): Boolean {
-    if (!backendDrained()) return false
-    hideLayer()
-    return destroyLayer()
 }
 
 /**
@@ -569,11 +502,11 @@ class ArSpatialInspectorRenderer(
             removeCallback = { it.removeCallback(this) },
             addCallback = { it.addCallback(this) },
             onReplaceSurface = {
+                surfaceFrameRateApplier.reset()
                 surfaceLease.clear()
                 cancelScheduledFrame()
                 if (arCoreCameraFrameSubmitted) attachedSurface?.let(::concealCameraSurface)
                 deactivateArCoreSession()
-                surfaceFrameRateApplier.reset()
                 val _ = swapChainCoordinator.onSurfaceDestroyed()
             },
             onAttachSurface = { nextSurfaceView ->
@@ -637,15 +570,11 @@ class ArSpatialInspectorRenderer(
     }
 
     private fun concealCameraSurface(surface: SurfaceView) {
-        if (concealedCameraSurfaces.conceal(surface, surface.visibility == AndroidView.VISIBLE)) {
-            surface.visibility = AndroidView.INVISIBLE
-        }
+        if (concealedCameraSurfaces.conceal(surface, surface.isVisible)) surface.isInvisible = true
     }
 
     private fun restoreOwnedSurfaceVisibility(surface: SurfaceView) {
-        if (concealedCameraSurfaces.restore(surface, surface.visibility == AndroidView.INVISIBLE)) {
-            surface.visibility = AndroidView.VISIBLE
-        }
+        if (concealedCameraSurfaces.restore(surface, surface.isInvisible)) surface.isVisible = true
     }
 
     override fun setSubjectScale(scale: Float) {
@@ -800,9 +729,9 @@ class ArSpatialInspectorRenderer(
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (destroyed || !surfaceLease.destroyed(holder)) return
         displayPowerMonitor.stop()
+        surfaceFrameRateApplier.reset()
         cancelScheduledFrame()
         deactivateArCoreSession()
-        surfaceFrameRateApplier.reset()
         val _ = swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
         scheduleStoppedGpuCacheFlushDrain()
@@ -2062,7 +1991,7 @@ class ArSpatialInspectorRenderer(
                 decision.historySize,
                 decision.vsyncInterval,
             )
-            surfaceFrameRateApplier.apply(attachedHolder?.surface, decision)
+            surfaceFrameRateApplier.apply(surfaceLease.holder?.surface, decision)
             performanceHintController.updateTargetFps(decision.targetFps)
         }
         if (sync.preferPowerEfficiencyChanged || forceSync) {

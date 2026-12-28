@@ -923,7 +923,7 @@ internal fun ViewerSession.resetSessionState() {
     _resolvedLures.value = emptyList()
     _dialogs.value = emptyList()
     clearDialogHistoryAndMacros(fromDisconnect = true)
-    _scriptDebugState.value = scriptDebugStore.clearAll()
+    _scriptDebugState.value = scriptDebugStore.clearAll(clearHistory = true)
     overheadChatBuffer.clear()
     scene.clear()
     heightmap.clear()
@@ -954,8 +954,7 @@ internal fun ViewerSession.validateUploaderUrl(uploaderUrl: String) {
     val _ = endpointPolicy.validateUrl(uploaderUrl, allowUnresolvedHost = true)
 }
 
-private fun ViewerSession.isCurrentEnvironmentRequest(generation: Int, parcelRequest: Long?): Boolean =
-    generation == environmentGeneration && (parcelRequest == null || parcelRequest == environmentParcelRequest)
+private fun ViewerSession.isCurrentEnvironmentRequest(generation: Int, parcelRequest: Long?): Boolean = generation == environmentGeneration && (parcelRequest == null || parcelRequest == environmentParcelRequest)
 
 internal suspend fun ViewerSession.fetchEnvironmentOnce(
     base: String,

@@ -230,6 +230,7 @@ data class DesktopChromeState(
     val hasOpenWorldOverlay: () -> Boolean = { false },
     val menuBarActivationNonce: Int = 0,
     val onReleaseMenuFocus: () -> Unit = {},
+    val onFocusTopFloater: () -> Unit = {},
     val onReturnFocusToViewport: () -> Unit = {},
 )
 
@@ -764,15 +765,29 @@ object DesktopMenuNavigationReducer {
 }
 
 /**
- * Returns `true` when invoking [action] from the desktop menu bar should release menu focus
- * back to the 3D world viewport instead of leaving focus for a newly opened/focused floater,
- * modal dialog, or world tool overlay.
+ * Focus handoff policy after invoking a [DesktopMenuAction] from the desktop menu bar.
  */
-fun shouldReleaseMenuFocusAfterAction(
+enum class DesktopMenuFocusHandoff {
+    /** Clear menu focus and return focus to the 3D world viewport. */
+    RELEASE_TO_VIEWPORT,
+
+    /** Move Compose focus out of the menu bar to the top visible desktop floater (or viewport if none). */
+    FOCUS_TOP_FLOATER,
+
+    /** Leave focus management to the target overlay, modal, or existing handler. */
+    NONE,
+}
+
+/**
+ * Classifies how Compose focus should be handed off after invoking [action] from the desktop menu
+ * bar, distinguishing world commands (viewport focus), desktop floater actions (top floater focus),
+ * and modal/overlay actions (no-op).
+ */
+fun resolveMenuFocusHandoff(
     action: DesktopMenuAction,
     floaters: List<DesktopFloaterEntry>,
     isDesktopFloatersMode: Boolean,
-): Boolean = when (action) {
+): DesktopMenuFocusHandoff = when (action) {
     DesktopMenuAction.Undo,
     DesktopMenuAction.Redo,
     DesktopMenuAction.ToggleBuildTools,
@@ -786,43 +801,80 @@ fun shouldReleaseMenuFocusAfterAction(
     DesktopMenuAction.ToggleSit,
     DesktopMenuAction.ToggleShowFriendsOnly,
     DesktopMenuAction.Logout,
-    -> true
+    -> DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT
 
     is DesktopMenuAction.ToggleFloater ->
-        isDesktopFloatersMode &&
-            floaters.any { it.id == action.floaterId && it.isVisibleInViewMenu } &&
-            floaters.none { it.id != action.floaterId && it.isVisibleInViewMenu }
+        if (!isDesktopFloatersMode) {
+            DesktopMenuFocusHandoff.NONE
+        } else if (floaters.any { it.id == action.floaterId && it.isVisibleInViewMenu }) {
+            if (floaters.any { it.id != action.floaterId && it.isVisibleInViewMenu }) {
+                DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER
+            } else {
+                DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT
+            }
+        } else {
+            DesktopMenuFocusHandoff.NONE
+        }
 
     DesktopMenuAction.ToggleWorldMap ->
-        isDesktopFloatersMode &&
-            floaters.any { it.id == "map" && it.isVisibleInViewMenu } &&
-            floaters.none { it.id != "map" && it.isVisibleInViewMenu }
+        if (!isDesktopFloatersMode) {
+            DesktopMenuFocusHandoff.NONE
+        } else if (floaters.any { it.id == "map" && it.isVisibleInViewMenu }) {
+            if (floaters.any { it.id != "map" && it.isVisibleInViewMenu }) {
+                DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER
+            } else {
+                DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT
+            }
+        } else {
+            DesktopMenuFocusHandoff.NONE
+        }
+
+    DesktopMenuAction.OpenPreferences,
+    DesktopMenuAction.OpenMyProfile,
+    DesktopMenuAction.OpenPlaces,
+    DesktopMenuAction.OpenAreaSearch,
+    DesktopMenuAction.OpenDiagnostics,
+    DesktopMenuAction.OpenCache,
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.OpenParcel,
+    -> if (isDesktopFloatersMode) {
+        DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER
+    } else {
+        DesktopMenuFocusHandoff.NONE
+    }
 
     DesktopMenuAction.UploadAsset,
     DesktopMenuAction.TakeSnapshot,
-    DesktopMenuAction.OpenPreferences,
     DesktopMenuAction.OpenCommandPalette,
     DesktopMenuAction.OpenAppearance,
-    DesktopMenuAction.OpenMyProfile,
-    DesktopMenuAction.OpenOutfits,
     DesktopMenuAction.OpenAo,
     DesktopMenuAction.OpenGestures,
-    DesktopMenuAction.OpenPlaces,
     DesktopMenuAction.OpenEnvironment,
-    DesktopMenuAction.OpenParcel,
     DesktopMenuAction.OpenVoice,
     DesktopMenuAction.OpenScriptDebug,
-    DesktopMenuAction.OpenAreaSearch,
     DesktopMenuAction.ShowKeyboardShortcuts,
-    DesktopMenuAction.OpenDiagnostics,
     DesktopMenuAction.OpenAvatarHealth,
-    DesktopMenuAction.OpenCache,
     DesktopMenuAction.OpenAbout,
     DesktopMenuAction.CycleWindowOrPaneForward,
     DesktopMenuAction.CycleWindowOrPaneBackward,
     DesktopMenuAction.FocusMenuBar,
-    -> false
+    -> DesktopMenuFocusHandoff.NONE
 }
+
+/**
+ * Returns `true` when invoking [action] from the desktop menu bar should release menu focus
+ * back to the 3D world viewport instead of leaving focus for a newly opened/focused floater,
+ * modal dialog, or world tool overlay.
+ */
+fun shouldReleaseMenuFocusAfterAction(
+    action: DesktopMenuAction,
+    floaters: List<DesktopFloaterEntry>,
+    isDesktopFloatersMode: Boolean,
+): Boolean = resolveMenuFocusHandoff(
+    action = action,
+    floaters = floaters,
+    isDesktopFloatersMode = isDesktopFloatersMode,
+) == DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT
 
 /**
  * Single blocking predicate combining shell modal state and active world overlay state

@@ -513,6 +513,8 @@ class SharedTextureStreamerWorkerPoolTest {
             }
 
             // 1. Occupy the single worker thread with blockerId.
+            val workerQueueSignal = TestSignal()
+            pool.textureStreamer.onWorkerTaskQueued = { workerQueueSignal.signal() }
             assertNull(
                 pool.requestTextureAsync(
                     fetcher = fetcher,
@@ -538,9 +540,8 @@ class SharedTextureStreamerWorkerPoolTest {
                 )
             }
             assertEquals(3, pool.pumpAsyncStreams(fetcher, maxDispatches = 8, maxConcurrentPrefetchActive = 8))
-            val deadlinePreviews = System.nanoTime() + TimeUnit.SECONDS.toNanos(10L)
-            while (pool.textureStreamer.pendingWorkerTaskCount() < 3 && System.nanoTime() < deadlinePreviews) {
-                Thread.sleep(5L)
+            workerQueueSignal.awaitConditionBlocking(timeoutMs = 10_000L, what = "3 queued preview worker tasks") {
+                pool.textureStreamer.pendingWorkerTaskCount() >= 3
             }
             assertEquals(3, pool.textureStreamer.pendingWorkerTaskCount())
 
@@ -557,9 +558,8 @@ class SharedTextureStreamerWorkerPoolTest {
                 ),
             )
             assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 8))
-            val deadlineAvatar = System.nanoTime() + TimeUnit.SECONDS.toNanos(10L)
-            while (pool.textureStreamer.pendingWorkerTaskCount() < 4 && System.nanoTime() < deadlineAvatar) {
-                Thread.sleep(5L)
+            workerQueueSignal.awaitConditionBlocking(timeoutMs = 10_000L, what = "4 queued worker tasks") {
+                pool.textureStreamer.pendingWorkerTaskCount() >= 4
             }
             assertEquals(4, pool.textureStreamer.pendingWorkerTaskCount())
 
@@ -892,7 +892,11 @@ class SharedTextureStreamerWorkerPoolTest {
         )
         try {
             val id = UUID.fromString("91000000-0000-0000-0000-000000000001")
+            val failedLatch = CountDownLatch(1)
             val pooledLatch = CountDownLatch(1)
+            pool.textureStreamer.onTextureFailed = { failedId ->
+                if (failedId == id) failedLatch.countDown()
+            }
             pool.textureStreamer.onTexturePooled = { pooledId, _ ->
                 if (pooledId == id) pooledLatch.countDown()
             }
@@ -909,10 +913,7 @@ class SharedTextureStreamerWorkerPoolTest {
                 ),
             )
             assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L)
-            while (pool.textureStreamer.streamState(id) != TextureStreamState.FAILED && System.nanoTime() < deadline) {
-                Thread.sleep(10L)
-            }
+            assertTrue("Initial fetch must transition to FAILED", failedLatch.await(5L, TimeUnit.SECONDS))
             assertEquals(TextureStreamState.FAILED, pool.textureStreamer.streamState(id))
             assertNotNull("TextureFetcher must record a cooldown failure tombstone", fetcher.failure(id))
             val callsAfterFailure = httpCalls.get()
@@ -1009,7 +1010,11 @@ class SharedTextureStreamerWorkerPoolTest {
         )
         try {
             val id = UUID.fromString("92000000-0000-0000-0000-000000000001")
+            val failedLatch = CountDownLatch(1)
             val pooledLatch = CountDownLatch(1)
+            pool.textureStreamer.onTextureFailed = { failedId ->
+                if (failedId == id) failedLatch.countDown()
+            }
             pool.textureStreamer.onTexturePooled = { pooledId, _ ->
                 if (pooledId == id) pooledLatch.countDown()
             }
@@ -1017,10 +1022,7 @@ class SharedTextureStreamerWorkerPoolTest {
             // 1. Initial prefetch fails transiently -> track marked FAILED and fetcher records cooldown tombstone.
             assertTrue(pool.prefetchTextureMipAsync(fetcher, id, targetMaxDimension = 32, priorityScore = 1f))
             assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L)
-            while (pool.textureStreamer.streamState(id) != TextureStreamState.FAILED && System.nanoTime() < deadline) {
-                Thread.sleep(10L)
-            }
+            assertTrue("Initial mip prefetch must transition to FAILED", failedLatch.await(5L, TimeUnit.SECONDS))
             assertEquals(TextureStreamState.FAILED, pool.textureStreamer.streamState(id))
             assertNotNull("TextureFetcher must record a cooldown failure tombstone", fetcher.failure(id))
             val callsAfterFailure = httpCalls.get()

@@ -173,6 +173,8 @@ interface ViewerHostRuntimeApi {
     val chatDrafts: ChatDraftStore
     val mouselookSelfVisibility: MutableStateFlow<MouselookSelfVisibility>
     val reduceMotionEnabled: MutableStateFlow<Boolean>
+    val visualComfortSettings: MutableStateFlow<app.linkpoint.core.scene.VisualComfortSettings>
+    val visualComfortMode: MutableStateFlow<app.linkpoint.core.scene.VisualComfortMode>
     val crtEffectsEnabled: MutableStateFlow<Boolean>
     val glassEffectsEnabled: MutableStateFlow<Boolean>
     val weatherSettings: MutableStateFlow<app.linkpoint.core.env.WeatherSettings>
@@ -916,6 +918,9 @@ internal class ViewerHostRuntime(
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     override val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
+    /** Persisted 3D visual comfort shield preset and individual shield switches. */
+    override val visualComfortSettings = MutableStateFlow(prefs.visualComfortSettings)
+    override val visualComfortMode = MutableStateFlow(visualComfortSettings.value.mode)
 
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     override val crtEffectsEnabled = MutableStateFlow(prefs.crtEffectsEnabled)

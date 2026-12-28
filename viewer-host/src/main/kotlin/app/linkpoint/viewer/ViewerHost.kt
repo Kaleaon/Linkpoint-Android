@@ -55,9 +55,6 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 
-const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
-const val LOCAL_GRID_BACKGROUND_START_MESSAGE =
-    "Local Region cannot start while Linkpoint is in the background. Return to the app to resume."
 
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not

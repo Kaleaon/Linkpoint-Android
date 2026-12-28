@@ -47,7 +47,7 @@ class MoreHubTaxonomyContractTest {
          */
         private val TAXONOMY_ID_TO_MORE_SCREEN: Map<String, MoreScreen> = linkedMapOf(
             "Inventory" to MoreScreen.INVENTORY,
-            "Teleport" to MoreScreen.TELEPORT,
+            "Places" to MoreScreen.PLACES,
             "Outfits" to MoreScreen.OUTFITS,
             "Objects" to MoreScreen.AREA_SEARCH,
             "Parcel" to MoreScreen.PARCEL,
@@ -65,7 +65,6 @@ class MoreHubTaxonomyContractTest {
             "GESTURES" to MoreScreen.GESTURES,
             "ASSET_UPLOAD" to MoreScreen.ASSET_UPLOAD,
             "CONTROLS" to MoreScreen.CONTROLS,
-            "DESTINATIONS" to MoreScreen.DESTINATIONS,
             "SOUND" to MoreScreen.SOUND,
             "PERFORMANCE_DECK" to MoreScreen.PERFORMANCE_DECK,
             "ASSET_BLACKLIST" to MoreScreen.ASSET_BLACKLIST,
@@ -261,8 +260,30 @@ class MoreHubTaxonomyContractTest {
     }
 
     @Test
-    fun bundledNavigationTaxonomySurfacesInventoryUnderWorldAndAssetsInCompactNavAndDeduplicatesInWideRail() {
+    fun bundledNavigationTaxonomySurfacesInventoryUnderWorldAndAssetsWhenHiddenFromPrimaryNav() {
         val rawJson = loadBundledTaxonomyJson()
+        val withoutInventory = NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.INVENTORY }
+        val hiddenViolations = validateTaxonomyParity(
+            taxonomyJson = rawJson,
+            visibleNavDestinations = withoutInventory,
+        )
+        assertTrue(
+            "Dynamic overflow taxonomy parity violations found:\n${hiddenViolations.joinToString("\n")}",
+            hiddenViolations.isEmpty(),
+        )
+        assertEquals(
+            MoreSection.WORLD_AND_ASSETS,
+            MoreScreen.INVENTORY.section,
+        )
+        assertEquals(
+            MoreSection.WORLD_AND_ASSETS,
+            resolveMoreScreenSection(MoreScreen.INVENTORY, withoutInventory),
+        )
+        assertTrue(
+            "MoreScreen.INVENTORY must surface under WORLD_AND_ASSETS when hidden from primary nav",
+            MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, withoutInventory),
+        )
+
         val compactViolations = validateTaxonomyParity(
             taxonomyJson = rawJson,
             visibleNavDestinations = NavDestination.COMPACT_ITEMS,
@@ -272,33 +293,12 @@ class MoreHubTaxonomyContractTest {
             compactViolations.isEmpty(),
         )
         assertEquals(
-            MoreSection.WORLD_AND_ASSETS,
-            MoreScreen.INVENTORY.section,
-        )
-        assertEquals(
-            MoreSection.WORLD_AND_ASSETS,
+            null,
             resolveMoreScreenSection(MoreScreen.INVENTORY, NavDestination.COMPACT_ITEMS),
         )
-        assertTrue(
-            "MoreScreen.INVENTORY must surface under WORLD_AND_ASSETS in compact nav",
-            MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, NavDestination.COMPACT_ITEMS),
-        )
-
-        val wideViolations = validateTaxonomyParity(
-            taxonomyJson = rawJson,
-            visibleNavDestinations = NavDestination.ALL_ITEMS,
-        )
-        assertTrue(
-            "Wide rail taxonomy parity violations found:\n${wideViolations.joinToString("\n")}",
-            wideViolations.isEmpty(),
-        )
-        assertEquals(
-            null,
-            resolveMoreScreenSection(MoreScreen.INVENTORY, NavDestination.ALL_ITEMS),
-        )
         assertFalse(
-            "MoreScreen.INVENTORY must remain deduplicated when visible in primary wide rail",
-            MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, NavDestination.ALL_ITEMS),
+            "MoreScreen.INVENTORY must remain deduplicated when visible in primary nav",
+            MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, NavDestination.COMPACT_ITEMS),
         )
     }
 
@@ -385,7 +385,7 @@ class MoreHubTaxonomyContractTest {
     fun validatorFailsWhenCompactTabIdsDriftFromNavDestinationCompactItems() {
         val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
         val driftedCompact = root.getValue("compactTabIds").jsonArray.map { elem ->
-            if (elem.jsonPrimitive.content == "Radar") JsonPrimitive("Inventory") else elem
+            if (elem.jsonPrimitive.content == "Inventory") JsonPrimitive("Radar") else elem
         }
         root["compactTabIds"] = JsonArray(driftedCompact)
         val violations = validateTaxonomyParity(JsonObject(root).toString())

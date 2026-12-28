@@ -34,6 +34,7 @@ internal fun createViewerHostSession(runtime: ViewerHostRuntime): ViewerSession 
         parcelMediaAutoPlayEnabled = { with(runtime.host) { prefs.mediaAutoPlayEnable } },
         tentativeAutoPlay = { with(runtime.host) { prefs.mediaTentativeAutoPlay } },
         mirrorScriptDebugToLocalChat = { with(runtime.host) { prefs.scriptDebugMirrorToLocalChat } },
+        mirrorObjectChatToLocalChat = { with(runtime.host) { prefs.scriptDebugMirrorObjectChat } },
         gesturesEnabled = { with(runtime.host) { prefs.gesturesEnabled } },
         defaultCreationPermissions = { with(runtime.host) { defaultCreationPermissions.value } },
         muteCacheStore = prefs.muteCacheStore,
