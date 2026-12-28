@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.audio
 
 import app.linkpoint.core.BackgroundPowerProfile
-import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ConnectionNotificationInfo

@@ -208,6 +208,7 @@ object LayoutInvariantChecker {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
         checkMidWordWrap: Boolean = viewportWidthDp < 360f || fontScale >= 1.5f,
+        imeBottomDp: Float = 0f,
     ): List<LayoutInvariantViolation> {
         val violations = mutableListOf<LayoutInvariantViolation>()
         val cellLabel = "[screen=$surfaceId ($surfaceDisplayName), config=$configName, " +
@@ -280,6 +281,7 @@ object LayoutInvariantChecker {
             FloatRangeDp(0f, viewportWidthDp)
         }
 
+        val visibleHeightDp = (viewportHeightDp - imeBottomDp).coerceAtLeast(0f)
         val rootScope = TraversalScope(
             cellLabel = cellLabel,
             screenId = surfaceId,
@@ -290,7 +292,7 @@ object LayoutInvariantChecker {
             pxPerDp = pxPerDp,
             primaryControlTags = emptySet(),
             activeHorizontalBoundsDp = rootHorizontalBoundsDp,
-            activeVerticalBoundsDp = FloatRangeDp(0f, viewportHeightDp),
+            activeVerticalBoundsDp = FloatRangeDp(0f, visibleHeightDp),
             horizontalScrollViewportDp = null,
             verticalScrollViewportDp = null,
             inHorizontalScroll = false,
@@ -961,7 +963,10 @@ object LayoutInvariantChecker {
     ) {
         if (scope.inPannableViewport ||
             !metrics.isLeafOrContentControl ||
-            metrics.tag == "posture_hinge_spacer"
+            metrics.tag == "posture_hinge_spacer" ||
+            metrics.tag == "ime_keyboard_scrim" ||
+            metrics.tag == "ar_spatial_inspector_fallback_canvas" ||
+            metrics.tag?.endsWith("_scrim") == true
         ) {
             return
         }
