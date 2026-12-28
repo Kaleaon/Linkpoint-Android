@@ -596,6 +596,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">No 3D appearance snapshot is cached for this outfit yet. Wear or save it while connected to enable 3D inspection offline.</string>
     <string name="offline_dressing_room_open_preview_cd">Open 3D preview for %1$s</string>
+    <string name="offline_dressing_room_orbit_down_cd">Orbit camera down</string>
+    <string name="offline_dressing_room_orbit_left_cd">Orbit camera left</string>
+    <string name="offline_dressing_room_orbit_right_cd">Orbit camera right</string>
+    <string name="offline_dressing_room_orbit_up_cd">Orbit camera up</string>
     <string name="offline_dressing_room_partial_assets_banner">Some cached assets are missing (%1$s, %2$s). Showing available cached parts.</string>
     <string name="offline_dressing_room_portrait_failed">Could not capture a new portrait thumbnail.</string>
     <string name="offline_dressing_room_portrait_saved">Saved new lookbook portrait thumbnail.</string>
@@ -610,6 +614,8 @@
     <string name="offline_dressing_room_save_portrait">Save Portrait</string>
     <string name="offline_dressing_room_show_2d" translatable="false">2D</string>
     <string name="offline_dressing_room_show_3d" translatable="false">3D</string>
+    <string name="offline_dressing_room_zoom_in_cd">Zoom in camera</string>
+    <string name="offline_dressing_room_zoom_out_cd">Zoom out camera</string>
     <string name="offline_grid_iar_creator">Creator: %1$s</string>
     <string name="offline_grid_iar_empty">No folders or items found in this .iar archive.</string>
     <string name="offline_grid_iar_import_btn">Import selected</string>
