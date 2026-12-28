@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -499,38 +500,43 @@ internal fun PolishedGlassShell(
     }
 }
 
+@Immutable
 internal data class TerminalShellChromeTokens(
     val ruleWidth: Dp,
     val railDividerColor: Color,
-    val railSeparatorColor: Color,
     val barDividerColor: Color,
+)
+
+private fun blendSrgbOpaque(
+    background: Color,
+    foreground: Color,
+    alpha: Float,
+): Color = Color(
+    red = background.red + (foreground.red - background.red) * alpha,
+    green = background.green + (foreground.green - background.green) * alpha,
+    blue = background.blue + (foreground.blue - background.blue) * alpha,
+    alpha = 1f,
 )
 
 internal fun resolveTerminalShellChromeTokens(
     look: ResolvedLook,
     colorScheme: ColorScheme,
 ): TerminalShellChromeTokens {
-    val accent = colorScheme.primary
+    val surfaceBackgrounds = listOf(colorScheme.surface, colorScheme.background).distinct()
+    val railDividerColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = blendSrgbOpaque(colorScheme.background, colorScheme.primary, 0.5f),
+        backgrounds = surfaceBackgrounds,
+        minRatio = look.chromeFloor,
+    )
+    val barDividerColor = ColorContrast.ensureMinContrast(
+        fg = blendSrgbOpaque(colorScheme.surface, colorScheme.primary, 0.65f),
+        bg = colorScheme.surface,
+        minRatio = look.chromeFloor,
+    )
     return TerminalShellChromeTokens(
         ruleWidth = look.controlBorderWidth,
-        railDividerColor = ColorContrast.resolveInteractiveBorderColor(
-            borderColor = accent.copy(alpha = 0.5f),
-            backgrounds = listOf(colorScheme.surface),
-            minRatio = look.chromeFloor,
-            clampOpaque = look.highContrast,
-        ),
-        railSeparatorColor = ColorContrast.resolveInteractiveBorderColor(
-            borderColor = accent.copy(alpha = 0.5f),
-            backgrounds = listOf(colorScheme.surface, colorScheme.background),
-            minRatio = look.chromeFloor,
-            clampOpaque = look.highContrast,
-        ),
-        barDividerColor = ColorContrast.resolveInteractiveBorderColor(
-            borderColor = accent.copy(alpha = 0.65f),
-            backgrounds = listOf(colorScheme.surface),
-            minRatio = look.chromeFloor,
-            clampOpaque = look.highContrast,
-        ),
+        railDividerColor = railDividerColor,
+        barDividerColor = barDividerColor,
     )
 }
 
@@ -580,10 +586,7 @@ internal fun TerminalWireframeShell(
             ) {
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
-                    ThemedHorizontalDivider(
-                        thickness = chromeRuleWidth,
-                        color = terminalChrome.railDividerColor,
-                    )
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = terminalChrome.railDividerColor)
                 }
                 Text(
                     stringResource(R.string.shell_root_nav),
@@ -604,7 +607,7 @@ internal fun TerminalWireframeShell(
                             .defaultMinSize(minWidth = 48.dp)
                             .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
-                            .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = state.look.controlBorderWidth, shape = navShape)
+                            .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = chromeRuleWidth, shape = navShape)
                             .background(if (active) cs.primaryContainer else cs.surface, navShape)
                             .shellTabSelectable(
                                 selected = active,
@@ -635,10 +638,7 @@ internal fun TerminalWireframeShell(
                     }
                 }
             }
-            ThemedVerticalDivider(
-                thickness = chromeRuleWidth,
-                color = terminalChrome.railSeparatorColor,
-            )
+            ThemedVerticalDivider(thickness = chromeRuleWidth, color = terminalChrome.railDividerColor)
         }
 
         ShellScaffoldFrame(
@@ -657,12 +657,7 @@ internal fun TerminalWireframeShell(
                 ) {
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
-                        rule = {
-                            ThemedHorizontalDivider(
-                                thickness = chromeRuleWidth,
-                                color = terminalChrome.barDividerColor,
-                            )
-                        },
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = terminalChrome.barDividerColor) },
                     ) {
                         ShellHeaderRow(
                             state = state,
@@ -727,7 +722,7 @@ internal fun TerminalWireframeShell(
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(navShape)
-                                .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = state.look.controlBorderWidth, shape = navShape).background(
+                                .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = chromeRuleWidth, shape = navShape).background(
                                     if (active) cs.primaryContainer else Color.Transparent,
                                     navShape,
                                 ).shellTabSelectable(

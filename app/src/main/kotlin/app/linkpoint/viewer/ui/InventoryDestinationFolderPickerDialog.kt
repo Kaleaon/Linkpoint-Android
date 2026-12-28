@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -21,6 +19,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -67,6 +67,7 @@ internal fun InventoryDestinationFolderPickerDialog(
         onDismissRequest = onDismiss,
         modifier = if (dialogTestTag != null) Modifier.testTag(dialogTestTag) else Modifier,
         scrollableBody = false,
+        compactBodyHeaderReserve = 120.dp,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -74,8 +75,11 @@ internal fun InventoryDestinationFolderPickerDialog(
             ) { Text(stringResource(R.string.action_cancel)) }
         },
     ) {
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isUnifiedScroll) Modifier else Modifier.heightIn(max = 380.dp)),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!errorMessage.isNullOrBlank()) {
@@ -126,47 +130,51 @@ internal fun InventoryDestinationFolderPickerDialog(
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             } else {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                    items(destinations, key = { it.id }) { dest ->
-                        val isCurrentParent = currentParentId != null && dest.id == currentParentId
-                        SafeListItem(
-                            headlineContent = {
-                                Text(
-                                    text = dest.name.ifBlank { stringResource(R.string.social_info_my_inventory) },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = if (isCurrentParent) {
-                                        stringResource(
-                                            R.string.social_info_breadcrumb_current_folder,
-                                            inv.folderBreadcrumb(dest.id),
-                                        )
-                                    } else {
-                                        inv.folderBreadcrumb(dest.id)
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            leadingContent = {
-                                Icon(LinkpointIcons.Inventory.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
-                            },
-                            modifier = if (isCurrentParent && disableCurrentParent) {
-                                Modifier.fillMaxWidth()
-                            } else {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .themedEnabledState(enabled)
-                                    .audioClickable(enabled = enabled, role = Role.Button) {
-                                        if (!enabled) return@audioClickable
-                                        onSelectFolder(dest)
-                                    }
-                            },
-                        )
-                    }
+                CompactChromeAdaptiveList(
+                    items = destinations,
+                    key = { it.id },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (isUnifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
+                ) { dest ->
+                    val isCurrentParent = currentParentId != null && dest.id == currentParentId
+                    SafeListItem(
+                        headlineContent = {
+                            Text(
+                                text = dest.name.ifBlank { stringResource(R.string.social_info_my_inventory) },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = if (isCurrentParent) {
+                                    stringResource(
+                                        R.string.social_info_breadcrumb_current_folder,
+                                        inv.folderBreadcrumb(dest.id),
+                                    )
+                                } else {
+                                    inv.folderBreadcrumb(dest.id)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingContent = {
+                            Icon(LinkpointIcons.Inventory.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
+                        },
+                        modifier = if (isCurrentParent && disableCurrentParent) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .themedEnabledState(enabled)
+                                .audioClickable(enabled = enabled, role = Role.Button) {
+                                    if (!enabled) return@audioClickable
+                                    onSelectFolder(dest)
+                                }
+                        },
+                    )
                 }
             }
         }

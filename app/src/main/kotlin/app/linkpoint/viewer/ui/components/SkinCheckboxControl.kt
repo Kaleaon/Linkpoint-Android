@@ -59,15 +59,10 @@ fun SkinCheckboxIndicator(
     )
 }
 
-internal fun resolveTerminalCheckboxCheckTint(
+internal fun resolveTerminalCheckboxForegroundColor(
+    look: ResolvedLook,
     colorScheme: ColorScheme,
-    resolved: ResolvedLook,
-): Color = ColorContrast.bestOnColor(
-    container = colorScheme.primary,
-    preferred = colorScheme.onPrimary,
-    alternate = colorScheme.background,
-    minRatio = resolved.textFloor,
-)
+): Color = ColorContrast.bestOnColor(colorScheme.primary, colorScheme.onPrimary, colorScheme.background, look.textFloor)
 
 @Composable
 private fun SkinCheckboxIndicatorContent(
@@ -96,7 +91,7 @@ private fun SkinCheckboxIndicatorContent(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    val fg = resolveTerminalCheckboxCheckTint(colorScheme = cs, resolved = resolved)
+                    val fg = resolveTerminalCheckboxForegroundColor(look = resolved, colorScheme = cs)
                     Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
                 }
             }

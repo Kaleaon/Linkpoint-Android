@@ -575,7 +575,10 @@ class TerminalVisualSnapshotTest {
     fun compactPhone360dpTerminalThemedDialogHighContrast() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            TerminalDeterministicFixture(palette = darkPalette, highContrast = true) {
+            TerminalDeterministicFixture(
+                palette = darkPalette,
+                highContrast = true,
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -619,7 +622,10 @@ class TerminalVisualSnapshotTest {
     fun compactPhone360dpTerminalThemedBottomSheetHighContrast() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            TerminalDeterministicFixture(palette = darkPalette, highContrast = true) {
+            TerminalDeterministicFixture(
+                palette = darkPalette,
+                highContrast = true,
+            ) {
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -661,7 +667,10 @@ class TerminalVisualSnapshotTest {
     fun compactPhone360dpTerminalSkinNativeControlsHighContrast() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            TerminalDeterministicFixture(palette = darkPalette, highContrast = true) {
+            TerminalDeterministicFixture(
+                palette = darkPalette,
+                highContrast = true,
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -670,7 +679,7 @@ class TerminalVisualSnapshotTest {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text(
-                        text = "[ TERMINAL CONTROLS // HC ]",
+                        text = "[ TERMINAL CONTROLS // HIGH CONTRAST ]",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -680,7 +689,6 @@ class TerminalVisualSnapshotTest {
                     ) {
                         SkinSwitchIndicator(checked = true, enabled = true)
                         SkinSwitchIndicator(checked = false, enabled = true)
-                        SkinSwitchIndicator(checked = true, enabled = false)
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),

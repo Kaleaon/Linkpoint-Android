@@ -27,6 +27,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 internal fun ViewerHost.clearAccountScopedState() {
+    clearInMemoryGroupNoticeDigest()
     multiHudPersistence.onSessionDisconnected(clearOverrides = true)
     _hudTapMacros.value = emptyList()
     val _ = scope.launch(Dispatchers.IO) {

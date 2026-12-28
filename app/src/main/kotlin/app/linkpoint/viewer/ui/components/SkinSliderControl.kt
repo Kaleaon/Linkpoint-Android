@@ -56,20 +56,20 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 
+internal fun resolveTerminalSliderThumbBorderColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): Color = ColorContrast.resolveInteractiveBorderColor(
+    borderColor = colorScheme.onPrimary.copy(alpha = 0.7f),
+    backgrounds = listOf(colorScheme.primary),
+    minRatio = look.chromeFloor,
+    clampOpaque = true,
+)
+
 /**
  * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
  * TalkBack range semantics while rendering theme-authentic tracks and fader handles across all 17 skins.
  */
-internal fun resolveTerminalSliderThumbBorderColor(
-    colorScheme: ColorScheme,
-    resolved: ResolvedLook,
-): Color = ColorContrast.resolveInteractiveBorderColor(
-    borderColor = colorScheme.onPrimary.copy(alpha = 0.7f),
-    backgrounds = listOf(colorScheme.primary),
-    minRatio = resolved.chromeFloor,
-    clampOpaque = resolved.highContrast,
-)
-
 internal fun resolveSkinSliderAlpha(
     enabled: Boolean,
     highContrast: Boolean = false,
@@ -152,10 +152,7 @@ fun SkinSlider(
                     when (profile.sliderThumbStyle) {
                         SliderThumbStyle.TERMINAL_BLOCK -> {
                             val shape = resolved.controlThumbShape
-                            val thumbBorderColor = resolveTerminalSliderThumbBorderColor(
-                                colorScheme = cs,
-                                resolved = resolved,
-                            )
+                            val thumbBorderColor = resolveTerminalSliderThumbBorderColor(resolved, cs)
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 20.dp)

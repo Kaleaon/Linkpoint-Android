@@ -82,8 +82,8 @@ enum class NavDestination(
     INVENTORY(
         label = "Inventory",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY_RAIL),
-        compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY_RAIL),
+        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
+        compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         icon = LinkpointIcons.Inventory.Object,
         isCompactPrimary = true,
         testTagKey = "inventory",
@@ -115,7 +115,7 @@ enum class NavDestination(
     TRANSACTIONS(
         label = "Transactions",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS_RAIL),
+        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS),
         icon = LinkpointIcons.System.Wallet,
         isCompactPrimary = false,
         testTagKey = "transactions",
@@ -123,7 +123,7 @@ enum class NavDestination(
     MUTE_LIST(
         label = "Mute List",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST_RAIL),
+        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST),
         icon = LinkpointIcons.Media.VolumeMuted,
         isCompactPrimary = false,
         testTagKey = "mute_list",
@@ -180,8 +180,21 @@ enum class NavDestination(
     }
 
     companion object {
-        /** All 13 canonical primary destinations for wide rails, LCARS spines, and pivots. */
+        /** All 13 canonical destinations supported for routing, deep links, and More hub navigation. */
         val ALL_ITEMS: List<NavDestination> = entries
+
+        /**
+         * Canonical 6-item primary destination list rendered by wide navigation rails across all
+         * 21 layout-pack shells, aligned with `wideRailIds` in `navigation-taxonomy.v1.json`.
+         */
+        val PRIMARY_ITEMS: List<NavDestination> = listOf(
+            CHAT,
+            FRIENDS,
+            RADAR,
+            MAP,
+            WORLD,
+            MORE,
+        )
 
         /** 6-item default compact projection for phone bottom bars (`< 720.dp`). */
         val COMPACT_ITEMS: List<NavDestination> = entries.filter { it.isCompactPrimary }
@@ -285,10 +298,14 @@ fun NavigationLayoutSettings.toProjection(
     } else {
         normalized
     }
-    val wide = enforceRequiredDestinations(
-        candidates = effective.visibleDestinationOrder().mapNotNull(NavDestination::fromRouteName),
-        required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
-    )
+    val wide = if (effective.isDefault) {
+        NavDestination.PRIMARY_ITEMS
+    } else {
+        enforceRequiredDestinations(
+            candidates = effective.visibleDestinationOrder().mapNotNull(NavDestination::fromRouteName),
+            required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
+        )
+    }
     val compact = enforceRequiredDestinations(
         candidates = effective.compactDestinationOrder().mapNotNull(NavDestination::fromRouteName),
         required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
@@ -343,7 +360,7 @@ private fun enforceRequiredDestinations(
 @Immutable
 data class NavigationLayoutProjection(
     val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
-    val wideItems: List<NavDestination> = NavDestination.ALL_ITEMS,
+    val wideItems: List<NavDestination> = NavDestination.PRIMARY_ITEMS,
     val pivotItems: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
     val overflowItems: List<NavDestination> = wideItems.filterNot { it in pivotItems },
 ) {

@@ -84,19 +84,16 @@ fun SkinSwitchIndicator(
     )
 }
 
-internal fun resolveTerminalSwitchForeground(
+internal fun resolveTerminalSwitchForegroundColor(
     checked: Boolean,
+    look: ResolvedLook,
     colorScheme: ColorScheme,
-    resolved: ResolvedLook,
-): Color {
-    val fill = if (checked) colorScheme.primary else colorScheme.background
-    return if (checked) {
-        ColorContrast.bestOnColor(fill, colorScheme.onPrimary, colorScheme.background, resolved.textFloor)
-    } else if (resolved.highContrast) {
-        ColorContrast.ensureMinContrast(colorScheme.onSurfaceVariant, fill, resolved.textFloor)
-    } else {
-        colorScheme.onSurfaceVariant
-    }
+): Color = if (checked) {
+    ColorContrast.bestOnColor(colorScheme.primary, colorScheme.onPrimary, colorScheme.background, look.textFloor)
+} else if (look.highContrast) {
+    ColorContrast.bestOnColor(colorScheme.background, colorScheme.onSurfaceVariant, colorScheme.onSurface, look.textFloor)
+} else {
+    colorScheme.onSurfaceVariant
 }
 
 @Composable
@@ -116,7 +113,7 @@ private fun SkinSwitchIndicatorContent(
     when (profile.switchStyle) {
         SwitchControlStyle.TERMINAL_BRACKET -> {
             val fill = if (checked) cs.primary else cs.background
-            val fg = resolveTerminalSwitchForeground(checked = checked, colorScheme = cs, resolved = resolved)
+            val fg = resolveTerminalSwitchForegroundColor(checked = checked, look = resolved, colorScheme = cs)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
