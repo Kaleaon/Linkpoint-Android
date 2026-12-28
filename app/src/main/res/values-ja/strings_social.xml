@@ -1703,7 +1703,6 @@
     <string name="social_rlva_desc_share">共有をブロック</string>
     <string name="social_rlva_desc_showhud">HUDを非表示</string>
     <string name="social_rlva_desc_showinv">インベントリをロック</string>
-    <string name="social_rlva_desc_viewtexture">テクスチャのプレビューを制限</string>
     <string name="social_rlva_desc_showloc">現在地を非表示</string>
     <string name="social_rlva_desc_showminimap">ミニマップを非表示</string>
     <string name="social_rlva_desc_shownames">名前を非表示</string>
@@ -1719,6 +1718,9 @@
     <string name="social_rlva_desc_tploc">位置指定テレポートをブロック</string>
     <string name="social_rlva_desc_tplure">テレポート招待をブロック</string>
     <string name="social_rlva_desc_unsit">立ち上がりを禁止</string>
+    <string name="social_rlva_desc_viewnote">ノートカードの閲覧や編集をブロック</string>
+    <string name="social_rlva_desc_viewscript">スクリプトの閲覧や編集をブロック</string>
+    <string name="social_rlva_desc_viewtexture">テクスチャのプレビューを制限</string>
     <string name="social_rlva_disable">RLVa を無効化</string>
     <string name="social_rlva_emergency_clear_all">緊急: すべての制限を解除</string>
     <string name="social_rlva_flag_always_run_locked">常時走行ロック中</string>
@@ -1736,6 +1738,8 @@
     <string name="social_rlva_flag_sprint_locked">スプリントロック中</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP ルアーをブロック中</string>
     <string name="social_rlva_flag_unsit_locked">立ち上がりロック</string>
+    <string name="social_rlva_flag_viewnote_locked">ノートカードロック中</string>
+    <string name="social_rlva_flag_viewscript_locked">スクリプトロック中</string>
     <string name="social_rlva_flag_vision_sphere">視界スフィア</string>
     <string name="social_rlva_flag_world_map_locked">ワールドマップロック中</string>
     <string name="social_rlva_guard_cam_max">カメラ ≤ %1$s</string>
@@ -1849,6 +1853,7 @@
     <string name="social_voice_captions_model_download_low_storage">このオフライン言語パックをダウンロードするための空き容量が不足しています。</string>
     <string name="social_voice_captions_model_download_metered">従量制ネットワークでWi-Fiのみダウンロードが有効です。</string>
     <string name="social_voice_captions_model_download_title">オフライン言語パックが必要です (%1$s → %2$s、約%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">設定を開く</string>
     <string name="social_voice_captions_save_action">文字起こしを保存</string>
     <string name="social_voice_captions_save_cd">音声の文字起こしを保存</string>
     <string name="social_voice_captions_save_failed">文字起こしを保存できませんでした</string>

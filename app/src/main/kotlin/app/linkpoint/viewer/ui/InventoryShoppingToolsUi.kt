@@ -1260,7 +1260,11 @@ fun NotecardEditorDialog(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = e.toUserFacingError(context, fallbackMessage = saveFailedFallback)
+                            error = if (e is IllegalStateException && !host.session.rlva.canViewNote()) {
+                                context.getString(R.string.core_notice_rlva_viewnote_restricted)
+                            } else {
+                                e.toUserFacingError(context, fallbackMessage = saveFailedFallback)
+                            }
                         } finally {
                             saving = false
                         }
@@ -1354,8 +1358,7 @@ fun NotecardEditorDialog(
                 }
                 if (attachments.isNotEmpty()) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         attachments.forEachIndexed { index, embedded ->
@@ -1567,7 +1570,7 @@ fun InventoryUnpackStatusBanner(
 
     val unconfirmedState = state as? UnpackProgressState.Unconfirmed
     val doneState = state as? UnpackProgressState.Done
-    var confirmDeleteUnpackedBox by remember(unconfirmedState?.boxLocalId) { mutableStateOf(false) }
+    var confirmDeleteUnpackedBox by remember(unconfirmedState) { mutableStateOf(false) }
     var showTriageSheet by remember(doneState?.destFolderId) { mutableStateOf(false) }
     var lastTriageResult by remember(doneState?.destFolderId) { mutableStateOf<TriageBatchExecutionResult?>(null) }
     var undoBusy by remember(doneState?.destFolderId) { mutableStateOf(false) }
@@ -1772,7 +1775,7 @@ fun InventoryUnpackStatusBanner(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
-                            onClick = { host.takeUnpackedBox(unconfirmed.boxLocalId) },
+                            onClick = { host.takeUnpackedBox(unconfirmed) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("inventory_unpack_banner_take_box"),
@@ -1834,7 +1837,7 @@ fun InventoryUnpackStatusBanner(
             confirmLabel = stringResource(R.string.social_info_delete_box),
             onConfirm = {
                 confirmDeleteUnpackedBox = false
-                host.deleteUnpackedBox(unconfirmedState.boxLocalId)
+                host.deleteUnpackedBox(unconfirmedState)
             },
             onDismiss = { confirmDeleteUnpackedBox = false },
             confirmTestTag = "inventory_unpack_delete_box_confirm",

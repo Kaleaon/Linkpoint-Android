@@ -10,15 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -259,7 +256,14 @@ internal fun AppearanceTexturePickerDialog(
                         .testTag("appearance_picker_textures_empty"),
                 )
             } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 220.dp)) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .adaptiveDialogListHeight(
+                            columnScope = this,
+                            unifiedScrollMaxHeight = 220.dp,
+                        ),
+                ) {
                     items(inventoryTextures, key = { it.id }) { texItem ->
                         SafeListItem(
                             leadingContent = {
@@ -438,7 +442,7 @@ internal fun AppearanceEditorSyncStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        Icons.Filled.CloudDone,
+                        LinkpointIcons.Status.CloudSynced,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = cs.primary,

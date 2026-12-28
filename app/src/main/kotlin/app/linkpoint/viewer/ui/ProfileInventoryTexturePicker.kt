@@ -441,8 +441,10 @@ internal fun InventoryTexturePickerDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .heightIn(max = 340.dp)
+                        .adaptiveDialogListHeight(
+                            columnScope = this,
+                            unifiedScrollMaxHeight = 340.dp,
+                        )
                         .testTag("profile_texture_picker_list"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {

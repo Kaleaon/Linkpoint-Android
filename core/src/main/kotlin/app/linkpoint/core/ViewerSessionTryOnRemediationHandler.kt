@@ -300,96 +300,66 @@ internal suspend fun ViewerSession.shedAttachmentsForCrowdDietResultImpl(
         val inv = _inventory.value
         val cofId = inv.currentOutfitFolderId()
         val detachedItemIds = LinkedHashSet<UUID>()
-        val detachedLocalIds = LinkedHashSet<Long>()
         val blockedSlots = ArrayList<TryOnBlockedSlot>()
 
         for (target in targets) {
-            if (target.pointId > 0 && AttachmentPoints.isHud(target.pointId)) {
+            // Crowd Diet promises restoration from inventory, unlike manual detach.
+            // A local-only, temporary, wearable, stale-site, or unresolved item cannot
+            // be safely restored and must stay attached.
+            val itemId = target.itemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
+            val invItem = inv.findItem(itemId)?.let(inv::resolveItem) ?: continue
+            if (invItem.id != itemId || !inv.isAttachableItem(invItem) ||
+                resolveWearableSlot(invItem, inv) != null
+            ) {
                 continue
             }
-            val canonicalPoint = if (target.pointId > 0) {
-                WornAttachmentTracker.canonicalNameForPointId(target.pointId).orEmpty()
-            } else {
-                ""
+            val resolvedPoint = wornAttachmentTracker.resolvePointId(itemId, scene, selfId) ?: continue
+            if (resolvedPoint <= 0 || resolvedPoint != target.pointId || AttachmentPoints.isHud(resolvedPoint)) continue
+            val selfLocalId = selfId?.let { scene.findByFullId(it)?.localId }
+            val reportedRoot = target.localId?.let(scene::get)?.let { scene.attachmentRoot(it) ?: it }
+            if (reportedRoot != null && (
+                    selfLocalId == null || reportedRoot.parentId != selfLocalId ||
+                        reportedRoot.attachItemId != itemId || reportedRoot.isTemporaryOnRez
+                    )
+            ) {
+                continue
             }
-            val slotLabel = target.pointLabel.ifBlank {
-                if (target.pointId > 0) {
-                    TryOnOutfitSandbox.formatAttachmentPointLabel(target.pointId)
-                } else {
-                    target.name.ifBlank { "Attachment" }
-                }
-            }
-            val itemId = target.itemId
-            if (itemId != null) {
-                val resolvedPoint = wornAttachmentTracker.resolvePointId(itemId, scene, selfId) ?: target.pointId
-                if (resolvedPoint > 0 && AttachmentPoints.isHud(resolvedPoint)) {
-                    continue
-                }
-                val gate = attachmentRlvaGate.canDetachInventoryItem(
-                    itemId = itemId,
-                    targetId = itemId,
-                    rawPointName = canonicalPoint,
+            val liveRoot = selfLocalId?.let { scene.findByAttachItemId(itemId, ownerLocalId = it) }
+            if (liveRoot?.isTemporaryOnRez == true) continue
+
+            val canonicalPoint = WornAttachmentTracker.canonicalNameForPointId(resolvedPoint).orEmpty()
+            val slotLabel = TryOnOutfitSandbox.formatAttachmentPointLabel(resolvedPoint)
+            val gate = attachmentRlvaGate.canDetachInventoryItem(
+                itemId = itemId,
+                targetId = itemId,
+                rawPointName = canonicalPoint,
+            )
+            if (gate is AttachmentRlvaGate.Decision.Blocked) {
+                blockedSlots += TryOnBlockedSlot(
+                    slotLabel = slotLabel,
+                    reason = gate.reason,
+                    pointId = resolvedPoint,
                 )
-                if (gate is AttachmentRlvaGate.Decision.Blocked) {
+                continue
+            }
+            val detachResult = detachInventoryItemInternal(
+                itemId = itemId,
+                attachmentPointName = canonicalPoint,
+                syncCof = false,
+                recordOptimisticCofRemoval = cofId != null,
+            )
+            when (detachResult) {
+                is OutfitActionResult.Success -> detachedItemIds += itemId
+
+                is OutfitActionResult.BlockedByRlva -> {
                     blockedSlots += TryOnBlockedSlot(
                         slotLabel = slotLabel,
-                        reason = gate.reason,
-                        pointId = resolvedPoint.takeIf { it > 0 },
+                        reason = detachResult.reason ?: "Detaching is restricted by RLVa",
+                        pointId = resolvedPoint,
                     )
-                    continue
                 }
-                val detachResult = detachInventoryItemInternal(
-                    itemId = itemId,
-                    attachmentPointName = canonicalPoint,
-                    syncCof = false,
-                    recordOptimisticCofRemoval = cofId != null,
-                )
-                when (detachResult) {
-                    is OutfitActionResult.Success -> detachedItemIds += itemId
 
-                    is OutfitActionResult.BlockedByRlva -> {
-                        blockedSlots += TryOnBlockedSlot(
-                            slotLabel = slotLabel,
-                            reason = detachResult.reason ?: "Detaching is restricted by RLVa",
-                            pointId = resolvedPoint.takeIf { it > 0 },
-                        )
-                    }
-
-                    else -> Unit
-                }
-            } else if (target.localId != null) {
-                val obj = scene.get(target.localId)
-                val root = obj?.let { scene.attachmentRoot(it) } ?: obj
-                val livePoint = root?.attachmentPoint?.takeIf { it > 0 } ?: target.pointId
-                if (livePoint > 0 && AttachmentPoints.isHud(livePoint)) {
-                    continue
-                }
-                val gate = attachmentRlvaGate.canDetachSceneObject(
-                    localId = target.localId,
-                    rawPointName = canonicalPoint,
-                )
-                if (gate is AttachmentRlvaGate.Decision.Blocked) {
-                    blockedSlots += TryOnBlockedSlot(
-                        slotLabel = slotLabel,
-                        reason = gate.reason,
-                        pointId = livePoint.takeIf { it > 0 },
-                    )
-                    continue
-                }
-                val detachResult = detachSceneObjectInternal(target.localId, canonicalPoint)
-                when (detachResult) {
-                    is OutfitActionResult.Success -> detachedLocalIds += target.localId
-
-                    is OutfitActionResult.BlockedByRlva -> {
-                        blockedSlots += TryOnBlockedSlot(
-                            slotLabel = slotLabel,
-                            reason = detachResult.reason ?: "Detaching is restricted by RLVa",
-                            pointId = livePoint.takeIf { it > 0 },
-                        )
-                    }
-
-                    else -> Unit
-                }
+                else -> Unit
             }
         }
 
@@ -401,7 +371,6 @@ internal suspend fun ViewerSession.shedAttachmentsForCrowdDietResultImpl(
 
         CrowdDietDetachBatchResult(
             detachedItemIds = detachedItemIds,
-            detachedLocalIds = detachedLocalIds,
             blockedSlots = blockedSlots,
             failureMessage = if (!cofSyncOk) {
                 "Failed to update Current Outfit folder while shedding attachments."
@@ -486,6 +455,13 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
         val cofId = inv.currentOutfitFolderId()
         val blockedSlots = ArrayList<TryOnBlockedSlot>()
         val unresolvedItems = ArrayList<TryOnUnresolvedItem>()
+        // A selective restore must not report full success for identifiers absent from
+        // its snapshot. Keep the controller's retry state for those unresolved items.
+        for (itemId in onlyRestoreAttachmentIds.orEmpty()) {
+            if (itemId !in snapshot.attachmentsByItemId) {
+                unresolvedItems += TryOnUnresolvedItem(itemId = itemId, label = itemId.toString())
+            }
+        }
         val existingCofTargetIds = HashSet<UUID>().apply {
             val cofEntries = cofId?.let { inv.items[it].orEmpty() }.orEmpty()
             for (entry in cofEntries) {
@@ -948,7 +924,8 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
                 }
 
                 !rlva.canRemoveOutfit(slot.rlvaName) ||
-                    !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(worn.itemId)).isAllowed -> {
+                    !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(worn.itemId)).isAllowed ||
+                    !attachmentRlvaGate.canDetachUnsharedItem(sharedDetachCheckIds(worn.itemId), slot = slot).isAllowed -> {
                     kept += worn
                     lockedWearableTargetIds += worn.itemId
                     skippedRlvaCount++
@@ -998,7 +975,8 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
         }
         if (
             (slot != null && !rlva.canRemoveOutfit(slot.rlvaName)) ||
-            !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(item.id, targetId)).isAllowed
+            !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(item.id, targetId)).isAllowed ||
+            !attachmentRlvaGate.canDetachUnsharedItem(sharedDetachCheckIds(item.id, targetId), slot = slot).isAllowed
         ) {
             lockedWearableTargetIds += targetId
             skippedRlvaCount++

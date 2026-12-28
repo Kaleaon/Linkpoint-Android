@@ -1703,7 +1703,6 @@
     <string name="social_rlva_desc_share">阻止分享</string>
     <string name="social_rlva_desc_showhud">隐藏 HUD</string>
     <string name="social_rlva_desc_showinv">锁定物品栏</string>
-    <string name="social_rlva_desc_viewtexture">禁止预览纹理</string>
     <string name="social_rlva_desc_showloc">隐藏位置</string>
     <string name="social_rlva_desc_showminimap">隐藏小地图</string>
     <string name="social_rlva_desc_shownames">隐藏姓名</string>
@@ -1719,6 +1718,9 @@
     <string name="social_rlva_desc_tploc">阻止位置传送</string>
     <string name="social_rlva_desc_tplure">阻止传送邀请</string>
     <string name="social_rlva_desc_unsit">禁止站起</string>
+    <string name="social_rlva_desc_viewnote">禁止阅读或编辑记事卡</string>
+    <string name="social_rlva_desc_viewscript">禁止查看或编辑脚本</string>
+    <string name="social_rlva_desc_viewtexture">禁止预览纹理</string>
     <string name="social_rlva_disable">禁用 RLVa</string>
     <string name="social_rlva_emergency_clear_all">紧急清除所有限制</string>
     <string name="social_rlva_flag_always_run_locked">持续奔跑已锁定</string>
@@ -1736,6 +1738,8 @@
     <string name="social_rlva_flag_sprint_locked">冲刺已锁定</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP 诱饵已阻止</string>
     <string name="social_rlva_flag_unsit_locked">禁止站起</string>
+    <string name="social_rlva_flag_viewnote_locked">记事卡已锁定</string>
+    <string name="social_rlva_flag_viewscript_locked">脚本已锁定</string>
     <string name="social_rlva_flag_vision_sphere">视野球</string>
     <string name="social_rlva_flag_world_map_locked">世界地图已锁定</string>
     <string name="social_rlva_guard_cam_max">相机 ≤ %1$s</string>
@@ -1849,6 +1853,7 @@
     <string name="social_voice_captions_model_download_low_storage">可用存储空间不足，无法下载此离线语言包。</string>
     <string name="social_voice_captions_model_download_metered">计费网络下已启用仅通过 Wi-Fi 下载。</string>
     <string name="social_voice_captions_model_download_title">需要离线语言包（%1$s → %2$s，约 %3$d MB）</string>
+    <string name="social_voice_captions_open_settings_action">打开设置</string>
     <string name="social_voice_captions_save_action">保存文字记录</string>
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>
     <string name="social_voice_captions_save_failed">无法保存文字记录</string>

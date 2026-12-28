@@ -351,6 +351,7 @@ internal fun CustomThemeStudioTabContent(
         val sectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
         MovableTwoPaneContainer(
             useTwoPane = useTwoColumn,
+            layoutKey = useTwoColumn,
             twoPaneModifier = Modifier
                 .fillMaxWidth()
                 .testTag("theme_studio_two_column_layout"),

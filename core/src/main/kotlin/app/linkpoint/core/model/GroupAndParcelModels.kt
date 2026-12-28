@@ -470,6 +470,8 @@ data class ParcelInfo(
     val haveNewParcelLimitData: Boolean = false,
     /** Live parcel dwell / traffic score from `ParcelDwellReply`, or null while loading or unavailable. */
     val dwell: Float? = null,
+    /** Exact parcel cells from the simulator; absent when membership cannot be established. */
+    val budgetFootprint: ParcelBudgetFootprint? = null,
 )
 
 /** Official Second Life parcel search directory categories (`LLParcel::ECategory`). */

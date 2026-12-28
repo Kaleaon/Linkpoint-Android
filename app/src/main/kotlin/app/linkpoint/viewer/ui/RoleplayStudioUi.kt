@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -91,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -311,9 +311,9 @@ internal fun RoleplayChatStrip(
                         placeholder = { Text(stringResource(R.string.roleplay_dice_expression_hint)) },
                         singleLine = true,
                         isError = diceError != null,
-                        errorMessage = diceError,
                         modifier = fieldModifier
                             .worldTextInputFocus(host.worldInput)
+                            .linkpointFieldError(diceError)
                             .testTag("roleplay_dice_custom_input"),
                     )
                 }
@@ -358,6 +358,14 @@ internal fun RoleplayChatStrip(
                             customDiceInputField(Modifier.weight(1f))
                             customDiceRollButton(Modifier)
                         }
+                    }
+                    diceError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.error,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
                     }
                     ThemedSwitchRow(
                         title = stringResource(R.string.roleplay_dice_private_title),
@@ -1270,7 +1278,7 @@ private fun PersonaPickerSelectorRow(
 }
 
 @Composable
-private fun <T : Any> PersonaOptionPickerDialog(
+internal fun <T : Any> PersonaOptionPickerDialog(
     title: String,
     options: List<Pair<T, String>>,
     selectedId: T?,
@@ -1353,7 +1361,10 @@ private fun <T : Any> PersonaOptionPickerDialog(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp)
+                    .adaptiveDialogListHeight(
+                        columnScope = this,
+                        unifiedScrollMaxHeight = 360.dp,
+                    )
                     .selectableGroup()
                     .testTag(listTestTag),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),

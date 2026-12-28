@@ -136,6 +136,8 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
     "remoutfit" -> stringResource(R.string.social_rlva_desc_remoutfit)
     "addoutfit" -> stringResource(R.string.social_rlva_desc_addoutfit)
     "share" -> stringResource(R.string.social_rlva_desc_share)
+    "viewnote" -> stringResource(R.string.social_rlva_desc_viewnote)
+    "viewscript" -> stringResource(R.string.social_rlva_desc_viewscript)
     "sendchat" -> stringResource(R.string.social_rlva_desc_sendchat)
     "recvchat" -> stringResource(R.string.social_rlva_desc_recvchat)
     "emote" -> stringResource(R.string.social_rlva_desc_emote)
@@ -373,6 +375,8 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                     add(stringResource(R.string.social_rlva_guard_sit_max, LocaleFormatters.formatMeters(dist)))
                 }
                 if (!rlva.canOpenInventory()) add(stringResource(R.string.social_rlva_flag_inventory_locked))
+                if (!rlva.canViewNote()) add(stringResource(R.string.social_rlva_flag_viewnote_locked))
+                if (!rlva.canViewScript()) add(stringResource(R.string.social_rlva_flag_viewscript_locked))
                 if (!rlva.canOpenWorldMap()) add(stringResource(R.string.social_rlva_flag_world_map_locked))
                 if (!rlva.canShowMinimap()) add(stringResource(R.string.social_rlva_flag_minimap_hidden))
                 if (!rlva.canShowNames()) add(stringResource(R.string.social_rlva_flag_names_hidden))

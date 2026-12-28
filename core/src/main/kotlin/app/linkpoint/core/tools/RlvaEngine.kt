@@ -4,263 +4,13 @@ import app.linkpoint.core.WornAttachmentTracker
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.RlvSharedFolderIndex
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.isHiddenRlvFolderName
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
-import kotlin.math.floor
-
-/** Policy controlling which object owners are allowed to issue RLVa `@commands`. */
-enum class RlvaOwnerVerificationMode {
-    /** Only execute RLVa commands from objects owned by the local agent (default). */
-    OWNER_ONLY,
-
-    /** Allow commands from the local agent or explicitly trusted owner UUIDs. */
-    TRUSTED_OWNERS,
-
-    /** Disable the owner check so RLVa commands from any object are accepted. */
-    ALLOW_ALL,
-    ;
-
-    companion object {
-        fun fromKey(raw: String?): RlvaOwnerVerificationMode = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: OWNER_ONLY
-    }
-}
-
-/** Functional category for an RLVa `@command` used by [RlvaTrustPolicy] and the Safety Hub audit log. */
-enum class RlvaCommandCategory {
-    MOVEMENT_AND_SIT,
-    TELEPORT_AND_MAP,
-    OUTFIT_AND_INVENTORY,
-    CHAT_AND_IM,
-    CAMERA_AND_VISION,
-    WORLD_AND_ENVIRONMENT,
-    ;
-
-    companion object {
-        fun fromKey(raw: String?): RlvaCommandCategory? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
-    }
-}
-
-/** Named trust policy presets for the RLVa Safety Hub. */
-enum class RlvaTrustPreset {
-    STRICT_OWNER_ONLY,
-    FURNITURE_SAFE,
-    ROLEPLAY_RELAY,
-    CUSTOM,
-    ;
-
-    companion object {
-        fun fromKey(raw: String?): RlvaTrustPreset = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: STRICT_OWNER_ONLY
-    }
-}
-
-/**
- * Granular RLVa command policy controlling which [RlvaCommandCategory] buckets may execute
- * and whether non-owner objects (such as public furniture) may invoke allowed safe categories.
- */
-data class RlvaTrustPolicy(
-    val preset: RlvaTrustPreset = RlvaTrustPreset.STRICT_OWNER_ONLY,
-    val allowedCategories: Set<RlvaCommandCategory> = RlvaCommandCategory.entries.toSet(),
-    val allowNonOwnerSafeCategories: Boolean = false,
-) {
-    fun isCategoryAllowed(category: RlvaCommandCategory): Boolean = category in allowedCategories
-
-    fun isCategoryAllowed(category: RlvaCommandCategory, ownerAuthorized: Boolean): Boolean = if (ownerAuthorized) {
-        category in allowedCategories
-    } else {
-        allowNonOwnerSafeCategories &&
-            category in allowedCategories &&
-            category in FURNITURE_SAFE_CATEGORIES
-    }
-
-    fun withCategoryAllowed(category: RlvaCommandCategory, allowed: Boolean): RlvaTrustPolicy {
-        val next = if (allowed) allowedCategories + category else allowedCategories - category
-        return copy(
-            preset = RlvaTrustPreset.CUSTOM,
-            allowedCategories = next,
-            allowNonOwnerSafeCategories = false,
-        )
-    }
-
-    companion object {
-        val FURNITURE_SAFE_CATEGORIES: Set<RlvaCommandCategory> = setOf(
-            RlvaCommandCategory.MOVEMENT_AND_SIT,
-        )
-
-        val ROLEPLAY_RELAY_CATEGORIES: Set<RlvaCommandCategory> = setOf(
-            RlvaCommandCategory.MOVEMENT_AND_SIT,
-            RlvaCommandCategory.TELEPORT_AND_MAP,
-            RlvaCommandCategory.CHAT_AND_IM,
-            RlvaCommandCategory.CAMERA_AND_VISION,
-            RlvaCommandCategory.WORLD_AND_ENVIRONMENT,
-        )
-
-        fun forPreset(preset: RlvaTrustPreset): RlvaTrustPolicy = when (preset) {
-            RlvaTrustPreset.STRICT_OWNER_ONLY -> RlvaTrustPolicy(
-                preset = RlvaTrustPreset.STRICT_OWNER_ONLY,
-                allowedCategories = RlvaCommandCategory.entries.toSet(),
-                allowNonOwnerSafeCategories = false,
-            )
-
-            RlvaTrustPreset.FURNITURE_SAFE -> RlvaTrustPolicy(
-                preset = RlvaTrustPreset.FURNITURE_SAFE,
-                allowedCategories = FURNITURE_SAFE_CATEGORIES,
-                allowNonOwnerSafeCategories = true,
-            )
-
-            RlvaTrustPreset.ROLEPLAY_RELAY -> RlvaTrustPolicy(
-                preset = RlvaTrustPreset.ROLEPLAY_RELAY,
-                allowedCategories = ROLEPLAY_RELAY_CATEGORIES,
-                allowNonOwnerSafeCategories = false,
-            )
-
-            RlvaTrustPreset.CUSTOM -> RlvaTrustPolicy(
-                preset = RlvaTrustPreset.CUSTOM,
-                allowedCategories = RlvaCommandCategory.entries.toSet(),
-                allowNonOwnerSafeCategories = false,
-            )
-        }
-
-        /** Migrate a legacy [RlvaOwnerVerificationMode] into an initial [RlvaTrustPolicy] with no data loss. */
-        fun fromLegacyOwnerMode(mode: RlvaOwnerVerificationMode): RlvaTrustPolicy = when (mode) {
-            RlvaOwnerVerificationMode.OWNER_ONLY -> forPreset(RlvaTrustPreset.STRICT_OWNER_ONLY)
-
-            RlvaOwnerVerificationMode.TRUSTED_OWNERS -> RlvaTrustPolicy(
-                preset = RlvaTrustPreset.CUSTOM,
-                allowedCategories = RlvaCommandCategory.entries.toSet(),
-                allowNonOwnerSafeCategories = false,
-            )
-
-            RlvaOwnerVerificationMode.ALLOW_ALL -> RlvaTrustPolicy(
-                preset = RlvaTrustPreset.CUSTOM,
-                allowedCategories = RlvaCommandCategory.entries.toSet(),
-                allowNonOwnerSafeCategories = false,
-            )
-        }
-    }
-}
-
-/** Evaluation outcome recorded for every incoming RLVa command token. */
-enum class RlvaAuditOutcome {
-    APPLIED,
-    BLOCKED_BY_POLICY,
-    REJECTED_OWNER,
-    UNSUPPORTED,
-}
-
-/** One bounded in-memory audit log record for an incoming RLVa `@command` token. */
-data class RlvaAuditEntry(
-    val timestampMs: Long,
-    val objectId: UUID,
-    val objectName: String,
-    val ownerId: UUID,
-    val rawCommand: String,
-    val category: RlvaCommandCategory,
-    val outcome: RlvaAuditOutcome,
-)
-
-/** One active RLVa restriction entry owned by an in-world object. */
-data class RlvaRestriction(
-    val objectId: UUID,
-    val objectName: String,
-    val behaviour: String,
-    val option: String = "",
-    val ownerId: UUID = RlvaEngine.NULL_UUID,
-    val isException: Boolean = false,
-)
-
-/** Pre-sit world position captured for RLVa `@standtp=n` return teleports. */
-data class RlvaStandOrigin(
-    val regionHandle: Long,
-    val localX: Float,
-    val localY: Float,
-    val localZ: Float,
-)
-
-/** Active RLVa `@setsphere` vision-sphere vignette state (matching Firestorm `RlvSphereEffect`). */
-data class RlvaVisionSphereState(
-    val active: Boolean = false,
-    val distMinMeters: Float = DEFAULT_DIST_MIN,
-    val distMaxMeters: Float = DEFAULT_DIST_MAX,
-    val valueMin: Float = 0f,
-    val valueMax: Float = 1f,
-    val tintRed: Float = 0f,
-    val tintGreen: Float = 0f,
-    val tintBlue: Float = 0f,
-    val mode: Int = 0,
-) {
-    /**
-     * Compute translucent vignette alpha `[0, 0.94]` for the given [cameraDistanceMeters].
-     * Returns `0f` when inactive so the 3D viewport is completely unobstructed.
-     */
-    fun computeOverlayAlpha(cameraDistanceMeters: Float): Float {
-        if (!active) return 0f
-        val dMin = distMinMeters.coerceAtLeast(0f)
-        val dMax = distMaxMeters.coerceAtLeast(dMin + 0.01f)
-        val t = ((cameraDistanceMeters - dMin) / (dMax - dMin)).coerceIn(0f, 1f)
-        val vMin = valueMin.coerceIn(0f, 1f)
-        val vMax = valueMax.coerceIn(0f, 1f)
-        return (vMin + (vMax - vMin) * t).coerceIn(0f, 0.94f)
-    }
-
-    companion object {
-        const val DEFAULT_DIST_MIN = 0f
-        const val DEFAULT_DIST_MAX = 10f
-        val INACTIVE = RlvaVisionSphereState(active = false)
-    }
-}
-
-/** Action produced by the RLVa engine when an incoming `@command` requires a viewer response. */
-sealed class RlvaEffect {
-    data class ReplyOnChannel(val channel: Int, val message: String) : RlvaEffect()
-    data class ForceSit(val targetId: UUID, val sourceObjectId: UUID? = null) : RlvaEffect()
-    data class ForceSitGround(val sourceObjectId: UUID? = null) : RlvaEffect()
-    data class ForceUnsit(val sourceObjectId: UUID? = null) : RlvaEffect()
-    data class ForceTeleport(
-        val regionHandle: Long,
-        val localX: Float,
-        val localY: Float,
-        val localZ: Float,
-        val sourceObjectId: UUID? = null,
-    ) : RlvaEffect()
-    data class ForceYaw(val yawRadians: Float) : RlvaEffect()
-    data class QuerySharedFolder(val channel: Int, val subPath: String, val includeWornState: Boolean) : RlvaEffect()
-    data class FindSharedFolder(val channel: Int, val criteria: String) : RlvaEffect()
-    data class FindSharedFolders(val channel: Int, val criteria: String) : RlvaEffect()
-    data class QuerySharedPath(
-        val channel: Int,
-        val sourceObjectId: UUID,
-        val option: String = "",
-        val returnAll: Boolean = false,
-    ) : RlvaEffect()
-    data class AttachSharedFolder(
-        val subPath: String,
-        val recursive: Boolean,
-        val replaceExisting: Boolean,
-    ) : RlvaEffect()
-    data class DetachSharedFolder(
-        val subPath: String,
-        val recursive: Boolean,
-    ) : RlvaEffect()
-    data class AttachThisSharedFolder(
-        val sourceObjectId: UUID,
-        val option: String = "",
-        val recursive: Boolean,
-        val replaceExisting: Boolean,
-    ) : RlvaEffect()
-    data class DetachThisSharedFolder(
-        val sourceObjectId: UUID,
-        val option: String = "",
-        val recursive: Boolean,
-    ) : RlvaEffect()
-    data class ForceDetachAttachments(val pointName: String = "") : RlvaEffect()
-    data class ForceRemoveOutfit(val layerName: String = "") : RlvaEffect()
-    data class ForceDetachSelf(val objectId: UUID) : RlvaEffect()
-    data class QueryAttachments(val channel: Int, val pointName: String = "") : RlvaEffect()
-    data class QueryOutfit(val channel: Int, val layerName: String = "") : RlvaEffect()
-}
 
 /**
  * Firestorm-compatible **RLVa (RestrainedLove Viewer API)** command parser and restriction
@@ -274,11 +24,18 @@ class RlvaEngine(
     @Volatile var ownerVerificationMode: RlvaOwnerVerificationMode = RlvaOwnerVerificationMode.OWNER_ONLY,
     @Volatile var trustPolicy: RlvaTrustPolicy = RlvaTrustPolicy.forPreset(RlvaTrustPreset.STRICT_OWNER_ONLY),
 ) {
+    private data class ResolvedThisLockKey(
+        val objectId: UUID,
+        val behaviour: String,
+        val option: String,
+    )
+
     /** Thread-safe storage separating active restrictions from per-option exceptions. */
     private val store = RlvaRestrictionStore()
+    private val resolvedThisFolderLocks = ConcurrentHashMap<ResolvedThisLockKey, MutableSet<String>>()
     private val objectNames = ConcurrentHashMap<UUID, String>()
     private val objectOwners = ConcurrentHashMap<UUID, UUID>()
-    private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaVisionSphereState>()
+    private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaObjectSphereState>()
     private val standOrigin = AtomicReference<RlvaStandOrigin?>(null)
     private val auditLogLock = Any()
     private val auditLogBuffer = ArrayDeque<RlvaAuditEntry>(MAX_AUDIT_LOG_ENTRIES)
@@ -422,20 +179,12 @@ class RlvaEngine(
                     val filter = param.ifEmpty { option }
                     if (filter.isEmpty()) {
                         store.clearObject(objectId)
+                        clearResolvedThisLocksForObject(objectId)
                         val _ = sphereParamsByObject.remove(objectId)
                     } else {
                         val removedKeys = store.clearMatchingAndCollect(objectId) { it.contains(filter, ignoreCase = true) }
-                        // Only clear sphere parameters when the filter matches the actual restriction key.
-                        if ("setsphere".contains(filter, ignoreCase = true)) {
-                            val _ = sphereParamsByObject.remove(objectId)
-                        } else if (removedKeys.isNotEmpty()) {
-                            for (key in removedKeys) {
-                                val removedBehaviour = key.substringBefore(':')
-                                if (isSphereParamBehaviour(removedBehaviour)) {
-                                    resetSphereParam(objectId, removedBehaviour)
-                                }
-                            }
-                        }
+                        clearResolvedThisLocksMatching(objectId, filter, removedKeys)
+                        handleFilteredSphereClear(store, sphereParamsByObject, objectId, removedKeys)
                     }
                 }
 
@@ -490,27 +239,22 @@ class RlvaEngine(
                 }
 
                 "tpto" -> {
-                    if (param.equals("force", ignoreCase = true) && option.isNotEmpty()) {
-                        val coordPart = option.substringBefore(';').trim()
-                        val rawParts = coordPart.split('/')
-                        if (rawParts.size == 3) {
-                            val globalX = rawParts[0].trim().toDoubleOrNull()
-                            val globalY = rawParts[1].trim().toDoubleOrNull()
-                            val globalZ = rawParts[2].trim().toDoubleOrNull()
-                            if (
-                                globalX != null && globalY != null && globalZ != null &&
-                                globalX.isFinite() && globalY.isFinite() && globalZ.isFinite() &&
-                                globalX >= 0.0 && globalY >= 0.0 && globalZ >= 0.0
-                            ) {
-                                val regionX = floor(globalX / 256.0).toLong() * 256L
-                                val regionY = floor(globalY / 256.0).toLong() * 256L
-                                val regionHandle = (regionX shl 32) or (regionY and 0xFFFFFFFFL)
-                                val localX = (globalX % 256.0).toFloat().coerceIn(0f, 256f)
-                                val localY = (globalY % 256.0).toFloat().coerceIn(0f, 256f)
-                                val localZ = globalZ.toFloat().coerceIn(0f, 4096f)
-                                effects += RlvaEffect.ForceTeleport(regionHandle, localX, localY, localZ, sourceObjectId = objectId)
-                            }
-                        }
+                    val tpEffect = parseForceTeleportEffect(objectId, option, param)
+                    if (tpEffect != null) {
+                        effects += tpEffect
+                    } else {
+                        appendAuditEntry(
+                            RlvaAuditEntry(
+                                timestampMs = timestampMs,
+                                objectId = objectId,
+                                objectName = resolvedName,
+                                ownerId = resolvedOwner,
+                                rawCommand = "@$token",
+                                category = category,
+                                outcome = RlvaAuditOutcome.UNSUPPORTED,
+                            ),
+                        )
+                        continue
                     }
                 }
 
@@ -550,37 +294,37 @@ class RlvaEngine(
                 "attachthis" -> if (param.equals("force", ignoreCase = true)) {
                     effects += RlvaEffect.AttachThisSharedFolder(objectId, option, recursive = false, replaceExisting = true)
                 } else {
-                    applyRestriction(objectId, behaviour, option, param)
+                    emitThisFolderLockEffect(effects, objectId, behaviour, "attach", option, param)
                 }
 
                 "attachoverthis" -> if (param.equals("force", ignoreCase = true)) {
                     effects += RlvaEffect.AttachThisSharedFolder(objectId, option, recursive = false, replaceExisting = false)
                 } else {
-                    applyRestriction(objectId, behaviour, option, param)
+                    emitThisFolderLockEffect(effects, objectId, behaviour, "attachover", option, param)
                 }
 
                 "attachallthis" -> if (param.equals("force", ignoreCase = true)) {
                     effects += RlvaEffect.AttachThisSharedFolder(objectId, option, recursive = true, replaceExisting = true)
                 } else {
-                    applyRestriction(objectId, behaviour, option, param)
+                    emitThisFolderLockEffect(effects, objectId, behaviour, "attachall", option, param)
                 }
 
                 "attachalloverthis" -> if (param.equals("force", ignoreCase = true)) {
                     effects += RlvaEffect.AttachThisSharedFolder(objectId, option, recursive = true, replaceExisting = false)
                 } else {
-                    applyRestriction(objectId, behaviour, option, param)
+                    emitThisFolderLockEffect(effects, objectId, behaviour, "attachallover", option, param)
                 }
 
                 "detachthis" -> if (param.equals("force", ignoreCase = true)) {
                     effects += RlvaEffect.DetachThisSharedFolder(objectId, option, recursive = false)
                 } else {
-                    applyRestriction(objectId, behaviour, option, param)
+                    emitThisFolderLockEffect(effects, objectId, behaviour, "detach", option, param)
                 }
 
                 "detachallthis" -> if (param.equals("force", ignoreCase = true)) {
                     effects += RlvaEffect.DetachThisSharedFolder(objectId, option, recursive = true)
                 } else {
-                    applyRestriction(objectId, behaviour, option, param)
+                    emitThisFolderLockEffect(effects, objectId, behaviour, "detachall", option, param)
                 }
 
                 "attach" -> {
@@ -707,7 +451,10 @@ class RlvaEngine(
                 }
 
                 else -> {
-                    if (behaviour in SUPPORTED_RESTRICTION_BEHAVIOURS) {
+                    val normParam = param.lowercase()
+                    if (behaviour in SUPPORTED_RESTRICTION_BEHAVIOURS &&
+                        (normParam == "n" || normParam == "y" || normParam == "add" || normParam == "rem")
+                    ) {
                         applyRestriction(objectId, behaviour, option, param)
                     } else {
                         appendAuditEntry(
@@ -742,133 +489,117 @@ class RlvaEngine(
     }
 
     private fun handleSetSphereCommand(objectId: UUID, option: String, param: String) {
-        when (param.lowercase()) {
-            "n", "add" -> {
-                applyRestriction(objectId, "setsphere", "", "n")
-                val cur = sphereParamsByObject[objectId] ?: RlvaVisionSphereState(active = true)
-                var updated = cur.copy(active = true)
-                if (option.isNotEmpty()) {
-                    val rawParts = option.split('/')
-                    when {
-                        rawParts.size >= 2 -> {
-                            val dMin = rawParts[0].trim().toFloatOrNull()?.takeIf { it.isFinite() }
-                            val dMax = rawParts[1].trim().toFloatOrNull()?.takeIf { it.isFinite() }
-                            if (dMin != null && dMax != null) {
-                                val minVal = dMin.coerceAtLeast(0f)
-                                updated = updated.copy(distMinMeters = minVal, distMaxMeters = dMax.coerceAtLeast(minVal))
-                            } else if (dMin != null) {
-                                val minVal = dMin.coerceAtLeast(0f)
-                                updated = updated.copy(distMinMeters = minVal, distMaxMeters = updated.distMaxMeters.coerceAtLeast(minVal))
-                            } else if (dMax != null) {
-                                updated = updated.copy(distMaxMeters = dMax.coerceAtLeast(updated.distMinMeters))
-                            }
-                        }
-
-                        rawParts.size == 1 -> {
-                            val dMax = rawParts[0].trim().toFloatOrNull()?.takeIf { it.isFinite() }
-                            if (dMax != null) {
-                                updated = updated.copy(distMaxMeters = dMax.coerceAtLeast(0.1f))
-                            }
-                        }
-                    }
-                }
-                sphereParamsByObject[objectId] = updated
-            }
-
-            "y", "rem" -> {
-                store.clearRestrictionsMatching(objectId) { it == "setsphere" || it.startsWith("setsphere:") }
-                val _ = sphereParamsByObject.remove(objectId)
-            }
-        }
+        applySetSphereCommand(store, sphereParamsByObject, objectId, option, param)
     }
 
     private fun handleSetSphereParam(objectId: UUID, behaviour: String, option: String, param: String) {
-        when (param.lowercase()) {
-            "y", "rem" -> {
-                val normOption = normalizeOption(option)
-                if (normOption.isEmpty()) {
-                    store.clearMatching(objectId) { it == behaviour || it.startsWith("$behaviour:") }
-                } else {
-                    store.clearMatching(objectId) { it == "$behaviour:$normOption" }
-                }
-                resetSphereParam(objectId, behaviour)
-                return
-            }
-
-            "n", "add" -> {
-                applyRestriction(objectId, behaviour, option, "n")
-            }
-
-            "force" -> Unit
-
-            else -> return
-        }
-        val cur = sphereParamsByObject[objectId] ?: RlvaVisionSphereState(active = true)
-        val updated = when (behaviour) {
-            "setsphere_distmin", "camdrawmin" ->
-                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(distMinMeters = it.coerceAtLeast(0f)) } ?: cur
-
-            "setsphere_distmax", "camdrawmax" ->
-                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(distMaxMeters = it.coerceAtLeast(0f)) } ?: cur
-
-            "setsphere_valuemin", "camdrawalphamin" ->
-                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(valueMin = it.coerceIn(0f, 1f)) } ?: cur
-
-            "setsphere_valuemax", "camdrawalphamax" ->
-                option.toFloatOrNull()?.takeIf { it.isFinite() }?.let { cur.copy(valueMax = it.coerceIn(0f, 1f)) } ?: cur
-
-            "setsphere_mode" -> option.toIntOrNull()?.let { cur.copy(mode = it.coerceIn(0, 2)) } ?: cur
-
-            "setsphere_tint", "camdrawcolor" -> {
-                val rgb = option.split('/', ';').mapNotNull { it.trim().toFloatOrNull()?.takeIf { v -> v.isFinite() } }
-                if (rgb.size >= 3) {
-                    cur.copy(
-                        tintRed = rgb[0].coerceIn(0f, 1f),
-                        tintGreen = rgb[1].coerceIn(0f, 1f),
-                        tintBlue = rgb[2].coerceIn(0f, 1f),
-                    )
-                } else {
-                    cur
-                }
-            }
-
-            else -> cur
-        }
-        sphereParamsByObject[objectId] = updated
+        applySetSphereParam(store, sphereParamsByObject, objectId, behaviour, option, param)
     }
 
-    private fun resetSphereParam(objectId: UUID, behaviour: String) {
-        val cur = sphereParamsByObject[objectId] ?: return
-        val defaults = RlvaVisionSphereState(active = cur.active)
-        sphereParamsByObject[objectId] = when (behaviour) {
-            "setsphere_distmin", "camdrawmin" -> cur.copy(distMinMeters = defaults.distMinMeters)
-
-            "setsphere_distmax", "camdrawmax" -> cur.copy(distMaxMeters = defaults.distMaxMeters)
-
-            "setsphere_valuemin", "camdrawalphamin" -> cur.copy(valueMin = defaults.valueMin)
-
-            "setsphere_valuemax", "camdrawalphamax" -> cur.copy(valueMax = defaults.valueMax)
-
-            "setsphere_mode" -> cur.copy(mode = defaults.mode)
-
-            "setsphere_tint", "camdrawcolor" -> cur.copy(
-                tintRed = defaults.tintRed,
-                tintGreen = defaults.tintGreen,
-                tintBlue = defaults.tintBlue,
+    private fun emitThisFolderLockEffect(
+        effects: MutableList<RlvaEffect>,
+        objectId: UUID,
+        behaviour: String,
+        canonicalBehaviour: String,
+        option: String,
+        param: String,
+    ) {
+        val normParam = param.trim().lowercase()
+        if (normParam == "n" || normParam == "add" || normParam == "y" || normParam == "rem") {
+            effects += RlvaEffect.SharedFolderThisLock(
+                sourceObjectId = objectId,
+                behaviour = behaviour,
+                canonicalBehaviour = canonicalBehaviour,
+                option = option,
+                param = normParam,
             )
-
-            else -> cur
         }
     }
 
-    private fun isSphereParamBehaviour(behaviour: String): Boolean = behaviour in SPHERE_PARAM_BEHAVIOURS
+    /**
+     * Register or release canonical `#RLV` folder locks (`attach`, `attachover`, `attachall`,
+     * `attachallover`, `detach`, `detachall`) resolved from a non-force `@*this` command owned by
+     * [objectId], recording the `(objectId, sourceBehaviour, sourceOption)` mapping so `=y`, `=rem`,
+     * and `@clear` release those resolved locks accurately.
+     */
+    fun applyResolvedThisFolderLock(
+        objectId: UUID,
+        sourceBehaviour: String,
+        sourceOption: String,
+        canonicalBehaviour: String,
+        resolvedPaths: Collection<String>,
+        param: String,
+    ) {
+        val normParam = param.trim().lowercase()
+        val normSourceBehaviour = sourceBehaviour.trim().lowercase()
+        val normSourceOption = normalizeOption(sourceOption)
+        val normCanonical = canonicalBehaviour.trim().lowercase()
+        val key = ResolvedThisLockKey(objectId, normSourceBehaviour, normSourceOption)
+        val normalizedPaths = resolvedPaths
+            .map { normalizeOption(it) }
+            .filter { it.isNotEmpty() }
+            .distinct()
 
-    private fun isVisionSphereActivationKey(key: String): Boolean = key == "setsphere" ||
-        key.startsWith("camdrawmin:") ||
-        key.startsWith("camdrawmax:") ||
-        key.startsWith("camdrawalphamin:") ||
-        key.startsWith("camdrawalphamax:") ||
-        key.startsWith("camdrawcolor:")
+        when (normParam) {
+            "n", "add" -> {
+                if (!enabled || normalizedPaths.isEmpty()) return
+                val _ = resolvedThisFolderLocks.compute(key) { _, existing ->
+                    val set = existing ?: ConcurrentHashMap.newKeySet()
+                    for (path in normalizedPaths) {
+                        store.apply(objectId, normCanonical, path, "n")
+                        val _ = set.add("$normCanonical:$path")
+                    }
+                    set
+                }
+            }
+
+            "y", "rem" -> {
+                val recorded = resolvedThisFolderLocks.remove(key).orEmpty()
+                for (canonicalKey in recorded) {
+                    val sepIdx = canonicalKey.indexOf(':')
+                    if (sepIdx > 0) {
+                        val beh = canonicalKey.substring(0, sepIdx)
+                        val opt = canonicalKey.substring(sepIdx + 1)
+                        store.apply(objectId, beh, opt, "y")
+                    }
+                }
+                for (path in normalizedPaths) {
+                    store.apply(objectId, normCanonical, path, "y")
+                }
+            }
+        }
+    }
+
+    private fun clearResolvedThisLocksForObject(objectId: UUID) {
+        val _ = resolvedThisFolderLocks.keys.removeIf { it.objectId == objectId }
+    }
+
+    private fun clearResolvedThisLocksMatching(
+        objectId: UUID,
+        filter: String,
+        alreadyRemovedCanonicalKeys: List<String>,
+    ) {
+        val removedSet = if (alreadyRemovedCanonicalKeys.isEmpty()) emptySet() else alreadyRemovedCanonicalKeys.toSet()
+        val keysToClearFromStore = HashSet<String>()
+        val iter = resolvedThisFolderLocks.entries.iterator()
+        while (iter.hasNext()) {
+            val (lockKey, canonicalKeys) = iter.next()
+            if (lockKey.objectId != objectId) continue
+            val sourceSpec = if (lockKey.option.isEmpty()) lockKey.behaviour else "${lockKey.behaviour}:${lockKey.option}"
+            if (sourceSpec.contains(filter, ignoreCase = true)) {
+                val _ = keysToClearFromStore.addAll(canonicalKeys)
+                iter.remove()
+            } else if (removedSet.isNotEmpty()) {
+                val _ = canonicalKeys.removeAll(removedSet)
+                if (canonicalKeys.isEmpty()) {
+                    iter.remove()
+                }
+            }
+        }
+        if (keysToClearFromStore.isNotEmpty()) {
+            store.clearRestrictionsMatching(objectId) { it in keysToClearFromStore }
+        }
+    }
 
     private fun applyRestriction(objectId: UUID, behaviour: String, option: String, param: String) {
         store.apply(objectId, behaviour, normalizeOption(option), param)
@@ -879,6 +610,7 @@ class RlvaEngine(
     /** Remove all restrictions and exceptions owned by a detached/deleted object. */
     fun releaseObject(objectId: UUID) {
         store.clearObject(objectId)
+        clearResolvedThisLocksForObject(objectId)
         val _ = objectNames.remove(objectId)
         val _ = objectOwners.remove(objectId)
         val _ = sphereParamsByObject.remove(objectId)
@@ -903,6 +635,8 @@ class RlvaEngine(
     fun releaseObjects(objectIds: Collection<UUID>): Boolean {
         if (objectIds.isEmpty()) return false
         var removed = store.clearObjects(objectIds)
+        val idSet = objectIds.toSet()
+        if (resolvedThisFolderLocks.keys.removeIf { it.objectId in idSet }) removed = true
         for (objectId in objectIds) {
             if (objectNames.remove(objectId) != null) removed = true
             if (objectOwners.remove(objectId) != null) removed = true
@@ -919,15 +653,17 @@ class RlvaEngine(
      */
     fun retainObjects(keepIds: Set<UUID>): Boolean {
         val removedFromStore = store.retainObjects(keepIds)
+        val removedThisLocks = resolvedThisFolderLocks.keys.removeIf { it.objectId !in keepIds }
         val removedObjectNames = objectNames.keys.removeIf { it !in keepIds }
         val removedObjectOwners = objectOwners.keys.removeIf { it !in keepIds }
         val removedSpheres = sphereParamsByObject.keys.removeIf { it !in keepIds }
-        return removedFromStore || removedObjectNames || removedObjectOwners || removedSpheres
+        return removedFromStore || removedThisLocks || removedObjectNames || removedObjectOwners || removedSpheres
     }
 
     /** Clear every restriction and exception (e.g. on logout or when user disables RLVa). */
     fun clearAll() {
         store.clearAll()
+        resolvedThisFolderLocks.clear()
         objectNames.clear()
         objectOwners.clear()
         sphereParamsByObject.clear()
@@ -992,11 +728,22 @@ class RlvaEngine(
         return store.hasException(behaviour, normalizeOption(option))
     }
 
-    private fun canPerformExceptable(behaviour: String, targetId: UUID?): Boolean {
+    private fun canPerformExceptable(
+        behaviour: String,
+        targetId: UUID?,
+        directionalDenyBehaviour: String? = null,
+        compositeRestrictBehaviours: List<String> = emptyList(),
+        additionalExceptionBehaviours: List<String> = emptyList(),
+    ): Boolean {
         if (!enabled) return true
-        val targetKey = targetId?.toString()
-        if (targetKey != null && isRestrictedExact(behaviour, targetKey)) return false
-        return !isRestricted(behaviour) || (targetKey != null && hasException(behaviour, targetKey))
+        val targets = targetId?.let { listOf(it.toString()) } ?: emptyList()
+        return store.canPerformExceptable(
+            behaviour = behaviour,
+            targetKeys = targets,
+            directionalDenyBehaviour = directionalDenyBehaviour,
+            compositeRestrictBehaviours = compositeRestrictBehaviours,
+            additionalExceptionBehaviours = additionalExceptionBehaviours,
+        )
     }
 
     // ---- High-level enforcement gates ----
@@ -1020,20 +767,20 @@ class RlvaEngine(
     fun canTeleportLandmark(): Boolean = !isRestricted("tplm")
     fun canTeleportLocation(): Boolean = !isRestricted("tploc")
 
-    /** True if incoming teleport lures from [senderId] should be auto-accepted via `@accepttp`. */
-    fun shouldAutoAcceptTeleportLure(senderId: UUID): Boolean = enabled && (isRestricted("accepttp") || hasException("accepttp", senderId.toString()))
+    /** True if incoming teleport lures from [senderId] should be auto-accepted via `@accepttp` / `@accepttp_sec`. */
+    fun shouldAutoAcceptTeleportLure(senderId: UUID): Boolean = enabled && store.shouldAutoAccept("accepttp", "tplure", senderId.toString())
 
     fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = canPerformExceptable("tplure", senderId) ||
         (senderId != null && shouldAutoAcceptTeleportLure(senderId))
+
+    /** True if incoming teleport requests from [senderId] should be auto-accepted via `@accepttprequest` / `@accepttprequest_sec`. */
+    fun shouldAutoAcceptTeleportRequest(senderId: UUID): Boolean = enabled && store.shouldAutoAccept("accepttprequest", "tprequest", senderId.toString())
+
+    fun canAcceptTeleportRequest(senderId: UUID? = null): Boolean = canPerformExceptable("tprequest", senderId) ||
+        (senderId != null && shouldAutoAcceptTeleportRequest(senderId))
+
     fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else canSendChannel(channel)
-    fun canSendChannel(channel: Int): Boolean {
-        if (!enabled || channel == 0) return true
-        if (!isRestricted("sendchannel")) return true
-        val ch = channel.toString()
-        return hasException("sendchannel", ch) ||
-            hasException("sendchannel_except", ch) ||
-            isRestrictedExact("sendchannel_except", ch)
-    }
+    fun canSendChannel(channel: Int): Boolean = !enabled || channel == 0 || store.canSendChannel(channel)
 
     fun canShout(): Boolean = !isRestricted("chatshout")
     fun canNormalChat(): Boolean = !isRestricted("chatnormal")
@@ -1058,11 +805,11 @@ class RlvaEngine(
         return result
     }
 
-    fun canReceiveChat(senderId: UUID? = null): Boolean = canPerformExceptable("recvchat", senderId)
-
-    fun canReceiveEmote(senderId: UUID? = null): Boolean = canPerformExceptable("recvemote", senderId)
-    fun canSendIm(targetId: UUID? = null): Boolean = canPerformExceptable("sendim", targetId)
-    fun canReceiveIm(senderId: UUID? = null): Boolean = canPerformExceptable("recvim", senderId)
+    fun canReceiveChat(senderId: UUID? = null): Boolean = canPerformExceptable("recvchat", senderId, directionalDenyBehaviour = "recvchatfrom")
+    fun canReceiveEmote(senderId: UUID? = null): Boolean = canPerformExceptable("recvemote", senderId, directionalDenyBehaviour = "recvemotefrom")
+    fun canSendIm(targetId: UUID? = null): Boolean = canPerformExceptable("sendim", targetId, directionalDenyBehaviour = "sendimto")
+    fun canReceiveIm(senderId: UUID? = null): Boolean = canPerformExceptable("recvim", senderId, directionalDenyBehaviour = "recvimfrom")
+    fun canStartIm(targetId: UUID? = null): Boolean = canPerformExceptable("startim", targetId, directionalDenyBehaviour = "startimto")
     fun canFly(): Boolean = !isRestricted("fly")
     fun canOpenInventory(): Boolean = !isRestricted("showinv")
     fun canViewTexture(): Boolean = !isRestricted("viewtexture")
@@ -1071,6 +818,8 @@ class RlvaEngine(
     fun canShowNames(): Boolean = !isRestricted("shownames")
     fun canShowNametags(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
     fun canShowLocation(): Boolean = !isRestricted("showloc")
+    fun canShowNearby(): Boolean = !isRestricted("shownearby")
+    fun canSetGroup(): Boolean = !isRestricted("setgroup")
 
     /**
      * True if in-world object `llSetText` hovertext may be displayed.
@@ -1099,6 +848,26 @@ class RlvaEngine(
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
     fun canRez(): Boolean = !isRestricted("rez")
     fun canShare(recipientId: UUID? = null): Boolean = canPerformExceptable("share", recipientId)
+    fun canViewNote(): Boolean = !isRestricted("viewnote")
+    fun canViewScript(): Boolean = !isRestricted("viewscript")
+
+    /** True if general world interaction is permitted (`@interact=n` inactive). */
+    fun canInteract(): Boolean {
+        if (!enabled) return true
+        return !isRestricted("interact")
+    }
+
+    /** True if paying objects or residents is permitted (`@pay=n` and `@interact=n` inactive). */
+    fun canPay(): Boolean {
+        if (!enabled) return true
+        return canInteract() && !isRestricted("pay")
+    }
+
+    /** True if buying in-world objects is permitted (`@buy=n` and `@interact=n` inactive). */
+    fun canBuy(): Boolean {
+        if (!enabled) return true
+        return canInteract() && !isRestricted("buy")
+    }
 
     /**
      * True if inventory sharing is unrestricted (`@share=n` inactive) or if at least one
@@ -1106,8 +875,9 @@ class RlvaEngine(
      * exempted recipient.
      */
     fun canShareWithAnyResident(): Boolean {
-        if (!isRestricted("share")) return true
-        return store.hasUuidException("share")
+        if (!enabled) return true
+        if (canShare(null)) return true
+        return store.uuidExceptionTargets("share").any { canShare(it) }
     }
 
     /**
@@ -1125,35 +895,40 @@ class RlvaEngine(
      * `@touchhud:<uuid>=n` targets [hudObjectId], or while `@touchhud=n` / `@touchall=n`
      * is active without a matching `@touchhud:<uuid>=add` exception.
      */
-    fun canTouchHud(hudObjectId: UUID? = null): Boolean {
-        if (!enabled) return true
-        if (!canShowHud()) return false
-        if (!canTouchThis(hudObjectId)) return false
-        val hudKey = hudObjectId?.toString()
-        if (hudKey != null && isRestrictedExact("touchhud", hudKey)) return false
-        if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
-        return hudKey != null && hasException("touchhud", hudKey)
-    }
+    fun canTouchHud(hudObjectId: UUID? = null): Boolean = !enabled || (
+        canInteract() &&
+            canShowHud() &&
+            canTouchMe(hudObjectId) &&
+            canTouchThis(hudObjectId) &&
+            canPerformExceptable("touchhud", hudObjectId, compositeRestrictBehaviours = listOf("touchall"))
+        )
 
     /**
      * True if the user may touch a worn HUD prim identified by [childId] whose attachment root is
-     * [rootId]. Rejects exact per-HUD `@touchhud:<uuid>=n` and `@touchthis:<uuid>=n` restrictions
-     * targeting either prim before evaluating global `@touchhud=n` / `@touchall=n` locks and
-     * `@touchhud:<uuid>=add` exceptions.
+     * [rootId]. Rejects exact per-HUD `@touchhud:<uuid>=n`, `@touchthis:<uuid>=n`, and
+     * `@touchme=n` restrictions targeting either prim before evaluating `@interact=n`,
+     * `@touchhud` / `@touchall` (and `*_sec`) locks, and `@touchhud:<uuid>=add` exceptions.
      */
     fun canTouchHud(childId: UUID?, rootId: UUID?): Boolean {
         if (!enabled) return true
+        if (!canInteract()) return false
         if (!canShowHud()) return false
         val hasDistinctRoot = rootId != null && rootId != childId
+        if (!canTouchMe(childId)) return false
+        if (hasDistinctRoot && !canTouchMe(rootId)) return false
         if (!canTouchThis(childId)) return false
         if (hasDistinctRoot && !canTouchThis(rootId)) return false
-        val childKey = childId?.toString()
-        val rootKey = if (hasDistinctRoot) rootId.toString() else null
-        if (childKey != null && isRestrictedExact("touchhud", childKey)) return false
-        if (rootKey != null && isRestrictedExact("touchhud", rootKey)) return false
-        if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
-        return (childKey != null && hasException("touchhud", childKey)) ||
-            (rootKey != null && hasException("touchhud", rootKey))
+        val targets = buildList(2) {
+            childId?.let { add(it.toString()) }
+            if (hasDistinctRoot) add(rootId.toString())
+        }
+        return store.canPerformExceptable("touchhud", targets, compositeRestrictBehaviours = listOf("touchall"))
+    }
+
+    /** True if [objectId] is not self-locked against touch via `@touchme=n`. */
+    fun canTouchMe(objectId: UUID?): Boolean {
+        if (!enabled || objectId == null) return true
+        return !store.hasRestrictionKeyForObject(objectId, "touchme")
     }
 
     /**
@@ -1166,71 +941,94 @@ class RlvaEngine(
 
     /**
      * True if the user may touch an in-world (non-attachment) object identified by [objectId].
-     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, and `@touchworld=n`, honoring explicit
-     * `@touchworld:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, `@touchme=n`, `@touchthis:<uuid>=n`, `@touchall=n`, and `@touchworld=n`
+     * (and `*_sec`), honoring explicit `@touchworld:<uuid>=add` exceptions.
      */
-    fun canTouchWorld(objectId: UUID? = null): Boolean {
-        if (!enabled) return true
-        if (!canTouchThis(objectId)) return false
-        if (!isRestricted("touchworld") && !isRestricted("touchall")) return true
-        return objectId != null && hasException("touchworld", objectId.toString())
-    }
+    fun canTouchWorld(objectId: UUID? = null): Boolean = !enabled || (
+        canInteract() &&
+            canTouchMe(objectId) &&
+            canTouchThis(objectId) &&
+            canPerformExceptable("touchworld", objectId, compositeRestrictBehaviours = listOf("touchall"))
+        )
 
     /**
-     * True if touching attachments is globally permitted (`@touchattach=n` and `@touchall=n` inactive).
+     * True if touching attachments is globally permitted (`@interact`, `@touchattach`, and `@touchall` inactive).
      */
-    fun canTouchAttach(): Boolean {
-        if (!enabled) return true
-        return !isRestricted("touchattach") && !isRestricted("touchall")
-    }
+    fun canTouchAttach(): Boolean = !enabled || (
+        canInteract() &&
+            canPerformExceptable("touchattach", null, compositeRestrictBehaviours = listOf("touchall"))
+        )
 
     /**
      * True if the user may touch a self-worn (non-HUD) attachment identified by [objectId].
-     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`, and `@touchattachself=n`,
-     * honoring `@touchattachself:<uuid>=add` and `@touchattach:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, `@touchme=n`, `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`,
+     * and `@touchattachself=n` (and `*_sec`), honoring `@touchattachself:<uuid>=add` and
+     * `@touchattach:<uuid>=add` exceptions.
      */
-    fun canTouchAttachSelf(objectId: UUID? = null): Boolean {
-        if (!enabled) return true
-        if (!canTouchThis(objectId)) return false
-        if (!isRestricted("touchattachself") && !isRestricted("touchattach") && !isRestricted("touchall")) return true
-        return objectId != null && (
-            hasException("touchattachself", objectId.toString()) ||
-                hasException("touchattach", objectId.toString())
+    fun canTouchAttachSelf(objectId: UUID? = null): Boolean = !enabled || (
+        canInteract() &&
+            canTouchMe(objectId) &&
+            canTouchThis(objectId) &&
+            canPerformExceptable(
+                behaviour = "touchattachself",
+                targetId = objectId,
+                compositeRestrictBehaviours = listOf("touchattach", "touchall"),
+                additionalExceptionBehaviours = listOf("touchattach"),
             )
-    }
+        )
 
     /**
      * True if the user may touch an attachment worn by another avatar identified by [objectId].
-     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`, and `@touchattachother=n`,
-     * honoring `@touchattachother:<uuid>=add` and `@touchattach:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, `@touchme=n`, `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`,
+     * and `@touchattachother=n` (and `*_sec`), honoring `@touchattachother:<uuid>=add` and
+     * `@touchattach:<uuid>=add` exceptions.
      */
-    fun canTouchAttachOther(objectId: UUID? = null): Boolean {
-        if (!enabled) return true
-        if (!canTouchThis(objectId)) return false
-        if (!isRestricted("touchattachother") && !isRestricted("touchattach") && !isRestricted("touchall")) return true
-        return objectId != null && (
-            hasException("touchattachother", objectId.toString()) ||
-                hasException("touchattach", objectId.toString())
+    fun canTouchAttachOther(objectId: UUID? = null): Boolean = !enabled || (
+        canInteract() &&
+            canTouchMe(objectId) &&
+            canTouchThis(objectId) &&
+            canPerformExceptable(
+                behaviour = "touchattachother",
+                targetId = objectId,
+                compositeRestrictBehaviours = listOf("touchattach", "touchall"),
+                additionalExceptionBehaviours = listOf("touchattach"),
             )
-    }
+        )
 
-    /** True if global object editing is permitted (`@edit=n` inactive). */
-    fun canEdit(): Boolean {
-        if (!enabled) return true
-        return !isRestricted("edit")
-    }
+    /** True if global object editing is permitted (`@edit=n`, `@edit_sec=n`, and `@interact=n` inactive). */
+    fun canEdit(): Boolean = !enabled || (canInteract() && canPerformExceptable("edit", null))
+
+    /**
+     * True if the user may edit an in-world (non-attachment) object identified by [objectId].
+     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editworld`,
+     * honoring explicit `@edit:<uuid>=add` and `@editworld:<uuid>=add` exceptions.
+     */
+    fun canEditWorld(objectId: UUID? = null): Boolean = canEditScoped(objectId, "editworld")
+
+    /**
+     * True if the user may edit a worn attachment identified by [objectId].
+     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editattach`,
+     * honoring explicit `@edit:<uuid>=add` and `@editattach:<uuid>=add` exceptions.
+     */
+    fun canEditAttach(objectId: UUID? = null): Boolean = canEditScoped(objectId, "editattach")
+
+    private fun canEditScoped(objectId: UUID?, scopeBehaviour: String): Boolean = !enabled || (
+        canInteract() &&
+            (objectId == null || !isRestricted("editobj", objectId.toString())) &&
+            canPerformExceptable("edit", objectId) &&
+            canPerformExceptable(scopeBehaviour, objectId)
+        )
 
     /**
      * True if the user may edit the object identified by [objectId].
-     * Enforces per-object `@editobj:<uuid>=n` and global `@edit=n`, honoring explicit
-     * `@edit:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, per-object `@editobj:<uuid>=n`, and `@edit` / `@edit_sec`, honoring
+     * explicit `@edit:<uuid>=add` exceptions.
      */
-    fun canEditObject(objectId: UUID? = null): Boolean {
-        if (!enabled) return true
-        if (objectId != null && isRestricted("editobj", objectId.toString())) return false
-        if (!isRestricted("edit")) return true
-        return objectId != null && hasException("edit", objectId.toString())
-    }
+    fun canEditObject(objectId: UUID? = null): Boolean = !enabled || (
+        canInteract() &&
+            (objectId == null || !isRestricted("editobj", objectId.toString())) &&
+            canPerformExceptable("edit", objectId)
+        )
 
     /** True if [objectId] holds a bare `@detach=n` self-lock while RLVa is enabled. */
     fun isObjectDetachLocked(objectId: UUID): Boolean = enabled && store.hasRestrictionKeyForObject(objectId, "detach")
@@ -1442,6 +1240,33 @@ class RlvaEngine(
     /** True if `#RLV/<folderPath>` has any active attach or detach folder lock. */
     fun isFolderLocked(folderPath: String): Boolean = !canAttachSharedFolder(folderPath) || !canDetachSharedFolder(folderPath)
 
+    /** True if any global or folder-targeted `#RLV` shared-folder lock is currently active. */
+    fun hasAnySharedFolderLock(): Boolean {
+        if (!enabled || store.isRestrictionsEmpty()) return false
+        if (isFolderLocked("")) return true
+        var found = false
+        store.forEachRestrictionKey { key ->
+            if (found) return@forEachRestrictionKey
+            val sepIdx = key.indexOf(':')
+            if (sepIdx <= 0) return@forEachRestrictionKey
+            val beh = key.substring(0, sepIdx)
+            val opt = key.substring(sepIdx + 1)
+            if (opt.isEmpty()) return@forEachRestrictionKey
+            when (beh) {
+                "attachover", "attachall", "attachallover", "detachall", "sharedwear", "sharedunwear" -> {
+                    found = true
+                }
+
+                "attach", "detach" -> {
+                    if (!WornAttachmentTracker.isKnownPointName(opt)) {
+                        found = true
+                    }
+                }
+            }
+        }
+        return found
+    }
+
     private fun isRestrictedKeyExcluding(key: String, excludedObjectIds: Set<UUID>): Boolean = store.hasRestrictionKeyExcluding(key, excludedObjectIds)
 
     private fun isRestrictedExact(behaviour: String, option: String): Boolean = store.hasRestrictionExact(behaviour, normalizeOption(option))
@@ -1521,40 +1346,7 @@ class RlvaEngine(
     /** Current aggregated `@setsphere` / `@camdraw*` vision-sphere state, or [RlvaVisionSphereState.INACTIVE] when disabled/clear. */
     fun visionSphereState(): RlvaVisionSphereState {
         if (!enabled) return RlvaVisionSphereState.INACTIVE
-        val activeConfigs = store.objectIdsHoldingRestrictionMatching { isVisionSphereActivationKey(it) }
-            .sortedBy { it.toString() }
-            .map { objId -> sphereParamsByObject[objId] ?: RlvaVisionSphereState(active = true) }
-        if (activeConfigs.isEmpty()) return RlvaVisionSphereState.INACTIVE
-        val first = activeConfigs.first()
-        var distMin = first.distMinMeters
-        var distMax = first.distMaxMeters
-        var valueMin = first.valueMin
-        var valueMax = first.valueMax
-        var tintR = first.tintRed
-        var tintG = first.tintGreen
-        var tintB = first.tintBlue
-        var mode = first.mode
-        for (cfg in activeConfigs.drop(1)) {
-            distMin = minOf(distMin, cfg.distMinMeters)
-            distMax = minOf(distMax, cfg.distMaxMeters)
-            valueMin = maxOf(valueMin, cfg.valueMin)
-            valueMax = maxOf(valueMax, cfg.valueMax)
-            tintR = cfg.tintRed
-            tintG = cfg.tintGreen
-            tintB = cfg.tintBlue
-            mode = cfg.mode
-        }
-        return RlvaVisionSphereState(
-            active = true,
-            distMinMeters = distMin,
-            distMaxMeters = distMax.coerceAtLeast(distMin),
-            valueMin = valueMin,
-            valueMax = valueMax,
-            tintRed = tintR,
-            tintGreen = tintG,
-            tintBlue = tintB,
-            mode = mode,
-        )
+        return mergeVisionSphereStates(store, sphereParamsByObject)
     }
 
     /** Maximum touch distance in meters (`@fartouch` / `@fartouch:<dist>`), or null if unrestricted. */
@@ -1594,75 +1386,39 @@ class RlvaEngine(
     // ---- #RLV shared folder tree resolution, worn-state bitmasks, and queries ----
 
     /** Locate the `#RLV` root folder directly under `inv.rootId`, or null if absent. */
-    fun findSharedRootFolder(inv: InventoryState): InventoryFolder? {
-        val rootId = inv.rootId ?: return null
-        return inv.children(rootId).firstOrNull {
-            it.name.equals(SHARED_ROOT_NAME, ignoreCase = true)
-        }
-    }
+    fun findSharedRootFolder(inv: InventoryState): InventoryFolder? = RlvSharedFolderIndex.findSharedRootFolder(inv)
 
     /**
-     * Resolve `#RLV/<subPath>` inside [inv].
-     * Strictly ignores any folder segment starting with `.` (dot-folders), matching Firestorm RLVa.
+     * Resolve `#RLV/<subPath>` inside [inv], following both direct child folders and
+     * `AT_LINK_FOLDER` symlinks via [InventoryState.rlvSharedFolderIndex].
+     * Strictly ignores any folder segment starting with `.` or `~`, matching Firestorm RLVa.
      */
-    fun resolveSharedFolder(inv: InventoryState, subPath: String): InventoryFolder? {
-        val rlvRoot = findSharedRootFolder(inv) ?: return null
-        val segments = subPath.split('/').map { it.trim() }.filter { it.isNotEmpty() }
-        if (segments.isEmpty()) return rlvRoot
-        var current = rlvRoot
-        for (seg in segments) {
-            if (seg.startsWith(".")) return null
-            val next = inv.children(current.id).firstOrNull {
-                !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
-            } ?: return null
-            current = next
-        }
-        return current
-    }
+    fun resolveSharedFolder(inv: InventoryState, subPath: String): InventoryFolder? = inv.rlvSharedFolderIndex.resolveFolder(subPath)
 
     /**
      * Resolve the relative path under `#RLV` for [folderId], or `null` if [folderId] is outside
-     * `#RLV`, resides inside any dot-folder (segment starting with `.`), or encounters a cycle.
+     * `#RLV`, resides inside any `.`-prefixed or `~`-prefixed folder, or encounters a cycle.
      * Returns `""` when [folderId] is the `#RLV` root folder itself.
      */
-    fun resolveSharedFolderPathForFolder(inv: InventoryState, folderId: UUID): String? {
-        val rlvRoot = findSharedRootFolder(inv) ?: return null
-        if (folderId == rlvRoot.id) return ""
-        val segments = ArrayList<String>()
-        val visited = HashSet<UUID>()
-        var currentId: UUID? = folderId
-        while (currentId != null) {
-            if (currentId == rlvRoot.id) {
-                segments.reverse()
-                return segments.joinToString("/")
-            }
-            if (!visited.add(currentId)) return null
-            val folder = inv.folders[currentId] ?: return null
-            val name = folder.name.trim()
-            if (name.isEmpty() || name.startsWith(".")) return null
-            segments += name
-            currentId = folder.parentId
-        }
-        return null
-    }
+    fun resolveSharedFolderPathForFolder(inv: InventoryState, folderId: UUID): String? = inv.rlvSharedFolderIndex.pathsForFolderId(folderId).firstOrNull()
 
     /**
      * Resolve the relative path under `#RLV` for inventory [itemId], or `null` if neither the item
-     * nor its link target resides inside a visible (non-dot) `#RLV` folder.
+     * nor its link target resides inside a visible (non-dot, non-tilde) `#RLV` folder.
      */
-    fun resolveSharedFolderPathForItem(inv: InventoryState, itemId: UUID): String? {
-        val item = inv.findItem(itemId) ?: return null
-        resolveSharedFolderPathForFolder(inv, item.parentId)?.let { return it }
-        val targetId = inv.linkTargetId(item)
-        if (targetId != item.id) {
-            val targetItem = inv.findItem(targetId) ?: return null
-            return resolveSharedFolderPathForFolder(inv, targetItem.parentId)
-        }
-        return null
-    }
+    fun resolveSharedFolderPathForItem(inv: InventoryState, itemId: UUID): String? = inv.rlvSharedFolderIndex.pathsForItemId(inv, itemId).firstOrNull()
 
-    /** Visible (non-dot) direct child folders of [folderId], sorted alphabetically. */
-    fun visibleSharedSubfolders(inv: InventoryState, folderId: UUID): List<InventoryFolder> = inv.children(folderId).filter { it.name.isNotBlank() && !it.name.startsWith(".") }
+    /**
+     * Visible (non-dot, non-tilde) direct child folders and `AT_LINK_FOLDER` symlink targets of
+     * [folderId], with symlinks exposing their link name, sorted alphabetically.
+     */
+    fun visibleSharedSubfolders(inv: InventoryState, folderId: UUID): List<InventoryFolder> = RlvSharedFolderIndex.visibleChildren(inv, folderId).map { entry ->
+        if (entry.isLink && entry.folder.name != entry.name) {
+            entry.folder.copy(name = entry.name)
+        } else {
+            entry.folder
+        }
+    }
 
     /**
      * Format `#RLV` reply for `@getinv` or `@getinvworn` against [inv] and [wornItemIds].
@@ -1712,61 +1468,16 @@ class RlvaEngine(
 
     /**
      * Resolve `@findfolders:<criteria>=<channel>` where [criteria] is `&&`-separated keywords.
-     * Excludes dot-folders and all folders beneath dot-folders. Returns all matching relative paths under `#RLV`.
+     * Excludes `.`-prefixed and `~`-prefixed folders and follows `AT_LINK_FOLDER` symlinks safely.
+     * Returns all matching relative paths under `#RLV`.
      */
-    fun findSharedFolderPaths(inv: InventoryState, criteria: String): List<String> {
-        val rlvRoot = findSharedRootFolder(inv) ?: return emptyList()
-        val keywords = criteria.split("&&").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-        if (keywords.isEmpty()) return emptyList()
-
-        val matches = ArrayList<String>()
-        val queue = ArrayDeque<Pair<InventoryFolder, String>>()
-        for (child in visibleSharedSubfolders(inv, rlvRoot.id)) {
-            queue.addLast(child to child.name)
-        }
-        val visited = HashSet<UUID>()
-        while (queue.isNotEmpty()) {
-            val (folder, relPath) = queue.removeFirst()
-            if (!visited.add(folder.id)) continue
-            val lowerPath = relPath.lowercase()
-            if (keywords.all { lowerPath.contains(it) }) {
-                matches += relPath
-            }
-            for (child in visibleSharedSubfolders(inv, folder.id)) {
-                queue.addLast(child to "$relPath/${child.name}")
-            }
-        }
-        return matches
-    }
+    fun findSharedFolderPaths(inv: InventoryState, criteria: String): List<String> = inv.rlvSharedFolderIndex.findFolderPaths(criteria)
 
     /**
-     * Find all visible (non-dot) `#RLV` relative folder paths containing any item or link
-     * whose ID or link target matches [itemIds].
+     * Find all visible (non-dot, non-tilde) `#RLV` relative folder paths containing any item or
+     * `AT_LINK` whose ID or link target matches [itemIds], including `AT_LINK_FOLDER` targets.
      */
-    fun findSharedFolderPathsForItemIds(inv: InventoryState, itemIds: Set<UUID>): List<String> {
-        if (itemIds.isEmpty()) return emptyList()
-        val out = LinkedHashSet<String>()
-        for (id in itemIds) {
-            resolveSharedFolderPathForItem(inv, id)?.let { val _ = out.add(it) }
-        }
-        val rlvRoot = findSharedRootFolder(inv) ?: return out.toList()
-        val queue = ArrayDeque<Pair<InventoryFolder, String>>()
-        queue.addLast(rlvRoot to "")
-        val visited = HashSet<UUID>()
-        while (queue.isNotEmpty()) {
-            val (folder, relPath) = queue.removeFirst()
-            if (!visited.add(folder.id)) continue
-            val folderItems = inv.items[folder.id].orEmpty()
-            if (folderItems.any { it.id in itemIds || inv.linkTargetId(it) in itemIds }) {
-                val _ = out.add(relPath)
-            }
-            for (child in visibleSharedSubfolders(inv, folder.id)) {
-                val nextPath = if (relPath.isEmpty()) child.name else "$relPath/${child.name}"
-                queue.addLast(child to nextPath)
-            }
-        }
-        return out.toList()
-    }
+    fun findSharedFolderPathsForItemIds(inv: InventoryState, itemIds: Collection<UUID>): List<String> = inv.rlvSharedFolderIndex.pathsForItemIds(inv, itemIds)
 
     /**
      * Collect wearable/attachable items from `#RLV/<subPath>` (and visible non-dot descendants when [recursive] is true),
@@ -1810,6 +1521,7 @@ class RlvaEngine(
     private fun collectDescendantWearableItems(inv: InventoryState, folderId: UUID): List<InventoryItem> {
         val out = ArrayList<InventoryItem>()
         val visited = HashSet<UUID>()
+        val _ = visited.add(folderId)
         val queue = ArrayDeque<InventoryFolder>()
         for (child in visibleSharedSubfolders(inv, folderId)) {
             queue.addLast(child)
@@ -1829,21 +1541,7 @@ class RlvaEngine(
         inv: InventoryState,
         items: List<InventoryItem>,
         wornItemIds: Set<UUID>,
-    ): Int {
-        if (items.isEmpty()) return 0
-        var wornCount = 0
-        for (item in items) {
-            val targetId = inv.linkTargetId(item)
-            if (item.id in wornItemIds || targetId in wornItemIds) {
-                wornCount++
-            }
-        }
-        return when {
-            wornCount == 0 -> 1
-            wornCount == items.size -> 3
-            else -> 2
-        }
-    }
+    ): Int = rlvaWornStateDigit(inv, items, wornItemIds)
 
     /** Format `#RLV` folder responses for `@getinv` and `@getinvworn`. */
     fun formatSharedFolderReply(
@@ -1851,14 +1549,7 @@ class RlvaEngine(
         includeWornState: Boolean,
         selfWornMask: String = "00",
         childWornMasks: Map<String, String> = emptyMap(),
-    ): String {
-        val clean = subFolderNames.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(".") }.sorted()
-        return if (!includeWornState) {
-            clean.joinToString(",")
-        } else {
-            (listOf("|$selfWornMask") + clean.map { "$it|${childWornMasks[it] ?: "00"}" }).joinToString(",")
-        }
-    }
+    ): String = formatRlvaSharedFolderReply(subFolderNames, includeWornState, selfWornMask, childWornMasks)
 
     /** Snapshot of all active restrictions and exceptions for the Settings / HUD RLVa audit sheet. */
     fun activeRestrictions(): List<RlvaRestriction> {
@@ -1877,6 +1568,9 @@ class RlvaEngine(
         const val RLVA_VERSION_NUM = "2092800"
         const val MAX_ATTACHMENT_POINT_ID = 55
 
+        /** True if a `#RLV` folder segment is hidden (blank, `.`-prefixed, or `~`-prefixed). */
+        fun isHiddenSharedFolderName(name: String): Boolean = isHiddenRlvFolderName(name)
+
         /** Classify an RLVa behaviour token into its [RlvaCommandCategory]. */
         fun classifyCommand(behaviour: String): RlvaCommandCategory = classifyRlvaCommandBehaviour(behaviour)
 
@@ -1890,34 +1584,10 @@ class RlvaEngine(
             behaviour: String,
             param: String,
             ownerAuthorized: Boolean = true,
-        ): Boolean {
-            val b = behaviour.trim().lowercase()
-            if (b == "clear") {
-                return true
-            }
-            if (b == "version" || b == "versionnew" || b == "versionnum" || b == "getstatus" || b == "getstatusall") {
-                return ownerAuthorized
-            }
-            val p = param.trim().lowercase()
-            return p == "y" || p == "rem"
-        }
+        ): Boolean = isRlvaPolicyExemptCommand(behaviour, param, ownerAuthorized)
 
         /** Parse an RLVa `(attachpt)` folder-name suffix into its numeric attachment point ID, or null. */
         fun parseAttachPointFromFolderPath(folderPath: String): Int? = parseAttachPointSuffixFromFolderPath(folderPath)
-
-        private val SPHERE_PARAM_BEHAVIOURS = setOf(
-            "setsphere_distmin",
-            "setsphere_distmax",
-            "setsphere_valuemin",
-            "setsphere_valuemax",
-            "setsphere_tint",
-            "setsphere_mode",
-            "camdrawmin",
-            "camdrawmax",
-            "camdrawalphamin",
-            "camdrawalphamax",
-            "camdrawcolor",
-        )
 
         /**
          * Canonical RLVa `@getoutfit` wearable order (RLV 2.9.28 / RLVa 2.4.2):
@@ -1943,56 +1613,19 @@ class RlvaEngine(
             WearableType.UNIVERSAL,
         )
 
-        /**
-         * Format an RLVa `@getattach[:<point>]` reply from the set of occupied attachment point IDs (`1..55`).
-         * When [pointName] is empty, returns a 56-character binary mask across point IDs `0..55` (index 0 is always `'0'`).
-         * When [pointName] is non-empty, returns `"1"` if the named point is occupied or `"0"` otherwise.
-         */
+        /** Format an RLVa `@getattach[:<point>]` reply from the set of occupied attachment point IDs (`1..55`). */
         fun formatGetAttachReply(
             wornPointIds: Set<Int>,
             pointName: String = "",
-        ): String {
-            if (pointName.isNotEmpty()) {
-                val pt = WornAttachmentTracker.pointIdForName(pointName) ?: return "0"
-                return if (pt in wornPointIds) "1" else "0"
-            }
-            val sb = StringBuilder(MAX_ATTACHMENT_POINT_ID + 1)
-            for (pt in 0..MAX_ATTACHMENT_POINT_ID) {
-                sb.append(if (pt > 0 && pt in wornPointIds) '1' else '0')
-            }
-            return sb.toString()
-        }
+        ): String = formatRlvaGetAttachReply(wornPointIds, pointName, MAX_ATTACHMENT_POINT_ID)
 
-        /**
-         * Format an RLVa `@getoutfit[:<layer>]` reply from the set of currently worn [WearableType] slots.
-         * When [layerName] is empty, returns a binary mask in [RLVA_OUTFIT_ORDER].
-         * When [layerName] is non-empty, returns `"1"` if that layer is worn or `"0"` otherwise.
-         */
+        /** Format an RLVa `@getoutfit[:<layer>]` reply from the set of currently worn [WearableType] slots. */
         fun formatGetOutfitReply(
             wornTypes: Set<WearableType>,
             layerName: String = "",
-        ): String {
-            if (layerName.isNotEmpty()) {
-                val target = WearableType.entries.firstOrNull { it.rlvaName == layerName.trim().lowercase() } ?: return "0"
-                return if (target in wornTypes) "1" else "0"
-            }
-            val sb = StringBuilder(RLVA_OUTFIT_ORDER.size)
-            for (type in RLVA_OUTFIT_ORDER) {
-                sb.append(if (type in wornTypes) '1' else '0')
-            }
-            return sb.toString()
-        }
+        ): String = formatRlvaGetOutfitReply(wornTypes, layerName, RLVA_OUTFIT_ORDER)
 
         /** Wrap an angle in radians into `[-PI, PI]`. */
-        internal fun wrapAngle(angle: Float): Float {
-            val twoPi = (2.0 * PI).toFloat()
-            var wrapped = angle % twoPi
-            if (wrapped > PI) {
-                wrapped -= twoPi
-            } else if (wrapped < -PI) {
-                wrapped += twoPi
-            }
-            return wrapped
-        }
+        internal fun wrapAngle(angle: Float): Float = wrapRlvaAngle(angle)
     }
 }

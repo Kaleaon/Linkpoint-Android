@@ -238,6 +238,65 @@ internal fun Modifier.adaptiveSheetFillHeight(
 }
 
 /**
+ * List-sizing mode resolved for scrollable lists inside `ThemedDialog` shells.
+ */
+internal enum class AdaptiveDialogListSizingMode {
+    /** Unified scroll inactive: expand up to `ThemedDialog`'s `adaptiveDialogSpec.maxHeight` (`weight(1f, fill = false)`). */
+    WRAP_WEIGHT,
+
+    /** Unified scroll active: omit `weight` and optionally apply a bounded `heightIn` cap for raw lazy lists. */
+    UNIFIED_SCROLL_SAFE,
+}
+
+/**
+ * Pure resolver mapping [unifiedScroll] to an [AdaptiveDialogListSizingMode].
+ */
+internal fun resolveAdaptiveDialogListSizingMode(
+    unifiedScroll: Boolean,
+): AdaptiveDialogListSizingMode = if (unifiedScroll) {
+    AdaptiveDialogListSizingMode.UNIFIED_SCROLL_SAFE
+} else {
+    AdaptiveDialogListSizingMode.WRAP_WEIGHT
+}
+
+/**
+ * Shared presentation-aware list-sizing helper for scrollable lists inside `ThemedDialog`
+ * (`scrollableBody = false`).
+ *
+ * `ThemedDialog` enforces `adaptiveDialogSpec.maxHeight` on the outer dialog frame and reserves
+ * space for pinned header and footer actions:
+ * - When [LocalCompactChromeUnifiedScroll] is inactive, applies `weight(1f, fill = false)` so
+ *   lists expand up to `adaptiveDialogSpec.maxHeight` on tablets while wrapping naturally when
+ *   short and keeping pinned headers and footers visible on phones.
+ * - When [LocalCompactChromeUnifiedScroll] is active (short landscape viewports where
+ *   `ThemedDialog` wraps header, body, and footer in a single `verticalScroll`), omits `weight`
+ *   and applies `heightIn(min = unifiedScrollMinHeight, max = unifiedScrollMaxHeight)` when
+ *   [boundHeightInUnifiedScroll] is `true` (safe for raw `LazyColumn`), or leaves the modifier
+ *   unmodified when [boundHeightInUnifiedScroll] is `false` (for `CompactChromeAdaptiveList`,
+ *   which already switches to a non-lazy `Column` under unified scroll).
+ */
+@Composable
+internal fun Modifier.adaptiveDialogListHeight(
+    columnScope: ColumnScope,
+    unifiedScrollMaxHeight: Dp = 360.dp,
+    unifiedScrollMinHeight: Dp = Dp.Unspecified,
+    boundHeightInUnifiedScroll: Boolean = true,
+): Modifier {
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    return when (resolveAdaptiveDialogListSizingMode(unifiedScroll)) {
+        AdaptiveDialogListSizingMode.WRAP_WEIGHT -> with(columnScope) {
+            this@adaptiveDialogListHeight.weight(1f, fill = false)
+        }
+
+        AdaptiveDialogListSizingMode.UNIFIED_SCROLL_SAFE -> if (boundHeightInUnifiedScroll) {
+            this.heightIn(min = unifiedScrollMinHeight, max = unifiedScrollMaxHeight)
+        } else {
+            this
+        }
+    }
+}
+
+/**
  * Shared presentation-aware sheet body primitive.
  *
  * - In [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET] (with unified scroll inactive), fills the

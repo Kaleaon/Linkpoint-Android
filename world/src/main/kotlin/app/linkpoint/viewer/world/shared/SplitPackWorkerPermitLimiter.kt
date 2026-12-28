@@ -22,6 +22,11 @@ class SplitPackWorkerPermitLimiter(
     val activeWorkerCount: Int
         get() = synchronized(lock) { activeWorkers }
 
+    internal val pendingWaiterCount: Int
+        get() = synchronized(lock) { pendingWaiters.size }
+
+    internal var onStateChanged: (() -> Unit)? = null
+
     /** Adjusts the maximum concurrent packing jobs for [deviceTier] (1 worker on [DeviceTier.CONSTRAINED]). */
     fun updateConcurrency(
         deviceTier: DeviceTier,
@@ -42,6 +47,7 @@ class SplitPackWorkerPermitLimiter(
         for (waiter in toWake) {
             val _ = waiter.complete(Unit)
         }
+        onStateChanged?.invoke()
     }
 
     suspend fun acquire() {
@@ -53,6 +59,7 @@ class SplitPackWorkerPermitLimiter(
                 CompletableDeferred<Unit>().also { pendingWaiters.addLast(it) }
             }
         }
+        onStateChanged?.invoke()
         if (waiter != null) {
             try {
                 waiter.await()
@@ -62,6 +69,8 @@ class SplitPackWorkerPermitLimiter(
                 }
                 if (handedOff) {
                     release()
+                } else {
+                    onStateChanged?.invoke()
                 }
                 throw e
             }
@@ -78,5 +87,6 @@ class SplitPackWorkerPermitLimiter(
             }
         }
         val _ = nextToWake?.complete(Unit)
+        onStateChanged?.invoke()
     }
 }

@@ -42,6 +42,7 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
+import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SculptInfo
@@ -467,6 +468,7 @@ fun BuildStudioSheet(
     onToggleMultiSelect: (Boolean) -> Unit = {},
     onToggleEditLinked: (Boolean) -> Unit = {},
     onSelectObject: (SimObject) -> Unit = {},
+    onFocusCamera: (CameraFocusTarget) -> Unit = { host.focusCameraTarget.value = it },
     onSelectTab: (BuildStudioTab) -> Unit = {},
     onLinkSelected: () -> Unit = {},
     onClearMultiSelect: () -> Unit = {},
@@ -510,6 +512,8 @@ fun BuildStudioSheet(
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
     val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, selectedObject?.localId, selectedObject?.fullId)
+    val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canViewNote() }
+    val rlvaAllowsViewScript = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canViewScript() }
 
     val assetDisplayNameBuilder = LocalBuildStudioAssetDisplayNameBuilder.current
     val assetDisplayNameCache = remember(session, assetDisplayNameBuilder) {
@@ -692,18 +696,17 @@ fun BuildStudioSheet(
         notecardBody = null
         notecardEmbeddedItems = emptyList()
         try {
-            val parsed = session.fetchTaskNotecard(
-                taskId = taskId,
-                itemId = card.itemId,
-                ownerId = card.ownerId,
-                assetId = card.assetId,
-            )
+            val parsed = session.fetchTaskNotecard(taskId, card.itemId, card.ownerId, card.assetId)
             notecardBody = parsed.bodyText
             notecardEmbeddedItems = parsed.embeddedItems
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notecardError = e.toUserFacingError(context, fallbackMessage = notecardLoadFailedMsg)
+            notecardError = if (e is IllegalStateException && !session.rlva.canViewNote()) {
+                resources.getString(R.string.core_notice_rlva_viewnote_restricted)
+            } else {
+                e.toUserFacingError(context, fallbackMessage = notecardLoadFailedMsg)
+            }
         } finally {
             notecardLoading = false
         }
@@ -1401,14 +1404,20 @@ fun BuildStudioSheet(
                 }
             }
 
-            // Compact Edit linked toggle and Previous/Next part stepper for multi-prim linksets
+            // Compact Edit linked toggle, tappable part summary, stepper, and inline linkset outliner
             if (liveSelectedObject != null) {
                 BuildStudioEditLinkedBarHost(
+                    host = host,
                     session = session,
+                    backend = backend,
                     liveSelectedObject = liveSelectedObject,
+                    isConnected = isConnected,
+                    rlvaAllowsEdit = rlvaAllowsEdit,
                     editLinkedEnabled = editLinkedEnabled,
                     onToggleEditLinked = onToggleEditLinked,
                     onSelectObject = onSelectObject,
+                    onFocusCamera = onFocusCamera,
+                    onStatus = ::setStatus,
                 )
             }
             if (selectedObject != null && !rlvaAllowsEdit) BuildStudioRlvaEditBlockedBanner()
@@ -1626,13 +1635,15 @@ fun BuildStudioSheet(
                             inspectInfo = inspectInfo,
                             isConnected = isConnected,
                             rlvaAllowsEdit = rlvaAllowsEdit,
+                            rlvaAllowsViewNote = rlvaAllowsViewNote,
+                            rlvaAllowsViewScript = rlvaAllowsViewScript,
                             copyingContents = copyingContents,
                             copyWearFeedback = copyWearFeedback,
                             onClearCopyWearError = { localCopyWearError = null },
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
-                            onEditScript = { editingScript = it },
-                            onViewNotecard = { readingNotecard = it },
+                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(R.string.core_notice_rlva_viewscript_restricted), isError = true) else editingScript = it },
+                            onViewNotecard = { if (!rlvaAllowsViewNote) setStatus(resources.getString(R.string.core_notice_rlva_viewnote_restricted), isError = true) else readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onOpenBulkContentPermissions = { showBulkContentPermissions = true },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
@@ -1881,6 +1892,7 @@ fun BuildStudioSheet(
                     objectId = objId,
                 )
             },
+            translationController = host.chatTranslationController,
         )
     }
 
@@ -1955,3 +1967,6 @@ fun BuildStudioSheet(
         )
     }
 }
+
+internal val BuildStudioPasteIcon
+    get() = LinkpointIcons.Action.Paste

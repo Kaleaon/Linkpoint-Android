@@ -1038,7 +1038,7 @@ internal fun ViewerSession.collectSurvivingRegionObjectIds(includeSeatedLinkset:
     val keepIds = HashSet<UUID>()
     val myId = selfId
     val selfAvatar = myId?.let { scene.findByFullId(it) }
-    val knownLocalAttachmentIds = if (selfAvatar == null) {
+    val knownLocalAttachmentIds = run {
         val tracked = attachmentStateReconciler.snapshotKnownLocalAttachmentIds()
         val trackedItems = attachmentStateReconciler.snapshotAttachedItemIds()
         if (tracked.isEmpty() && trackedItems.isEmpty()) {
@@ -1050,8 +1050,6 @@ internal fun ViewerSession.collectSurvivingRegionObjectIds(includeSeatedLinkset:
                 }
             }
         }
-    } else {
-        emptySet()
     }
     if (knownLocalAttachmentIds.isNotEmpty()) {
         val _ = keepIds.addAll(knownLocalAttachmentIds)

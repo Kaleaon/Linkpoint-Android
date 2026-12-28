@@ -1774,7 +1774,6 @@
     <string name="social_rlva_desc_share">Teilen blockieren</string>
     <string name="social_rlva_desc_showhud">HUDs ausblenden</string>
     <string name="social_rlva_desc_showinv">Inventar sperren</string>
-    <string name="social_rlva_desc_viewtexture">Texturvorschau sperren</string>
     <string name="social_rlva_desc_showloc">Standort ausblenden</string>
     <string name="social_rlva_desc_showminimap">Minikarte ausblenden</string>
     <string name="social_rlva_desc_shownames">Namen ausblenden</string>
@@ -1790,6 +1789,9 @@
     <string name="social_rlva_desc_tploc">Orts-Teleports blockieren</string>
     <string name="social_rlva_desc_tplure">Teleport-Einladungen blockieren</string>
     <string name="social_rlva_desc_unsit">Aufstehen verhindern</string>
+    <string name="social_rlva_desc_viewnote">Lesen oder Bearbeiten von Notizkarten blockieren</string>
+    <string name="social_rlva_desc_viewscript">Anzeigen oder Bearbeiten von Skripten blockieren</string>
+    <string name="social_rlva_desc_viewtexture">Texturvorschau sperren</string>
     <string name="social_rlva_disable">RLVa deaktivieren</string>
     <string name="social_rlva_emergency_clear_all">Notfall: Alle Beschränkungen aufheben</string>
     <string name="social_rlva_flag_always_run_locked">Dauerlauf gesperrt</string>
@@ -1807,6 +1809,8 @@
     <string name="social_rlva_flag_sprint_locked">Sprint gesperrt</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP-Köder blockiert</string>
     <string name="social_rlva_flag_unsit_locked">Aufstehen gesperrt</string>
+    <string name="social_rlva_flag_viewnote_locked">Notizkarten gesperrt</string>
+    <string name="social_rlva_flag_viewscript_locked">Skripte gesperrt</string>
     <string name="social_rlva_flag_vision_sphere">Sichtkugel</string>
     <string name="social_rlva_flag_world_map_locked">Weltkarte gesperrt</string>
     <string name="social_rlva_guard_cam_max">Kamera ≤ %1$s</string>
@@ -1920,6 +1924,7 @@
     <string name="social_voice_captions_model_download_low_storage">Nicht genügend freier Speicherplatz für dieses Offline-Sprachpaket.</string>
     <string name="social_voice_captions_model_download_metered">Nur-WLAN-Downloads sind bei einer getakteten Verbindung aktiv.</string>
     <string name="social_voice_captions_model_download_title">Offline-Sprachpaket erforderlich (%1$s → %2$s, ~%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">Einstellungen öffnen</string>
     <string name="social_voice_captions_save_action">Transkript speichern</string>
     <string name="social_voice_captions_save_cd">Sprachtranskript speichern</string>
     <string name="social_voice_captions_save_failed">Transkript konnte nicht gespeichert werden</string>

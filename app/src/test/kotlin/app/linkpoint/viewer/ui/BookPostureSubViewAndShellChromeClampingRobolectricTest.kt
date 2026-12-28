@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.SnackbarHostState
@@ -18,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -32,6 +36,9 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.viewer.R
@@ -44,6 +51,8 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import java.util.UUID
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -472,5 +481,548 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
             "Flat PipBoyTelemetryStrip width (${telemetryBounds.width}) should span full 720dp viewport",
             telemetryBounds.width.value >= 680f,
         )
+    }
+
+    private fun seedGlobalBarsAndParcelAudio(host: app.linkpoint.viewer.ViewerHost) {
+        host.session.lovense.setEnabled(true)
+        val intercepted = host.session.lovense.handleOwnerSay(
+            objectId = UUID.randomUUID(),
+            objectName = "Interactive Sofa",
+            ownerId = UUID.randomUUID(),
+            ownerName = "Club Host",
+            rawMessage = """{"command":"Function","action":"Vibrate:12","timeSec":4}""",
+        )
+        assertTrue("Expected Lovense OwnerSay prompt to be intercepted", intercepted)
+        host.parcelAudio.setCustomMusicUrl("https://stream.example.test/non-world-book.mp3")
+    }
+
+    @Test
+    fun bookPosture720dp_globalTopBarsAndNonWorldParcelAudioBar_clampedToLeadingPane_ltrAndRtl() {
+        val host = testApp().host
+        seedGlobalBarsAndParcelAudio(host)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current.density
+                val posture = buildCenteredBookPosture(720, 900, density)
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("midnight_slate"),
+                        layout = LayoutPacks.M3_EXPRESSIVE,
+                    ) {
+                        var leadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .trackLeadingWindowOffset { if (leadingOffsetDp != it) leadingOffsetDp = it },
+                        ) {
+                            val bookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(
+                                useStartRail = false,
+                                leadingOffsetDp = leadingOffsetDp,
+                            )
+                            val bookBarModifier = bookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier
+                            Column(Modifier.fillMaxSize()) {
+                                FavoritesBar(host = host, modifier = bookBarModifier)
+                                LovenseConsentBanner(host = host, modifier = bookBarModifier)
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    ShellBodyWithOverlayInsets(
+                                        host = host,
+                                        destination = NavDestination.CHAT,
+                                        shellHeight = 900.dp,
+                                    ) {
+                                        Box(Modifier.fillMaxSize())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                composeRule.runOnUiThread { direction = dir }
+                composeRule.waitForIdle()
+
+                for (tag in listOf("favorites_bar", "lovense_consent_banner", "parcel_audio_bar")) {
+                    val bounds = composeRule.onNodeWithTag(tag)
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertDisjointFromHinge("720dp $tag", bounds, 352f, 368f, dir)
+                    assertTrue(
+                        "720dp $tag width (${bounds.width}) must not exceed leading pane 352dp",
+                        bounds.width.value <= 352f + 1.5f,
+                    )
+                }
+            }
+        } finally {
+            host.session.lovense.setEnabled(false)
+        }
+    }
+
+    @Test
+    fun bookPosture840dpWithStartRail_globalTopBarsAndNonWorldParcelAudioBar_subtractStartRail_ltrAndRtl() {
+        RuntimeEnvironment.setQualifiers("w840dp-h600dp-land")
+        val host = testApp().host
+        seedGlobalBarsAndParcelAudio(host)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current.density
+                val posture = buildCenteredBookPosture(840, 600, density)
+                val railPolicy = ShellCompactHeightPolicy(
+                    isCompactHeight = false,
+                    useStartRail = true,
+                    hideBottomBar = true,
+                    collapseHeaderToSingleLine = false,
+                    mergeHeaderIntoRail = false,
+                )
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides direction,
+                    LocalShellCompactHeightPolicy provides railPolicy,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("midnight_slate"),
+                        layout = LayoutPacks.M3_EXPRESSIVE,
+                    ) {
+                        Row(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier
+                                    .width(84.dp)
+                                    .fillMaxHeight()
+                                    .testTag("test_start_rail"),
+                            )
+                            var leadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .trackLeadingWindowOffset { if (leadingOffsetDp != it) leadingOffsetDp = it },
+                            ) {
+                                val bookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(
+                                    useStartRail = true,
+                                    leadingOffsetDp = leadingOffsetDp,
+                                )
+                                val bookBarModifier = bookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier
+                                Column(Modifier.fillMaxSize()) {
+                                    FavoritesBar(host = host, modifier = bookBarModifier)
+                                    LovenseConsentBanner(host = host, modifier = bookBarModifier)
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        ShellBodyWithOverlayInsets(
+                                            host = host,
+                                            destination = NavDestination.CHAT,
+                                            shellHeight = 600.dp,
+                                        ) {
+                                            Box(Modifier.fillMaxSize())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                composeRule.runOnUiThread { direction = dir }
+                composeRule.waitForIdle()
+
+                for (tag in listOf("favorites_bar", "lovense_consent_banner", "parcel_audio_bar")) {
+                    val bounds = composeRule.onNodeWithTag(tag)
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertDisjointFromHinge("840dp rail $tag", bounds, 412f, 428f, dir)
+                    assertTrue(
+                        "840dp rail $tag width (${bounds.width}) must fit inside 412dp - 84dp = 328dp",
+                        bounds.width.value <= 328f + 1.5f,
+                    )
+                }
+            }
+        } finally {
+            host.session.lovense.setEnabled(false)
+        }
+    }
+
+    @Test
+    fun bookPosture840dpWithFloatingOverlayStartInset_nonWorldParcelAudioBar_clampedToLeadingPane_ltrAndRtl() {
+        RuntimeEnvironment.setQualifiers("w840dp-h600dp-land")
+        val host = testApp().host
+        host.parcelAudio.setCustomMusicUrl("https://stream.example.test/non-world-overlay-book.mp3")
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(840, 600, density)
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+                LocalShellOverlayInsets provides PaddingValues(start = 88.dp),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("midnight_slate"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    ShellBodyWithOverlayInsets(
+                        host = host,
+                        destination = NavDestination.CHAT,
+                        shellHeight = 600.dp,
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnUiThread { direction = dir }
+            composeRule.waitForIdle()
+
+            val bounds = composeRule.onNodeWithTag("parcel_audio_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromHinge("840dp floating-overlay parcel_audio_bar", bounds, 412f, 428f, dir)
+            assertTrue(
+                "840dp floating-overlay parcel_audio_bar width (${bounds.width}) must fit inside 412dp - 88dp = 324dp",
+                bounds.width.value <= 324f + 1.5f,
+            )
+        }
+    }
+
+    @Test
+    fun flatPosture720dp_globalTopBarsAndNonWorldParcelAudioBar_remainUnclamped() {
+        val host = testApp().host
+        seedGlobalBarsAndParcelAudio(host)
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("midnight_slate"),
+                        layout = LayoutPacks.M3_EXPRESSIVE,
+                    ) {
+                        val bookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(useStartRail = false)
+                        val bookBarModifier = bookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier
+                        Column(Modifier.fillMaxSize()) {
+                            FavoritesBar(host = host, modifier = bookBarModifier)
+                            LovenseConsentBanner(host = host, modifier = bookBarModifier)
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                ShellBodyWithOverlayInsets(
+                                    host = host,
+                                    destination = NavDestination.CHAT,
+                                    shellHeight = 900.dp,
+                                ) {
+                                    Box(Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            for (tag in listOf("favorites_bar", "lovense_consent_banner", "parcel_audio_bar")) {
+                val bounds = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Flat $tag width (${bounds.width}) should span full 720dp viewport",
+                    bounds.width.value >= 680f,
+                )
+            }
+        } finally {
+            host.session.lovense.setEnabled(false)
+        }
+    }
+
+    private fun dispatchWindowInsets(
+        view: View,
+        statusTopPx: Int = 0,
+        cutoutLeftPx: Int = 0,
+        cutoutRightPx: Int = 0,
+    ) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(cutoutLeftPx, 0, cutoutRightPx, 0),
+            )
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    @Test
+    fun bookPosture960dpWithStartRail_shellTopBarFrame_clampsTo392dpAndPublishesLocalMaxWidth_ltrAndRtl() {
+        RuntimeEnvironment.setQualifiers("w960dp-h700dp-land")
+        val host = testApp().host
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var publishedMaxWidthDp: Dp? = null
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(
+                viewportWidthDp = 960,
+                viewportHeightDp = 700,
+                density = density,
+                hingeWidthDp = 0f,
+            )
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 960.dp,
+                posture = posture,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("midnight_slate"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    Row(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier
+                                .width(88.dp)
+                                .fillMaxHeight()
+                                .testTag("wide_book_start_rail"),
+                        )
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            ShellTopBarFrame(
+                                host = host,
+                                modifier = Modifier.testTag("wide_book_top_bar_frame"),
+                            ) {
+                                publishedMaxWidthDp = LocalShellTopBarMaxWidthDp.current
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("wide_book_top_bar_content"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnUiThread { direction = dir }
+            composeRule.waitForIdle()
+
+            val frameBounds = composeRule.onNodeWithTag("wide_book_top_bar_frame").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge("ShellTopBarFrame($dir)", frameBounds, 472f, 488f, dir)
+            assertEquals(
+                "ShellTopBarFrame width in $dir must equal 472dp - 88dp = 384dp",
+                384f,
+                frameBounds.width.value,
+                1.5f,
+            )
+            assertEquals(
+                "LocalShellTopBarMaxWidthDp in $dir must publish 384dp",
+                384f,
+                publishedMaxWidthDp?.value ?: -1f,
+                1.5f,
+            )
+        }
+    }
+
+    @Test
+    fun bookPosture960dp_shellTopBarFrame_omitsTrailingSafeAreaPaddingAgainstHinge_withAndWithoutStartRail() {
+        RuntimeEnvironment.setQualifiers("w960dp-h700dp-land")
+        val host = testApp().host
+        var useStartRail by mutableStateOf(true)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(
+                viewportWidthDp = 960,
+                viewportHeightDp = 700,
+                density = density,
+            )
+            val compactPolicy = ShellCompactHeightPolicy(
+                isCompactHeight = false,
+                useStartRail = useStartRail,
+                hideBottomBar = useStartRail,
+                collapseHeaderToSingleLine = false,
+                mergeHeaderIntoRail = false,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("midnight_slate"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    Row(Modifier.fillMaxSize()) {
+                        if (useStartRail) {
+                            Box(
+                                Modifier
+                                    .width(88.dp)
+                                    .fillMaxHeight(),
+                            )
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            ShellTopBarFrame(
+                                host = host,
+                                modifier = Modifier.testTag("inset_book_top_bar_frame"),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("inset_book_top_bar_content"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTopPx = (24f * density).toInt(),
+                cutoutLeftPx = (36f * density).toInt(),
+                cutoutRightPx = (32f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        // With start rail: Top applied, Start omitted (already consumed by rail), End omitted beside hinge.
+        val railContentBounds = composeRule.onNodeWithTag("inset_book_top_bar_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Top bar content top (${railContentBounds.top}) must clear 24dp status bar",
+            railContentBounds.top >= 23.dp,
+        )
+        assertEquals(
+            "With start rail, top bar content left must start immediately after 88dp rail without start cutout",
+            88f,
+            railContentBounds.left.value,
+            1.5f,
+        )
+        assertEquals(
+            "With start rail, top bar content right must reach 472dp hinge edge with zero trailing safe-area padding",
+            472f,
+            railContentBounds.right.value,
+            1.5f,
+        )
+
+        // Without start rail: Top + Start applied, End still omitted beside hinge.
+        composeRule.runOnUiThread { useStartRail = false }
+        composeRule.waitForIdle()
+        val noRailContentBounds = composeRule.onNodeWithTag("inset_book_top_bar_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Without start rail, top bar content top (${noRailContentBounds.top}) must clear 24dp status bar",
+            noRailContentBounds.top >= 23.dp,
+        )
+        assertTrue(
+            "Without start rail, top bar content left (${noRailContentBounds.left}) must clear 36dp start cutout",
+            noRailContentBounds.left >= 35.dp,
+        )
+        assertEquals(
+            "Without start rail, top bar content right must reach 472dp hinge edge with zero trailing safe-area padding",
+            472f,
+            noRailContentBounds.right.value,
+            1.5f,
+        )
+    }
+
+    @Test
+    fun bookPosture960dp_orbitalHudShellNonWorld_keepsBalancePillVisibleWithoutDoubleSubtraction() {
+        RuntimeEnvironment.setQualifiers("w960dp-h700dp-land")
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(
+                viewportWidthDp = 960,
+                viewportHeightDp = 700,
+                density = density,
+                hingeWidthDp = 0f,
+            )
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 960.dp,
+                posture = posture,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("midnight_slate"),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    val state = makeShellState(
+                        pack = LayoutPacks.ORBITAL,
+                        isWide = true,
+                        viewportWidthDp = 960.dp,
+                        selected = NavDestination.CHAT,
+                    )
+                    OrbitalHudShell(state = state) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("Orbital non-world canopy", canopyBounds, 480f, 480f, LayoutDirection.Ltr)
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+    }
+
+    @Test
+    fun bookPosture960dp_lcarsSplitFrameShell_keepsBalancePillVisibleWithoutDoubleSubtraction() {
+        RuntimeEnvironment.setQualifiers("w960dp-h700dp-land")
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(
+                viewportWidthDp = 960,
+                viewportHeightDp = 700,
+                density = density,
+                hingeWidthDp = 0f,
+            )
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 960.dp,
+                posture = posture,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("lcars_classic"),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    val state = makeShellState(
+                        pack = LayoutPacks.LCARS,
+                        isWide = true,
+                        viewportWidthDp = 960.dp,
+                        selected = NavDestination.CHAT,
+                    )
+                    LcarsSplitFrameShell(state = state, host = state.host) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val lcarsBarBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("LCARS top bar frame", lcarsBarBounds, 480f, 480f, LayoutDirection.Ltr)
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
     }
 }

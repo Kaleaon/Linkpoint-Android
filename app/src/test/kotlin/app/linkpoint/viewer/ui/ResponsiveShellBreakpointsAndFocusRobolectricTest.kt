@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
@@ -54,8 +56,10 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -3126,7 +3130,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             // Inline balance pill is folded into overflow menu at 320dp.
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
             val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
             assertTrue("$chrome mute button width ${muteBounds.width} >= 48.dp", muteBounds.width >= 47.5.dp)
             assertTrue("$chrome mute button height ${muteBounds.height} >= 48.dp", muteBounds.height >= 47.5.dp)
@@ -3187,7 +3191,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+        val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
         val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
         val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
         assertTrue("Mute button must keep >= 48dp width", muteBounds.width >= 47.5.dp)
@@ -4223,7 +4227,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun polishedGlassRail_keepsStackedColumnTabsOnTabletsAndFoldablesAndUsesRowAtCompactHeight() {
+    fun polishedGlassRail_keepsStackedColumnTabsAcrossTabletsFoldablesAndCompactHeight() {
         var viewportWidth by mutableStateOf(1280.dp)
         var viewportHeight by mutableStateOf(800.dp)
         var isWide by mutableStateOf(true)
@@ -4276,14 +4280,16 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Requirement 6: PolishedGlassShell switches to compact horizontal Row whenever
-            // fitMetrics.compressionPass > 0 (baseItemHeight=68dp compresses for height <= 800dp)
-            // so all 12 destinations fit without scroll overflow on 1024x768 and 1280x800 tablets.
-            val expectStackedColumn = heightDp >= 900.dp
+            // PolishedGlassShell keeps stacked vertical Column items across all rail states so
+            // labels stay horizontally centered and receive the full inner rail width without
+            // ellipsizing while all 12 destinations fit cleanly on 1024x768 and 1280x800 tablets.
             val railBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
             for (dest in NavDestination.ALL_ITEMS) {
                 val tabTag = "nav_tab_${dest.testTagKey}"
                 val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+                val iconBounds = composeRule
+                    .onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
                 if (mustFitWithoutScroll) {
                     assertTrue(
                         "Polished rail (${widthDp}x$heightDp) $tabTag top ${tabBounds.top} must be >= rail top ${railBounds.top}",
@@ -4321,29 +4327,18 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 val textBounds = composeRule.onNode(textMatcher, useUnmergedTree = true).getUnclippedBoundsInRoot()
                 val tabCenterX = (tabBounds.left + tabBounds.right) / 2f
                 val textCenterX = (textBounds.left + textBounds.right) / 2f
-                if (expectStackedColumn) {
-                    assertTrue(
-                        "Polished rail (${widthDp}x$heightDp) $tabTag should use full stacked label width (~85.dp), got $maxLabelWidthDp",
-                        maxLabelWidthDp >= 75.dp,
-                    )
-                    assertTrue(
-                        "Polished rail (${widthDp}x$heightDp) $tabTag label should be horizontally centered in stacked Column (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
-                        abs((textCenterX - tabCenterX).value) <= 2f,
-                    )
-                    assertTrue(
-                        "Polished rail (${widthDp}x$heightDp) $tabTag label should sit below icon in stacked Column (tabTop=${tabBounds.top}, textTop=${textBounds.top})",
-                        textBounds.top >= tabBounds.top + 20.dp,
-                    )
-                } else {
-                    assertTrue(
-                        "Polished rail (${widthDp}x$heightDp) $tabTag should switch to compact Row layout when compressed, got $maxLabelWidthDp",
-                        maxLabelWidthDp <= 70.dp,
-                    )
-                    assertTrue(
-                        "Polished rail (${widthDp}x$heightDp) $tabTag label should sit right of icon in compressed Row (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
-                        textCenterX > tabCenterX + 4.dp,
-                    )
-                }
+                assertTrue(
+                    "Polished rail (${widthDp}x$heightDp) $tabTag should use full stacked label width (~80.dp), got $maxLabelWidthDp",
+                    maxLabelWidthDp >= 75.dp,
+                )
+                assertTrue(
+                    "Polished rail (${widthDp}x$heightDp) $tabTag label should be horizontally centered in stacked Column (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
+                    abs((textCenterX - tabCenterX).value) <= 2f,
+                )
+                assertTrue(
+                    "Polished rail (${widthDp}x$heightDp) $tabTag label should sit below icon in stacked Column (iconBottom=${iconBounds.bottom}, textTop=${textBounds.top})",
+                    iconBounds.bottom <= textBounds.top + 1.dp,
+                )
             }
             if (!mustFitWithoutScroll) {
                 val lastTabTag = "nav_tab_${NavDestination.ALL_ITEMS.last().testTagKey}"
@@ -4372,6 +4367,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val tabTag = "nav_tab_${NavDestination.WORLD.testTagKey}"
             val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+            val iconBounds = composeRule
+                .onNodeWithTag("nav_tab_icon_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
             val textMatcher = hasAnyAncestor(hasTestTag("shell_polished_rail")) and
                 hasAnyAncestor(hasTestTag(tabTag)) and
                 SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
@@ -4381,16 +4379,20 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             )
             val maxLabelWidthDp = with(capturedDensity) { tabTextLayout.layoutInput.constraints.maxWidth.toDp() }
             assertTrue(
-                "Polished rail (${widthDp}x$heightDp compact) $tabTag should switch to Row layout (~63.dp label budget), got $maxLabelWidthDp",
-                maxLabelWidthDp <= 70.dp,
+                "Polished rail (${widthDp}x$heightDp compact) $tabTag should keep full stacked label width (~80.dp), got $maxLabelWidthDp",
+                maxLabelWidthDp >= 75.dp,
             )
 
             val textBounds = composeRule.onNode(textMatcher, useUnmergedTree = true).getUnclippedBoundsInRoot()
             val tabCenterX = (tabBounds.left + tabBounds.right) / 2f
             val textCenterX = (textBounds.left + textBounds.right) / 2f
             assertTrue(
-                "Polished rail (${widthDp}x$heightDp compact) $tabTag label should be offset right of icon in horizontal Row (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
-                textCenterX > tabCenterX + 4.dp,
+                "Polished rail (${widthDp}x$heightDp compact) $tabTag label should stay horizontally centered in stacked Column (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
+                abs((textCenterX - tabCenterX).value) <= 2f,
+            )
+            assertTrue(
+                "Polished rail (${widthDp}x$heightDp compact) $tabTag label should sit below icon in stacked Column (iconBottom=${iconBounds.bottom}, textTop=${textBounds.top})",
+                iconBounds.bottom <= textBounds.top + 1.dp,
             )
         }
     }
@@ -4448,7 +4450,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         // 1.0x font scale: balance pill stays inline alongside mute and overflow buttons.
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
-        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_sound_button").assertExists()
         val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
 
         // 1.5x and 2.0x font scale: balance pill folds into ThemedOverflowActionMenu as topbar_balance_menu_item.
@@ -4459,7 +4461,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
             val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
             assertTrue("Mute button width ${muteBounds.width} >= 48.dp at ${scale}x", muteBounds.width >= 47.5.dp)
             assertTrue("Mute button height ${muteBounds.height} >= 48.dp at ${scale}x", muteBounds.height >= 47.5.dp)
@@ -4522,7 +4524,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
             val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
             val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
             assertTrue(
@@ -4748,7 +4750,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_inventory_rail).uppercase()),
+                listOf(app.getString(R.string.tab_inventory).uppercase()),
                 inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4758,7 +4760,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val muteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_mute_list_rail).uppercase()),
+                listOf(app.getString(R.string.tab_mute_list).uppercase()),
                 muteNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4768,7 +4770,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val transactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_transactions_rail).uppercase()),
+                listOf(app.getString(R.string.tab_transactions).uppercase()),
                 transactionsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4838,6 +4840,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    @OptIn(ExperimentalTestApi::class)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun overflowingWideRail_attachesFocusRingToOverflowButtonsAndGroupsRailFocus() {
         var focusManager: FocusManager? = null
@@ -4928,5 +4931,31 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             topOverflow.fetchSemanticsNode().layoutInfo.getModifierInfo()
                 .any { it.modifier.toString().contains("LinkpointFocusRingElement") },
         )
+
+        fun activateOverflowUntilHidden(tag: String) {
+            repeat(20) {
+                if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()) {
+                    val control = composeRule.onNodeWithTag(tag)
+                    val _ = control.requestFocus().assertIsFocused()
+                    val _ = control.performKeyInput { pressKey(Key.Enter) }
+                    composeRule.waitForIdle()
+                }
+            }
+            composeRule.onNodeWithTag(tag).assertDoesNotExist()
+        }
+
+        fun scrollRange() = composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
+                hasAnyAncestor(hasTestTag("shell_cyberpunk_rail")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().single().config[SemanticsProperties.VerticalScrollAxisRange]
+
+        // The final focused overflow button disappears inside the current edge threshold;
+        // its accepted keyboard action must still reach the actual scroll edge.
+        activateOverflowUntilHidden("adaptive_rail_overflow_bottom")
+        val bottomRange = scrollRange()
+        assertEquals("Keyboard overflow must finish at the bottom edge", bottomRange.maxValue(), bottomRange.value(), 0.5f)
+        activateOverflowUntilHidden("adaptive_rail_overflow_top")
+        assertEquals("Keyboard overflow must finish at the top edge", 0f, scrollRange().value(), 0.5f)
     }
 }
