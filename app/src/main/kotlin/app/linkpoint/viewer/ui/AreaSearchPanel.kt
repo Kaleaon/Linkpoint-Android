@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.FilterList
@@ -35,13 +37,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.BuyObjectResult
@@ -68,17 +73,22 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import kotlinx.coroutines.CancellationException
@@ -444,8 +454,11 @@ internal fun <T> rememberDebouncedValue(
     return debounced
 }
 
-/** Fraction of the sheet width the embedded build studio uses. */
-internal fun areaSearchBuildStudioWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
+/** Fraction of the sheet width the embedded build studio workspace uses. */
+internal fun areaSearchBuildStudioWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 1.0f else 1.0f
+
+/** Whether the embedded Area Search build studio renders its side-by-side two-column workspace. */
+internal fun areaSearchBuildStudioUsesTwoColumnWorkspace(twoColumn: Boolean): Boolean = twoColumn
 
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
@@ -1620,7 +1633,6 @@ fun AreaSearchPanel(
     }
 
     editStudioLocalIds?.let { ids ->
-        val primaryObj = ids.firstOrNull()?.let { session.scene.get(it) }
         ThemedBottomSheet(
             onDismissRequest = { editStudioLocalIds = null },
             paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
@@ -1630,12 +1642,16 @@ fun AreaSearchPanel(
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         ) {
             val adaptiveSpec = LocalAdaptiveSheetSpec.current
-            BuildStudioSheet(
+            AreaSearchBuildStudioWorkspace(
                 host = host,
-                selectedObject = primaryObj,
-                initialTab = BuildStudioTab.OBJECT,
-                multiSelectEnabled = ids.size > 1,
                 selectedLocalIds = ids,
+                adaptiveSpec = adaptiveSpec,
+                onSelectPrimaryLocalId = { nextPrimaryId ->
+                    val distinct = ids.distinct()
+                    if (nextPrimaryId in distinct) {
+                        editStudioLocalIds = listOf(nextPrimaryId) + distinct.filterNot { it == nextPrimaryId }
+                    }
+                },
                 onLinkSelected = {
                     val distinct = ids.distinct()
                     if (distinct.size >= 2) {
@@ -1644,10 +1660,6 @@ fun AreaSearchPanel(
                 },
                 onClearMultiSelect = { editStudioLocalIds = ids.take(1) },
                 onClose = { editStudioLocalIds = null },
-                embeddedInSheet = true,
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .fillMaxWidth(areaSearchBuildStudioWidthFraction(adaptiveSpec.twoColumn)),
             )
         }
     }
@@ -1655,6 +1667,182 @@ fun AreaSearchPanel(
     if (!showInlineInspect) {
         detailsHit?.let { hit ->
             ObjectDetailsDialog(host = host, hit = hit, onDismiss = { detailsHit = null })
+        }
+    }
+}
+
+@Composable
+internal fun AreaSearchBuildStudioWorkspace(
+    host: ViewerHost,
+    selectedLocalIds: List<Long>,
+    onSelectPrimaryLocalId: (Long) -> Unit,
+    onLinkSelected: () -> Unit,
+    onClearMultiSelect: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    adaptiveSpec: AdaptiveSheetSpec = LocalAdaptiveSheetSpec.current,
+) {
+    val useTwoColumn = areaSearchBuildStudioUsesTwoColumnWorkspace(adaptiveSpec.twoColumn)
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val distinctIds = remember(selectedLocalIds) { selectedLocalIds.distinct() }
+    val primaryObj = distinctIds.firstOrNull()?.let { host.session.scene.get(it) }
+
+    MovableTwoPaneContainer(
+        useTwoPane = useTwoColumn,
+        modifier = modifier.fillMaxWidth(areaSearchBuildStudioWidthFraction(adaptiveSpec.twoColumn)),
+        twoPaneModifier = Modifier
+            .fillMaxWidth()
+            .testTag("area_search_build_studio_two_column_layout"),
+        stackedModifier = Modifier.fillMaxWidth(),
+        primaryTwoPaneModifier = { Modifier.weight(0.34f) },
+        secondaryTwoPaneModifier = { Modifier.weight(0.66f) },
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalAlignment = Alignment.Top,
+        primaryContent = { paneMod ->
+            if (useTwoColumn) {
+                AreaSearchBuildStudioSelectionPane(
+                    host = host,
+                    selectedLocalIds = distinctIds,
+                    activePrimaryLocalId = primaryObj?.localId ?: distinctIds.firstOrNull(),
+                    onSelectPrimaryLocalId = onSelectPrimaryLocalId,
+                    onClearMultiSelect = onClearMultiSelect,
+                    modifier = paneMod,
+                )
+            }
+        },
+        secondaryContent = { paneMod ->
+            BuildStudioSheet(
+                host = host,
+                selectedObject = primaryObj,
+                initialTab = BuildStudioTab.OBJECT,
+                multiSelectEnabled = distinctIds.size > 1,
+                selectedLocalIds = distinctIds,
+                onLinkSelected = onLinkSelected,
+                onClearMultiSelect = onClearMultiSelect,
+                onClose = onClose,
+                embeddedInSheet = true,
+                modifier = paneMod,
+            )
+        },
+    )
+}
+
+@Composable
+private fun AreaSearchBuildStudioSelectionPane(
+    host: ViewerHost,
+    selectedLocalIds: List<Long>,
+    activePrimaryLocalId: Long?,
+    onSelectPrimaryLocalId: (Long) -> Unit,
+    onClearMultiSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val objectProperties by host.session.objectProperties.collectAsStateWithLifecycle()
+    val primaryId = activePrimaryLocalId ?: selectedLocalIds.firstOrNull()
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier = modifier
+            .padding(
+                start = densityTokens.itemSpacing,
+                top = densityTokens.itemSpacing,
+                bottom = densityTokens.itemSpacing,
+            )
+            .testTag("area_search_build_studio_selection_pane"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(LocalLinkpointDensity.current.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.world_area_search_build_studio_title))
+            Text(
+                text = if (primaryId != null) {
+                    val count = selectedLocalIds.size.coerceAtLeast(1)
+                    pluralStringResource(
+                        R.plurals.world_build_studio_selection_summary,
+                        count,
+                        count,
+                        primaryId,
+                    )
+                } else {
+                    stringResource(R.string.world_area_search_empty_selection)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+
+            for (localId in selectedLocalIds) {
+                val obj = host.session.scene.get(localId)
+                val inspectName = obj?.fullId?.let { objectProperties[it]?.name }?.ifBlank { null }
+                val label = inspectName ?: stringResource(R.string.world_build_studio_prim_number, localId)
+                val isPrimary = localId == primaryId
+                val itemShape = MaterialTheme.shapes.small
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    shape = itemShape,
+                    containerColor = if (isPrimary) cs.primaryContainer else cs.surfaceContainer,
+                    borderColor = if (isPrimary) cs.primary else cs.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(itemShape)
+                        .audioClickable(role = Role.Button) { onSelectPrimaryLocalId(localId) }
+                        .testTag("area_search_build_studio_selection_item_$localId"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(LocalLinkpointDensity.current.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isPrimary) cs.onPrimaryContainer else cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (obj != null) {
+                            val formattedX = LocaleFormatters.formatDecimal(obj.position.x, decimals = 1)
+                            val formattedY = LocaleFormatters.formatDecimal(obj.position.y, decimals = 1)
+                            val formattedZ = LocaleFormatters.formatDecimal(obj.position.z, decimals = 1)
+                            Text(
+                                text = stringResource(
+                                    R.string.world_build_studio_region_pos_subtitle,
+                                    formattedX,
+                                    formattedY,
+                                    formattedZ,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isPrimary) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (selectedLocalIds.size > 1) {
+                ThemedButton(
+                    onClick = onClearMultiSelect,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_search_build_studio_clear_multiselect"),
+                ) {
+                    Text(stringResource(R.string.world_area_search_action_deselect))
+                }
+            }
         }
     }
 }

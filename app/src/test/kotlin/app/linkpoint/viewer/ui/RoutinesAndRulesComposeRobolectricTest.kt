@@ -75,7 +75,7 @@ class RoutinesAndRulesComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun routinesStudioFormWidthCapsWideFormsAndPreservesSingleColumnWidth() {
+    fun routinesStudioFormWidthSpansFullWidthForTwoColumnAndSingleColumnWorkspaces() {
         composeRule.setContent {
             Column(Modifier.width(640.dp)) {
                 Box(Modifier.routinesStudioFormWidth(640.dp, twoColumn = true).height(48.dp).testTag("wide_form"))
@@ -84,7 +84,7 @@ class RoutinesAndRulesComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("wide_form").assertWidthIsEqualTo(480.dp)
+        val _ = composeRule.onNodeWithTag("wide_form").assertWidthIsEqualTo(640.dp)
         val _ = composeRule.onNodeWithTag("single_form").assertWidthIsEqualTo(640.dp)
         val _ = composeRule.onNodeWithTag("uncapped_form").assertWidthIsEqualTo(640.dp)
     }

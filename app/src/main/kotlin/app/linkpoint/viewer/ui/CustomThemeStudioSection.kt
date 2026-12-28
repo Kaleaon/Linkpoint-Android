@@ -152,6 +152,7 @@ internal fun CustomThemeStudioTabContent(
     useVoidBackground: Boolean = false,
     activeLayoutName: String = "",
     isLightPalette: Boolean = CustomThemeCodec.isLightPalette(draftTheme.colors, fallbackColors),
+    sheetTwoColumn: Boolean? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
@@ -343,11 +344,15 @@ internal fun CustomThemeStudioTabContent(
     val splitSelection = LocalNonWorldSplitSelection.current
     val inSplitCockpitPane = LocalInSplitCockpitPane.current
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val useTwoColumn = windowLayoutClass.canUseInternalTwoPaneSplit(
-            containerWidthDp = maxWidth,
-            splitSelection = splitSelection,
-            inSplitCockpitPane = inSplitCockpitPane,
-        )
+        val useTwoColumn = if (sheetTwoColumn != null) {
+            sheetTwoColumn && !windowLayoutClass.isCompactHeight
+        } else {
+            windowLayoutClass.canUseInternalTwoPaneSplit(
+                containerWidthDp = maxWidth,
+                splitSelection = splitSelection,
+                inSplitCockpitPane = inSplitCockpitPane,
+            )
+        }
         val sectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
         MovableTwoPaneContainer(
             useTwoPane = useTwoColumn,
