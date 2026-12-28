@@ -586,8 +586,7 @@ internal fun SkeuomorphShell(
                 applySystemBarPadding = true,
                 applySurfaceTreatment = true,
                 modifier = Modifier.testTag("shell_skeuomorph_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
+                contentPadding = PaddingValues(LocalLinkpointDensity.current.compactSpacing),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
@@ -682,10 +681,9 @@ internal fun SkeuomorphShell(
                     modifier = Modifier.testTag("shell_skeuomorph_dock"),
                 ) {
                     AdaptiveCompactNavBar(
-                        // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 8.dp),
-                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
@@ -953,10 +951,9 @@ internal fun CyberpunkShell(
                     .background(cs.surfaceContainerLowest)
                     .shadow(chromeElevation, state.look.panelShape)
                     .testTag("shell_cyberpunk_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                    vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
+                    horizontal = LocalLinkpointDensity.current.microSpacing,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,

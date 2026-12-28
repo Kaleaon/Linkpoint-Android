@@ -415,7 +415,7 @@ fun MovableListDetailContainer(
                 } else if (wrapExpandedEmptyListInResponsiveContainer) {
                     ResponsiveScreenContainer(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: primary pane applies section and list padding
+                        contentPadding = PaddingValues(),
                         contentModifier = expandedEmptyListContentModifier,
                     ) {
                         movablePrimary(primarySinglePaneModifier)

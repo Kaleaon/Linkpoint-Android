@@ -163,7 +163,7 @@ internal fun WorldChatMiniFeed(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(contentCs.hudOverlaySurface(look))
-                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
+                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -181,7 +181,7 @@ internal fun WorldChatMiniFeed(
                     variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.world_world_chat_bar_full_chat), style = MaterialTheme.typography.labelMedium)
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Icon(
                         imageVector = LinkpointIcons.Action.OpenExternal,
                         contentDescription = null,

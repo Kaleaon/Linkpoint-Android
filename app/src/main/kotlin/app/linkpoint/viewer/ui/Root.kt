@@ -30,8 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -477,7 +475,7 @@ internal fun ConnectingScreen(
             ),
             labelStyle = MaterialTheme.typography.titleMedium,
             labelColor = MaterialTheme.colorScheme.onBackground,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: centered connecting status loader inside padded column
+            contentPadding = PaddingValues(),
             modifier = Modifier.testTag("connecting_status_loader"),
         )
         val detail = region?.name ?: host.session.selfName
@@ -2538,7 +2536,7 @@ internal fun RootDestinationBody(
                             if (isVerticalSplit) {
                                 LinkpointIcons.Nav.ChevronUp
                             } else {
-                                Icons.AutoMirrored.Filled.ViewSidebar
+                                LinkpointIcons.Layout.Workspace
                             },
                             onClick = {
                                 performUiAudio(UiInteractionSound.DRAWER_OPEN)

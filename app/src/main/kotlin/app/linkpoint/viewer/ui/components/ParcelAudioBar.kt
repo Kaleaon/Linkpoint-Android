@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +61,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -569,7 +567,7 @@ fun ParcelAudioBarContent(
                 ) {
                     if (!compact) {
                         Icon(
-                            imageVector = Icons.Filled.MusicNote,
+                            imageVector = LinkpointIcons.Media.AudioStream,
                             contentDescription = null,
                             tint = if (badge == ParcelAudioBadge.LIVE) {
                                 frostedBarSpec?.liveIconColor ?: cs.primary
@@ -664,7 +662,11 @@ fun ParcelAudioBarContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = horizontalPadding, end = horizontalPadding + 4.dp, bottom = verticalPadding),
+                            .padding(
+                                start = horizontalPadding,
+                                end = horizontalPadding + LocalLinkpointDensity.current.microSpacing,
+                                bottom = verticalPadding,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                     ) {
@@ -891,7 +893,7 @@ private fun ParcelAudioBeatHapticsToggleButton(
     val cs = MaterialTheme.colorScheme
     ParcelAudioToggleButton(
         checked = enabled,
-        icon = Icons.Filled.Vibration,
+        icon = LinkpointIcons.Media.AudioEqualizer,
         containerColor = if (enabled) cs.primaryContainer else cs.surfaceContainerHigh,
         borderColor = if (enabled) cs.primary else cs.outlineVariant,
         iconTint = if (enabled) cs.onPrimaryContainer else cs.onSurfaceVariant,
