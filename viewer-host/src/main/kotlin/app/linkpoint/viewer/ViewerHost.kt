@@ -2402,6 +2402,7 @@ class ViewerHost(
 
     /** Bumps even when two consecutive logins reach the same named region/grid. */
     val spatialPinAccountEpoch = MutableStateFlow(0L)
+
     @Volatile internal var spatialPinLoginResidentId: UUID? = null
 
     internal val sessionPersistenceScopeTracker = SessionPersistenceScopeTracker()
@@ -6648,17 +6649,30 @@ class ViewerHost(
     private fun clearSessionTransientState(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
+    ) = clearSessionTransientState(
+        userInitiated = userInitiated,
+        clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = true,
+    )
+
+    private fun clearSessionTransientState(
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean,
+        clearOutboundChat: Boolean,
     ) = clearSessionTransientStateImpl(
         userInitiated = userInitiated,
         clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = clearOutboundChat,
     )
 
     internal fun clearSessionTransientStateBridge(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
+        clearOutboundChat: Boolean = true,
     ) = clearSessionTransientState(
         userInitiated = userInitiated,
         clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = clearOutboundChat,
     )
 
     @Volatile
@@ -10937,11 +10951,9 @@ class ViewerHost(
         endTimestampMs: Long? = null,
     ): Int = exportChatLogsToStreamImpl(output, query, channelKey, channelLabel, icOnly, startTimestampMs, endTimestampMs)
 
-    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int =
-        exportChatLogsToStreamImpl(output, request)
+    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int = exportChatLogsToStreamImpl(output, request)
 
-    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) =
-        clearChatLogsImpl(accountScope)
+    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) = clearChatLogsImpl(accountScope)
 
     fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) = updateLindenSpendGuardrailsImpl(config)
 
