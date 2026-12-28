@@ -21,9 +21,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaStandOrigin
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -365,7 +362,7 @@ class RlvaStandTeleportTest {
     @Test
     fun `manual standUp under standtp teleports back bypassing tploc and tplm without duplicate on reconcile`() = runBlocking {
         StandTpFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = noopHttp(),
                 scope = scope,
@@ -417,7 +414,7 @@ class RlvaStandTeleportTest {
     @Test
     fun `unsit force and post-sit standtp both teleport back to pre-sit origin`() = runBlocking {
         StandTpFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = noopHttp(),
                 scope = scope,
@@ -467,7 +464,7 @@ class RlvaStandTeleportTest {
     @Test
     fun `simulator-initiated sit without confirmSit and simulator unsit trigger exactly one return teleport`() = runBlocking {
         StandTpFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = noopHttp(),
                 scope = scope,
@@ -515,7 +512,7 @@ class RlvaStandTeleportTest {
     @Test
     fun `seat chaining from Object A to Object B preserves Object A pre-sit origin`() = runBlocking {
         StandTpFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = noopHttp(),
                 scope = scope,
@@ -570,7 +567,7 @@ class RlvaStandTeleportTest {
     fun `crossing region border while seated preserves pre-sit regionHandle and uses remote teleport path`() = runBlocking {
         StandTpFakeSim(regionX = 256000, regionY = 256000).use { originSim ->
             StandTpFakeSim(regionX = 256256, regionY = 256000, agent = originSim.agent).use { neighborSim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val settleDelayCalls = AtomicInteger(0)
                 val session = createTestViewerSession(
                     http = noopHttp(),
@@ -638,7 +635,7 @@ class RlvaStandTeleportTest {
     @Test
     fun `standing without standtp or after clear produces no teleport and ground sit does not record origin`() = runBlocking {
         StandTpFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = noopHttp(),
                 scope = scope,
@@ -734,7 +731,7 @@ class RlvaStandTeleportTest {
     @Test
     fun `unrelated TeleportLocal and disconnect clear stale pre-sit origin`() = runBlocking {
         StandTpFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = noopHttp(),
                 scope = scope,
@@ -781,7 +778,7 @@ class RlvaStandTeleportTest {
     @Test
     fun `autoPilot sit response under standtp aborts walk-to-sit on user sit switch`() = runBlocking {
         StandTpFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = noopHttp(),
                 scope = scope,
@@ -847,7 +844,7 @@ class RlvaStandTeleportTest {
     @Test
     fun `autoPilot sit response under standtp aborts walk-to-sit on force sit`() = runBlocking {
         StandTpFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = noopHttp(),
                 scope = scope,

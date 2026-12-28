@@ -318,10 +318,13 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             if (terrainUpdate.shadowDirty) {
                 projectorShadowSceneMotionDirty = true
             }
+            val terrainPowerPolicy = currentPowerLoadPolicy()
             val terrainPbrEnabled = resolveTerrainPbrEnabled(
                 pbrMaterialsEnabled = pbrMaterialsEnabled,
                 allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
                 batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = terrainPowerPolicy.thermalThrottling,
+                gpuOverloaded = terrainPowerPolicy.gpuOverloaded,
             )
             terrain.updateDetail(
                 region.terrain,

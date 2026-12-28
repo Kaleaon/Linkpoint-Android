@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -47,11 +49,14 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -62,6 +67,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Behavioral Robolectric Compose UI tests for Compact Dock ([NavChrome.COMPACT_DOCK])
@@ -82,13 +88,14 @@ class CompactDockShellComposeRobolectricTest {
         isCompactHeight: Boolean = false,
         isUltraCompactWidth: Boolean = false,
         highContrast: Boolean = false,
+        palette: PaletteDef = Palettes.ALL.first { !it.light },
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
         destinationBadges: Map<NavDestination, Int> = mapOf(NavDestination.CHAT to 3),
         onThemeResolved: ((ColorScheme, ResolvedLook) -> Unit)? = null,
     ) {
         LinkpointTheme(
-            palette = Palettes.ALL.first { !it.light },
+            palette = palette,
             layout = LayoutPacks.COMPACT,
             highContrastOverride = highContrast,
         ) {
@@ -937,6 +944,269 @@ class CompactDockShellComposeRobolectricTest {
             "First rail tab height (${firstTabBounds.height}) must preserve 48dp touch target floor",
             firstTabBounds.height >= 47.5.dp,
         )
+    }
+
+    @Test
+    fun resolveCompactDockActiveTabBorderColorMeetsChromeFloorAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+            val modeLabel = if (highContrast) "high-contrast (4.5:1)" else "standard (3.0:1)"
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT, highContrast = highContrast)
+                val resolved = resolveCompactDockActiveTabBorderColor(
+                    primary = cs.primary,
+                    primaryContainer = cs.primaryContainer,
+                    surfaceContainerLow = cs.surfaceContainerLow,
+                    chromeFloor = chromeFloor,
+                )
+                if (resolved.alpha < 1f) {
+                    failures += "${palette.key} [$modeLabel]: border must be opaque (alpha=${resolved.alpha})"
+                    continue
+                }
+                val opaqueContainer = cs.primaryContainer.copy(alpha = 1f)
+                val opaqueDock = cs.surfaceContainerLow.copy(alpha = 1f)
+                val ratioVsContainer = ColorContrast.contrastRatio(resolved, opaqueContainer)
+                val ratioVsDock = ColorContrast.contrastRatio(resolved, opaqueDock)
+                if (ratioVsDock < chromeFloor - 0.01) {
+                    failures += "${palette.key} [$modeLabel]: contrast vs surfaceContainerLow " +
+                        "${"%.2f".format(ratioVsDock)}:1 < ${"%.1f".format(chromeFloor)}:1"
+                }
+                val l1 = ColorContrast.relativeLuminance(opaqueContainer)
+                val l2 = ColorContrast.relativeLuminance(opaqueDock)
+                val whiteMin = minOf(
+                    ColorContrast.contrastRatio(Color.White, opaqueContainer),
+                    ColorContrast.contrastRatio(Color.White, opaqueDock),
+                )
+                val blackMin = minOf(
+                    ColorContrast.contrastRatio(Color.Black, opaqueContainer),
+                    ColorContrast.contrastRatio(Color.Black, opaqueDock),
+                )
+                val midMax = sqrt((maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05))
+                val maxDualAchievable = maxOf(whiteMin, blackMin, midMax)
+                if (highContrast || maxDualAchievable >= chromeFloor + 0.05) {
+                    if (ratioVsContainer < chromeFloor - 0.01) {
+                        failures += "${palette.key} [$modeLabel]: contrast vs primaryContainer " +
+                            "${"%.2f".format(ratioVsContainer)}:1 < ${"%.1f".format(chromeFloor)}:1 " +
+                            "(maxDual=${"%.2f".format(maxDualAchievable)}:1)"
+                    }
+                } else {
+                    val fillVsDock = ColorContrast.contrastRatio(opaqueContainer, opaqueDock)
+                    if (fillVsDock < chromeFloor - 0.01) {
+                        failures += "${palette.key} [$modeLabel]: primaryContainer vs surfaceContainerLow " +
+                            "${"%.2f".format(fillVsDock)}:1 < ${"%.1f".format(chromeFloor)}:1"
+                    }
+                    val expectedFallbackMin = maxOf(whiteMin, blackMin)
+                    if (minOf(ratioVsContainer, ratioVsDock) < expectedFallbackMin - 0.01) {
+                        failures += "${palette.key} [$modeLabel]: fallback min contrast " +
+                            "${"%.2f".format(minOf(ratioVsContainer, ratioVsDock))}:1 < " +
+                            "sRGB optimum ${"%.2f".format(expectedFallbackMin)}:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "CompactDockShell active tab border failed chromeFloor contrast across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactBottomDockActiveTabRendersContrastBorderAndSemiBoldLabelDarkAndLight() {
+        val palettes = listOf(
+            Palettes.ALL.first { !it.light },
+            Palettes.ALL.first { it.light },
+        )
+        var currentPalette by mutableStateOf(palettes.first())
+        var highContrast by mutableStateOf(false)
+        lateinit var rootView: View
+        lateinit var resolvedScheme: ColorScheme
+        lateinit var resolvedLook: ResolvedLook
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                CompactDockFixture(
+                    isWide = false,
+                    highContrast = highContrast,
+                    palette = currentPalette,
+                    selected = NavDestination.CHAT,
+                    onSelect = {},
+                    onThemeResolved = { scheme, look ->
+                        resolvedScheme = scheme
+                        resolvedLook = look
+                    },
+                )
+            }
+        }
+
+        for (palette in palettes) {
+            for (hc in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    currentPalette = palette
+                    highContrast = hc
+                }
+                composeRule.waitForIdle()
+                assertActiveTabBorderWeightAndTouchTargets(
+                    rootView = rootView,
+                    activeDest = NavDestination.CHAT,
+                    inactiveDest = NavDestination.WORLD,
+                    expectedBorderThicknessDp = if (hc) 2 else 1,
+                    scheme = resolvedScheme,
+                    look = resolvedLook,
+                    contextLabel = "bottomDock/${palette.key}/hc=$hc",
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactStartRailActiveTabRendersContrastBorderAndSemiBoldLabelDarkAndLight() {
+        val palettes = listOf(
+            Palettes.ALL.first { !it.light },
+            Palettes.ALL.first { it.light },
+        )
+        var currentPalette by mutableStateOf(palettes.first())
+        var highContrast by mutableStateOf(false)
+        lateinit var rootView: View
+        lateinit var resolvedScheme: ColorScheme
+        lateinit var resolvedLook: ResolvedLook
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                CompactDockFixture(
+                    isWide = true,
+                    isCompactHeight = false,
+                    highContrast = highContrast,
+                    palette = currentPalette,
+                    selected = NavDestination.CHAT,
+                    onSelect = {},
+                    onThemeResolved = { scheme, look ->
+                        resolvedScheme = scheme
+                        resolvedLook = look
+                    },
+                )
+            }
+        }
+
+        for (palette in palettes) {
+            for (hc in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    currentPalette = palette
+                    highContrast = hc
+                }
+                composeRule.waitForIdle()
+                assertActiveTabBorderWeightAndTouchTargets(
+                    rootView = rootView,
+                    activeDest = NavDestination.CHAT,
+                    inactiveDest = NavDestination.WORLD,
+                    expectedBorderThicknessDp = if (hc) 2 else 1,
+                    scheme = resolvedScheme,
+                    look = resolvedLook,
+                    contextLabel = "startRail/${palette.key}/hc=$hc",
+                )
+            }
+        }
+    }
+
+    private fun assertActiveTabBorderWeightAndTouchTargets(
+        rootView: View,
+        activeDest: NavDestination,
+        inactiveDest: NavDestination,
+        expectedBorderThicknessDp: Int,
+        scheme: ColorScheme,
+        look: ResolvedLook,
+        contextLabel: String,
+    ) {
+        val activeTag = "nav_tab_${activeDest.testTagKey}"
+        val inactiveTag = "nav_tab_${inactiveDest.testTagKey}"
+
+        // Touch target >= 48dp preserved on both active and inactive tabs.
+        for (tag in listOf(activeTag, inactiveTag)) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "$contextLabel $tag width (${bounds.width}) must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "$contextLabel $tag height (${bounds.height}) must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        // FontWeight.SemiBold on active tab label vs FontWeight.Normal on inactive tab label.
+        assertEquals(
+            "$contextLabel active tab label should use FontWeight.SemiBold",
+            FontWeight.SemiBold,
+            tabLabelFontWeight(activeTag),
+        )
+        assertEquals(
+            "$contextLabel inactive tab label should use FontWeight.Normal",
+            FontWeight.Normal,
+            tabLabelFontWeight(inactiveTag),
+        )
+
+        // Active tab renders contrast-clamped border at chromeRuleWidth (1dp standard, 2dp high-contrast).
+        // Under Density(2f), 1dp = 2px and 2dp = 4px along the top center edge (away from rounded corners).
+        val expectedBorderColor = resolveCompactDockActiveTabBorderColor(
+            primary = scheme.primary,
+            primaryContainer = scheme.primaryContainer,
+            surfaceContainerLow = scheme.surfaceContainerLow,
+            chromeFloor = look.chromeFloor,
+        )
+        val activeBitmap = captureNodeBitmap(rootView, activeTag)
+        val midX = activeBitmap.width / 2
+        val expectedBorderPx = expectedBorderThicknessDp * 2
+        for (y in 0 until expectedBorderPx) {
+            val sampled = Color(activeBitmap.getPixel(midX, y))
+            assertTrue(
+                "$contextLabel active tab border pixel at y=$y ($sampled) must match $expectedBorderColor",
+                colorDistance(sampled, expectedBorderColor) <= 0.12f,
+            )
+            val vsContainer = ColorContrast.contrastRatio(sampled, scheme.primaryContainer.copy(alpha = 1f))
+            val vsDock = ColorContrast.contrastRatio(sampled, scheme.surfaceContainerLow.copy(alpha = 1f))
+            assertTrue(
+                "$contextLabel border contrast vs primaryContainer (${"%.2f".format(vsContainer)}:1) must meet chromeFloor (${look.chromeFloor}:1)",
+                vsContainer >= look.chromeFloor - 0.15,
+            )
+            assertTrue(
+                "$contextLabel border contrast vs surfaceContainerLow (${"%.2f".format(vsDock)}:1) must meet chromeFloor (${look.chromeFloor}:1)",
+                vsDock >= look.chromeFloor - 0.15,
+            )
+        }
+        // Just inside the border (expectedBorderPx + 1) should be the primaryContainer fill, not border.
+        val insideFillPixel = Color(activeBitmap.getPixel(midX, expectedBorderPx + 1))
+        assertTrue(
+            "$contextLabel pixel inside ${expectedBorderThicknessDp}dp border ($insideFillPixel) must match primaryContainer (${scheme.primaryContainer})",
+            colorDistance(insideFillPixel, scheme.primaryContainer.copy(alpha = 1f)) <= 0.12f,
+        )
+
+        // Inactive tab must not draw the active border along its top edge.
+        val inactiveBitmap = captureNodeBitmap(rootView, inactiveTag)
+        val inactiveTopPixel = Color(inactiveBitmap.getPixel(inactiveBitmap.width / 2, 0))
+        assertTrue(
+            "$contextLabel inactive tab top pixel ($inactiveTopPixel) should match dock surface (${scheme.surfaceContainerLow})",
+            colorDistance(inactiveTopPixel, scheme.surfaceContainerLow.copy(alpha = 1f)) <= 0.12f,
+        )
+    }
+
+    private fun tabLabelFontWeight(tabTag: String): FontWeight? {
+        val node = composeRule.onNodeWithTag(tabTag).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertNotNull("Expected GetTextLayoutResult on $tabTag", action)
+        val _ = action!!.invoke(results)
+        assertTrue("Expected non-empty TextLayoutResult on $tabTag", results.isNotEmpty())
+        return results.first().layoutInput.style.fontWeight
     }
 
     private fun assertDividerThicknessAndContrast(

@@ -1594,6 +1594,8 @@
     <string name="inventory_multi_select_done">طريقة اختيار المخرج</string>
     <string name="inventory_multi_select_select_all">اختيار جميع</string>
     <string name="inventory_multi_select_toggle">البنود المختارة</string>
+    <string name="inventory_mutation_busy_notice">هناك إجراء آخر في المخزون قيد التنفيذ. انتظر حتى ينتهي.</string>
+    <string name="inventory_mutation_offline_notice">غير متصل — أعد الاتصال لتطبيق التغييرات.</string>
     <string name="inventory_nav_back_cd">رجوع</string>
     <string name="inventory_nav_forward_cd">تقدم</string>
     <string name="inventory_nav_target_missing">المجلد السابق لم يعد متاحا.</string>
@@ -2315,6 +2317,14 @@
     <string name="outfits_diagnostics_section_title">تشخيصات المظهر</string>
     <string name="outfits_empty_contents">لا توجد ملابس أو ملحقات في هذا الزي.</string>
     <string name="outfits_expand_contents_cd">إظهار محتويات الزي</string>
+    <string name="outfits_favorites_action_add_cd">إضافة %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">إرفاق %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">فصل %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">إزالة %1$s من المفضلة</string>
+    <string name="outfits_favorites_action_take_off_cd">خلع %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">ارتداء %1$s</string>
+    <string name="outfits_favorites_filter_label">تصفية الملبوسات المفضلة</string>
+    <string name="outfits_favorites_status_dismiss_cd">إغلاق رسالة الحالة</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="zero">%1$d زي</item>
         <item quantity="one">%1$d زي</item>
@@ -2531,6 +2541,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">وتُعَبَّل درجة الملوِّثات والبوكه في حين تُمكَّن مُنعِدَة بُتَرِيَة، وتُعَوَّلُ الأُسْتُوَلَة، والعزلةَ الفاطرية، والطقس الديناميكية ما زالت نشطة.</string>
     <string name="phototools_offscreen_disabled_es2">يتطلب تدرج الألوان وتأثير البوكيه OpenGL ES 3.0+. تظل خلفيات الاستوديو وعزل الصورة الرمزية والطقس الديناميكي نشطة.</string>
     <string name="phototools_offscreen_disabled_thermal">تُوقَف تدرّجات الألوان وتأثير البوكيه مؤقتاً أثناء تفعيل الحماية الحرارية. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
+    <string name="phototools_show_hud_label">إظهار شاشات HUD</string>
+    <string name="phototools_show_hud_summary">تضمين ملحقات HUD ثلاثية الأبعاد المرتداة في اللقطات</string>
+    <string name="phototools_show_ui_label">إظهار الواجهة</string>
+    <string name="phototools_show_ui_summary">تضمين تراكبات العارض ورصيد &#x2066;L$&#x2069; في اللقطات ثنائية الأبعاد</string>
     <string name="phototools_status_capturing_2d">ألتقطت رصاصة 2D…</string>
     <string name="phototools_status_saved_2d">قُدِّمت %1$s إلى الصور/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">فشل طلق ناري</string>
@@ -2787,6 +2801,7 @@
     <string name="script_dialog_tab_history">السجل (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">إلغاء تثبيت %1$s</string>
     <string name="service_action_disconnect">قطع الاتصال</string>
+    <string name="service_action_disconnect_all">قطع جميع الاتصالات</string>
     <string name="service_action_mute_readout">كتم القراءة</string>
     <string name="service_action_return">عودة</string>
     <string name="service_action_skip_readout">تخطي القراءة</string>
@@ -2892,6 +2907,7 @@
     <string name="snapshot_preview_animated_webp_failed">تعذر تصدير حلقة WebP المتحركة</string>
     <string name="snapshot_preview_animated_webp_label">حلقة WebP متحركة</string>
     <string name="snapshot_preview_animated_webp_summary">تصدير ملف WebP متكرر بسرعة 15 إطارًا/ثانية (حتى 3 ثوانٍ، 5 ميجابايت كحد أقصى)</string>
+    <string name="snapshot_preview_capture_layers_title">طبقات الالتقاط</string>
     <string name="snapshot_preview_capturing">جارٍ التقاط منفذ العرض…</string>
     <string name="snapshot_preview_close_cd">اغلقي \"سنابشوت بريفيو\"</string>
     <string name="snapshot_preview_confirm_upload_fee">حمولة مؤكدة (&#x2066;L$%1$d&#x2069;)</string>
@@ -2956,8 +2972,6 @@
     <string name="snapshot_preview_flickr_verify_action">إكمال تسجيل الدخول</string>
     <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
     <string name="snapshot_preview_freeze_frame_summary">إيقاف حركة الصور الرمزية المحلية والجسيمات والمياه والطقس أثناء التأطير</string>
-    <string name="snapshot_preview_hide_hud_label">اختبئ قبل القبض</string>
-    <string name="snapshot_preview_hide_hud_summary">تخفي بشكل مؤقت الإفراط عندما تُعيد إطلاق النار</string>
     <string name="snapshot_preview_image_cd">مشاهده من طراز Frozen</string>
     <string name="snapshot_preview_include_location_label">تضمين الموقع ورابط SLURL</string>
     <string name="snapshot_preview_include_location_summary">تضمين المنطقة والقطعة ورابط SLURL في بيانات الصورة ونص المشاركة</string>
@@ -3000,6 +3014,11 @@
     <string name="snapshot_preview_share_chooser_title">مشاركة اللقطة</string>
     <string name="snapshot_preview_share_failed">تعذّر تجهيز اللقطة للمشاركة.</string>
     <string name="snapshot_preview_sharing">جارٍ المشاركة…</string>
+    <string name="snapshot_preview_show_hud_label">إظهار شاشات HUD المرتداة</string>
+    <string name="snapshot_preview_show_hud_summary">تضمين ملحقات HUD ثلاثية الأبعاد المرتداة في اللقطات</string>
+    <string name="snapshot_preview_show_ui_360_summary">معطّل للقطات البانوراما بزاوية 360°</string>
+    <string name="snapshot_preview_show_ui_label">إظهار واجهة العارض</string>
+    <string name="snapshot_preview_show_ui_summary">تضمين تراكبات العارض ورصيد &#x2066;L$&#x2069;</string>
     <string name="snapshot_preview_sticker_webp_failed">تعذر تصدير ملصق WebP الشفاف</string>
     <string name="snapshot_preview_sticker_webp_format">ملصق WebP</string>
     <string name="snapshot_preview_sticker_webp_label">ملصق WebP (512×512)</string>

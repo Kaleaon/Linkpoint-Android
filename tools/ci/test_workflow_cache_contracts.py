@@ -17,6 +17,10 @@ Verifies across all files in ``.github/workflows/`` that:
    ``--no-configuration-cache``, ``--stop``, and ``import-build``).
 5. Every ``actions/cache/save`` step targeting ``opensim-big-oar-*`` requires
    ``github.ref == 'refs/heads/main'`` in its ``if:`` guard.
+6. Every ``actions/cache/save`` step in a scheduled + ``workflow_dispatch``
+   workflow (without ``push`` triggers) requires
+   ``github.ref == 'refs/heads/main'`` as a top-level ``&&`` clause in either
+   the job ``if:`` or step ``if:`` guard.
 """
 
 from __future__ import annotations
@@ -713,6 +717,54 @@ def find_unpaired_no_configuration_cache(
     return errors
 
 
+def _workflow_triggers(workflow: dict) -> set[str]:
+    raw_on = workflow.get("on")
+    if raw_on is None:
+        raw_on = workflow.get("true")
+    if raw_on is None:
+        raw_on = workflow.get(True)
+    if isinstance(raw_on, str):
+        return {raw_on}
+    if isinstance(raw_on, list):
+        return {str(item) for item in raw_on if item is not None}
+    if isinstance(raw_on, dict):
+        return {str(key) for key in raw_on.keys() if key is not None}
+    return set()
+
+
+def find_unguarded_scheduled_dispatch_cache_saves(
+    workflow_name: str, workflow: dict
+) -> list[str]:
+    triggers = _workflow_triggers(workflow)
+    if not ({"schedule", "workflow_dispatch"}.issubset(triggers) and "push" not in triggers):
+        return []
+
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        job_if = str(job.get("if") or "")
+        job_guarded = _requires_main_ref_guard(job_if)
+        for step in job.get("steps") or []:
+            if not _is_cache_save_step(step):
+                continue
+            step_if = str(step.get("if") or "")
+            if job_guarded or _requires_main_ref_guard(step_if):
+                continue
+            step_name = str(step.get("name") or "<unnamed>")
+            errors.append(
+                f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                f"scheduled/workflow_dispatch cache save must require "
+                f"github.ref == 'refs/heads/main' as a top-level && clause "
+                f"in either the job if: or step if: guard"
+            )
+    return errors
+
+
 def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
     return (
         find_parallel_cache_save_collisions(workflow_name, workflow)
@@ -722,6 +774,7 @@ def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
         + find_unguarded_opensim_big_oar_saves(workflow_name, workflow)
         + find_config_cache_task_signature_mismatches(workflow_name, workflow)
         + find_unpaired_no_configuration_cache(workflow_name, workflow)
+        + find_unguarded_scheduled_dispatch_cache_saves(workflow_name, workflow)
     )
 
 
@@ -942,8 +995,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             s for s in steps
             if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
         ]
-        self.assertEqual(len(config_cache_restores), 1)
-        self.assertEqual(config_cache_restores[0]["with"]["scope"], "emulator-smoke-apk")
+        self.assertEqual(len(config_cache_restores), 0)
 
         gradle_steps = [
             str(s.get("run") or "")
@@ -1652,6 +1704,91 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             ),
             [],
         )
+
+    def test_synthetic_scheduled_dispatch_cache_saves_require_main_ref_guard(self) -> None:
+        unguarded_wf = {
+            "on": {"schedule": [{"cron": "0 4 * * 1"}], "workflow_dispatch": {}},
+            "jobs": {
+                "refresh": {
+                    "steps": [
+                        {
+                            "name": "Save config cache",
+                            "if": "always() && !cancelled() && steps.restore.outputs.cache-hit != 'true'",
+                            "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": ".gradle/configuration-cache",
+                                "key": "gradle-config-cache-v4-refresh",
+                            },
+                        }
+                    ]
+                }
+            },
+        }
+        errors = audit_workflow("synthetic-refresh-unguarded.yml", unguarded_wf)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("github.ref == 'refs/heads/main'", errors[0])
+
+        # Weakened OR condition at step or job level must still fail.
+        or_step_wf = json.loads(json.dumps(unguarded_wf))
+        or_step_wf["jobs"]["refresh"]["steps"][0]["if"] = (
+            "always() && !cancelled() && "
+            "(github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')"
+        )
+        self.assertEqual(
+            len(audit_workflow("synthetic-refresh-or-step.yml", or_step_wf)), 1
+        )
+
+        or_job_wf = json.loads(json.dumps(unguarded_wf))
+        or_job_wf["jobs"]["refresh"]["if"] = (
+            "github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'"
+        )
+        self.assertEqual(
+            len(audit_workflow("synthetic-refresh-or-job.yml", or_job_wf)), 1
+        )
+
+        # Step-level top-level && main-ref guard passes.
+        step_guarded_wf = json.loads(json.dumps(unguarded_wf))
+        step_guarded_wf["jobs"]["refresh"]["steps"][0]["if"] = (
+            "always() && !cancelled() && github.ref == 'refs/heads/main' && "
+            "steps.restore.outputs.cache-hit != 'true'"
+        )
+        self.assertEqual(
+            audit_workflow("synthetic-refresh-step-guarded.yml", step_guarded_wf), []
+        )
+
+        # Job-level top-level && main-ref guard passes (matches physical-device-lab.yml / publish.yml).
+        job_guarded_wf = json.loads(json.dumps(unguarded_wf))
+        job_guarded_wf["jobs"]["refresh"]["if"] = (
+            "github.repository == 'Kaleaon/Linkpoint-Android' && "
+            "github.ref == 'refs/heads/main'"
+        )
+        self.assertEqual(
+            audit_workflow("synthetic-refresh-job-guarded.yml", job_guarded_wf), []
+        )
+
+    def test_baseline_refresh_check_ccache_steps_also_gate_to_main(self) -> None:
+        ccache_refresh_workflows = (
+            "baseline-profile-refresh.yml",
+            "macrobenchmark-baseline-refresh.yml",
+            "pss-soak-baseline-refresh.yml",
+            "thermal-stability-baseline-refresh.yml",
+        )
+        loaded = _load_workflows([WORKFLOWS_DIR / name for name in ccache_refresh_workflows])
+        for wf_name in ccache_refresh_workflows:
+            with self.subTest(workflow=wf_name):
+                wf = loaded[wf_name]
+                check_steps = [
+                    step
+                    for job in (wf.get("jobs") or {}).values()
+                    if isinstance(job, dict)
+                    for step in (job.get("steps") or [])
+                    if isinstance(step, dict) and step.get("id") == "check-ccache"
+                ]
+                self.assertEqual(len(check_steps), 1)
+                self.assertTrue(
+                    _requires_main_ref_guard(str(check_steps[0].get("if") or "")),
+                    f"{wf_name} check-ccache step must require github.ref == 'refs/heads/main'",
+                )
 
 
 if __name__ == "__main__":

@@ -1398,6 +1398,8 @@
     <string name="inventory_multi_select_done">Ausstiegsauswahlmodus</string>
     <string name="inventory_multi_select_select_all">Alle auswählen</string>
     <string name="inventory_multi_select_toggle">Ausgewählte Positionen</string>
+    <string name="inventory_mutation_busy_notice">Eine andere Inventaraktion läuft bereits. Warte, bis sie abgeschlossen ist.</string>
+    <string name="inventory_mutation_offline_notice">Getrennt — verbinde dich erneut, um Änderungen anzuwenden.</string>
     <string name="inventory_nav_back_cd">Zurück</string>
     <string name="inventory_nav_forward_cd">Vorwärts</string>
     <string name="inventory_nav_target_missing">Der vorherige Ordner ist nicht mehr verfügbar.</string>
@@ -2019,6 +2021,14 @@
     <string name="outfits_diagnostics_section_title">Aussehensdiagnose</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <string name="outfits_favorites_action_add_cd">%1$s hinzufügen</string>
+    <string name="outfits_favorites_action_attach_cd">%1$s anhängen</string>
+    <string name="outfits_favorites_action_detach_cd">%1$s abnehmen</string>
+    <string name="outfits_favorites_action_remove_cd">%1$s aus Favoriten entfernen</string>
+    <string name="outfits_favorites_action_take_off_cd">%1$s ausziehen</string>
+    <string name="outfits_favorites_action_wear_cd">%1$s tragen</string>
+    <string name="outfits_favorites_filter_label">Lieblingskleidung filtern</string>
+    <string name="outfits_favorites_status_dismiss_cd">Statusmeldung schließen</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="one">%1$d Kleidungsset</item>
         <item quantity="other">%1$d Kleidungssets</item>
@@ -2187,6 +2197,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">Farbgrading und Bokeh werden angehalten, während Battery Saver aktiviert ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_es2">Farbgrading und Bokeh erfordern OpenGL ES 3.0+. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_thermal">Farbgrading und Bokeh sind pausiert, solange der Überhitzungsschutz aktiv ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
+    <string name="phototools_show_hud_label">HUDs anzeigen</string>
+    <string name="phototools_show_hud_summary">Getragene 3D-HUD-Anhänge in Schnappschüssen einschließen</string>
+    <string name="phototools_show_ui_label">Benutzeroberfläche anzeigen</string>
+    <string name="phototools_show_ui_summary">Viewer-Overlays und L$-Guthaben in 2D-Schnappschüssen einschließen</string>
     <string name="phototools_status_capturing_2d">2D-Snapshot aufnehmen…</string>
     <string name="phototools_status_saved_2d">Speicherte %1$s in Bilder / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot fehlgeschlagen</string>
@@ -2419,6 +2433,7 @@
     <string name="script_dialog_tab_history">Verlauf (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">%1$s lösen</string>
     <string name="service_action_disconnect">Trennen</string>
+    <string name="service_action_disconnect_all">Alle trennen</string>
     <string name="service_action_mute_readout">Vorlesen stummschalten</string>
     <string name="service_action_return">Zurück</string>
     <string name="service_action_skip_readout">Vorlesen überspringen</string>
@@ -2512,6 +2527,7 @@
     <string name="snapshot_preview_animated_webp_failed">Animierte WebP-Schleife konnte nicht exportiert werden</string>
     <string name="snapshot_preview_animated_webp_label">Animierte WebP-Schleife</string>
     <string name="snapshot_preview_animated_webp_summary">Endlos-WebP mit 15 fps (max. 3 s, 5 MB) für Discord und Messenger exportieren</string>
+    <string name="snapshot_preview_capture_layers_title">Aufnahmeebenen</string>
     <string name="snapshot_preview_capturing">Sichtport einfangen…</string>
     <string name="snapshot_preview_close_cd">Snapshot Preview schließen</string>
     <string name="snapshot_preview_confirm_upload_fee">Bestätigen Sie den Upload (L$%1$d)</string>
@@ -2576,8 +2592,6 @@
     <string name="snapshot_preview_flickr_verify_action">Anmeldung abschließen</string>
     <string name="snapshot_preview_freeze_frame_label">Standbild</string>
     <string name="snapshot_preview_freeze_frame_summary">Lokale Avatare, Partikel, Wasser und Wetter beim Einrichten des Bildausschnitts pausieren</string>
-    <string name="snapshot_preview_hide_hud_label">HUD vor dem Einfangen ausblenden</string>
-    <string name="snapshot_preview_hide_hud_summary">Versteckt vorübergehend Overlays beim Wiederholen eines Schusses</string>
     <string name="snapshot_preview_image_cd">Gefrorene 3D Viewport Snapshot Vorschau</string>
     <string name="snapshot_preview_include_location_label">Ort &amp; SLURL einschließen</string>
     <string name="snapshot_preview_include_location_summary">Region, Parzelle und SLURL in Fotometadaten und Text einbetten</string>
@@ -2620,6 +2634,11 @@
     <string name="snapshot_preview_share_chooser_title">Schnappschuss teilen</string>
     <string name="snapshot_preview_share_failed">Schnappschuss konnte nicht zum Teilen vorbereitet werden.</string>
     <string name="snapshot_preview_sharing">Wird geteilt…</string>
+    <string name="snapshot_preview_show_hud_label">Getragene HUDs anzeigen</string>
+    <string name="snapshot_preview_show_hud_summary">Getragene 3D-HUD-Anhänge in Schnappschüssen einschließen</string>
+    <string name="snapshot_preview_show_ui_360_summary">Für 360°-Panoramen deaktiviert</string>
+    <string name="snapshot_preview_show_ui_label">Viewer-Oberfläche anzeigen</string>
+    <string name="snapshot_preview_show_ui_summary">Viewer-Overlays und L$-Guthaben einschließen</string>
     <string name="snapshot_preview_sticker_webp_failed">Transparenter WebP-Sticker konnte nicht exportiert werden</string>
     <string name="snapshot_preview_sticker_webp_format">WebP-Sticker</string>
     <string name="snapshot_preview_sticker_webp_label">WebP-Sticker (512×512)</string>

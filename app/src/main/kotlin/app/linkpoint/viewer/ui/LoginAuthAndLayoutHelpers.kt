@@ -300,6 +300,20 @@ internal fun resolveStartupOverlayBackTransition(
     StartupOverlay.NONE -> StartupOverlayBackTransition(StartupOverlay.NONE)
 }
 
+/**
+ * Returns `true` when the book-posture login top bar should wrap onto multiple rows,
+ * delegating to [shouldWrapLoginTopBar] with the leading pane width (or fallback width
+ * when the hinge span is unavailable) and effective font scale.
+ */
+internal fun shouldWrapBookLoginTopBar(
+    leadingPaneWidthDp: Dp?,
+    fallbackLeadingPaneWidthDp: Dp,
+    effectiveFontScale: Float,
+): Boolean = shouldWrapLoginTopBar(
+    containerWidth = leadingPaneWidthDp ?: fallbackLeadingPaneWidthDp,
+    effectiveFontScale = effectiveFontScale,
+)
+
 @Composable
 internal fun LoginResponsiveLayout(
     host: ViewerHost,
@@ -532,6 +546,7 @@ internal fun LoginResponsiveLayout(
                                     )
                                     ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        labelMaxLines = 2,
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,
                                         role = Role.Tab,
@@ -555,6 +570,7 @@ internal fun LoginResponsiveLayout(
                                     )
                                     ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        labelMaxLines = 2,
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,
                                         role = Role.Tab,
@@ -606,9 +622,11 @@ internal fun LoginResponsiveLayout(
                         Box(modifier = paneModifier.testTag("login_split_primary_pane")) {
                             when {
                                 isBookTwoPane || isBookFormOnly -> {
-                                    val leadingPaneWidthDp =
-                                        LocalFoldableLeadingPaneSpanDp.current ?: fallbackBookLeadingPaneWidthDp
-                                    val bookWrapTopBar = effectiveScale >= 1.3f || leadingPaneWidthDp < 480.dp
+                                    val bookWrapTopBar = shouldWrapBookLoginTopBar(
+                                        leadingPaneWidthDp = LocalFoldableLeadingPaneSpanDp.current,
+                                        fallbackLeadingPaneWidthDp = fallbackBookLeadingPaneWidthDp,
+                                        effectiveFontScale = effectiveScale,
+                                    )
                                     Column(
                                         modifier = Modifier
                                             .fillMaxSize()

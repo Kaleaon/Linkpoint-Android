@@ -214,6 +214,8 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
     (":viewer-ui-state", VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH),
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
+VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
+UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
@@ -1978,17 +1980,28 @@ def check_repo(
         else:
             effective_registry_material_names = {}
 
-    ui_files = sorted(
-        (p for p in ui_dir.rglob("*.kt") if p.is_file()),
-        key=lambda p: p.relative_to(ui_dir).as_posix(),
-    )
+    ui_dirs = [
+        (rel_path, repo_root / rel_path)
+        for rel_path in UI_KOTLIN_REL_PATHS
+        if (repo_root / rel_path).is_dir()
+    ]
+    ui_files = [
+        (ui_rel_path, ui_root, kt_file)
+        for ui_rel_path, ui_root in ui_dirs
+        for kt_file in sorted(
+            (p for p in ui_root.rglob("*.kt") if p.is_file()),
+            key=lambda p: p.relative_to(ui_root).as_posix(),
+        )
+    ]
     observed_raw_icon_counts: dict[str, int] = {}
     ui_sources: dict[str, str] = {}
-    for kt_file in ui_files:
-        rel_ui = kt_file.relative_to(ui_dir).as_posix()
+    ui_display_paths: dict[str, str] = {}
+    for ui_rel_path, ui_root, kt_file in ui_files:
+        rel_ui = kt_file.relative_to(ui_root).as_posix()
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
         ui_sources[rel_ui] = source
+        ui_display_paths[rel_ui] = rel_repo
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
@@ -2007,7 +2020,7 @@ def check_repo(
             observed_raw_icon_counts[rel_repo] = raw_icon_count
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
-                f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui}:{line}: "
+                f"{rel_repo}:{line}: "
                 f"inverted fillMaxSize()/fillMaxWidth() before widthIn(max = ...) "
                 f"(place widthIn(max = ...) first or use ResponsiveScreenContainer): {snippet}"
             )
@@ -2039,6 +2052,7 @@ def check_repo(
             ui_sources,
             effective_ui_token_manifest,
             strict_manifest_checks=strict_manifest_checks,
+            ui_display_paths=ui_display_paths,
         )
     )
 
