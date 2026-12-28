@@ -385,7 +385,8 @@ object PrimforgeProjectCodec {
             }
         }
 
-        // Also ingest any unindexed assets/<uuid>.<ext> entries gracefully.
+        // Also ingest any unindexed assets/<uuid>.<ext> entries gracefully without overwriting
+        // verified indexed assets or previously ingested entries with the same UUID.
         for ((entryPath, bytes) in rawEntries) {
             if (!entryPath.startsWith(ASSETS_PREFIX) || entryPath in indexedPaths) continue
             val fileName = entryPath.removePrefix(ASSETS_PREFIX)
@@ -393,6 +394,7 @@ object PrimforgeProjectCodec {
             val uuidPart = if (dotIdx > 0) fileName.substring(0, dotIdx) else fileName
             val ext = if (dotIdx > 0) fileName.substring(dotIdx + 1) else PfsAssetKind.BINARY.defaultExtension
             val assetId = runCatching { UUID.fromString(uuidPart) }.getOrNull() ?: continue
+            if (assetId in bundledAssets) continue
             val kind = kindFromExtension(ext)
             bundledAssets[assetId] = PfsBundledAsset(
                 id = assetId,
@@ -400,7 +402,7 @@ object PrimforgeProjectCodec {
                 bytes = bytes,
                 kind = kind,
             )
-            if (kind == PfsAssetKind.GLTF_MATERIAL) {
+            if (kind == PfsAssetKind.GLTF_MATERIAL && assetId !in pbrMaterials) {
                 pbrMaterials[assetId] = GltfMaterial.parseGltf(String(bytes, Charsets.UTF_8))
             }
         }
@@ -531,11 +533,24 @@ object PrimforgeProjectCodec {
         else -> PfsAssetKind.BINARY
     }
 
-    private fun collectMissingAssetIds(
+    data class LiveAssetReferences(
+        val pbrMaterials: Map<UUID, GltfMaterial>,
+        val referencedAssetIds: Set<UUID>,
+    )
+
+    /**
+     * Performs a two-pass reference traversal over [prims] and [pbrMaterials]:
+     * 1. Collects all external asset UUIDs referenced directly by [prims] (faces, `materialIds`,
+     *    overrides, legacy materials, sculpt/mesh, light image, particles, and optionally
+     *    `taskInventory`) and filters [pbrMaterials] to those live IDs.
+     * 2. Adds texture UUIDs referenced by the surviving live [pbrMaterials] so orphaned materials
+     *    cannot keep their textures alive.
+     */
+    fun collectLiveAssetReferences(
         prims: List<LocalScenePrim>,
         pbrMaterials: Map<UUID, GltfMaterial>,
-        bundledIds: Set<UUID>,
-    ): Set<UUID> {
+        includeTaskInventory: Boolean = true,
+    ): LiveAssetReferences {
         val referenced = LinkedHashSet<UUID>()
         fun addIfExternal(id: UUID?) {
             if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) return
@@ -566,13 +581,40 @@ object PrimforgeProjectCodec {
             addIfExternal(prim.sculpt?.assetId)
             addIfExternal(prim.lightImage?.texture)
             addIfExternal(prim.particles?.textureId)
+            if (includeTaskInventory) {
+                for (item in prim.taskInventory) {
+                    addIfExternal(item.assetId)
+                }
+            }
         }
-        for (material in pbrMaterials.values) {
+        val livePbrMaterials = LinkedHashMap<UUID, GltfMaterial>()
+        for ((matId, material) in pbrMaterials) {
+            if (matId in referenced) {
+                livePbrMaterials[matId] = material
+            }
+        }
+        for (material in livePbrMaterials.values) {
             for (texId in material.textures.values) {
                 addIfExternal(texId)
             }
         }
-        return referenced.filterTo(LinkedHashSet()) { it !in bundledIds }
+        return LiveAssetReferences(
+            pbrMaterials = livePbrMaterials,
+            referencedAssetIds = referenced,
+        )
+    }
+
+    private fun collectMissingAssetIds(
+        prims: List<LocalScenePrim>,
+        pbrMaterials: Map<UUID, GltfMaterial>,
+        bundledIds: Set<UUID>,
+    ): Set<UUID> {
+        val live = collectLiveAssetReferences(
+            prims = prims,
+            pbrMaterials = pbrMaterials,
+            includeTaskInventory = false,
+        )
+        return live.referencedAssetIds.filterTo(LinkedHashSet()) { it !in bundledIds }
     }
 
     private fun parseUuidOrThrow(raw: String, field: String): UUID = try {

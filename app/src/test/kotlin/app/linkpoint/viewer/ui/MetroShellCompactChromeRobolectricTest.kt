@@ -497,10 +497,9 @@ class MetroShellCompactChromeRobolectricTest {
             NavDestination.MORE,
         )
         val headerActionTags = listOf(
-            "topbar_master_mute_button",
+            "topbar_sound_button",
             "topbar_more_actions_button",
             "topbar_account_hub_button",
-            "topbar_voice_status_button",
         )
 
         for (destination in destinations) {

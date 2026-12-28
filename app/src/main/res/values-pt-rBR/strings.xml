@@ -433,6 +433,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">Restrição RLVa ativa: não é possível teleportar sentado</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrição RLVa ativa: o objeto está além do alcance de toque de %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Tocar neste objeto está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_viewnote_restricted">Ver ou editar notas está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_viewscript_restricted">Ver ou editar scripts está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Não foi possível salvar a nova forma.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Não foi possível salvar o traje %1$s: todo o %2$d link falhou.</item>
@@ -2822,6 +2824,7 @@
     <string name="spatial_pin_delete_cd">Excluir pin</string>
     <string name="spatial_pin_delete_confirm_body">Remover \"%1$s\" das suas notas de campo locais?</string>
     <string name="spatial_pin_delete_confirm_title">Excluir pin espacial?</string>
+    <string name="spatial_pin_drop_cd">Colocar marcador espacial aqui</string>
     <string name="spatial_pin_drop_chip">Pin</string>
     <string name="spatial_pin_edit_cd">Editar pin</string>
     <string name="spatial_pin_edit_title">Editar pin espacial</string>

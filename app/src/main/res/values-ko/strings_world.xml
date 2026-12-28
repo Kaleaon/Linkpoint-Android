@@ -1043,6 +1043,10 @@
     <plurals name="unpack_item_count">
         <item quantity="other">항목 %1$d개</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">복사 불가 항목: %1$d. 객체에서 제거되어 인벤토리로 이동됩니다.</string>
+    <string name="unpack_move_confirm_cancelled">항목이 전송되기 전에 개봉이 중단되었습니다.</string>
+    <string name="unpack_move_confirm_cta">항목 이동</string>
+    <string name="unpack_move_confirm_title">복사 불가 항목을 이동할까요?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="other">\"%2$s\"에 항목 %1$d개를 이동하고 상자를 인벤토리로 반환했습니다.</item>
     </plurals>
@@ -2341,10 +2345,10 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">수정 가능한 항목 권한을 업데이트할까요?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="other">%2$s의 항목 %1$d개에 대한 다음 소유자 권한을 업데이트했습니다</item>
+        <item quantity="other">%2$s의 항목 %1$d개에 대한 다음 소유자 권한 변경을 요청했습니다. 콘텐츠를 새로 고친 후 확인하세요.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">수정</string>
-    <string name="world_build_studio_preflight_fix_item_status">%1$s의 다음 소유자 권한을 업데이트했습니다</string>
+    <string name="world_build_studio_preflight_fix_item_status">%1$s의 다음 소유자 권한 변경을 요청했습니다. 콘텐츠를 새로 고친 후 확인하세요.</string>
     <string name="world_build_studio_preflight_item_leak_tag">복사+양도 누출</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">프리셋 불일치</string>
     <string name="world_build_studio_preflight_item_read_only_tag">읽기 전용</string>

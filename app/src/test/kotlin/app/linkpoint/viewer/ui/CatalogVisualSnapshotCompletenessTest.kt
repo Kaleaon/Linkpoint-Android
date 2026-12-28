@@ -213,6 +213,7 @@ class CatalogVisualSnapshotCompletenessTest {
     fun all23CanonicalScreensHaveCommittedGoldenPngsAcrossAllFormFactors() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         assertEquals(
             "Expected 48 registered screens (23 canonical + 23 extended + 2 supplemental) in CatalogScreenRegistry.ALL_ENTRIES",
             48,
@@ -242,6 +243,7 @@ class CatalogVisualSnapshotCompletenessTest {
     fun all23CanonicalScreensHaveCommittedLightThemeGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         assertEquals(
             "Expected 48 registered screens (23 canonical + 23 extended + 2 supplemental) in CatalogScreenRegistry.ALL_ENTRIES",
             48,
@@ -505,6 +507,7 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all23CanonicalScreensHaveCommittedPhoneCatalogGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         val registeredIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         assertEquals(
             "Expected 46 catalog screens (23 canonical + 23 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",

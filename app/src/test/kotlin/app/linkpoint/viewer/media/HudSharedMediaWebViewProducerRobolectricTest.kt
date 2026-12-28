@@ -508,7 +508,6 @@ class HudSharedMediaWebViewProducerRobolectricTest {
 
             val createdSurfaces = mutableListOf<AndroidOffscreenWebViewSurface>()
             var mediaEnabled = true
-            var globalMuted = false
             var nowMs = 1_000L
             val producer = HudSharedMediaWebViewProducer(
                 session = session,
@@ -527,7 +526,6 @@ class HudSharedMediaWebViewProducerRobolectricTest {
                 maxWorldMediaDistanceMeters = 20f,
                 distanceHysteresisMeters = 2f,
                 mediaEnabledProvider = { mediaEnabled },
-                isMutedProvider = { globalMuted },
             )
 
             // Both in-world prim and body attachment render; unfocused 512x256 prim is capped to 256x128.
@@ -545,7 +543,7 @@ class HudSharedMediaWebViewProducerRobolectricTest {
             assertTrue(worldSurface.isMuted)
             assertTrue(bodySurface.isMuted)
 
-            // Focusing the in-world prim scales it up to 512x256 and unmutes while globalMuted == false.
+            // Focusing scales the in-world prim up to 512x256 without granting it audio focus.
             session.focusObjectMedia(worldPrimId, 0)
             nowMs += 200L
             assertEquals(1, producer.pollAndProduce())
@@ -554,7 +552,7 @@ class HudSharedMediaWebViewProducerRobolectricTest {
             assertEquals(512, focusedFrame.frame.textureWidth)
             assertEquals(256, focusedFrame.frame.textureHeight)
             assertTrue(lowResBitmap!!.isRecycled)
-            assertFalse(worldSurface.isMuted)
+            assertTrue(worldSurface.isMuted)
 
             // Unfocusing and moving camera out of range evicts the prim and recycles its Bitmap.
             session.clearObjectMediaFocus()

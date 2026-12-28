@@ -22,7 +22,7 @@ import java.util.UUID
  */
 class RoleplaySessionController(
     scope: CoroutineScope,
-    isConnected: () -> Boolean,
+    private val isConnected: () -> Boolean,
     wearOutfitFolder: suspend (folderId: UUID, replace: Boolean) -> OutfitActionResult,
     selectAoSet: (setId: String) -> Boolean,
     sendTitlerCommand: (channel: Int, command: String) -> Unit,
@@ -35,6 +35,14 @@ class RoleplaySessionController(
     private val resolveGridScope: () -> String,
     private val syncChatOutboundOptions: () -> Unit,
 ) {
+    private var scopeRevision = 0L
+    private val _accountScope = MutableStateFlow<RoleplayPersonaSessionScope?>(null)
+    val accountScope: StateFlow<RoleplayPersonaSessionScope?> = _accountScope.asStateFlow()
+
+    fun isCurrentScope(expected: RoleplayPersonaSessionScope?): Boolean =
+        expected != null && expected == _accountScope.value && isConnected() &&
+            resolveAvatarId() == expected.avatarId && resolveGridScope() == expected.gridScope
+
     private val _roleplayPersonas = MutableStateFlow<List<RoleplayPersona>>(emptyList())
     val roleplayPersonas: StateFlow<List<RoleplayPersona>> = _roleplayPersonas.asStateFlow()
 
@@ -56,7 +64,10 @@ class RoleplaySessionController(
     val switchCoordinator: RoleplayPersonaSwitchCoordinator = RoleplayPersonaSwitchCoordinator(
         scope = scope,
         isConnected = isConnected,
-        wearOutfitFolder = wearOutfitFolder,
+        wearOutfitFolder = { folderId, replace ->
+            val owner = _accountScope.value
+            if (!isCurrentScope(owner)) OutfitActionResult.NotConnected else wearOutfitFolder(folderId, replace)
+        },
         selectAoSet = selectAoSet,
         sendTitlerCommand = sendTitlerCommand,
         applyChatDefaults = { range, oocStyle ->
@@ -88,8 +99,11 @@ class RoleplaySessionController(
     }
 
     fun loadPersonasForAvatar(avatarId: UUID) {
-        switchCoordinator.cancelPending()
-        val loaded = loadPersonas(avatarId, resolveGridScope())
+        if (!isConnected() || resolveAvatarId() != avatarId) return
+        resetSessionState()
+        val owner = RoleplayPersonaSessionScope(avatarId, resolveGridScope(), ++scopeRevision)
+        val loaded = loadPersonas(owner.avatarId, owner.gridScope)
+        if (!isConnected() || resolveAvatarId() != owner.avatarId || resolveGridScope() != owner.gridScope) return
         _roleplayPersonas.value = loaded.personas
         _activeRoleplayPersonaId.value = loaded.activePersonaId
         _roleplayOocMode.value = false
@@ -102,45 +116,52 @@ class RoleplaySessionController(
             _localChatRange.value = LocalChatRange.SAY
             _roleplayOocStyle.value = OocBracketStyle.DOUBLE_PAREN
         }
+        _accountScope.value = owner
         syncChatOutboundOptions()
     }
 
     private fun persistPersonas(
         personas: List<RoleplayPersona>,
         activeId: String?,
-    ) {
-        _roleplayPersonas.value = personas
-        _activeRoleplayPersonaId.value = activeId
-        val avatarId = resolveAvatarId() ?: return
+        expected: RoleplayPersonaSessionScope?,
+    ): Boolean {
+        if (!isCurrentScope(expected)) return false
         savePersonas(
-            avatarId,
+            expected!!.avatarId,
             RoleplayPersonaStoreState(
                 activePersonaId = activeId,
                 personas = personas,
             ),
-            resolveGridScope(),
+            expected.gridScope,
         )
+        if (!isCurrentScope(expected)) return false
+        _roleplayPersonas.value = personas
+        _activeRoleplayPersonaId.value = activeId
+        return true
     }
 
-    fun savePersona(persona: RoleplayPersona) {
+    fun savePersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope? = _accountScope.value) {
+        if (!isCurrentScope(expected)) return
         val existing = _roleplayPersonas.value
         val updated = if (existing.any { it.id == persona.id }) {
             existing.map { if (it.id == persona.id) persona else it }
         } else {
             existing + persona
         }
-        persistPersonas(updated, _activeRoleplayPersonaId.value)
+        val _ = persistPersonas(updated, _activeRoleplayPersonaId.value, expected)
     }
 
-    fun deletePersona(personaId: String) {
+    fun deletePersona(personaId: String, expected: RoleplayPersonaSessionScope? = _accountScope.value) {
+        if (!isCurrentScope(expected)) return
         val remaining = _roleplayPersonas.value.filterNot { it.id == personaId }
         val nextActive = if (_activeRoleplayPersonaId.value == personaId) null else _activeRoleplayPersonaId.value
-        persistPersonas(remaining, nextActive)
+        val _ = persistPersonas(remaining, nextActive, expected)
     }
 
-    fun activatePersona(persona: RoleplayPersona): Job {
-        persistPersonas(_roleplayPersonas.value, persona.id)
-        return switchCoordinator.launchSwitch(persona)
+    fun activatePersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope? = _accountScope.value): Job? {
+        if (!isCurrentScope(expected) || persona !in _roleplayPersonas.value) return null
+        if (!persistPersonas(_roleplayPersonas.value, persona.id, expected)) return null
+        return switchCoordinator.launchSwitch(persona) { isCurrentScope(expected) }
     }
 
     /**
@@ -148,6 +169,7 @@ class RoleplaySessionController(
      * and synchronizes outgoing chat options with the session.
      */
     fun resetSessionState() {
+        _accountScope.value = null
         switchCoordinator.cancelPending()
         _activeRoleplayPersonaId.value = null
         _roleplayOocMode.value = false

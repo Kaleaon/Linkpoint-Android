@@ -202,6 +202,7 @@ internal class ViewerSessionSocialState(
     val _waterPrims = MutableStateFlow<Map<UUID, WaterPrimSettings>>(emptyMap())
     val startedGroupSessions = java.util.concurrent.ConcurrentHashMap<UUID, GroupSessionTransport>()
     val groupSessionEpoch = AtomicLong(0L)
+    val groupNoticeDigestConnectionGeneration = AtomicLong(0L)
     val groupSessionOrder = LinkedHashSet<UUID>()
 
     @Volatile var pendingGroupRejoinIds: List<UUID> = emptyList()
@@ -433,6 +434,7 @@ internal val ViewerSession._groupSessionStartSettledCount get() = socialState._g
 internal val ViewerSession.waterPrimTracker get() = socialState.waterPrimTracker
 internal val ViewerSession.startedGroupSessions get() = socialState.startedGroupSessions
 internal val ViewerSession.groupSessionEpoch get() = socialState.groupSessionEpoch
+internal val ViewerSession.groupNoticeDigestConnectionGeneration get() = socialState.groupNoticeDigestConnectionGeneration
 internal val ViewerSession.groupSessionOrder get() = socialState.groupSessionOrder
 internal var ViewerSession.pendingGroupRejoinIds: List<UUID>
     get() = socialState.pendingGroupRejoinIds

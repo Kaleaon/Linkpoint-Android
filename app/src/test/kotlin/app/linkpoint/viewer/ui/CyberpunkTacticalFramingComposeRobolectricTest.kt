@@ -347,6 +347,13 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
+        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_item_my_profile"))
+
         for (targetPalette in cyberpunkTestPalettes) {
             val cs = buildLinkpointColorScheme(targetPalette, cyberpunkPack)
             val lp = buildLinkpointExtraColors(targetPalette, cyberpunkPack)
