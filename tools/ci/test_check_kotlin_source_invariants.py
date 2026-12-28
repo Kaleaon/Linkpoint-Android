@@ -27,6 +27,7 @@ from check_kotlin_source_invariants import (
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
+    VIEWER_THEME_MAIN_KOTLIN_REL_PATH,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
@@ -35,6 +36,7 @@ from check_kotlin_source_invariants import (
     find_compose_stability_config_violations,
     find_creative_studio_sheet_spec_usage_violations,
     find_dialog_properties_insets_violations,
+    find_duplicate_app_and_library_kotlin_path_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
     find_local_config_screen_dimension_violations,
@@ -3827,6 +3829,57 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    # --- Invariant 22: Duplicate Kotlin paths across :app and library modules ---
+
+    def test_duplicate_app_and_library_kotlin_path_is_rejected_and_passes_when_removed(self) -> None:
+        rel_kt = Path("app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_file = root / MAIN_KOTLIN_REL_PATH / rel_kt
+            theme_file = root / VIEWER_THEME_MAIN_KOTLIN_REL_PATH / rel_kt
+            app_file.parent.mkdir(parents=True, exist_ok=True)
+            theme_file.parent.mkdir(parents=True, exist_ok=True)
+            app_file.write_text(
+                "package app.linkpoint.viewer.ui.components\n"
+                "internal object XmbSilkWaveMath\n",
+                encoding="utf-8",
+            )
+            theme_file.write_text(
+                "package app.linkpoint.viewer.ui.components\n"
+                "object XmbSilkWaveMath\n",
+                encoding="utf-8",
+            )
+
+            direct_violations = find_duplicate_app_and_library_kotlin_path_violations(root)
+            self.assertEqual(len(direct_violations), 1)
+            self.assertIn(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt",
+                direct_violations[0],
+            )
+            self.assertIn(
+                "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt",
+                direct_violations[0],
+            )
+
+            repo_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any(
+                    "duplicate Kotlin source path" in v
+                    and "app/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt" in v
+                    and "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt" in v
+                    for v in repo_violations
+                ),
+                msg=f"Expected duplicate Kotlin path violation from check_repo, got: {repo_violations}",
+            )
+
+            app_file.unlink()
+            self.assertEqual(find_duplicate_app_and_library_kotlin_path_violations(root), [])
+            repo_violations_after, _, _ = check_repo(root)
+            self.assertFalse(
+                any("duplicate Kotlin source path" in v for v in repo_violations_after),
+                msg=f"Expected no duplicate Kotlin path violation after removing :app copy, got: {repo_violations_after}",
+            )
 
 
 if __name__ == "__main__":

@@ -27,9 +27,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SoundRadarOverlay.kt 2140
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 2702
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 2228
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2079
-core/src/main/kotlin/app/linkpoint/core/cache/DiskByteCache.kt 2486
-core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt 2459
-core/src/main/kotlin/app/linkpoint/core/image/TextureData.kt 2492
 core/src/main/kotlin/app/linkpoint/core/scene/CameraRig.kt 2100
 core/src/main/kotlin/app/linkpoint/core/scene/PrimToColladaExporter.kt 2341
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt 2557
