@@ -2128,8 +2128,6 @@ step_output_encodes_run_attempt = lambda do |preceding_steps, step_id, output_ke
 end
 
 workflow_dispatch_write_guard_exceptions = [
-  "sync-branches.yml",
-  "dependency-submission.yml",
   "codeql.yml"
 ]
 privileged_write_scopes = %w[contents pull-requests actions]
