@@ -167,6 +167,26 @@ internal fun resolveFloaterSharpBevelFrameInset(
 }
 
 /**
+ * Resolves the full rendered outer height of a shaded floating window, combining the titlebar
+ * height floor (`maxOf(chrome.titleBarHeight, look.densityTokens.minTouchTarget)`) with the top
+ * and bottom sharp-bevel frame insets (`sharpBevelFrameInset * 2`).
+ */
+internal fun resolveShadedFloaterOuterHeightDp(
+    look: ResolvedLook,
+    layout: LayoutPack,
+): Dp {
+    val chrome = look.resolveFloaterChrome(isActive = true, isShaded = true)
+    val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+    val sharpBevelFrameInset = resolveFloaterSharpBevelFrameInset(
+        look = look,
+        layout = layout,
+        isSharpBevel = isSharpBevel,
+    )
+    val headerHeightDp = maxOf(chrome.titleBarHeight, look.densityTokens.minTouchTarget)
+    return headerHeightDp + (sharpBevelFrameInset * 2)
+}
+
+/**
  * Computes whether a floating window's titlebar is too narrow to fit its elbow badge, all visible
  * inline caption buttons at [minTouchTarget], any [extraActionWidth], titlebar gaps/padding, and a
  * minimum [minTitleWidth] reservation for the title text.
@@ -457,7 +477,7 @@ internal fun FloaterWindowFrame(
     val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = maxOf(chrome.titleBarHeight, minTouchTarget)
-    val shadedOuterHeightDp = headerHeightDp + (sharpBevelFrameInset * 2)
+    val shadedOuterHeightDp = resolveShadedFloaterOuterHeightDp(look = look, layout = layout)
     val shadedHeaderHeightDp = shadedOuterHeightDp.value.roundToInt().coerceAtLeast(1)
     val currentShadedHeaderHeightDp by rememberUpdatedState(shadedHeaderHeightDp)
     val clampedRect = LayoutPackStateController.enforceFloaterRect(
