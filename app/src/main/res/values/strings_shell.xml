@@ -2236,11 +2236,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Friends</string>
     <string name="tab_groups">Groups</string>
     <string name="tab_inventory">Inventory</string>
-    <string name="tab_inventory_rail">Inv</string>
     <string name="tab_map">Map</string>
     <string name="tab_more">More</string>
     <string name="tab_mute_list">Mute List</string>
-    <string name="tab_mute_list_rail">Muted</string>
     <string name="tab_objects">Objects</string>
     <string name="tab_outfits">Outfits</string>
     <string name="tab_parcel">Parcel</string>
@@ -2248,7 +2246,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_people_compact">People</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transactions</string>
-    <string name="tab_transactions_rail" translatable="false">L$</string>
     <string name="tab_world">World</string>
     <string name="tab_world_rail">3D World</string>
 </resources>

@@ -2149,11 +2149,9 @@
     <string name="tab_friends">친구</string>
     <string name="tab_groups">그룹</string>
     <string name="tab_inventory">인벤토리</string>
-    <string name="tab_inventory_rail">보관함</string>
     <string name="tab_map">지도</string>
     <string name="tab_more">더보기</string>
     <string name="tab_mute_list">차단 목록</string>
-    <string name="tab_mute_list_rail">음소거됨</string>
     <string name="tab_objects">오브젝트</string>
     <string name="tab_outfits">의상</string>
     <string name="tab_parcel">구획</string>

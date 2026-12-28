@@ -4748,7 +4748,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_inventory_rail).uppercase()),
+                listOf(app.getString(R.string.tab_inventory).uppercase()),
                 inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4758,7 +4758,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val muteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_mute_list_rail).uppercase()),
+                listOf(app.getString(R.string.tab_mute_list).uppercase()),
                 muteNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4768,7 +4768,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val transactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_transactions_rail).uppercase()),
+                listOf(app.getString(R.string.tab_transactions).uppercase()),
                 transactionsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(

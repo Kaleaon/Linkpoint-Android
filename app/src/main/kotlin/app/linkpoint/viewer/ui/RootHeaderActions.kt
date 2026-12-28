@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,7 +83,6 @@ import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -93,7 +93,6 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HeaderSoundState
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
-import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -103,11 +102,9 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -179,7 +176,6 @@ internal fun HeaderActionIcons(
     reservedLeadingWidthDp: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val coroutineScope = rememberCoroutineScope()
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val windowClass = currentLinkpointWindowClass()
@@ -193,15 +189,14 @@ internal fun HeaderActionIcons(
     } else {
         windowClass
     }
-    val foldBalanceIntoOverflow =
-        isUltraCompactWidth || shouldFoldBalanceIntoOverflow(
-            windowClass = effectiveWindowClass,
-            reservedLeadingWidthDp = reservedLeadingWidthDp.value,
-        )
-    val collapseSecondary =
-        forceCollapseSecondary ||
+    val compactStatusPills =
+        isUltraCompactWidth ||
+            forceCollapseSecondary ||
             shouldCollapseHeaderActions(effectiveWindowClass) ||
-            foldBalanceIntoOverflow
+            shouldFoldBalanceIntoOverflow(
+                windowClass = effectiveWindowClass,
+                reservedLeadingWidthDp = reservedLeadingWidthDp.value,
+            )
     val actionMinSize = if (compactDesktop) 32.dp else 48.dp
     val presenceStatus =
         if (host != null) {
@@ -243,7 +238,6 @@ internal fun HeaderActionIcons(
         } else {
             emptyList()
         }
-    val companionUnreadCount = companionAlts.sumOf { it.unreadCount }
     val showAltMonitor =
         if (host != null) {
             host.altMonitorSheetOpen.collectAsStateWithLifecycle().value
@@ -254,7 +248,47 @@ internal fun HeaderActionIcons(
     val effectiveOnOpenSettings = onOpenSettings ?: host?.let { activeHost -> { activeHost.openSettingsRequested.value = true } }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
-        // Anchor 0: Unified Sound header button across all viewport widths and NavChrome shells
+        // Active safety status pills (only rendered while explicitly enabled)
+        if (host != null) {
+            val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+            if (pocketModeEnabled) {
+                PocketModeHeaderPill(
+                    compact = compactStatusPills,
+                    onClick = {
+                        host.setPocketModeEnabled(false)
+                    },
+                    modifier = Modifier.padding(end = 2.dp),
+                )
+            }
+            val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+            if (privacyShield.isActive) {
+                val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
+                PrivacyShieldHeaderPill(
+                    privacyShield = privacyShield,
+                    compact = compactStatusPills,
+                    onClick = {
+                        when (
+                            PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
+                                host.setPrivacyShieldManualEnabled(false)
+                            }
+                        ) {
+                            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
+                                val _ = coroutineScope.launch {
+                                    val _ = resolvedSnack?.showSnackbar(recordingLockedMessage)
+                                }
+                            }
+
+                            PrivacyShieldPolicy.HeaderTapOutcome.DISABLED_MANUAL,
+                            PrivacyShieldPolicy.HeaderTapOutcome.NO_OP,
+                            -> Unit
+                        }
+                    },
+                    modifier = Modifier.padding(end = 2.dp),
+                )
+            }
+        }
+
+        // Slot 1: Unified Sound header button across all viewport widths and NavChrome shells
         if (host != null) {
             val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
             val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
@@ -382,276 +416,45 @@ internal fun HeaderActionIcons(
                     )
                 }
             }
-            val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
-            if (pocketModeEnabled) {
-                PocketModeHeaderPill(
-                    compact = collapseSecondary,
-                    onClick = {
-                        host.setPocketModeEnabled(false)
-                    },
-                    modifier = Modifier.padding(end = 2.dp),
-                )
-            }
-            val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-            if (privacyShield.isActive) {
-                val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
-                PrivacyShieldHeaderPill(
-                    privacyShield = privacyShield,
-                    compact = collapseSecondary,
-                    onClick = {
-                        when (
-                            PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
-                                host.setPrivacyShieldManualEnabled(false)
-                            }
-                        ) {
-                            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
-                                val _ = coroutineScope.launch {
-                                    val _ = resolvedSnack?.showSnackbar(recordingLockedMessage)
-                                }
-                            }
-
-                            PrivacyShieldPolicy.HeaderTapOutcome.DISABLED_MANUAL,
-                            PrivacyShieldPolicy.HeaderTapOutcome.NO_OP,
-                            -> Unit
-                        }
-                    },
-                    modifier = Modifier.padding(end = 2.dp),
-                )
-            }
         }
 
-        // Anchor 1: Compact L$ Balance pill (folded into overflow below 360dp or on compact viewports at large font scales)
-        if (showBalance && !foldBalanceIntoOverflow) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = MaterialTheme.shapes.extraLarge,
-                containerColor = lp.hudScrim,
-                borderColor = cs.primary,
-                modifier = Modifier
-                    .padding(end = 2.dp)
-                    .minimumInteractiveComponentSize()
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .audioClickable(
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                        sound = null,
-                        onClick = onOpenBalance,
-                    ).testTag("topbar_balance_pill"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = balance,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-        // Anchor 1a: Active Companion Alts badge (visible when 1-2 headless alts are online)
-        if (host != null && companionAlts.isNotEmpty() && !collapseSecondary) {
-            CompanionAltMonitorBadge(
-                activeCount = companionAlts.size,
-                unreadCount = companionUnreadCount,
-                onOpen = { host.openAltMonitorSheet() },
-            )
-        }
-
-        if (collapseSecondary) {
-            val unreadCount =
-                if (host != null) {
-                    host.session.unreadNotificationCount
-                        .collectAsStateWithLifecycle()
-                        .value
-                } else {
-                    0
-                }
-            val teleportHistory =
-                host
-                    ?.session
-                    ?.teleportHistory
-                    ?.collectAsStateWithLifecycle()
-                    ?.value
-            val overflowActions =
-                buildList {
-                    if (showBalance && foldBalanceIntoOverflow) {
-                        add(
-                            OverflowMenuAction(
-                                label = balance,
-                                icon = LinkpointIcons.System.Wallet,
-                                onClick = onOpenBalance,
-                                testTag = "topbar_balance_menu_item",
-                                playInteractionSound = false,
-                            ),
-                        )
-                    }
-                    if (host != null && companionAlts.isNotEmpty()) {
-                        add(
-                            OverflowMenuAction(
-                                label = stringResource(R.string.alt_monitor_topbar_badge, companionAlts.size),
-                                icon = LinkpointIcons.Nav.FriendsGroups,
-                                onClick = { host.openAltMonitorSheet() },
-                                testTag = "topbar_alt_monitor_menu_item",
-                                playInteractionSound = false,
-                            ),
-                        )
-                    }
-                    if (host != null) {
-                        val pocketModeActive by host.pocketModeEnabled.collectAsStateWithLifecycle()
-                        add(
-                            OverflowMenuAction(
-                                label = stringResource(
-                                    if (pocketModeActive) {
-                                        R.string.pocket_mode_menu_disable
-                                    } else {
-                                        R.string.pocket_mode_menu_enable
-                                    },
-                                ),
-                                icon = LinkpointIcons.Inventory.Object,
-                                onClick = {
-                                    val _ = host.togglePocketMode()
-                                },
-                                testTag = "topbar_pocket_mode_menu_item",
-                            ),
-                        )
-                    }
-                    if (host != null) {
-                        add(
-                            OverflowMenuAction(
-                                label = topBarNotificationsLabel(unreadCount),
-                                icon = LinkpointIcons.Comms.Notifications,
-                                onClick = host::openNotificationDrawer,
-                                testTag = "topbar_notifications_menu_item",
-                                playInteractionSound = false,
-                            ),
-                        )
-                    }
-                    if (showAppearance) {
-                        add(
-                            OverflowMenuAction(
-                                label = stringResource(R.string.shell_root_theme_and_layout),
-                                icon = LinkpointIcons.System.ThemeStudio,
-                                onClick = onOpenAppearance,
-                                testTag = "topbar_appearance_button",
-                                playInteractionSound = false,
-                            ),
-                        )
-                    }
-                    if (effectiveOnOpenSettings != null) {
-                        add(buildHeaderOverflowSettingsAction(effectiveOnOpenSettings))
-                    }
-                    add(
-                        OverflowMenuAction(
-                            label = stringResource(R.string.shell_topbar_account_hub, presenceStatusLabel),
-                            icon = LinkpointIcons.Avatar.AccountCircle,
-                            onClick = { showAccountHub = true },
-                            testTag = "topbar_account_hub_button",
-                            playInteractionSound = false,
-                        ),
-                    )
-                    if (host != null && teleportHistory != null && teleportHistory.canGoBack) {
-                        add(
-                            OverflowMenuAction(
-                                label = stringResource(R.string.shell_topbar_teleport_back),
-                                icon = LinkpointIcons.Nav.Back,
-                                enabled = isConnected,
-                                onClick = {
-                                    val _ = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = reportDisconnected,
-                                    ) {
-                                        val _ = host.session.teleportBack()
-                                    }
-                                },
-                                testTag = "topbar_overflow_tp_back",
-                            ),
-                        )
-                    }
-                    if (host != null && teleportHistory != null && teleportHistory.canGoForward) {
-                        add(
-                            OverflowMenuAction(
-                                label = stringResource(R.string.shell_topbar_teleport_forward),
-                                icon = LinkpointIcons.Nav.Forward,
-                                enabled = isConnected,
-                                onClick = {
-                                    val _ = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = reportDisconnected,
-                                    ) {
-                                        val _ = host.session.teleportForward()
-                                    }
-                                },
-                                testTag = "topbar_overflow_tp_forward",
-                            ),
-                        )
-                    }
-                }
-            ThemedOverflowActionMenu(
-                actions = overflowActions,
-                contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                triggerTestTag = "topbar_more_actions_button",
-                triggerMinSize = actionMinSize,
-            )
-        } else {
-            // Anchor 1b: Notification Center Bell with unread badge across all shells
-            if (host != null) {
-                NotificationBellButton(
-                    host = host,
-                    onClick = host::openNotificationDrawer,
-                    minSize = actionMinSize,
-                )
-            }
-
-            // Anchor 2: Theme & Layout selector
-            if (showAppearance) {
-                ThemedIconButton(
-                    onClick = onOpenAppearance,
-                    minSize = actionMinSize,
-                    playInteractionSound = false,
-                    modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
-                ) {
-                    Icon(LinkpointIcons.System.ThemeStudio, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
-                }
-            }
-
-            // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
-            ThemedIconButton(
-                onClick = { showAccountHub = true },
+        // Slot 2: Notification Center Bell with unread badge across all shells and widths
+        if (host != null) {
+            NotificationBellButton(
+                host = host,
+                onClick = host::openNotificationDrawer,
                 minSize = actionMinSize,
-                playInteractionSound = false,
-                modifier =
-                Modifier
-                    .testTag("topbar_account_hub_button")
-                    .minimumInteractiveComponentSize(),
-            ) {
-                Box(contentAlignment = Alignment.BottomEnd) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.AccountCircle,
-                        contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatusLabel),
-                    )
-                    val presenceDotShape = LocalLinkpointLook.current.badgeShape
-                    Box(
-                        modifier =
-                        Modifier
-                            .size(9.dp)
-                            .clip(presenceDotShape)
-                            .background(presenceDotColor)
-                            .themedBorder(
-                                color = cs.surface,
-                                width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
-                                shape = presenceDotShape,
-                            ),
-                    )
-                }
+            )
+        }
+
+        // Slot 3: Unified Account & Overflow Hub (Balance, Appearance, Profile, Presence, TP History, Alts, Settings, Log Out)
+        ThemedIconButton(
+            onClick = { showAccountHub = true },
+            minSize = actionMinSize,
+            playInteractionSound = false,
+            modifier =
+            Modifier
+                .testTag("topbar_account_hub_button")
+                .minimumInteractiveComponentSize(),
+        ) {
+            Box(contentAlignment = Alignment.BottomEnd) {
+                Icon(
+                    imageVector = LinkpointIcons.Avatar.AccountCircle,
+                    contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatusLabel),
+                )
+                val presenceDotShape = LocalLinkpointLook.current.badgeShape
+                Box(
+                    modifier =
+                    Modifier
+                        .size(9.dp)
+                        .clip(presenceDotShape)
+                        .background(presenceDotColor)
+                        .themedBorder(
+                            color = cs.surface,
+                            width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
+                            shape = presenceDotShape,
+                        ),
+                )
             }
         }
     }
@@ -739,6 +542,71 @@ internal fun HeaderActionIcons(
                         variant = ThemedButtonVariant.TONAL,
                     ) {
                         Text(stringResource(R.string.shell_root_my_profile))
+                    }
+                }
+
+                // Consolidated Global Actions: L$ Balance & Appearance
+                if (showBalance || showAppearance) {
+                    ThemedSurface(
+                        shape = MaterialTheme.shapes.medium,
+                        containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
+                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (showBalance) {
+                                SafeListItem(
+                                    leadingContent = {
+                                        Icon(
+                                            imageVector = LinkpointIcons.System.Wallet,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                        )
+                                    },
+                                    headlineContent = { Text(balance) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.dest_transactions_subtitle))
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .audioClickable(
+                                            role = Role.Button,
+                                            onClickLabel = stringResource(R.string.shell_root_refresh_balance),
+                                            sound = null,
+                                        ) {
+                                            showAccountHub = false
+                                            onOpenBalance()
+                                        }.testTag("account_hub_balance_button"),
+                                )
+                            }
+                            if (showBalance && showAppearance) {
+                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                            }
+                            if (showAppearance) {
+                                SafeListItem(
+                                    leadingContent = {
+                                        Icon(
+                                            imageVector = LinkpointIcons.System.ThemeStudio,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                        )
+                                    },
+                                    headlineContent = { Text(stringResource(R.string.shell_root_theme_and_layout)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.more_settings_label))
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .audioClickable(
+                                            role = Role.Button,
+                                            sound = null,
+                                        ) {
+                                            showAccountHub = false
+                                            onOpenAppearance()
+                                        }.testTag("account_hub_appearance_button"),
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1069,13 +937,6 @@ internal fun HeaderActionIcons(
 }
 
 @Composable
-private fun topBarNotificationsLabel(unreadCount: Int): String = if (unreadCount > 0) {
-    stringResource(R.string.shell_topbar_notifications_count, unreadCount)
-} else {
-    stringResource(R.string.shell_notification_center_notifications)
-}
-
-@Composable
 internal fun HeaderActionIcons(
     state: ShellChromeState,
     forceCollapseSecondary: Boolean = false,
@@ -1313,6 +1174,7 @@ internal fun SubViewBarHost(
     modifier: Modifier = Modifier,
     hideOnLcars: Boolean = true,
     bookMaxWidthDp: Dp? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current == screenKey
@@ -1323,6 +1185,24 @@ internal fun SubViewBarHost(
         modifier.widthIn(max = bookMaxWidthDp)
     } else {
         modifier
+    }
+    val effectiveAvailableWidth = bookMaxWidthDp
+        ?: LocalCompactNavBarAvailableWidth.current
+        ?: rememberWindowWidthDp()
+    val effectiveTrailingContent: (@Composable RowScope.() -> Unit)? = when {
+        trailingContent != null -> trailingContent
+
+        screenKey == ScreenSubViewRegistry.SCREEN_CHAT -> {
+            {
+                ChatSubViewTrailingActions(
+                    host = host,
+                    activeSubView = resolved.selectedId,
+                    availableWidth = effectiveAvailableWidth,
+                )
+            }
+        }
+
+        else -> null
     }
     val renderBar: @Composable () -> Unit = {
         ThemedSegmentedSubViewBar(
@@ -1388,6 +1268,7 @@ internal fun SubViewBarHost(
                     else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                 }
             },
+            trailingContent = effectiveTrailingContent,
         )
     }
     if (bookMaxWidthDp != null) {
