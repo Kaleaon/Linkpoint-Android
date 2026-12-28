@@ -85,6 +85,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -1520,6 +1521,7 @@ fun WorldChatBar(
                 recentShortcodes = recentEmojiShortcodes,
                 onSelectEmoji = composerAssist.onInsertEmoji,
                 onDismiss = { emojiPickerOpen = false },
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
             )
         }
     }

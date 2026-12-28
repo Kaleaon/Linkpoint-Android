@@ -111,7 +111,7 @@ internal fun ShoppingWishlistDrawerHost(
             closeTestTag = "shopping_wishlist_close",
             closeContentDescription = stringResource(R.string.commerce_wishlist_close_cd),
             scrollableBody = false,
-            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
             modifier = Modifier.testTag("shopping_wishlist_drawer"),
         ) {
             ShoppingWishlistDrawerContent(

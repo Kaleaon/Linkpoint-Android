@@ -434,7 +434,27 @@ _DEFAULT_ARCHETYPE_VALUE_RE = re.compile(
 _CREATIVE_STUDIO_ARCHETYPE_VALUE_RE = re.compile(
     r"(?:\bAdaptiveSheetArchetype\s*\.\s*CREATIVE_STUDIO\b|\bCREATIVE_STUDIO\b)"
 )
+_WORLD_HUD_DRAWER_REF_RE = re.compile(r"\bWORLD_HUD_DRAWER\b")
 _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\s*current\b")
+
+# Explicit allowlist of production files permitted to reference AdaptiveSheetArchetype.WORLD_HUD_DRAWER:
+# the archetype definition/resolver, verified World-only HUD drawer sheets, and live 3D World callers
+# of dual-context sheets. Strictly 2D or global screens must use CONTENT_READER or CREATIVE_STUDIO.
+WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
+    {
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt",
+    }
+)
 
 # Explicit allowlist of wide CREATIVE_STUDIO sheets that do not yet read
 # LocalAdaptiveSheetSpec.current directly (e.g. wide studio workspaces/rosters/tables).
@@ -888,6 +908,26 @@ def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: st
                 f"(use WORLD_HUD_DRAWER, CONTENT_READER, or CREATIVE_STUDIO)"
             )
 
+    return violations
+
+
+def find_world_hud_drawer_scope_violations(
+    source: str,
+    repo_rel_path: str,
+    allowlist: frozenset[str] = WORLD_HUD_DRAWER_ALLOWED_FILES,
+) -> list[str]:
+    """Reject AdaptiveSheetArchetype.WORLD_HUD_DRAWER outside allowlisted World HUD files/callers."""
+    if repo_rel_path in allowlist:
+        return []
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    for line_idx, masked_line in enumerate(masked.splitlines()):
+        if _WORLD_HUD_DRAWER_REF_RE.search(masked_line):
+            violations.append(
+                f"{repo_rel_path}:{line_idx + 1}: "
+                f"AdaptiveSheetArchetype.WORLD_HUD_DRAWER is restricted to live 3D World HUD "
+                f"drawers and World-only callers (use CONTENT_READER for 2D/global sheets)"
+            )
     return violations
 
 
@@ -2095,6 +2135,7 @@ def check_repo(
         violations.extend(find_dialog_properties_insets_violations(source, rel_repo))
         violations.extend(find_scaffold_insets_violations(source, rel_repo))
         violations.extend(find_themed_bottom_sheet_archetype_violations(source, rel_repo))
+        violations.extend(find_world_hud_drawer_scope_violations(source, rel_repo))
         violations.extend(find_parameterless_hud_overlay_surface_violations(source, rel_repo))
         collect_violations, collect_count = find_collect_as_state_violations(
             source, rel_repo, effective_allowlist

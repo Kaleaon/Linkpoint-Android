@@ -1173,6 +1173,8 @@ internal fun Main(
                                 !useDesktopFloaters &&
                                 canSplit &&
                                 splitCockpitEnabled
+                            val horizontalSplitCockpitActive = useSplitCockpit &&
+                                (splitMode == SplitCockpitMode.WIDE_HORIZONTAL || splitMode == SplitCockpitMode.BOOK)
                             val mountWorldViewport = shouldMountWorldViewport(
                                 isWorldDestination = currentDestination == NavDestination.WORLD,
                                 worldVisited = worldVisited,
@@ -1225,6 +1227,7 @@ internal fun Main(
                                 RootSplitCockpitContent(
                                     host = host,
                                     splitMode = splitMode,
+                                    horizontalSplitCockpitActive = horizontalSplitCockpitActive,
                                     currentPosture = currentPosture,
                                     containerOriginInWindow = containerOriginInWindow,
                                     containerMaxWidthPx = constraints.maxWidth.toFloat(),

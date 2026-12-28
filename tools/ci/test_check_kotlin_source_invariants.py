@@ -27,6 +27,7 @@ from check_kotlin_source_invariants import (
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
+    WORLD_HUD_DRAWER_ALLOWED_FILES,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
@@ -48,6 +49,7 @@ from check_kotlin_source_invariants import (
     find_stale_collect_as_state_allowlist_entries,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
+    find_world_hud_drawer_scope_violations,
     is_package_level_wildcard,
     load_collect_as_state_allowlist,
     load_icon_registry_material_names,
@@ -772,6 +774,75 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
         self.assertIn("AdaptiveSheetArchetype.DEFAULT", violations[0])
         self.assertIn("DefaultSheet.kt:7:", violations[1])
         self.assertIn("DefaultSheet.kt:13:", violations[2])
+
+    def test_world_hud_drawer_scope_rejects_non_allowlisted_2d_sheets_and_callers(self) -> None:
+        bad_sheet = (
+            "fun Wishlist() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        violations = find_world_hud_drawer_scope_violations(
+            bad_sheet,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ShoppingWishlistDrawer.kt",
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn("ShoppingWishlistDrawer.kt:4:", violations[0])
+        self.assertIn("WORLD_HUD_DRAWER", violations[0])
+
+        bad_caller = (
+            "fun Composer() {\n"
+            "    ChatEmojiPickerSheet(\n"
+            "        recentShortcodes = emptyList(),\n"
+            "        onSelectEmoji = {},\n"
+            "        onDismiss = {},\n"
+            "        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,\n"
+            "    )\n"
+            "}\n"
+        )
+        caller_violations = find_world_hud_drawer_scope_violations(
+            bad_caller,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt",
+        )
+        self.assertEqual(len(caller_violations), 1)
+        self.assertIn("ChatComposer.kt:6:", caller_violations[0])
+
+    def test_world_hud_drawer_scope_allows_world_files_and_ignores_comments_or_strings(self) -> None:
+        world_source = (
+            "fun WorldTools() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        for allowed_path in (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt",
+        ):
+            self.assertIn(allowed_path, WORLD_HUD_DRAWER_ALLOWED_FILES)
+            self.assertEqual(
+                find_world_hud_drawer_scope_violations(world_source, allowed_path),
+                [],
+            )
+
+        comment_only = (
+            "// AdaptiveSheetArchetype.WORLD_HUD_DRAWER is only for World HUD drawers\n"
+            'val note = "WORLD_HUD_DRAWER"\n'
+            "fun Reader() {\n"
+            "    ThemedBottomSheet(onDismissRequest = {}, archetype = AdaptiveSheetArchetype.CONTENT_READER) {}\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_world_hud_drawer_scope_violations(
+                comment_only,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Some2DSheet.kt",
+            ),
+            [],
+        )
 
     # --- Invariant 12: Non-AutoMirrored directional icons & non-Filled families ---
 

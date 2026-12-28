@@ -77,6 +77,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactDockedScrollableBody
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
@@ -544,6 +545,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             }
                         },
                         onDismiss = { editorSpatialPinDraft = null },
+                        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
                     )
                 }
                 quickBuyTarget?.let { rawBuyHit ->
@@ -1640,6 +1642,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                     host = host,
                     initialEdge = activeToolbarPickerEdge,
                     onDismiss = { toolbarButtonsPickerEdge = null },
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
                 )
             }
             // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)

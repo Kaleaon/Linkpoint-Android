@@ -75,6 +75,7 @@ internal fun ChatEmojiPickerSheet(
     recentShortcodes: List<String>,
     onSelectEmoji: (EmojiEntry) -> Unit,
     onDismiss: () -> Unit,
+    archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.CONTENT_READER,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -115,7 +116,7 @@ internal fun ChatEmojiPickerSheet(
         closeTestTag = "chat_emoji_picker_close",
         scrollableBody = false,
         compactBodyHeaderReserve = EMOJI_PICKER_HEADER_RESERVE,
-        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        archetype = archetype,
         modifier = Modifier.testTag("chat_emoji_picker_sheet"),
     ) {
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current

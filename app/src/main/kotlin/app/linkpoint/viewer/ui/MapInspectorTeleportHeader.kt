@@ -385,7 +385,7 @@ internal fun MapInspectorTeleportHeader(
             ThemedBottomSheet(
                 onDismissRequest = { showShareOverflowSheet = false },
                 sheetState = shareSheetState,
-                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 paneTitleText = stringResource(R.string.visual_lens_action_share),
             ) {
                 Column(
