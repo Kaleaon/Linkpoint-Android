@@ -145,6 +145,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     val avatarPos = Vec3(targetX, targetY, targetZ)
     val eyeHeight = avatarTracker.eyeOffsetZ(selfAv, session.scene, session.isSeated.value)
     lastAvatarEyeHeight = eyeHeight
+    lastAvatarHeadWorld = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
     val avatarHeadingRad = if (seatTransform != null) {
         CameraRig.yawFromRotation(selfTransform?.second ?: seatTransform.second, session.bodyYawRadians)
     } else {

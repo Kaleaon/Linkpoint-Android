@@ -170,7 +170,7 @@ data class RlvaStandOrigin(
     val localZ: Float,
 )
 
-/** Active RLVa `@setsphere` vision-sphere vignette state (matching Firestorm `RlvSphereEffect`). */
+/** Active RLVa `@setsphere` vision-sphere state (matching Firestorm `RlvSphereEffect`). */
 data class RlvaVisionSphereState(
     val active: Boolean = false,
     val distMinMeters: Float = DEFAULT_DIST_MIN,
@@ -181,24 +181,48 @@ data class RlvaVisionSphereState(
     val tintGreen: Float = 0f,
     val tintBlue: Float = 0f,
     val mode: Int = 0,
+    val origin: Int = ORIGIN_AVATAR,
 ) {
     /**
-     * Compute translucent vignette alpha `[0, 0.94]` for the given [cameraDistanceMeters].
-     * Returns `0f` when inactive so the 3D viewport is completely unobstructed.
+     * Evaluate per-pixel 3D depth-buffer vision-sphere alpha `[0, 1]` for a surface at
+     * [distanceMeters] from the active sphere origin without division-by-zero or NaN artifacts.
      */
-    fun computeOverlayAlpha(cameraDistanceMeters: Float): Float {
+    fun evaluateDepthAlpha(distanceMeters: Float): Float {
         if (!active) return 0f
-        val dMin = distMinMeters.coerceAtLeast(0f)
-        val dMax = distMaxMeters.coerceAtLeast(dMin + 0.01f)
-        val t = ((cameraDistanceMeters - dMin) / (dMax - dMin)).coerceIn(0f, 1f)
-        val vMin = valueMin.coerceIn(0f, 1f)
-        val vMax = valueMax.coerceIn(0f, 1f)
-        return (vMin + (vMax - vMin) * t).coerceIn(0f, 0.94f)
+        val dMin = if (distMinMeters.isFinite()) distMinMeters.coerceAtLeast(0f) else 0f
+        val dMax = if (distMaxMeters.isFinite()) distMaxMeters.coerceAtLeast(dMin) else dMin
+        val vMin = if (valueMin.isFinite()) valueMin.coerceIn(0f, 1f) else 0f
+        val vMax = if (valueMax.isFinite()) valueMax.coerceIn(0f, 1f) else 1f
+        val safeDist = if (distanceMeters.isFinite()) distanceMeters.coerceAtLeast(0f) else dMax
+        val span = dMax - dMin
+        val t = if (span <= 1e-4f) {
+            if (safeDist >= dMin) 1f else 0f
+        } else {
+            ((safeDist - dMin) / span).coerceIn(0f, 1f)
+        }
+        return (vMin + (vMax - vMin) * t).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Compute 2D fallback overlay alpha `[0, 1]` for the given [cameraDistanceMeters].
+     * When [isMouselook] is true, enforces full [valueMax] so Mouselook and `@camdistmax:0=n`
+     * cannot bypass active blindfolds on backends without scene-depth sampling.
+     */
+    fun computeOverlayAlpha(
+        cameraDistanceMeters: Float,
+        isMouselook: Boolean = false,
+    ): Float {
+        if (!active) return 0f
+        val vMax = if (valueMax.isFinite()) valueMax.coerceIn(0f, 1f) else 1f
+        if (isMouselook) return vMax
+        return evaluateDepthAlpha(cameraDistanceMeters)
     }
 
     companion object {
         const val DEFAULT_DIST_MIN = 0f
         const val DEFAULT_DIST_MAX = 10f
+        const val ORIGIN_AVATAR = 0
+        const val ORIGIN_CAMERA = 1
         val INACTIVE = RlvaVisionSphereState(active = false)
     }
 }
@@ -258,4 +282,15 @@ sealed class RlvaEffect {
     data class ForceDetachSelf(val objectId: UUID) : RlvaEffect()
     data class QueryAttachments(val channel: Int, val pointName: String = "") : RlvaEffect()
     data class QueryOutfit(val channel: Int, val layerName: String = "") : RlvaEffect()
+    data class SetDebugSetting(val sourceObjectId: UUID, val settingName: String, val rawValue: String) : RlvaEffect()
+    data class GetDebugSetting(val channel: Int, val settingName: String) : RlvaEffect()
+    data class ClearDebugSettings(val sourceObjectId: UUID, val filter: String = "") : RlvaEffect()
+    data class AdjustHoverHeight(val hoverHeightMeters: Float, val sourceObjectId: UUID? = null) : RlvaEffect()
+    data class ForceTeleportByName(
+        val regionName: String,
+        val localX: Float,
+        val localY: Float,
+        val localZ: Float,
+        val sourceObjectId: UUID? = null,
+    ) : RlvaEffect()
 }
