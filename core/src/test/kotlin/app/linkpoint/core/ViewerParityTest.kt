@@ -42,9 +42,6 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
@@ -586,7 +583,7 @@ class ViewerParityTest {
     @Test
     fun rlvaOwnerVerificationPoliciesAndKillObjectCleanupOverLoopback() = runBlocking {
         FakeSim("Origin", 1000, 1001).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
                 val session = createTestViewerSession(http, scope)
@@ -738,7 +735,7 @@ class ViewerParityTest {
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 try {
                     val session = createTestViewerSession(http, scope)
                     val login = LoginResult(
@@ -989,7 +986,7 @@ class ViewerParityTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val login = LoginResult(
@@ -1052,7 +1049,7 @@ class ViewerParityTest {
                 )
 
                 val workers = (0 until 6).map { worker ->
-                    async(Dispatchers.Default) {
+                    async(liveIoTestDispatcher()) {
                         repeat(60) { iter ->
                             val id = mediaObjectIds[(worker + iter) % mediaObjectIds.size]
                             when (iter % 6) {
@@ -1108,7 +1105,7 @@ class ViewerParityTest {
         FakeSim("RootSim", 1000, 1001).use { rootSim ->
             FakeSim("NeighborSim", 1001, 1001).use { neighborSim ->
                 val createdCircuits = CopyOnWriteArrayList<Circuit>()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 try {
                     val session = createTestViewerSession(
                         http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
@@ -1144,7 +1141,7 @@ class ViewerParityTest {
 
                     val startGate = CountDownLatch(1)
                     val callers = (1..8).map {
-                        async(Dispatchers.Default) {
+                        async(liveIoTestDispatcher()) {
                             assertTrue(startGate.await(5, TimeUnit.SECONDS))
                             session.enableChild("127.0.0.1", neighborSim.socket.localPort, circuitCode = 92)
                         }
@@ -1188,7 +1185,7 @@ class ViewerParityTest {
             DatagramSocket(0, InetAddress.getByName("127.0.0.1")).use { silentDest ->
                 val createdCircuits = CopyOnWriteArrayList<Circuit>()
                 val circuitSignal = TestSignal()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 try {
                     val session = createTestViewerSession(
                         http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },

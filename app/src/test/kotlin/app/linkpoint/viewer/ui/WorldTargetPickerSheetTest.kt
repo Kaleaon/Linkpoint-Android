@@ -6,9 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -240,7 +240,7 @@ class WorldTargetPickerSheetTest {
         val _ = composeRule.onNodeWithTag("world_target_picker_filter_all").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("world_target_picker_filter_avatars").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("world_target_picker_filter_objects").assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("tool_panel_close").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_target_picker_close_button").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("world_target_picker_area_search_button").assertHeightIsAtLeast(48.dp)
 
         val avatarRow = composeRule.onNodeWithTag("world_target_picker_row_101")
@@ -258,7 +258,7 @@ class WorldTargetPickerSheetTest {
 
         // Footer Area Search and Close controls
         val _ = composeRule.onNodeWithTag("world_target_picker_area_search_button").performClick()
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("world_target_picker_close_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, areaSearchClicks)
         assertEquals(1, closeClicks)
@@ -288,6 +288,7 @@ class WorldTargetPickerSheetTest {
         composeRule.waitForIdle()
         assertEquals(1, areaSearchClicks)
     }
+
     @Test
     fun longMetadataDoesNotCrushTargetTitleInNarrowPane() {
         val entry = TargetPickerEntry(
@@ -318,5 +319,4 @@ class WorldTargetPickerSheetTest {
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
     }
-
 }

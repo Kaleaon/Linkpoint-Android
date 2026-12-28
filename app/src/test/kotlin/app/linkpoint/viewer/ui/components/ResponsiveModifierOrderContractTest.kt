@@ -30,6 +30,7 @@ import app.linkpoint.viewer.ui.isSwitchableSecondaryPaneVisible
 import app.linkpoint.viewer.ui.nextAllowedSidePaneMode
 import app.linkpoint.viewer.ui.resolveEffectiveSidePaneMode
 import app.linkpoint.viewer.ui.resolveNonWorldSplitMode
+import app.linkpoint.viewer.ui.resolvePlacesPanelWidthPolicy
 import app.linkpoint.viewer.ui.shouldCyclePersistentPaneOnKeyEvent
 import app.linkpoint.viewer.ui.shouldStackPersistentBothHorizontally
 import app.linkpoint.viewer.ui.widthMode
@@ -91,6 +92,166 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(
             Dp.Unspecified,
             effectiveResponsiveMaxWidth(maxWidth = Dp.Unspecified, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+    }
+
+    @Test
+    fun panelContentWidthPolicyResolvesReadingWideGridAndFullWorkspaceUnderPress() {
+        val pressMeasure = LayoutPacks.PRESS.look.measure
+        assertEquals(520.dp, pressMeasure)
+
+        // READING honors Press 520.dp measure and falls back to 760.dp when lookMeasure is null.
+        assertEquals(
+            520.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ),
+        )
+        assertEquals(
+            760.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+                lookMeasure = null,
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ),
+        )
+
+        // WIDE_GRID bypasses Press 520.dp measure while preserving explicit container maxWidth caps.
+        assertEquals(
+            720.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = 720.dp,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+        assertEquals(
+            760.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = Dp.Unspecified,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+
+        // FULL_WORKSPACE bypasses both Press 520.dp measure and the default 760.dp screen cap.
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+                lookMeasure = null,
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            ),
+        )
+
+        // ThemedToolPanel reading-measure resolution honors both applyReadingMeasure and widthPolicy.
+        assertEquals(520.dp, resolvePanelReadingMeasure(lookMeasure = pressMeasure))
+        assertEquals(
+            null,
+            resolvePanelReadingMeasure(lookMeasure = pressMeasure, applyReadingMeasure = false),
+        )
+        assertEquals(
+            null,
+            resolvePanelReadingMeasure(lookMeasure = pressMeasure, widthPolicy = PanelContentWidthPolicy.WIDE_GRID),
+        )
+        assertEquals(
+            null,
+            resolvePanelReadingMeasure(lookMeasure = pressMeasure, widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE),
+        )
+    }
+
+    @Test
+    fun responsiveScreenContainerPolicyDefaultsResolveWideGridToUnspecified() {
+        val pressMeasure = LayoutPacks.PRESS.look.measure
+        assertEquals(DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH, PanelContentWidthPolicy.READING.defaultMaxWidth)
+        assertEquals(Dp.Unspecified, PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth)
+        assertEquals(Dp.Unspecified, PanelContentWidthPolicy.FULL_WORKSPACE.defaultMaxWidth)
+
+        assertEquals(
+            520.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.READING.defaultMaxWidth,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ),
+        )
+        assertEquals(
+            760.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.READING.defaultMaxWidth,
+                lookMeasure = null,
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
+                lookMeasure = null,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.FULL_WORKSPACE.defaultMaxWidth,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            ),
+        )
+    }
+
+    @Test
+    fun placesPanelWidthPolicyAppliesFullWorkspaceAndWideGridOnlyOnWideViewports() {
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 1024.dp, isFullWidth = true, isTileViewActive = false),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 1024.dp, isFullWidth = true, isTileViewActive = true),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.WIDE_GRID,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 600.dp, isFullWidth = false, isTileViewActive = true),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.WIDE_GRID,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 1024.dp, isFullWidth = false, isTileViewActive = true),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 599.dp, isFullWidth = false, isTileViewActive = true),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 1024.dp, isFullWidth = false, isTileViewActive = false),
         )
     }
 
@@ -372,6 +533,234 @@ class ResponsiveModifierOrderContractTest {
             safePaneWidthDp = 840.dp,
         )
         assertEquals(720.dp, foldableStudioWidePane.maxWidth)
+    }
+
+    @Test
+    fun resolveThemedDialogMaxWidthPreservesPhoneMarginAndFullTabletWidthBudget() {
+        // 360dp phone keeps 92% width margin (331.2dp) instead of overflowing to 460dp.
+        val phoneStandard = resolveThemedDialogMaxWidth(
+            windowWidthDp = 360.dp,
+            dialogMaxWidth = 460.dp,
+            widthFraction = 0.92f,
+        )
+        assertEquals(331.2f, phoneStandard.value, 0.01f)
+
+        // 840dp and 1280dp tablets render STANDARD at full 460dp without 8% shrinkage.
+        assertEquals(
+            460.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 840.dp,
+                dialogMaxWidth = 460.dp,
+                widthFraction = 0.92f,
+            ),
+        )
+        assertEquals(
+            460.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 1280.dp,
+                dialogMaxWidth = 460.dp,
+                widthFraction = 0.92f,
+            ),
+        )
+
+        // CREATIVE_STUDIO: 600dp keeps 92% margin (552dp), 840dp uses full 720dp, 1280dp uses full 860dp.
+        val smallTabletStudio = resolveThemedDialogMaxWidth(
+            windowWidthDp = 600.dp,
+            dialogMaxWidth = 720.dp,
+            widthFraction = 0.92f,
+        )
+        assertEquals(552.0f, smallTabletStudio.value, 0.01f)
+        assertEquals(
+            720.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 840.dp,
+                dialogMaxWidth = 720.dp,
+                widthFraction = 0.92f,
+            ),
+        )
+        assertEquals(
+            860.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 1280.dp,
+                dialogMaxWidth = 860.dp,
+                widthFraction = 0.92f,
+            ),
+        )
+
+        // Custom wide editor (LslScriptEditorDialog: maxWidth = 920dp, widthFraction = 0.96f) uses full 920dp on 1280dp.
+        assertEquals(
+            920.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 1280.dp,
+                dialogMaxWidth = 920.dp,
+                widthFraction = 0.96f,
+            ),
+        )
+
+        // Separating foldable safePaneWidthDp is used as available width instead of full windowWidthDp.
+        val foldableNarrowPane = resolveThemedDialogMaxWidth(
+            windowWidthDp = 840.dp,
+            dialogMaxWidth = 352.dp,
+            widthFraction = 0.92f,
+            safePaneWidthDp = 352.dp,
+        )
+        assertEquals(323.84f, foldableNarrowPane.value, 0.01f)
+
+        val foldableBookPane = resolveThemedDialogMaxWidth(
+            windowWidthDp = 1280.dp,
+            dialogMaxWidth = 504.dp,
+            widthFraction = 0.92f,
+            safePaneWidthDp = 504.dp,
+        )
+        assertEquals(463.68f, foldableBookPane.value, 0.01f)
+
+        assertEquals(
+            720.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 1280.dp,
+                dialogMaxWidth = 720.dp,
+                widthFraction = 0.92f,
+                safePaneWidthDp = 840.dp,
+            ),
+        )
+
+        // Unspecified dialogMaxWidth falls back to fractional available width; invalid available width keeps dialogMaxWidth.
+        val unspecifiedCap = resolveThemedDialogMaxWidth(
+            windowWidthDp = 1000.dp,
+            dialogMaxWidth = Dp.Unspecified,
+            widthFraction = 0.92f,
+        )
+        assertEquals(920.0f, unspecifiedCap.value, 0.01f)
+        assertEquals(
+            460.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = Dp.Unspecified,
+                dialogMaxWidth = 460.dp,
+                widthFraction = 0.92f,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveThemedDialogBaseMaxWidthClampsStandardDialogsAndRespectsOptOuts() {
+        val pressMeasure = 520.dp
+        val standardSpec = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.STANDARD,
+            windowHeightDp = 800.dp,
+        )
+        val tabletStudioSpec = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 1280.dp,
+        )
+        val desktopStudioSpec = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+
+        // STANDARD with explicit maxWidth > 520.dp and default applyReadingMeasure = null clamps to Press 520.dp.
+        assertEquals(
+            520.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 540.dp,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertEquals(
+            520.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 560.dp,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+
+        // Non-editorial layout packs (lookMeasure == null) preserve explicit maxWidth unchanged.
+        assertEquals(
+            540.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 540.dp,
+                applyReadingMeasure = null,
+                lookMeasure = null,
+            ),
+        )
+
+        // Explicit applyReadingMeasure = false preserves wide STANDARD dialog maxWidth under Press.
+        assertEquals(
+            640.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 640.dp,
+                applyReadingMeasure = false,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertEquals(
+            720.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 720.dp,
+                applyReadingMeasure = false,
+                lookMeasure = pressMeasure,
+            ),
+        )
+
+        // CREATIVE_STUDIO preserves wide breakpoint and explicit widths by default under Press.
+        assertEquals(
+            720.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = tabletStudioSpec,
+                maxWidth = null,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertEquals(
+            860.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = desktopStudioSpec,
+                maxWidth = null,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertEquals(
+            640.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = desktopStudioSpec,
+                maxWidth = 640.dp,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+
+        // Explicit applyReadingMeasure = true clamps even CREATIVE_STUDIO when lookMeasure is set.
+        assertEquals(
+            520.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = desktopStudioSpec,
+                maxWidth = null,
+                applyReadingMeasure = true,
+                lookMeasure = pressMeasure,
+            ),
+        )
+
+        // Unspecified maxWidth stays Dp.Unspecified regardless of reading measure.
+        assertEquals(
+            Dp.Unspecified,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = Dp.Unspecified,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
     }
 
     @Test

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -47,8 +46,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
@@ -416,7 +415,7 @@ internal fun AoDanceDeckPane(
                             DanceSyncParticipantPill(participant = participant)
                         }
                         if (syncedDance.role == DanceSyncRole.HOST) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(R.string.world_ao_dance_sync_invite_nearby),
                                 icon = LinkpointIcons.Avatar.NearbyGroup,
                                 onClick = onOpenInviteNearby,
@@ -443,7 +442,7 @@ internal fun AoDanceDeckPane(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_ao_dance_add_chip),
                 icon = LinkpointIcons.Action.Add,
                 onClick = onAddDance,
@@ -607,19 +606,14 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(if (participant.isHost) cs.primaryContainer else cs.secondaryContainer),
-            ) {
-                Text(
-                    text = initial,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (participant.isHost) cs.onPrimaryContainer else cs.onSecondaryContainer,
-                )
-            }
+            ThemedInitialsBadge(
+                text = initial,
+                baseSize = 20.dp,
+                containerColor = if (participant.isHost) cs.primaryContainer else cs.secondaryContainer,
+                contentColor = if (participant.isHost) cs.onPrimaryContainer else cs.onSecondaryContainer,
+                shape = MaterialTheme.shapes.extraSmall,
+                textStyle = MaterialTheme.typography.labelSmall,
+            )
             Text(
                 text = participant.displayName,
                 style = MaterialTheme.typography.labelMedium,

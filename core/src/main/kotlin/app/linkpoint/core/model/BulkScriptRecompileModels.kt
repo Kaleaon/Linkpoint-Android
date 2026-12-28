@@ -39,6 +39,7 @@ enum class BulkScriptRecompileSkipReason {
     NO_MODIFY_PERMISSION,
     INSUFFICIENT_PERMISSIONS,
     LANGUAGE_MISMATCH,
+    EXPERIENCE_UNAUTHORIZED,
 }
 
 /** Per-script status entry emitted by [app.linkpoint.core.ViewerSession.recompileTaskScripts]. */

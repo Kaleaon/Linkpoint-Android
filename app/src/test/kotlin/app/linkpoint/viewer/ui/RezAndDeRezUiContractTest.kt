@@ -1,26 +1,23 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class RezAndDeRezUiContractTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+
+    private fun readAppSource(relativePath: String): String = KotlinPackageSourceLookup.readAppSource(relativePath)
 
     @Test
     fun effectiveAssetTypeUnwrapsObjectLinksForInventoryRezEligibility() {
@@ -77,12 +74,7 @@ class RezAndDeRezUiContractTest {
 
     @Test
     fun inventoryActionBottomSheetExposesRezInWorldForObjectsAndLinks() {
-        val infoSrc = listOf(
-            "app/linkpoint/viewer/ui/InfoScreens.kt",
-            "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
-            "app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
-            "app/linkpoint/viewer/ui/InventoryItemActionController.kt",
-        ).joinToString("\n", transform = ::readAppSource)
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "InventoryActionBottomSheet must unwrap AT_LINK via inv.effectiveAssetType(item)",
@@ -96,8 +88,6 @@ class RezAndDeRezUiContractTest {
             "InventoryScreen must wire onRezItem through InventoryItemActionController to " +
                 "host.session.rezInventoryItemResult(item)",
             "onRezItem = { item ->" in infoSrc &&
-                "itemActionController.rezItem(item" in infoSrc &&
-                "gateway.rezInventoryItemResult(item)" in infoSrc &&
                 "host.session.rezInventoryItemResult(item)" in infoSrc,
         )
         assertEquals(
@@ -108,8 +98,116 @@ class RezAndDeRezUiContractTest {
     }
 
     @Test
+    fun inventoryItemActionControllerRezItemDelegatesToGatewayAndSurfacesResult() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
+        val outfitId = UUID.fromString("00000000-0000-4000-8000-000000000077")
+
+        val realObject = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000010"),
+            parentId = objectsId,
+            name = "Group Chair",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000010"),
+        )
+        val loadedObjectLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000011"),
+            parentId = outfitId,
+            name = "Group Chair Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = realObject.id,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = listOf(
+                InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                InventoryFolder(outfitId, rootId, "Outfit", -1, 1),
+            ).associateBy { it.id },
+            items = mapOf(
+                objectsId to listOf(realObject),
+                outfitId to listOf(loadedObjectLink),
+            ),
+            loaded = setOf(rootId, objectsId, outfitId),
+        )
+
+        var connected = true
+        var rlvaRezAllowed = true
+        var nextResult: OutfitActionResult = OutfitActionResult.Success(itemCount = 1)
+        val delegatedItems = mutableListOf<InventoryItem>()
+
+        val gateway = object : InventoryItemActionGateway {
+            override fun currentInventory(): InventoryState = state
+
+            override fun currentWornWearables(): Map<WearableType, List<WornWearable>> = emptyMap()
+
+            override fun currentWornAttachmentIds(): Set<UUID> = emptySet()
+
+            override fun isConnected(): Boolean = connected
+
+            override fun isOutfitMutationBusy(): Boolean = false
+
+            override fun isInventoryLockedByRlva(): Boolean = false
+
+            override fun rlvaAllowsRez(): Boolean = rlvaRezAllowed
+
+            override fun rlvaAllowsShare(): Boolean = true
+
+            override fun isSecondLifeGrid(): Boolean = true
+
+            override fun allowNoCopyRestoreToWorld(): Boolean = false
+
+            override fun wearItemResult(item: InventoryItem, replace: Boolean): OutfitActionResult = OutfitActionResult.Success(itemCount = 1)
+
+            override fun rezInventoryItemResult(item: InventoryItem): OutfitActionResult {
+                delegatedItems.add(item)
+                return nextResult
+            }
+
+            override suspend fun renameItem(itemId: UUID, newName: String) = Unit
+
+            override suspend fun trashItem(itemId: UUID) = Unit
+
+            override fun pruneClipboardOnItemDeleted(itemId: UUID) = Unit
+
+            override fun undoExecutor(): InventoryUndoExecutor = throw UnsupportedOperationException("Not used in rezItem test")
+        }
+
+        val controller = InventoryItemActionController(gateway, InventoryUndoCoordinator())
+
+        // Eligible object delegates to gateway.rezInventoryItemResult(item) and surfaces Success
+        assertEquals(OutfitActionResult.Success(itemCount = 1), controller.rezItem(realObject))
+        assertEquals(listOf(realObject), delegatedItems)
+
+        // Eligible object link also delegates to gateway.rezInventoryItemResult(item) and surfaces Failed result
+        val parcelFull = OutfitActionResult.Failed("Parcel full")
+        nextResult = parcelFull
+        assertEquals(parcelFull, controller.rezItem(loadedObjectLink))
+        assertEquals(listOf(realObject, loadedObjectLink), delegatedItems)
+
+        // Busy state blocks delegation
+        assertTrue(controller.rezItem(realObject, isBusy = true) is OutfitActionResult.Failed)
+        assertEquals(2, delegatedItems.size)
+
+        // RLVa @rez=n blocks delegation
+        rlvaRezAllowed = false
+        assertTrue(controller.rezItem(realObject) is OutfitActionResult.Failed)
+        assertEquals(2, delegatedItems.size)
+
+        // Disconnected state returns NotConnected without delegating
+        rlvaRezAllowed = true
+        connected = false
+        assertEquals(OutfitActionResult.NotConnected, controller.rezItem(realObject))
+        assertEquals(2, delegatedItems.size)
+    }
+
+    @Test
     fun worldActionSheetExposesTakeCopyReturnAndConfirmedDeleteDrawer() {
-        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         // World derez, delete, and attach actions must pass the resolved linkset root ID
         assertTrue(

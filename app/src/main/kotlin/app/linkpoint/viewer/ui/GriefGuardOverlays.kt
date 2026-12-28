@@ -10,14 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -30,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardIncidentDetail
+import app.linkpoint.core.scene.GriefGuardSpamChannel
 import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.R
@@ -43,6 +43,8 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.UUID
 
@@ -52,6 +54,12 @@ internal fun griefGuardReasonLabel(reason: GriefGuardAnomalyKind): String = when
     GriefGuardAnomalyKind.SOUND_SPAM -> stringResource(R.string.world_grief_guard_reason_sound_spam)
     GriefGuardAnomalyKind.AVATAR_CRASHER_ARC -> stringResource(R.string.world_grief_guard_reason_crasher_arc)
     GriefGuardAnomalyKind.AVATAR_ATTACHMENT_BURST -> stringResource(R.string.world_grief_guard_reason_attachment_burst)
+    GriefGuardAnomalyKind.CHAT_FLOOD -> stringResource(R.string.world_grief_guard_reason_chat_flood)
+    GriefGuardAnomalyKind.IM_FLOOD -> stringResource(R.string.world_grief_guard_reason_im_flood)
+    GriefGuardAnomalyKind.SCRIPT_DIALOG_FLOOD -> stringResource(R.string.world_grief_guard_reason_script_dialog_flood)
+    GriefGuardAnomalyKind.OFFER_FLOOD -> stringResource(R.string.world_grief_guard_reason_offer_flood)
+    GriefGuardAnomalyKind.TELEPORT_LURE_FLOOD -> stringResource(R.string.world_grief_guard_reason_teleport_lure_flood)
+    GriefGuardAnomalyKind.NEWLINE_FLOOD -> stringResource(R.string.world_grief_guard_reason_newline_flood)
 }
 
 @Composable
@@ -107,6 +115,47 @@ internal fun griefGuardDetailLabel(detail: GriefGuardIncidentDetail): String = w
             signedDelta,
         )
     }
+
+    is GriefGuardIncidentDetail.EventFlood -> {
+        val formattedCount = LocaleFormatters.formatInteger(detail.eventCount)
+        val formattedWindow = LocaleFormatters.formatDurationSeconds(
+            seconds = detail.windowSeconds.toFloat(),
+            decimals = 0,
+            template = stringResource(R.string.world_grief_guard_detail_window_seconds),
+        )
+        val pluralRes = when (detail.channel) {
+            GriefGuardSpamChannel.CHAT -> R.plurals.world_grief_guard_detail_chat_flood
+            GriefGuardSpamChannel.IM -> R.plurals.world_grief_guard_detail_im_flood
+            GriefGuardSpamChannel.SCRIPT_DIALOG -> R.plurals.world_grief_guard_detail_script_dialog_flood
+            GriefGuardSpamChannel.OFFER -> R.plurals.world_grief_guard_detail_offer_flood
+            GriefGuardSpamChannel.TELEPORT_LURE -> R.plurals.world_grief_guard_detail_teleport_lure_flood
+        }
+        pluralStringResource(
+            pluralRes,
+            detail.eventCount,
+            formattedCount,
+            formattedWindow,
+        )
+    }
+
+    is GriefGuardIncidentDetail.NewlineFlood -> {
+        val formattedLines = LocaleFormatters.formatInteger(detail.newlineCount)
+        val pluralRes = when (detail.channel) {
+            GriefGuardSpamChannel.CHAT -> R.plurals.world_grief_guard_detail_newline_flood_chat
+
+            GriefGuardSpamChannel.IM -> R.plurals.world_grief_guard_detail_newline_flood_im
+
+            GriefGuardSpamChannel.SCRIPT_DIALOG,
+            GriefGuardSpamChannel.OFFER,
+            GriefGuardSpamChannel.TELEPORT_LURE,
+            -> R.plurals.world_grief_guard_detail_newline_flood
+        }
+        pluralStringResource(
+            pluralRes,
+            detail.newlineCount,
+            formattedLines,
+        )
+    }
 }
 
 /**
@@ -130,10 +179,10 @@ internal fun GriefGuardHudBanner(
     val latestIncident = griefGuardState.latestBannerIncident
     val showPanicMode = panicShield.active
 
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         containerColor = if (showPanicMode) cs.errorContainer else cs.secondaryContainer,
         contentColor = if (showPanicMode) cs.onErrorContainer else cs.onSecondaryContainer,
-        accentBarColor = if (showPanicMode) cs.error else cs.secondary,
         contentPadding = PaddingValues(
             horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
             vertical = density.listSpacing,
@@ -152,7 +201,7 @@ internal fun GriefGuardHudBanner(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = if (showPanicMode) Icons.Filled.Security else LinkpointIcons.System.PermissionsShield,
+                    imageVector = if (showPanicMode) LinkpointIcons.System.Security else LinkpointIcons.System.PermissionsShield,
                     contentDescription = null,
                     tint = if (showPanicMode) cs.onErrorContainer else cs.onSecondaryContainer,
                     modifier = Modifier.size(18.dp),
@@ -279,6 +328,7 @@ internal fun GriefGuardQuarantineTraySheet(
     onPromotePermanent: (GriefGuardIncident) -> Unit,
     onReportAbuse: (GriefGuardIncident) -> Unit,
     modifier: Modifier = Modifier,
+    onUnblockAll: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -291,12 +341,22 @@ internal fun GriefGuardQuarantineTraySheet(
             .testTag("grief_guard_quarantine_tray"),
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
+        val panicContainerColor = when {
+            panicShield.active -> cs.errorContainer
+            look.look.card == CardStyle.QUIET -> look.cardSurface
+            else -> cs.surfaceContainerHigh
+        }
+        val isTransparentPanicCard = panicContainerColor == Color.Transparent || panicContainerColor.alpha == 0f
         ThemedCard(
-            containerColor = if (panicShield.active) cs.errorContainer else cs.surfaceContainerHigh,
+            containerColor = panicContainerColor,
             contentColor = if (panicShield.active) cs.onErrorContainer else cs.onSurface,
             accentBarColor = if (panicShield.active) cs.error else cs.primary,
             contentPadding = PaddingValues(
-                horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
+                horizontal = when (look.look.card) {
+                    CardStyle.RULE -> 2.dp
+                    CardStyle.QUIET -> if (isTransparentPanicCard) 0.dp else density.cardPadding
+                    else -> density.cardPadding
+                },
                 vertical = density.controlVerticalPadding,
             ),
             modifier = Modifier.fillMaxWidth(),
@@ -312,12 +372,32 @@ internal fun GriefGuardQuarantineTraySheet(
             )
         }
 
-        ThemedSectionTitle(
-            title = stringResource(
-                R.string.world_grief_guard_incidents_header,
-                griefGuardState.incidents.size,
-            ),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(
+                    R.string.world_grief_guard_incidents_header,
+                    griefGuardState.incidents.size,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            ThemedButton(
+                onClick = onUnblockAll,
+                enabled = griefGuardState.activeIncidentCount > 0,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grief_guard_unblock_all_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_grief_guard_action_unblock_all),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
 
         if (griefGuardState.incidents.isEmpty()) {
             ThemedCard(
@@ -382,7 +462,7 @@ private fun GriefGuardIncidentCard(
             Text(
                 text = "${griefGuardReasonLabel(incident.reason)} • ${griefGuardDetailLabel(incident.detail)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+                color = if (incident.restored) cs.onSurfaceVariant else cs.error,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

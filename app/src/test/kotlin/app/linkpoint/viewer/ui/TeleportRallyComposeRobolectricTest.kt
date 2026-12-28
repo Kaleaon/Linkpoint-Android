@@ -1,13 +1,16 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +21,7 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.tools.TeleportRallyMember
 import app.linkpoint.core.tools.TeleportRallyMemberStatus
 import app.linkpoint.core.tools.TeleportRallyState
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -114,6 +118,35 @@ class TeleportRallyComposeRobolectricTest {
     }
 
     @Test
+    fun conferenceSelectionActionBarDisablesStartWhenOfflineAndDisplaysErrorBanner() {
+        var dismissed = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                ConferenceSelectionActionBar(
+                    selectedCount = 2,
+                    isConnected = false,
+                    feedback = AsyncActionFeedback.Error("Unable to start conference right now."),
+                    onDismissFeedback = { dismissed = true },
+                    feedbackTestTag = "friends_conference_feedback_banner",
+                    onStart = {},
+                    onCancel = {},
+                    barTestTag = "friends_conference_action_bar",
+                    buttonTestTag = "friends_conference_start_btn",
+                )
+            }
+        }
+
+        // Even with 2 selected friends, Start is disabled while disconnected.
+        val _ = composeRule.onNodeWithTag("friends_conference_start_btn").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("friends_conference_feedback_banner")
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("Unable to start conference right now.")))
+        val _ = composeRule.onNodeWithText("Dismiss").performClick()
+        assertTrue(dismissed)
+    }
+
+    @Test
     fun teleportRallyStatusCardDisplaysProgressAndDispatchesActions() {
         val rally = sampleRally()
         var detailsOpened = false
@@ -172,12 +205,16 @@ class TeleportRallyComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("teleport_rally_detail_sheet").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_rally_group_arrived").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_rally_group_accepted").assertIsDisplayed()
+        val members = composeRule.onNodeWithTag("teleport_rally_member_list")
+        val _ = members.performScrollToNode(hasTestTag("teleport_rally_group_declined"))
         val _ = composeRule.onNodeWithTag("teleport_rally_group_declined").assertIsDisplayed()
+        val _ = members.performScrollToNode(hasText("Busy building"))
         val _ = composeRule.onNodeWithText("Busy building").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_rally_member_list")
             .performScrollToNode(hasTestTag("teleport_rally_group_offline_slurl_sent"))
         val _ = composeRule.onNodeWithTag("teleport_rally_group_offline_slurl_sent").assertIsDisplayed()
 
+        val _ = members.performScrollToNode(hasTestTag("teleport_rally_sheet_resend_btn"))
         val _ = composeRule.onNodeWithTag("teleport_rally_sheet_resend_btn").performClick()
         val _ = composeRule.onNodeWithTag("teleport_rally_sheet_conference_btn").performClick()
         val _ = composeRule.onNodeWithTag("teleport_rally_sheet_dismiss_btn").performClick()

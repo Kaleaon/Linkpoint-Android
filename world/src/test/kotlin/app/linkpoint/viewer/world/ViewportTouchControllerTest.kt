@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -11,7 +12,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class ViewportTouchControllerTest {
 
@@ -24,29 +24,7 @@ class ViewportTouchControllerTest {
         }
     }
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun pinchZoomRoutesThroughCameraRigZoomAndClampsToMinAndMaxDistance() {
@@ -188,9 +166,9 @@ class ViewportTouchControllerTest {
 
     @Test
     fun bothRenderersUseSharedViewportTouchControllerWithoutDirectDistanceMutation() {
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val surface = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldSurfaceView.kt")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val surface = loadPackage("world", "app.linkpoint.viewer.world")
 
         assertTrue("WorldRenderer must use shared ViewportTouchController", filament.contains("ViewportTouchController("))
         assertTrue("GlesWorldRenderer must use shared ViewportTouchController", gles.contains("ViewportTouchController("))
@@ -910,8 +888,12 @@ class ViewportTouchControllerTest {
         val controller = ViewportTouchController(
             cameraRig = rig,
             touchSlopPx = 16f,
-            postDelayedAction = { _, _, r -> scheduled += r },
-            cancelDelayedAction = { _, r -> scheduled.remove(r) },
+            postDelayedAction = { _, _, r ->
+                val _ = scheduled.add(r)
+            },
+            cancelDelayedAction = { _, r ->
+                val _ = scheduled.remove(r)
+            },
             isHudLoupeModeEnabled = { false },
             canStartHudLoupeAt = { _, _, _ -> true },
             onHudLoupeStart = { _, _, _ ->
@@ -1165,8 +1147,12 @@ class ViewportTouchControllerTest {
             cameraRig = rig,
             touchSlopPx = 16f,
             doubleTapTimeoutMs = 250L,
-            postDelayedAction = { _, _, r -> scheduled += r },
-            cancelDelayedAction = { _, r -> scheduled.remove(r) },
+            postDelayedAction = { _, _, r ->
+                val _ = scheduled.add(r)
+            },
+            cancelDelayedAction = { _, r ->
+                val _ = scheduled.remove(r)
+            },
             isDoubleTapEnabled = { doubleTapEnabled },
             onFallbackTap = { _, _, _ -> fallbackTapCount++ },
             onGizmoGrabDown = { _, _, _, _ -> gizmoIntercept },
@@ -1879,5 +1865,72 @@ class ViewportTouchControllerTest {
         assertTrue(controller.dispatchMousePointerUp(view, pointerId = 2, x = 301f, y = 301f))
         assertFalse(controller.isPointerGestureActive)
         assertEquals(0, secondaryClicks)
+    }
+
+    @Test
+    fun mouselookSuppressesDoubleTapDeferralAndRapidDoubleTapAndRestoresOnExit() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.MOUSELOOK)
+            distance = CameraRig.MIN_DISTANCE
+        }
+        var fallbackTapCount = 0
+        val doubleTaps = ArrayList<Pair<Float, Float>>()
+        val scheduled = ArrayList<Pair<Long, Runnable>>()
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            tapMaxDurationMs = 300L,
+            doubleTapTimeoutMs = 300L,
+            doubleTapSlopPx = 80f,
+            isDoubleTapEnabled = { true },
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            onFallbackDoubleTap = { _, x, y -> doubleTaps += x to y },
+            postDelayedAction = { _, delayMs, runnable -> scheduled += delayMs to runnable },
+            cancelDelayedAction = { _, runnable -> scheduled.removeAll { it.second === runnable } },
+        )
+        val view = RecordingView()
+
+        // 1. Single tap in Mouselook fires immediately with zero delay.
+        controller.dispatchDown(view, pointerId = 0, x = 320f, y = 240f, eventTimeMs = 1_000L)
+        controller.dispatchUp(view, pointerId = 0, x = 322f, y = 241f, eventTimeMs = 1_050L)
+        assertTrue("Single tap in Mouselook must not post delayed runnable", scheduled.isEmpty())
+        assertEquals(1, view.performClickCount)
+        assertEquals(1, fallbackTapCount)
+        assertTrue(doubleTaps.isEmpty())
+
+        // 2. Rapid second tap within double-tap window fires a second single tap instead of double-tap.
+        controller.dispatchDown(view, pointerId = 0, x = 324f, y = 242f, eventTimeMs = 1_120L)
+        controller.dispatchUp(view, pointerId = 0, x = 324f, y = 242f, eventTimeMs = 1_160L)
+        assertTrue("Rapid second tap in Mouselook must not post delayed runnable", scheduled.isEmpty())
+        assertEquals(2, view.performClickCount)
+        assertEquals(2, fallbackTapCount)
+        assertTrue("Rapid taps in Mouselook must never fire double-tap", doubleTaps.isEmpty())
+
+        // 3. Exiting Mouselook to Orbit resumes double-tap without pairing against Mouselook tap history.
+        rig.selectMode(CameraMode.ORBIT)
+        controller.dispatchDown(view, pointerId = 0, x = 324f, y = 242f, eventTimeMs = 1_220L)
+        controller.dispatchUp(view, pointerId = 0, x = 324f, y = 242f, eventTimeMs = 1_260L)
+        assertEquals("First Orbit tap after Mouselook must be deferred as a fresh single tap", 1, scheduled.size)
+        assertEquals(2, view.performClickCount)
+        assertTrue(doubleTaps.isEmpty())
+
+        controller.dispatchDown(view, pointerId = 0, x = 326f, y = 244f, eventTimeMs = 1_360L)
+        controller.dispatchUp(view, pointerId = 0, x = 326f, y = 244f, eventTimeMs = 1_400L)
+        assertTrue(scheduled.isEmpty())
+        assertEquals(2, view.performClickCount)
+        assertEquals(1, doubleTaps.size)
+
+        // 4. Entering Mouselook while an Orbit single tap is pending cancels it and fires immediately.
+        controller.dispatchDown(view, pointerId = 0, x = 400f, y = 300f, eventTimeMs = 2_000L)
+        controller.dispatchUp(view, pointerId = 0, x = 400f, y = 300f, eventTimeMs = 2_040L)
+        assertEquals(1, scheduled.size)
+
+        rig.selectMode(CameraMode.MOUSELOOK)
+        controller.dispatchDown(view, pointerId = 0, x = 402f, y = 301f, eventTimeMs = 2_120L)
+        controller.dispatchUp(view, pointerId = 0, x = 402f, y = 301f, eventTimeMs = 2_160L)
+        assertTrue("Entering Mouselook must cancel any pending single-tap runnable", scheduled.isEmpty())
+        assertEquals(3, view.performClickCount)
+        assertEquals(3, fallbackTapCount)
+        assertEquals(1, doubleTaps.size)
     }
 }
