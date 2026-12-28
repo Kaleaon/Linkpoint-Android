@@ -156,6 +156,7 @@ internal suspend fun ViewerSession.renameInventoryFolderAsyncImpl(folderId: UUID
     val clean = newName.trim().take(63)
     require(clean.isNotEmpty()) { "Folder name cannot be blank" }
     val existing = requireMutableFolder(folderId)
+    requireRlvaFolderMutationAllowed(folderId, InventoryRlvaGuard.FolderMutationAction.RENAME)
     inventoryRepository().renameFolder(
         folderId = folderId.toString(),
         parentId = (existing.parentId ?: UUID(0L, 0L)).toString(),
@@ -299,6 +300,15 @@ internal suspend fun ViewerSession.moveInventoryFolderInternal(
         movingFolderId = folderId,
         allowTrash = allowTrash,
     )
+    requireRlvaFolderMutationAllowed(
+        folderId = folderId,
+        action = if (allowTrash) {
+            InventoryRlvaGuard.FolderMutationAction.TRASH
+        } else {
+            InventoryRlvaGuard.FolderMutationAction.MOVE
+        },
+        destinationFolderId = newParentId,
+    )
     if (existing.parentId == newParentId) return emptySet()
     inventoryRepository().moveCategory(
         folderId = folderId.toString(),
@@ -328,6 +338,8 @@ internal fun ViewerSession.moveInventoryFolderImpl(folderId: UUID, newParentId: 
             moveInventoryFolderAsync(folderId, newParentId)
         } catch (e: CancellationException) {
             throw e
+        } catch (_: InventoryGuardException) {
+            // Guard already emitted a typed error notice.
         } catch (e: Exception) {
             _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.MOVE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
         }
@@ -347,6 +359,7 @@ internal suspend fun ViewerSession.removeInventoryFolderInternal(
     requireConnected()
     val existing = requireMutableFolder(folderId)
     requireFolderHasNoWornDescendant(existing, WornItemBlockedAction.DELETE)
+    requireRlvaFolderMutationAllowed(folderId, InventoryRlvaGuard.FolderMutationAction.DELETE)
     val preDeleteSubtreeIds = _inventory.value.subtreeFolderIds(folderId)
     inventoryRepository().deleteFolder(
         folderId = folderId.toString(),
@@ -395,6 +408,7 @@ internal suspend fun ViewerSession.renameInventoryItemAsyncImpl(itemId: UUID, ne
         ?: throw IllegalArgumentException("Item not found: $itemId")
     requireNotLibraryItem(currentItem, "Library items are read-only and cannot be renamed.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.RENAME))
     requireItemNotInCurrentOutfit(currentItem, "Items in Current Outfit cannot be renamed directly.", SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.RENAME))
+    requireRlvaItemMutationAllowed(itemId, currentItem, InventoryRlvaGuard.ItemMutationAction.RENAME)
     inventoryRepository().renameItem(
         itemId = itemId.toString(),
         currentFolderId = currentItem.parentId.toString(),
@@ -728,6 +742,16 @@ internal suspend fun ViewerSession.moveInventoryItemInternal(
         destinationFolderId = newFolderId,
         allowTrash = allowTrash,
     )
+    requireRlvaItemMutationAllowed(
+        itemId = itemId,
+        item = source,
+        action = if (allowTrash) {
+            InventoryRlvaGuard.ItemMutationAction.TRASH
+        } else {
+            InventoryRlvaGuard.ItemMutationAction.MOVE
+        },
+        destinationFolderId = newFolderId,
+    )
     val cleanName = newName.trim().take(63)
     inventoryRepository().moveItem(
         itemId = itemId.toString(),
@@ -808,6 +832,8 @@ internal fun ViewerSession.moveInventoryItemImpl(itemId: UUID, newFolderId: UUID
             moveInventoryItemAsync(itemId, newFolderId, newName)
         } catch (e: CancellationException) {
             throw e
+        } catch (_: InventoryGuardException) {
+            // Guard already emitted a typed error notice.
         } catch (e: Exception) {
             _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.MOVE_ITEM, e.message?.takeIf { it.isNotBlank() })))
         }
