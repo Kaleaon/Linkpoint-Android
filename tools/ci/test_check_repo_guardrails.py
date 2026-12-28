@@ -33,6 +33,7 @@ SNAPSHOT_DIRS = (
     "app/src/main/kotlin",
     "app/src/main/res",
     "app/src/test/kotlin",
+    "core/src/liveTest",
     "wear/src/main/res",
     "world/src/main/kotlin",
 )
@@ -53,6 +54,7 @@ FIXTURE_FILES = (
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
     "core/build.gradle.kts",
+    "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -5425,8 +5427,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
             self.assertIn("app/src/main/res/values-fr/strings_shell.xml:3", result.stderr)
+            self.assertIn("even_backslash_apostrophe", result.stderr)
 
         with self.subTest(case="rejects_unescaped_apostrophe_in_wear_strings"):
             fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
@@ -5442,8 +5445,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
             self.assertIn("wear/src/main/res/values/strings.xml:4", result.stderr)
+            self.assertIn("unescaped_apostrophe", result.stderr)
 
         with self.subTest(case="allows_single_escaped_quoted_and_typographic_apostrophes"):
             fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))

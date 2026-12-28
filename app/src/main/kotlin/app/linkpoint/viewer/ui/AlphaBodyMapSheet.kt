@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -43,8 +44,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -52,7 +58,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,8 +92,11 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -163,6 +174,13 @@ internal fun AlphaBodyMapSheet(
     }
 
     var state by remember { mutableStateOf(initialState) }
+    var focusedZone by remember {
+        mutableStateOf(SecondLifeAlphaZoneMap.coerceZoneForView(initialState.activeView, AlphaBodyZone.HEAD))
+    }
+    var isCanvasCaptured by remember { mutableStateOf(false) }
+    val canvasInteractionSource = remember { MutableInteractionSource() }
+    val isCanvasFocused by canvasInteractionSource.collectIsFocusedAsState()
+    val performUiAudio = rememberUiAudioPerformer()
     var updatingPreview by remember { mutableStateOf(false) }
     var showConfirmSaveDialog by remember { mutableStateOf(false) }
     var wearableNameDraft by remember { mutableStateOf("") }
@@ -178,6 +196,11 @@ internal fun AlphaBodyMapSheet(
     }
     val activePreset = remember(state.hiddenZones, state.hiddenFullChannels) {
         state.activePresetOrNull()
+    }
+
+    // Keep D-pad zone cursor visible when switching between Front and Back silhouettes
+    LaunchedEffect(state.activeView) {
+        focusedZone = SecondLifeAlphaZoneMap.coerceZoneForView(state.activeView, focusedZone)
     }
 
     // Off-main-thread rasterization & live client-side BoM alpha preview
@@ -358,7 +381,10 @@ internal fun AlphaBodyMapSheet(
                                             selected = selected,
                                             enabled = !saving,
                                             role = Role.Tab,
-                                            onClick = { state = state.withView(view) },
+                                            onClick = {
+                                                state = state.withView(view)
+                                                focusedZone = SecondLifeAlphaZoneMap.coerceZoneForView(view, focusedZone)
+                                            },
                                         )
                                         .padding(horizontal = density.controlHorizontalPadding)
                                         .testTag("alpha_body_map_view_${view.name.lowercase()}"),
@@ -413,9 +439,27 @@ internal fun AlphaBodyMapSheet(
                 val hiddenHatch = cs.primary.copy(alpha = 0.55f)
                 val hiddenStroke = cs.primary
                 val axisColor = cs.outlineVariant
+                val focusCursorHalo = cs.surface
+                val focusCursorRing = cs.tertiary
                 val polygons = remember(state.activeView) {
                     SecondLifeAlphaZoneMap.silhouettePolygonsFor(state.activeView)
                 }
+                val activeFocusedZone = SecondLifeAlphaZoneMap.coerceZoneForView(state.activeView, focusedZone)
+                val activeZoneLabel = stringResource(activeFocusedZone.labelRes())
+                val activeZoneStateDescription = stringResource(
+                    if (activeFocusedZone in state.hiddenZones) {
+                        R.string.alpha_body_map_zone_state_hidden
+                    } else {
+                        R.string.alpha_body_map_zone_state_visible
+                    },
+                    activeZoneLabel,
+                )
+                val toggleZoneActionLabel = stringResource(
+                    R.string.alpha_body_map_action_toggle_zone,
+                    activeZoneLabel,
+                )
+                val nextZoneActionLabel = stringResource(R.string.alpha_body_map_action_next_zone)
+                val previousZoneActionLabel = stringResource(R.string.alpha_body_map_action_previous_zone)
 
                 Box(
                     modifier = Modifier
@@ -427,8 +471,108 @@ internal fun AlphaBodyMapSheet(
                         modifier = Modifier
                             .aspectRatio(SecondLifeAlphaZoneMap.SILHOUETTE_ASPECT_RATIO)
                             .fillMaxSize()
-                            .semantics { contentDescription = canvasCd }
                             .testTag("alpha_body_map_canvas")
+                            .linkpointDpadCapture(
+                                shape = MaterialTheme.shapes.medium,
+                                interactionSource = canvasInteractionSource,
+                                baseStateDescription = activeZoneStateDescription,
+                                captureEnabled = !saving,
+                                onCaptureChanged = { isCanvasCaptured = it },
+                                onCapturedKeyEvent = { event ->
+                                    if (event.type != KeyEventType.KeyDown) {
+                                        return@linkpointDpadCapture false
+                                    }
+                                    when (event.key) {
+                                        Key.DirectionUp -> {
+                                            focusedZone = SecondLifeAlphaZoneMap.nextZoneInDirection(
+                                                view = state.activeView,
+                                                current = activeFocusedZone,
+                                                dx = 0,
+                                                dy = -1,
+                                            )
+                                            true
+                                        }
+
+                                        Key.DirectionDown -> {
+                                            focusedZone = SecondLifeAlphaZoneMap.nextZoneInDirection(
+                                                view = state.activeView,
+                                                current = activeFocusedZone,
+                                                dx = 0,
+                                                dy = 1,
+                                            )
+                                            true
+                                        }
+
+                                        Key.DirectionLeft -> {
+                                            focusedZone = SecondLifeAlphaZoneMap.nextZoneInDirection(
+                                                view = state.activeView,
+                                                current = activeFocusedZone,
+                                                dx = -1,
+                                                dy = 0,
+                                            )
+                                            true
+                                        }
+
+                                        Key.DirectionRight -> {
+                                            focusedZone = SecondLifeAlphaZoneMap.nextZoneInDirection(
+                                                view = state.activeView,
+                                                current = activeFocusedZone,
+                                                dx = 1,
+                                                dy = 0,
+                                            )
+                                            true
+                                        }
+
+                                        Key.DirectionCenter,
+                                        Key.Enter,
+                                        Key.NumPadEnter,
+                                        Key.Spacebar,
+                                        Key.ButtonA,
+                                        -> {
+                                            if (!saving) {
+                                                state = state.toggleZone(activeFocusedZone)
+                                            }
+                                            true
+                                        }
+
+                                        else -> false
+                                    }
+                                },
+                            )
+                            .semantics {
+                                contentDescription = canvasCd
+                                stateDescription = activeZoneStateDescription
+                                customActions = listOf(
+                                    audioCustomAccessibilityAction(toggleZoneActionLabel, performUiAudio) {
+                                        if (saving) {
+                                            false
+                                        } else {
+                                            state = state.toggleZone(activeFocusedZone)
+                                            true
+                                        }
+                                    },
+                                    audioCustomAccessibilityAction(nextZoneActionLabel, performUiAudio) {
+                                        if (polygons.isEmpty()) {
+                                            false
+                                        } else {
+                                            val currentIndex = polygons.indexOfFirst { it.zone == activeFocusedZone }
+                                                .coerceAtLeast(0)
+                                            focusedZone = polygons[(currentIndex + 1) % polygons.size].zone
+                                            true
+                                        }
+                                    },
+                                    audioCustomAccessibilityAction(previousZoneActionLabel, performUiAudio) {
+                                        if (polygons.isEmpty()) {
+                                            false
+                                        } else {
+                                            val currentIndex = polygons.indexOfFirst { it.zone == activeFocusedZone }
+                                                .coerceAtLeast(0)
+                                            focusedZone = polygons[(currentIndex - 1 + polygons.size) % polygons.size].zone
+                                            true
+                                        }
+                                    },
+                                )
+                            }
                             .pointerInput(state.activeView, saving) {
                                 detectTapGestures { offset ->
                                     if (saving || size.width <= 0 || size.height <= 0) return@detectTapGestures
@@ -440,6 +584,7 @@ internal fun AlphaBodyMapSheet(
                                         normY = normY,
                                     )
                                     if (hitZone != null) {
+                                        focusedZone = hitZone
                                         state = state.toggleZone(hitZone)
                                     }
                                 }
@@ -495,6 +640,30 @@ internal fun AlphaBodyMapSheet(
                                     path = path,
                                     color = visibleStroke,
                                     style = Stroke(width = 1.25.dp.toPx()),
+                                )
+                            }
+                        }
+
+                        if (isCanvasFocused || isCanvasCaptured) {
+                            val focusedEntry = polygons.firstOrNull { it.zone == activeFocusedZone }
+                            if (focusedEntry != null) {
+                                val focusPath = Path().apply {
+                                    val pts = focusedEntry.polygon.points
+                                    moveTo(pts[0].u * w, pts[0].v * h)
+                                    for (i in 1 until pts.size) {
+                                        lineTo(pts[i].u * w, pts[i].v * h)
+                                    }
+                                    close()
+                                }
+                                drawPath(
+                                    path = focusPath,
+                                    color = focusCursorHalo,
+                                    style = Stroke(width = 5.dp.toPx(), join = StrokeJoin.Round),
+                                )
+                                drawPath(
+                                    path = focusPath,
+                                    color = focusCursorRing,
+                                    style = Stroke(width = 2.5.dp.toPx(), join = StrokeJoin.Round),
                                 )
                             }
                         }
@@ -558,7 +727,7 @@ internal fun AlphaBodyMapSheet(
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
-                                        .clip(CircleShape)
+                                        .clip(look.hudStatusIndicatorShape)
                                         .background(cs.primary),
                                 )
                             }
@@ -842,4 +1011,27 @@ private fun AlphaMaskChannel.labelRes(): Int = when (this) {
     AlphaMaskChannel.LOWER -> R.string.alpha_body_map_channel_lower
     AlphaMaskChannel.EYES -> R.string.alpha_body_map_channel_eyes
     AlphaMaskChannel.HAIR -> R.string.alpha_body_map_channel_hair
+}
+
+private fun AlphaBodyZone.labelRes(): Int = when (this) {
+    AlphaBodyZone.HEAD -> R.string.alpha_body_map_zone_head
+    AlphaBodyZone.NECK -> R.string.alpha_body_map_zone_neck
+    AlphaBodyZone.CHEST -> R.string.alpha_body_map_zone_chest
+    AlphaBodyZone.ABDOMEN -> R.string.alpha_body_map_zone_abdomen
+    AlphaBodyZone.BACK -> R.string.alpha_body_map_zone_back
+    AlphaBodyZone.PELVIS -> R.string.alpha_body_map_zone_pelvis
+    AlphaBodyZone.SHOULDER_L -> R.string.alpha_body_map_zone_shoulder_left
+    AlphaBodyZone.SHOULDER_R -> R.string.alpha_body_map_zone_shoulder_right
+    AlphaBodyZone.UPPER_ARM_L -> R.string.alpha_body_map_zone_upper_arm_left
+    AlphaBodyZone.UPPER_ARM_R -> R.string.alpha_body_map_zone_upper_arm_right
+    AlphaBodyZone.FOREARM_L -> R.string.alpha_body_map_zone_forearm_left
+    AlphaBodyZone.FOREARM_R -> R.string.alpha_body_map_zone_forearm_right
+    AlphaBodyZone.HAND_L -> R.string.alpha_body_map_zone_hand_left
+    AlphaBodyZone.HAND_R -> R.string.alpha_body_map_zone_hand_right
+    AlphaBodyZone.THIGH_L -> R.string.alpha_body_map_zone_thigh_left
+    AlphaBodyZone.THIGH_R -> R.string.alpha_body_map_zone_thigh_right
+    AlphaBodyZone.CALF_L -> R.string.alpha_body_map_zone_calf_left
+    AlphaBodyZone.CALF_R -> R.string.alpha_body_map_zone_calf_right
+    AlphaBodyZone.FOOT_L -> R.string.alpha_body_map_zone_foot_left
+    AlphaBodyZone.FOOT_R -> R.string.alpha_body_map_zone_foot_right
 }

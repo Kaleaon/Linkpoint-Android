@@ -22,6 +22,11 @@ internal class PhaseDisconnectedException(
     val interruptionReason: StudioPlanRezInterruptionReason,
 ) : RuntimeException()
 
+internal class UploadFeeApprovalBlockedException(
+    val blocker: StudioPlanPreflightBlocker,
+    message: String,
+) : IllegalStateException(message)
+
 internal data class PreparedStudioAssetUploads(
     val uploadPlan: StudioAssetUploadPlan,
     val bundledTextureIds: Set<UUID>,
@@ -201,14 +206,56 @@ internal class StudioPlanAssetUploader(
         )
     }
 
+    fun validateUploadQuotesAndFeeApproval(
+        textureUploadQueue: List<StudioPlanLocalTexture>,
+        materialUploadQueue: List<UUID>,
+        prequotedTextureUploads: Map<UUID, AssetUploadQuote>,
+        prequotedMaterialUploads: Map<UUID, AssetUploadQuote>,
+        approvedUploadFeeLinden: Int?,
+    ): StudioPlanPreflightBlocker? {
+        if (textureUploadQueue.isEmpty() && materialUploadQueue.isEmpty()) return null
+        val missingTextureQuotes = textureUploadQueue.count { it.localTextureId !in prequotedTextureUploads }
+        val missingMaterialQuotes = materialUploadQueue.count { it !in prequotedMaterialUploads }
+        val missingTotal = missingTextureQuotes + missingMaterialQuotes
+        if (missingTotal > 0) {
+            return StudioPlanPreflightBlocker.UploadFeeQuoteRequired(unquotedAssetCount = missingTotal)
+        }
+        val quotedTotalLinden = textureUploadQueue.sumOf {
+            prequotedTextureUploads.getValue(it.localTextureId).uploadPrice.coerceAtLeast(0)
+        } + materialUploadQueue.sumOf {
+            prequotedMaterialUploads.getValue(it).uploadPrice.coerceAtLeast(0)
+        }
+        if (quotedTotalLinden > 0 && (approvedUploadFeeLinden == null || quotedTotalLinden > approvedUploadFeeLinden)) {
+            return StudioPlanPreflightBlocker.UploadFeeApprovalRequired(
+                quotedUploadFeeLinden = quotedTotalLinden,
+                approvedUploadFeeLinden = approvedUploadFeeLinden,
+            )
+        }
+        return null
+    }
+
     suspend fun uploadTextures(
         project: PrimforgeProject,
         textureUploadQueue: List<StudioPlanLocalTexture>,
         prequotedTextureUploads: Map<UUID, AssetUploadQuote>,
+        approvedUploadFeeLinden: Int? = null,
         onBeforeUpload: (label: String) -> Unit,
         onUploaded: (localTextureId: UUID, serverAssetId: UUID, label: String) -> Unit,
     ) {
         if (textureUploadQueue.isEmpty()) return
+        val blocker = validateUploadQuotesAndFeeApproval(
+            textureUploadQueue = textureUploadQueue,
+            materialUploadQueue = emptyList(),
+            prequotedTextureUploads = prequotedTextureUploads,
+            prequotedMaterialUploads = emptyMap(),
+            approvedUploadFeeLinden = approvedUploadFeeLinden,
+        )
+        if (blocker != null) {
+            throw UploadFeeApprovalBlockedException(
+                blocker = blocker,
+                message = "Refusing unquoted or unapproved texture upload: $blocker",
+            )
+        }
         val _ = mapBoundedParallel(
             items = textureUploadQueue,
             maxConcurrency = assetBatchConcurrency,
@@ -222,12 +269,17 @@ internal class StudioPlanAssetUploader(
                     ),
                 )
             }
+            val quote = prequotedTextureUploads[payload.localTextureId]
+                ?: throw UploadFeeApprovalBlockedException(
+                    blocker = StudioPlanPreflightBlocker.UploadFeeQuoteRequired(unquotedAssetCount = 1),
+                    message = "Missing prequoted upload quote for texture ${payload.name} (${payload.localTextureId})",
+                )
             onBeforeUpload(payload.name)
             val uploaded = session.uploadTexture(
                 name = payload.name,
                 imageBytes = payload.imageBytes,
                 description = "Uploaded from ${project.manifest.projectName}",
-                quote = prequotedTextureUploads[payload.localTextureId],
+                quote = quote,
             )
             val _ = session.localTextures.promoteTexture(
                 localTextureId = payload.localTextureId,
@@ -245,10 +297,24 @@ internal class StudioPlanAssetUploader(
         promotedTexturesSnapshot: Map<UUID, UUID>,
         bundledTextureIds: Set<UUID>,
         prequotedMaterialUploads: Map<UUID, AssetUploadQuote>,
+        approvedUploadFeeLinden: Int? = null,
         onBeforeUpload: (label: String) -> Unit,
         onUploaded: (localMaterialId: UUID, serverAssetId: UUID, label: String) -> Unit,
     ) {
         if (materialUploadQueue.isEmpty()) return
+        val blocker = validateUploadQuotesAndFeeApproval(
+            textureUploadQueue = emptyList(),
+            materialUploadQueue = materialUploadQueue,
+            prequotedTextureUploads = emptyMap(),
+            prequotedMaterialUploads = prequotedMaterialUploads,
+            approvedUploadFeeLinden = approvedUploadFeeLinden,
+        )
+        if (blocker != null) {
+            throw UploadFeeApprovalBlockedException(
+                blocker = blocker,
+                message = "Refusing unquoted or unapproved material upload: $blocker",
+            )
+        }
         val _ = mapBoundedParallel(
             items = materialUploadQueue,
             maxConcurrency = assetBatchConcurrency,
@@ -263,6 +329,11 @@ internal class StudioPlanAssetUploader(
                 )
             }
             val matName = "Material ${matId.toString().take(8)}"
+            val quote = prequotedMaterialUploads[matId]
+                ?: throw UploadFeeApprovalBlockedException(
+                    blocker = StudioPlanPreflightBlocker.UploadFeeQuoteRequired(unquotedAssetCount = 1),
+                    message = "Missing prequoted upload quote for material $matName ($matId)",
+                )
             onBeforeUpload(matName)
             val gltfBytes = resolveMaterialBytesForUpload(
                 matId = matId,
@@ -276,7 +347,7 @@ internal class StudioPlanAssetUploader(
                 name = matName,
                 gltfMaterialBytes = gltfBytes,
                 description = "Uploaded from ${project.manifest.projectName}",
-                quote = prequotedMaterialUploads[matId],
+                quote = quote,
             )
             onUploaded(matId, uploaded.assetId, matName)
         }
