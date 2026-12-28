@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
@@ -50,6 +51,7 @@ import app.linkpoint.core.model.ParcelOverlayGrid
 import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -705,6 +707,105 @@ class ParcelBoundsSelectorUiTest {
             resetBounds.top >= zoomOutBounds.bottom - 0.5.dp,
         )
         assertParcelButtonTextNotClipped("parcel_grid_reset", resetNode)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640x360BoundsParcelGridToSquareInsideViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ParcelBoundsSelectorSection(
+                        host = app.host,
+                        parcel = parcel,
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sectionBounds = composeRule.onNodeWithTag("parcel_bounds_selector_section").getUnclippedBoundsInRoot()
+        val canvasBounds = composeRule.onNodeWithTag("parcel_grid_canvas").performScrollTo().getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected parcel_grid_canvas height < 220dp on 640x360dp landscape, got ${canvasBounds.height}",
+            canvasBounds.height < 220.dp,
+        )
+        assertTrue(
+            "Expected parcel_grid_canvas to fit within 360dp viewport height, got ${canvasBounds.height}",
+            canvasBounds.height < 360.dp,
+        )
+        assertEquals(
+            "Expected parcel_grid_canvas to keep exact 1:1 square aspect ratio",
+            canvasBounds.width.value,
+            canvasBounds.height.value,
+            1.5f,
+        )
+
+        val leftInset = canvasBounds.left - sectionBounds.left
+        val rightInset = sectionBounds.right - canvasBounds.right
+        assertEquals(
+            "Expected bounded parcel_grid_canvas to be horizontally centered (left=$leftInset, right=$rightInset)",
+            leftInset.value,
+            rightInset.value,
+            2.0f,
+        )
+
+        for (tag in listOf("parcel_grid_mode_select", "parcel_grid_mode_pan", "parcel_grid_reset")) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue("Expected $tag height >= 48dp, got ${bounds.height}", bounds.height >= 48.dp)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun narrow320DpAt2xFontScaleWrapsParcelLegendDotsWithoutClipping() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        ParcelBoundsSelectorSection(
+                            host = app.host,
+                            parcel = parcel,
+                            onFeedback = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sectionBounds = composeRule.onNodeWithTag("parcel_bounds_selector_section").getUnclippedBoundsInRoot()
+        val legendLabels = listOf(
+            app.getString(R.string.settings_parcel_bounds_legend_self),
+            app.getString(R.string.settings_parcel_bounds_legend_group),
+            app.getString(R.string.settings_parcel_bounds_legend_other),
+            app.getString(R.string.settings_parcel_bounds_legend_avatar),
+        )
+        for (label in legendLabels) {
+            val node = composeRule.onNodeWithText(label, useUnmergedTree = true).performScrollTo()
+            val _ = node.assertIsDisplayed()
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue("Expected legend '$label' width > 0dp, got ${bounds.width}", bounds.width > 0.dp)
+            assertTrue("Expected legend '$label' height > 0dp, got ${bounds.height}", bounds.height > 0.dp)
+            assertTrue(
+                "Expected legend '$label' right (${bounds.right}) <= section right (${sectionBounds.right})",
+                bounds.right <= sectionBounds.right + 1.dp,
+            )
+            assertParcelButtonTextNotClipped("legend:$label", node)
+        }
     }
 
     private fun assertParcelButtonTextNotClipped(

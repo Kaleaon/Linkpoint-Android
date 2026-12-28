@@ -1,0 +1,4018 @@
+"""Promoted UI semantic token and responsive layout invariants for Python preflight.
+
+Enforces the static semantic token and responsive layout rules promoted from
+app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt
+using only the Python standard library and precompiled regular expressions.
+"""
+
+from __future__ import annotations
+
+from bisect import bisect_right
+from dataclasses import dataclass
+from functools import lru_cache
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Mapping, Sequence
+
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import (  # noqa: E402
+    KOTLIN_TOKEN_RE,
+    mask_kotlin_strings_and_comments_fast,
+    strip_kotlin_comments_preserving_strings,
+)
+
+UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
+VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
+UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
+THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
+VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
+THEME_KOTLIN_REL_PATHS = (THEME_KOTLIN_REL_PATH, VIEWER_THEME_KOTLIN_REL_PATH)
+WIDGETS_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/widgets")
+CORE_MAIN_KOTLIN_REL_PATH = Path("core/src/main/kotlin")
+WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
+VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
+VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
+WEAR_CONTRACT_MAIN_KOTLIN_REL_PATH = Path("wear-contract/src/main/kotlin")
+NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS = (
+    CORE_MAIN_KOTLIN_REL_PATH,
+    WORLD_MAIN_KOTLIN_REL_PATH,
+    VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
+    VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
+    WEAR_CONTRACT_MAIN_KOTLIN_REL_PATH,
+)
+UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifest.json")
+UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH = Path("tools/ci/ui_ratcheted_token_allowlists.json")
+
+_UI_PREFIX = UI_KOTLIN_REL_PATH.as_posix() + "/"
+_VIEWER_THEME_UI_PREFIX = VIEWER_THEME_UI_KOTLIN_REL_PATH.as_posix() + "/"
+_THEME_PREFIX = THEME_KOTLIN_REL_PATH.as_posix() + "/"
+_VIEWER_THEME_PREFIX = VIEWER_THEME_KOTLIN_REL_PATH.as_posix() + "/"
+_WIDGETS_PREFIX = WIDGETS_KOTLIN_REL_PATH.as_posix() + "/"
+
+
+@dataclass(frozen=True)
+class UiTokenExemptionManifest:
+    schema_version: int
+    inline_exemption_markers: Mapping[str, str]
+    raw_black_white_exempt_files: frozenset[str]
+    raw_dialog_exempt_files: frozenset[str]
+    raw_dropdown_menu_exempt_files: frozenset[str]
+    raw_material3_control_exempt_files: frozenset[str]
+    raw_snackbar_host_exempt_files: frozenset[str]
+    core_chrome_wrapper_files: frozenset[str]
+    core_divider_wrapper_files: frozenset[str]
+    raw_font_scale_allowed_files: frozenset[str]
+    docked_sheet_and_canonical_shell_files: tuple[str, ...]
+    canonical_theme_registry_files: frozenset[str]
+    shell_chrome_allowed_core_imports: frozenset[str]
+    motion_tokens_allowed_world_imports: frozenset[str]
+    desktop_chrome_adaptive_height_files: tuple[str, ...]
+    viewport_overlay_guarded_files: tuple[str, ...]
+    viewport_overlay_tokens_file: str
+    pip_boy_audited_shared_files: frozenset[str]
+    raw_disabled_modifier_alpha_exempt_files: frozenset[str]
+    self_tinted_semantic_fill_helper_exempt_files: frozenset[str]
+    verified_container_alpha_exemption_files: frozenset[str]
+    decorative_or_glass_gated_surface_fill_counts: Mapping[str, int]
+    tracked_live_regression_budgets: Mapping[str, int] = None  # type: ignore[assignment]
+    window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
+
+    def __post_init__(self) -> None:
+        if self.tracked_live_regression_budgets is None:
+            object.__setattr__(self, "tracked_live_regression_budgets", {})
+
+
+_REQUIRED_MANIFEST_STRING_LIST_KEYS = (
+    "raw_black_white_exempt_files",
+    "raw_dialog_exempt_files",
+    "raw_dropdown_menu_exempt_files",
+    "raw_material3_control_exempt_files",
+    "raw_snackbar_host_exempt_files",
+    "core_chrome_wrapper_files",
+    "core_divider_wrapper_files",
+    "raw_font_scale_allowed_files",
+    "docked_sheet_and_canonical_shell_files",
+    "canonical_theme_registry_files",
+    "shell_chrome_allowed_core_imports",
+    "motion_tokens_allowed_world_imports",
+    "desktop_chrome_adaptive_height_files",
+    "viewport_overlay_guarded_files",
+    "pip_boy_audited_shared_files",
+    "raw_disabled_modifier_alpha_exempt_files",
+    "self_tinted_semantic_fill_helper_exempt_files",
+    "verified_container_alpha_exemption_files",
+    "window_container_size_breakpoint_exempt_files",
+)
+
+
+def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
+    """Return built-in default manifest matching tools/ci/ui_token_exemption_manifest.json."""
+    return UiTokenExemptionManifest(
+        schema_version=1,
+        inline_exemption_markers={
+            "hardcoded_color": "guardrail-allow-hardcoded-color",
+            "container_alpha": "guardrail-allow-container-alpha",
+            "self_tinted_fill": "guardrail-allow-self-tinted-fill",
+            "literal_spacing": "guardrail-allow-literal-spacing",
+            "zero_padding": "guardrail-allow-zero-padding",
+            "hardcoded_font_size": "guardrail-allow-hardcoded-font-size",
+            "pipboy_low_alpha_stroke": "guardrail-allow-pipboy-low-alpha-stroke",
+            "modifier_alpha": "guardrail-allow-modifier-alpha",
+            "disabled_border": "guardrail-allow-disabled-border",
+            "contrast_clamped_border": "guardrail-allow-contrast-clamped-border",
+        },
+        raw_black_white_exempt_files=frozenset(
+            {
+                "crystal/CrystalLoader.kt",
+                "crystal/LinkpointCrystal.kt",
+                "crystal/TeleportCrystalHero.kt",
+                "logo/LinkpointLogo.kt",
+            }
+        ),
+        raw_dialog_exempt_files=frozenset(
+            {
+                "components/AccessibleModalOverlayHost.kt",
+                "components/ThemedDialog.kt",
+            }
+        ),
+        raw_dropdown_menu_exempt_files=frozenset({"components/ThemedDialogsAndMenus.kt"}),
+        raw_material3_control_exempt_files=frozenset(
+            {
+                "components/SkinSliderControl.kt",
+                "components/ThemedBottomSheet.kt",
+                "components/ThemedControls.kt",
+                "components/ThemedDialogsAndMenus.kt",
+                "components/ThemedSelectionControls.kt",
+                "components/ThemedTextFields.kt",
+                "components/UndoSnackbar.kt",
+            }
+        ),
+        raw_snackbar_host_exempt_files=frozenset({"components/UndoSnackbar.kt"}),
+        core_chrome_wrapper_files=frozenset(
+            {
+                "components/SkinCheckboxControl.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/SkinSwitchControl.kt",
+                "components/ThemedBottomSheet.kt",
+                "components/ThemedControlStateTokens.kt",
+                "components/ThemedControls.kt",
+                "components/ThemedDialog.kt",
+                "components/ThemedSurfacesAndCards.kt",
+                "components/ThemedTextFields.kt",
+                "components/UndoSnackbar.kt",
+            }
+        ),
+        core_divider_wrapper_files=frozenset({"components/ThemedSelectionControls.kt"}),
+        raw_font_scale_allowed_files=frozenset(
+            {
+                "VoiceUi.kt",
+                "components/AccessibleToggleAndMenuControls.kt",
+                "components/ConfirmDestructiveDialog.kt",
+            }
+        ),
+        docked_sheet_and_canonical_shell_files=(
+            "CanonicalPackShells.kt",
+            "SystemDialogSheetHost.kt",
+            "WorldScreen.kt",
+        ),
+        canonical_theme_registry_files=frozenset(
+            {
+                "GeneratedCanonicalLayoutPacks.kt",
+                "GeneratedCanonicalPalettes.kt",
+                "LayoutPacks.kt",
+                "Palettes.kt",
+            }
+        ),
+        shell_chrome_allowed_core_imports=frozenset(
+            {
+                "app.linkpoint.core.ViewerSession",
+                "app.linkpoint.core.model.ChatUnreadState",
+                "app.linkpoint.core.model.ConnectionState",
+                "app.linkpoint.core.model.SimTelemetry",
+                "app.linkpoint.core.tools.MapTiles",
+                "app.linkpoint.core.tools.RegionRatingKind",
+            }
+        ),
+        motion_tokens_allowed_world_imports=frozenset(
+            {"app.linkpoint.viewer.world.DevicePowerState"}
+        ),
+        desktop_chrome_adaptive_height_files=(
+            "DesktopChrome.kt",
+            "ShellBookBottomDockChrome.kt",
+            "ShellChromePrimitives.kt",
+            "ShellCyberpunkTelemetry.kt",
+            "ShellHeaderFrames.kt",
+            "ShellMetroCompactChrome.kt",
+            "ShellNavigationRails.kt",
+            "ShellTabLabelsAndBadges.kt",
+            "components/DesktopChromeControls.kt",
+        ),
+        viewport_overlay_guarded_files=(
+            "LookCompareOverlay.kt",
+            "WorldCameraPassthroughOverlay.kt",
+            "lens/VisualLensCropOverlay.kt",
+            "lens/VisualLensHost.kt",
+        ),
+        viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+        pip_boy_audited_shared_files=frozenset(
+            {
+                "DesignPackShells.kt",
+                "PeopleScreens.kt",
+                "components/ThemedSegmentedSubViewBar.kt",
+            }
+        ),
+        raw_disabled_modifier_alpha_exempt_files=frozenset(
+            {
+                "components/SkinCheckboxControl.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSwitchControl.kt",
+                "components/ThemedControlStateTokens.kt",
+            }
+        ),
+        self_tinted_semantic_fill_helper_exempt_files=frozenset(
+            {
+                "components/AccessibleControlDefaults.kt",
+                "components/ThemedInlineStatusBanner.kt",
+            }
+        ),
+        verified_container_alpha_exemption_files=frozenset(
+            {
+                "LslScriptEditorDialog.kt",
+                "WorldMovementPadOverlay.kt",
+            }
+        ),
+        decorative_or_glass_gated_surface_fill_counts={
+            "ControllerMappingDiagram.kt": 1,
+            "WorldPhototoolsOverlay.kt": 1,
+            "components/SkinNativeControlPalettes.kt": 3,
+        },
+        tracked_live_regression_budgets={},
+        window_container_size_breakpoint_exempt_files=frozenset(
+            {
+                "GridSplashPanel.kt",
+                "ShellChromePrimitives.kt",
+                "SystemDialogSheetHost.kt",
+                "WindowPosture.kt",
+                "components/HingeSafeModalFrame.kt",
+                "components/ThemedBottomSheet.kt",
+                "components/ThemedDialog.kt",
+            }
+        ),
+    )
+
+
+def load_ui_token_exemption_manifest(
+    manifest_path: Path,
+) -> tuple[UiTokenExemptionManifest, list[str]]:
+    """Parse and validate tools/ci/ui_token_exemption_manifest.json."""
+    rel = UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH.as_posix()
+    errors: list[str] = []
+    if not manifest_path.is_file():
+        return default_ui_token_exemption_manifest(), [f"{rel}:1: missing shared UI token exemption manifest"]
+    try:
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return default_ui_token_exemption_manifest(), [f"{rel}:1: invalid JSON in UI token exemption manifest: {exc}"]
+
+    if not isinstance(raw, dict):
+        return default_ui_token_exemption_manifest(), [f"{rel}:1: manifest root must be a JSON object"]
+
+    schema_version = raw.get("schema_version")
+    if schema_version != 1:
+        errors.append(f"{rel}:1: expected schema_version == 1, got {schema_version!r}")
+
+    markers = raw.get("inline_exemption_markers")
+    if not isinstance(markers, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in markers.items()
+    ):
+        errors.append(f"{rel}:1: inline_exemption_markers must be a non-empty string map")
+        markers = {}
+
+    parsed_lists: dict[str, list[str]] = {}
+    for key in _REQUIRED_MANIFEST_STRING_LIST_KEYS:
+        val = raw.get(key)
+        if not isinstance(val, list) or not all(isinstance(item, str) and item.strip() for item in val):
+            errors.append(f"{rel}:1: '{key}' must be a list of non-empty strings")
+            parsed_lists[key] = []
+        else:
+            parsed_lists[key] = list(val)
+
+    tokens_file = raw.get("viewport_overlay_tokens_file")
+    if not isinstance(tokens_file, str) or not tokens_file.strip():
+        errors.append(f"{rel}:1: 'viewport_overlay_tokens_file' must be a non-empty string")
+        tokens_file = "ViewportOverlayTokens.kt"
+
+    counts_raw = raw.get("decorative_or_glass_gated_surface_fill_counts")
+    counts: dict[str, int] = {}
+    if not isinstance(counts_raw, dict):
+        errors.append(f"{rel}:1: 'decorative_or_glass_gated_surface_fill_counts' must be an object")
+    else:
+        for k, v in counts_raw.items():
+            if not isinstance(k, str) or not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                errors.append(
+                    f"{rel}:1: invalid decorative_or_glass_gated_surface_fill_counts entry {k!r}: {v!r}"
+                )
+            else:
+                counts[k] = v
+
+    budgets_raw = raw.get("tracked_live_regression_budgets", {})
+    budgets: dict[str, int] = {}
+    if not isinstance(budgets_raw, dict):
+        errors.append(f"{rel}:1: 'tracked_live_regression_budgets' must be an object")
+    else:
+        for k, v in budgets_raw.items():
+            if not isinstance(k, str) or not k.strip() or not isinstance(v, int) or isinstance(v, bool) or v <= 0:
+                errors.append(
+                    f"{rel}:1: invalid tracked_live_regression_budgets entry {k!r}: {v!r}"
+                )
+            else:
+                budgets[k] = v
+
+    manifest = UiTokenExemptionManifest(
+        schema_version=schema_version if isinstance(schema_version, int) else 0,
+        inline_exemption_markers=dict(markers),
+        raw_black_white_exempt_files=frozenset(parsed_lists["raw_black_white_exempt_files"]),
+        raw_dialog_exempt_files=frozenset(parsed_lists["raw_dialog_exempt_files"]),
+        raw_dropdown_menu_exempt_files=frozenset(parsed_lists["raw_dropdown_menu_exempt_files"]),
+        raw_material3_control_exempt_files=frozenset(parsed_lists["raw_material3_control_exempt_files"]),
+        raw_snackbar_host_exempt_files=frozenset(parsed_lists["raw_snackbar_host_exempt_files"]),
+        core_chrome_wrapper_files=frozenset(parsed_lists["core_chrome_wrapper_files"]),
+        core_divider_wrapper_files=frozenset(parsed_lists["core_divider_wrapper_files"]),
+        raw_font_scale_allowed_files=frozenset(parsed_lists["raw_font_scale_allowed_files"]),
+        docked_sheet_and_canonical_shell_files=tuple(parsed_lists["docked_sheet_and_canonical_shell_files"]),
+        canonical_theme_registry_files=frozenset(parsed_lists["canonical_theme_registry_files"]),
+        shell_chrome_allowed_core_imports=frozenset(parsed_lists["shell_chrome_allowed_core_imports"]),
+        motion_tokens_allowed_world_imports=frozenset(parsed_lists["motion_tokens_allowed_world_imports"]),
+        desktop_chrome_adaptive_height_files=tuple(parsed_lists["desktop_chrome_adaptive_height_files"]),
+        viewport_overlay_guarded_files=tuple(parsed_lists["viewport_overlay_guarded_files"]),
+        viewport_overlay_tokens_file=tokens_file,
+        pip_boy_audited_shared_files=frozenset(parsed_lists["pip_boy_audited_shared_files"]),
+        raw_disabled_modifier_alpha_exempt_files=frozenset(
+            parsed_lists["raw_disabled_modifier_alpha_exempt_files"]
+        ),
+        self_tinted_semantic_fill_helper_exempt_files=frozenset(
+            parsed_lists["self_tinted_semantic_fill_helper_exempt_files"]
+        ),
+        verified_container_alpha_exemption_files=frozenset(
+            parsed_lists["verified_container_alpha_exemption_files"]
+        ),
+        decorative_or_glass_gated_surface_fill_counts=counts,
+        tracked_live_regression_budgets=budgets,
+        window_container_size_breakpoint_exempt_files=frozenset(
+            parsed_lists["window_container_size_breakpoint_exempt_files"]
+        ),
+    )
+    return manifest, errors
+
+
+@dataclass(frozen=True)
+class UiRatchetedTokenAllowlists:
+    schema_version: int
+    legacy_literal_padding_allowlist: Mapping[str, int]
+    legacy_literal_content_padding_allowlist: Mapping[str, int]
+    legacy_literal_spacer_allowlist: Mapping[str, int]
+    draw_round_rect_non_chamfer_allowlist: Mapping[str, int]
+    legacy_ad_hoc_max_width_breakpoint_allowlist: Mapping[str, int]
+    legacy_fixed_height_container_allowlist: Mapping[str, int]
+    legacy_ungated_multi_button_row_allowlist: Mapping[str, int]
+    inline_spacing_override_allowlist: Mapping[str, int]
+
+
+_RATCHETED_ALLOWLIST_MAP_KEYS = (
+    "legacy_literal_padding_allowlist",
+    "legacy_literal_content_padding_allowlist",
+    "legacy_literal_spacer_allowlist",
+    "draw_round_rect_non_chamfer_allowlist",
+    "legacy_ad_hoc_max_width_breakpoint_allowlist",
+    "legacy_fixed_height_container_allowlist",
+    "legacy_ungated_multi_button_row_allowlist",
+    "inline_spacing_override_allowlist",
+)
+
+
+def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
+    """Return empty ratcheted allowlists (strict zero-allowlist mode for synthetic tests)."""
+    return UiRatchetedTokenAllowlists(
+        schema_version=1,
+        legacy_literal_padding_allowlist={},
+        legacy_literal_content_padding_allowlist={},
+        legacy_literal_spacer_allowlist={},
+        draw_round_rect_non_chamfer_allowlist={},
+        legacy_ad_hoc_max_width_breakpoint_allowlist={},
+        legacy_fixed_height_container_allowlist={},
+        legacy_ungated_multi_button_row_allowlist={},
+        inline_spacing_override_allowlist={},
+    )
+
+
+def load_ui_ratcheted_token_allowlists(
+    allowlists_path: Path,
+) -> tuple[UiRatchetedTokenAllowlists, list[str]]:
+    """Parse and validate tools/ci/ui_ratcheted_token_allowlists.json."""
+    rel = UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()
+    errors: list[str] = []
+    if not allowlists_path.is_file():
+        return (
+            default_ui_ratcheted_token_allowlists(),
+            [f"{rel}:1: missing shared UI ratcheted token allowlists manifest"],
+        )
+    try:
+        raw = json.loads(allowlists_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return (
+            default_ui_ratcheted_token_allowlists(),
+            [f"{rel}:1: invalid JSON in UI ratcheted token allowlists manifest: {exc}"],
+        )
+
+    if not isinstance(raw, dict):
+        return (
+            default_ui_ratcheted_token_allowlists(),
+            [f"{rel}:1: ratcheted allowlists root must be a JSON object"],
+        )
+
+    schema_version = raw.get("schema_version")
+    if schema_version != 1:
+        errors.append(f"{rel}:1: expected schema_version == 1, got {schema_version!r}")
+
+    parsed_maps: dict[str, dict[str, int]] = {}
+    for key in _RATCHETED_ALLOWLIST_MAP_KEYS:
+        val = raw.get(key)
+        parsed: dict[str, int] = {}
+        if not isinstance(val, dict):
+            errors.append(f"{rel}:1: '{key}' must be a JSON object mapping relative paths to positive ints")
+        else:
+            for rel_path, count in val.items():
+                if (
+                    not isinstance(rel_path, str)
+                    or not rel_path.strip()
+                    or not isinstance(count, int)
+                    or isinstance(count, bool)
+                    or count <= 0
+                ):
+                    errors.append(f"{rel}:1: invalid '{key}' entry {rel_path!r}: {count!r}")
+                else:
+                    parsed[rel_path] = count
+        parsed_maps[key] = parsed
+
+    return (
+        UiRatchetedTokenAllowlists(
+            schema_version=schema_version if isinstance(schema_version, int) else 0,
+            legacy_literal_padding_allowlist=parsed_maps["legacy_literal_padding_allowlist"],
+            legacy_literal_content_padding_allowlist=parsed_maps["legacy_literal_content_padding_allowlist"],
+            legacy_literal_spacer_allowlist=parsed_maps["legacy_literal_spacer_allowlist"],
+            draw_round_rect_non_chamfer_allowlist=parsed_maps["draw_round_rect_non_chamfer_allowlist"],
+            legacy_ad_hoc_max_width_breakpoint_allowlist=parsed_maps["legacy_ad_hoc_max_width_breakpoint_allowlist"],
+            legacy_fixed_height_container_allowlist=parsed_maps["legacy_fixed_height_container_allowlist"],
+            legacy_ungated_multi_button_row_allowlist=parsed_maps["legacy_ungated_multi_button_row_allowlist"],
+            inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
+        ),
+        errors,
+    )
+
+
+# --- Fast Comment / String Stripping & Offset Utilities ---
+
+
+def _compute_line_starts(lines: Sequence[str]) -> list[int]:
+    starts: list[int] = []
+    offset = 0
+    for line in lines:
+        starts.append(offset)
+        offset += len(line) + 1
+    return starts
+
+
+@lru_cache(maxsize=4)
+def _get_raw_lines(source: str) -> tuple[str, ...]:
+    return tuple(source.splitlines())
+
+
+@lru_cache(maxsize=4)
+def _get_masked_lines(source: str) -> tuple[str, ...]:
+    return tuple(mask_kotlin_strings_and_comments_fast(source).splitlines())
+
+
+@lru_cache(maxsize=4)
+def _get_line_starts(source: str) -> tuple[int, ...]:
+    return tuple(_compute_line_starts(_get_raw_lines(source)))
+
+
+def _line_index_for_offset(line_starts: Sequence[int], offset: int) -> int:
+    if not line_starts:
+        return 0
+    idx = bisect_right(line_starts, offset) - 1
+    return idx if idx >= 0 else 0
+
+
+def _find_matching_delimiter(code: str, open_idx: int, open_ch: str, close_ch: str) -> int:
+    depth = 0
+    n = len(code)
+    i = open_idx
+    while i < n:
+        ch = code[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _extract_top_level_call_args_from_masked(masked: str, open_paren_idx: int) -> str:
+    """Return top-level (parenDepth==1, braceDepth==0) text inside balanced (...) starting at open_paren_idx."""
+    n = len(masked)
+    paren_depth = 0
+    brace_depth = 0
+    out: list[str] = []
+    i = open_paren_idx
+    while i < n:
+        ch = masked[i]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            paren_depth -= 1
+            if paren_depth == 0:
+                break
+        elif ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            if brace_depth > 0:
+                brace_depth -= 1
+        else:
+            if paren_depth == 1 and brace_depth == 0:
+                out.append(" " if ch == "\n" else ch)
+        i += 1
+    return "".join(out)
+
+
+def _find_balanced_paren_ranges(masked: str, call_start_re: re.Pattern[str]) -> list[tuple[int, int]]:
+    ranges: list[tuple[int, int]] = []
+    for m in call_start_re.finditer(masked):
+        open_idx = m.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx > open_idx:
+            ranges.append((m.start(), close_idx))
+    return ranges
+
+
+def _in_any_range(pos: int, ranges: Sequence[tuple[int, int]]) -> bool:
+    for start, end in ranges:
+        if start <= pos <= end:
+            return True
+    return False
+
+
+def _extract_function_lines(raw_lines: Sequence[str], masked_lines: Sequence[str], signature_prefix: str) -> list[tuple[int, str, str]]:
+    start_idx = -1
+    for i, mline in enumerate(masked_lines):
+        if mline.lstrip().startswith(signature_prefix):
+            start_idx = i
+            break
+    if start_idx < 0:
+        return []
+    result: list[tuple[int, str, str]] = []
+    brace_depth = 0
+    saw_body = False
+    for i in range(start_idx, len(raw_lines)):
+        mline = masked_lines[i] if i < len(masked_lines) else ""
+        result.append((i + 1, raw_lines[i], mline))
+        for ch in mline:
+            if ch == "{":
+                brace_depth += 1
+                saw_body = True
+            elif ch == "}":
+                brace_depth -= 1
+        if saw_body and brace_depth == 0:
+            break
+    return result
+
+
+# --- Precompiled Patterns ---
+
+_DECLARATION_LINE_RE = re.compile(
+    r"^(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b"
+)
+_RAW_BLACK_WHITE_RE = re.compile(r"\bColor\.(White|Black)\b")
+_RAW_HEX_COLOR_RE = re.compile(r"\bColor\s*\(\s*0[xX][0-9A-Fa-f_]+[lL]?\s*\)")
+_INLINE_COLOR_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-hardcoded-color:\s*\S+")
+
+_ROUNDED_CORNER_SHAPE_CALL_RE = re.compile(r"\bRoundedCornerShape\s*\(")
+_LITERAL_DP_RE = re.compile(r"\b\d+(?:\.\d+)?\.dp\b")
+_THEMED_BUTTON_CALL_RE = re.compile(r"\bThemedButton\s*\(")
+_SMALL_SHAPE_OVERRIDE_RE = re.compile(r"\bshape\s*=\s*MaterialTheme\.shapes\.small\b")
+
+_CORNER_LARGE_CLAMP_RE = re.compile(r"\bcornerLarge\.coerceAtLeast\b")
+_ROUNDED_CORNER_PERCENT_NAMED_RE = re.compile(
+    r"\b(?:percent|topStartPercent|topEndPercent|bottomStartPercent|bottomEndPercent)\s*="
+)
+_ROUNDED_CORNER_INT_PERCENT_ARG_RE = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*\s*=\s*)?\d+$")
+
+_MODAL_CALL_RE = re.compile(r"\b(ModalBottomSheet|AlertDialog)\s*\(")
+_TOP_LEVEL_SHAPE_ARG_RE = re.compile(r"\bshape\s*=")
+
+_CIRCLE_SHAPE_RE = re.compile(r"\bCircleShape\b")
+
+_RAW_MATERIAL3_CONTROLS = (
+    "Button",
+    "ElevatedButton",
+    "FilledTonalButton",
+    "OutlinedButton",
+    "TextButton",
+    "IconButton",
+    "FilledIconButton",
+    "FilledTonalIconButton",
+    "OutlinedIconButton",
+    "IconToggleButton",
+    "FilledIconToggleButton",
+    "FilledTonalIconToggleButton",
+    "OutlinedIconToggleButton",
+    "FloatingActionButton",
+    "SmallFloatingActionButton",
+    "LargeFloatingActionButton",
+    "ExtendedFloatingActionButton",
+    "Card",
+    "ElevatedCard",
+    "OutlinedCard",
+    "AssistChip",
+    "ElevatedAssistChip",
+    "FilterChip",
+    "ElevatedFilterChip",
+    "InputChip",
+    "SuggestionChip",
+    "ElevatedSuggestionChip",
+    "Checkbox",
+    "TriStateCheckbox",
+    "RadioButton",
+    "Switch",
+    "Slider",
+    "RangeSlider",
+    "TextField",
+    "OutlinedTextField",
+    "DropdownMenu",
+    "ExposedDropdownMenu",
+    "DropdownMenuItem",
+    "Tab",
+    "LeadingIconTab",
+    "TabRow",
+    "PrimaryTabRow",
+    "SecondaryTabRow",
+    "ScrollableTabRow",
+    "PrimaryScrollableTabRow",
+    "SecondaryScrollableTabRow",
+    "ModalBottomSheet",
+    "AlertDialog",
+    "SnackbarHost",
+    "CircularProgressIndicator",
+    "LinearProgressIndicator",
+    "SegmentedButton",
+    "SingleChoiceSegmentedButtonRow",
+    "MultiChoiceSegmentedButtonRow",
+    "Badge",
+    "BadgedBox",
+    "ListItem",
+)
+_RAW_MATERIAL3_CONTROL_CALL_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(" + "|".join(_RAW_MATERIAL3_CONTROLS) + r")\s*[({]"
+)
+_RAW_DROPDOWN_MENU_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])(?:Exposed)?DropdownMenu\s*\(")
+_RAW_SNACKBAR_HOST_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])SnackbarHost\s*\(")
+
+_RAW_SAFE_AREA_INSET_RE = re.compile(
+    r"\.(?:navigationBarsPadding|statusBarsPadding|systemBarsPadding)\s*\("
+)
+_REDUNDANT_SHEET_INSET_RE = re.compile(r"\.(navigationBarsPadding|imePadding)\s*\(")
+_THEMED_BOTTOM_SHEET_CALL_RE = re.compile(r"\bThemedBottomSheet\s*\(")
+
+_BORDER_LINE_RE = re.compile(r"\bBorderStroke\s*\(|\.borderStroke\s*\(|\.border\s*\(|\.themedBorder\s*\(")
+_BORDER_ASSIGNMENT_LINE_RE = re.compile(
+    r"\b(?:val|var)\s+[A-Za-z0-9_]*[Bb]order[A-Za-z0-9_]*\s*=|\bborder(?:Color)?\s*="
+)
+_SEMANTIC_CONTAINER_COPY_ALPHA_RE = re.compile(
+    r"\b(?:primary|secondary|tertiary|error)Container\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)"
+)
+_INLINE_CONTAINER_ALPHA_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-container-alpha:\s*\S+")
+_HUD_OVERLAY_SURFACE_COPY_ALPHA_RE = re.compile(
+    r"\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)"
+    r"\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)"
+)
+_HUD_OVERLAY_SURFACE_TOKEN_COPY_ALPHA_RE = re.compile(
+    r"\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)"
+    r"\.copy\s*\([^)]*?\balpha\s*=\s*[A-Za-z0-9_.]*\b(?:hudOverlaySurfaceAlpha|hudMacroStripSurfaceAlpha)\b[^)]*\)"
+)
+
+_LIVE_HUD_OVERLAY_FILE_RE = re.compile(
+    r"^(?:World.*|.*(?:Hud|Overlay).*|GroupsActiveTitleBanner\.kt|PrivacyShieldBanner\.kt|VirtualTouchJoystick\.kt|VoiceActionCoordinator\.kt)$"
+)
+_MODIFIER_ALPHA_CALL_START_RE = re.compile(r"\.alpha\s*\(")
+_SIMPLE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_FLOAT_LITERAL_RE = re.compile(r"\b([0-9]+(?:\.[0-9]+)?)[fF]\b")
+
+_RAW_SURFACE_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])Surface\s*\(")
+_RAW_BORDER_STROKE_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])BorderStroke\s*\(")
+_RAW_MODIFIER_BORDER_CALL_RE = re.compile(r"\.border\s*\(")
+_TOKENIZED_LOOK_BORDER_DIRECT_ARG_RE = re.compile(
+    r"^\s*(?:border\s*=\s*)?(?:LocalLinkpointLook\.current|look|resolved)\.[A-Za-z][A-Za-z0-9_]*Border\b\s*[,)]"
+)
+_MODIFIER_BORDER_FIRST_IDENT_ARG_RE = re.compile(
+    r"^\s*(?:border\s*=\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*[,)]"
+)
+_TOKENIZED_LOOK_BORDER_LET_PREFIX_RE = re.compile(
+    r"\b(?:LocalLinkpointLook\.current|look|resolved)\.[A-Za-z][A-Za-z0-9_]*Border\??\.let\s*\{\s*(?:([A-Za-z_][A-Za-z0-9_]*)\s*->\s*)?([^{}]*)$"
+)
+_SHADOW_ELEVATION_LITERAL_RE = re.compile(r"\bshadowElevation\s*=\s*([0-9]+(?:\.[0-9]+)?)\.dp\b")
+_TONAL_ELEVATION_LITERAL_RE = re.compile(r"\btonalElevation\s*=\s*([0-9]+(?:\.[0-9]+)?)\.dp\b")
+_RAW_DIVIDER_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])(?:HorizontalDivider|VerticalDivider)\s*\(")
+
+_ARRANGEMENT_SPACED_BY_RE = re.compile(r"\bArrangement\.spacedBy\s*\(")
+_LITERAL_SPACED_BY_RE = re.compile(
+    r"\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?\d+(?:\.\d+)?\.dp\b"
+)
+_INLINE_LITERAL_SPACING_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-literal-spacing:\s*\S+")
+_DENSITY_TOKEN_REF_RE = re.compile(
+    r"\b(?:LocalLinkpointDensity|densityTokens|microSpacing|compactSpacing|itemSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap"
+)
+_ZERO_CONTENT_PADDING_RE = re.compile(r"\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)")
+_INLINE_ZERO_PADDING_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-zero-padding:\s*\S+")
+
+_HARDCODED_MONOSPACE_RE = re.compile(r"\bFontFamily\.Monospace\b")
+_HARDCODED_FONT_SIZE_RE = re.compile(
+    r"\b(?:val|var)\s+[A-Za-z_][A-Za-z0-9_]*(?:[Ff]ont[Ss]ize|[Ll]ine[Hh]eight|[Tt]ext[Ss]ize|[Ss]ize)(?:\s*:\s*[A-Za-z0-9_.<>?]+)?\s*=\s*(?:[^\n;]*?\b)?\d+(?:\.\d+)?\.sp\b"
+    r"|\b(?:fontSize|lineHeight)\s*=\s*(?:(?:[^,\n;()]|\([^)\n]*\))*?\b)?\d+(?:\.\d+)?\.sp\b"
+)
+_INLINE_FONT_SIZE_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-hardcoded-font-size:\s*\S+")
+_NON_ZERO_LITERAL_ELEVATION_RE = re.compile(
+    r"\b(?:shadowElevation|tonalElevation)\s*=[^,\n]*?\b(?!0(?:\.0+)?\.dp\b)\d+(?:\.\d+)?\.dp\b"
+)
+
+_RAW_COLOR_BLACK_RE = re.compile(r"\bColor\.Black\b")
+_LCARS_CONTEXT_HEADER_RE = re.compile(
+    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsCheckboxColors|resolveLcarsCheckboxColors|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b"
+)
+_LCARS_SHAPE_CONTEXT_HEADER_RE = _LCARS_CONTEXT_HEADER_RE
+_LCARS_FLOATER_ELBOW_CONTEXT_HEADER_RE = re.compile(r"\bchrome\.(?:elbowBadge|showElbowBar)\b")
+_LITERAL_PILL_999_RE = re.compile(r"\bRoundedCornerShape\s*\(\s*999(?:\.0)?\.dp\s*\)")
+_INLINE_LCARS_SHAPE_RE = re.compile(r"\bRoundedCornerShape\s*\(")
+_INLINE_LITERAL_LCARS_SHAPE_RE = re.compile(
+    r"\bRoundedCornerShape\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+)
+_PILL_999_DP_ARG_RE = re.compile(r"\b999(?:\.0+)?\.dp\b")
+_NON_ZERO_DP_LITERAL_RE = re.compile(r"\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b")
+_LCARS_CHROME_TOKENS_DECL_RE = re.compile(r"\bdata\s+class\s+LcarsChromeTokens\s*\(")
+_INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(")
+_HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
+    r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\.border\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:dialogPad|padding)\b[^)\n]*?[+\-]\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+)
+_HARDCODED_LCARS_ELBOW_PADDING_RE = re.compile(
+    r"\bpadding\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+)
+_HARDCODED_LCARS_LETTER_SPACING_SP_RE = re.compile(
+    r"\b(?:titleLetterSpacing|letterSpacing|labelLetterSpacing)\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.sp\b"
+)
+_NAMED_EXCESSIVE_FONT_WEIGHT_RE = re.compile(r"\bFontWeight\.(?:Black|ExtraBold|W800|W900)\b")
+_NUMERIC_FONT_WEIGHT_RE = re.compile(r"\bFontWeight\s*\(\s*(?:weight\s*=\s*)?(\d+)\s*,?\s*\)")
+
+_IMPORT_STATEMENT_RE = re.compile(r"^\s*import\s+([A-Za-z0-9_.*]+)")
+_FORBIDDEN_LCARS_ARCH_IMPORT_RE = re.compile(
+    r"^(?:app\.linkpoint\.core\.protocol|app\.linkpoint\.viewer\.net|com\.google\.android\.filament|app\.linkpoint\.viewer\.world)(?:\.|$)"
+)
+_CORE_PACKAGE_IMPORT_RE = re.compile(r"^app\.linkpoint\.core(?:\.|$)")
+_LCARS_REFERENCE_WORD_RE = re.compile(r"lcars", re.IGNORECASE)
+
+_FIXED_HEIGHT_MODIFIER_RE = re.compile(r"\.height\s*\(\s*(?!IntrinsicSize\.)[^)]+\)")
+_HAIRLINE_FIXED_HEIGHT_MODIFIER_RE = re.compile(r"^\.height\s*\(\s*[0-4](?:\.0+)?\.dp\s*\)$")
+_SPACER_FIXED_HEIGHT_LINE_RE = re.compile(r"\bSpacer\s*\([^)]*\.height\s*\(")
+
+_FIXED_SIZE_TEXT_CONTAINER_HEADER_RE = re.compile(
+    r"\b(?:Box|ThemedSurface|Surface|ThemedClickableSurface)\s*\("
+)
+_LITERAL_FIXED_SIZE_MODIFIER_RE = re.compile(
+    r"\.size\s*\(\s*(?:(?:width\s*=\s*)?\d+(?:\.\d+)?\.dp(?:\s*,\s*height\s*=\s*\d+(?:\.\d+)?\.dp)?)\s*\)"
+)
+_COMPOSABLE_TEXT_CALL_RE = re.compile(r"\bText\s*\(")
+
+_RAW_FONT_SCALE_READ_RE = re.compile(r"\.\s*fontScale\b")
+
+_ANY_WHEN_HEADER_RE = re.compile(r"\bwhen\s*\([^)\n]*\)\s*\{")
+_NAV_CHROME_BRANCH_VALUE_RE = re.compile(r"\bNavChrome\.[A-Z0-9_]+\b")
+_ELSE_ARROW_BRANCH_RE = re.compile(r"\belse\s*->")
+
+_VIEWPORT_SAFE_AREA_INSET_RE = re.compile(
+    r"\b(?:viewportOverlay(?:Top|Bottom)?SafeAreaPadding|worldHudOverlayInsetPadding|WindowInsets\.safeDrawing)\b"
+)
+_RAW_CLICKABLE_RE = re.compile(r"\.clickable\s*\(")
+
+_LOW_ALPHA_OUTLINE_VARIANT_RE = re.compile(
+    r"\boutlineVariant\.copy\s*\([^)]*?\balpha\s*=\s*(?:[^)]*?\b)?(0(?:\.[0-9]+)?)f?\b"
+)
+_NON_BORDER_OUTLINE_VARIANT_CONTEXT_RE = re.compile(
+    r"\.background\s*\(|\bval\s+(?:contour|gridLineColor|hatchColor|unlitColor)\s*=|\bdisabledStroke\s*=|^\s*!(?:enabled|runEnabled)\s*->|\bif\s*\(\s*(?:enabled|itemEval\.isEligible|inScene)\s*\)|//\s*guardrail-allow-(?:disabled|contrast-clamped)-border:\s*\S+"
+)
+_WINAMP_UNLIT_DOT_GUARD_RE = re.compile(
+    r"\boutlineVariant\.copy\s*\(\s*alpha\s*=\s*if\s*\(\s*enabled\s*\)"
+)
+_DOT_BACKGROUND_RE = re.compile(r"\.background\s*\(")
+
+_LOW_ALPHA_SEMANTIC_BORDER_TOKEN_RE = re.compile(
+    r"\b(primary|secondary|tertiary|error|ok|warn|controlBorder)\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?(0(?:\.[0-9]+)?)f?\b"
+)
+_SEMANTIC_BORDER_CONTEXT_RE = re.compile(
+    r"\b(?:borderColor|border|badgeBorder|pillBorder|avatarBorder|statusBorder|headerBorder|cardBorder|modeBorderColor|borderStroke|themedBorder)\b|\.border\s*\("
+)
+_DECORATIVE_DIVIDER_CONTEXT_RE = re.compile(
+    r"\b(?:ThemedHorizontalDivider|HorizontalDivider|VerticalDivider)\s*\("
+)
+_NON_BORDER_SEMANTIC_LINE_RE = re.compile(
+    r"\.background\s*\(|\b(?:containerColor|backgroundColor|contentColor|badgeBackground|trackColor|indicatorColor|disabledStroke|buttonOutlinedDisabledBorderColor|ThemedHorizontalDivider|HorizontalDivider|VerticalDivider)\b|\bval\s+(?:contour|gridLineColor|hatchColor|unlitColor|selectionFill|fingerRingFillColor|fingerRingStrokeColor|crosshairColor|reticleFillColor)\s*=|\b(?:drawLine|drawCircle|drawRect|drawArc|drawPath|RadarCrosshairStyle)\b|^\s*!(?:enabled|runEnabled)\s*->|\bif\s*\(\s*(?:enabled|itemEval\.isEligible)\s*\)|//\s*guardrail-allow-(?:disabled|contrast-clamped)-border:\s*\S+"
+)
+_BORDER_BLOCK_START_RE = re.compile(
+    r"\b(?:borderColor|border|badgeBorder|pillBorder|avatarBorder|statusBorder|headerBorder|cardBorder|modeBorderColor)\s*=|\bborderStroke\s*\(|\bthemedBorder\s*\(|\.border\s*\("
+)
+_DISABLED_ENFORCE_CONTRAST_RE = re.compile(r"\benforceContrast\s*=\s*(?:false|enabled|inScene)\b")
+_ELSE_WORD_RE = re.compile(r"\belse\b")
+
+_PIP_BOY_LOW_ALPHA_ACCENT_COPY_RE = re.compile(
+    r"\b(?:(?:cs|colorScheme|MaterialTheme\.colorScheme)\.)?(?:primary|primaryContainer|resolvedAccent)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?"
+)
+_PIP_BOY_CHROME_STROKE_CONTEXT_RE = re.compile(
+    r"\b(?:borderStroke|borderColor|themedBorder|ThemedHorizontalDivider|ThemedVerticalDivider|drawRect|drawLine|dimAccent)\b"
+)
+_PIP_BOY_CONTEXT_MARKER_RE = re.compile(r"\b(?:isPipBoy|PipBoy\w*|PIP_BOY|pipBoy\w*)\b")
+_PIP_BOY_LOW_ALPHA_STROKE_EXEMPTION_RE = re.compile(
+    r"//\s*guardrail-allow-pipboy-low-alpha-stroke:\s*\S+"
+)
+_PIP_BOY_LOW_ALPHA_STROKE_MIN_ALPHA = 0.70
+
+_THEMED_SURFACE_CALL_RE = re.compile(r"\bThemedSurface\s*\(")
+_PANEL_SURFACE_ROLE_RE = re.compile(r"\brole\s*=\s*ThemedSurfaceRole\.PANEL\b")
+_PANEL_SURFACE_OVERRIDE_ARG_RE = re.compile(r"\b(shape|borderColor)\s*=")
+
+_ON_CONTAINER_COPY_CALL_START_RE = re.compile(
+    r"\bon(?:Primary|Secondary|Tertiary|Error)Container\.copy\s*\("
+)
+_ALPHA_PARAM_START_RE = re.compile(r"\balpha\s*=\s*")
+_FLOAT_NUMERIC_LITERAL_RE = re.compile(r"(?<![A-Za-z0-9_.])([0-9]+(?:\.[0-9]+)?)[fF]?\b")
+
+_NON_SCROLLABLE_MODAL_CALL_START_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(ThemedDialog|ThemedBottomSheet)\s*\("
+)
+_SCROLLABLE_BODY_FALSE_ARG_RE = re.compile(r"\bscrollableBody\s*=\s*false\b")
+_PINNED_MODAL_FOOTER_SLOT_ARG_RE = re.compile(r"\b(confirmButton|dismissButton|footer)\s*=")
+_MODAL_SCROLLABLE_CONTAINER_CALL_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(Column|LazyColumn|LazyVerticalGrid|LazyVerticalStaggeredGrid)\s*\("
+)
+_VERTICAL_SCROLL_MODIFIER_RE = re.compile(r"\.verticalScroll\s*\(")
+_HEIGHT_IN_MAX_MODIFIER_RE = re.compile(r"\.heightIn\s*\([^)]*\bmax\s*=")
+_WEIGHT_MODIFIER_RE = re.compile(r"\.weight\s*\(")
+_COMPOSABLE_CALL_OR_CONTROL_FLOW_START_RE = re.compile(r"[A-Z][A-Za-z0-9_]*\s*[({]")
+
+_FIXED_CHUNKED_TWO_GRID_RE = re.compile(r"\.chunked\s*\(\s*2\s*\)")
+
+
+# --- Individual Rule Helpers ---
+
+def find_hardcoded_color_violations(
+    source: str,
+    display_path: str,
+    *,
+    exempt_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in exempt_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "Color" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if "Color" not in mline:
+            continue
+        raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+        if _INLINE_COLOR_EXEMPTION_RE.search(raw_line) is not None:
+            continue
+        if _RAW_BLACK_WHITE_RE.search(mline) is not None or _RAW_HEX_COLOR_RE.search(mline) is not None:
+            violations.append(
+                f"{display_path}:{idx + 1}: forbidden raw Color.White / Color.Black / Color(0x...) literal "
+                f"(use MaterialTheme.colorScheme or LocalLinkpoint.current): {raw_line.strip()}"
+            )
+    return violations
+
+
+def find_unconditional_rounded_corner_shape_dp_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "RoundedCornerShape" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _ROUNDED_CORNER_SHAPE_CALL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        snippet = masked[open_idx : close_idx + 1] if close_idx > open_idx else masked[open_idx : open_idx + 400]
+        if _LITERAL_DP_RE.search(snippet) is not None:
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            if line_idx not in reported:
+                reported.add(line_idx)
+                trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+                violations.append(
+                    f"{display_path}:{line_idx + 1}: unconditional RoundedCornerShape(<literal>.dp) "
+                    f"(use MaterialTheme.shapes or LocalLinkpointLayout.current shape helpers): {trimmed}"
+                )
+    return violations
+
+
+def find_themed_button_material_small_shape_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "ThemedButton" not in masked or "shapes" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _THEMED_BUTTON_CALL_RE.finditer(masked):
+        args = _extract_top_level_call_args_from_masked(masked, match.end() - 1)
+        if _SMALL_SHAPE_OVERRIDE_RE.search(args) is not None:
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{line_idx + 1}: ThemedButton overrides look.buttonShape with "
+                f"MaterialTheme.shapes.small: {trimmed}"
+            )
+    return violations
+
+
+def find_corner_large_clamp_and_percent_shape_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    has_clamp = "cornerLarge" in masked
+    has_rcs = "RoundedCornerShape" in masked
+    if not has_clamp and not has_rcs:
+        return []
+    raw_lines = _get_raw_lines(source)
+    violations: list[str] = []
+    if has_clamp:
+        masked_lines = _get_masked_lines(source)
+        for idx, mline in enumerate(masked_lines):
+            if "cornerLarge" in mline and _CORNER_LARGE_CLAMP_RE.search(mline) is not None:
+                trimmed = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+                violations.append(
+                    f"{display_path}:{idx + 1}: forbidden cornerLarge.coerceAtLeast clamp "
+                    f"(use layout.cornerLarge directly): {trimmed}"
+                )
+    if has_rcs:
+        line_starts = _get_line_starts(source)
+        reported_percent: set[int] = set()
+        for match in _ROUNDED_CORNER_SHAPE_CALL_RE.finditer(masked):
+            top_args = _extract_top_level_call_args_from_masked(masked, match.end() - 1)
+            has_named = _ROUNDED_CORNER_PERCENT_NAMED_RE.search(top_args) is not None
+            has_int = any(
+                _ROUNDED_CORNER_INT_PERCENT_ARG_RE.search(arg.strip()) is not None
+                for arg in top_args.split(",")
+                if arg.strip()
+            )
+            if has_named or has_int:
+                line_idx = _line_index_for_offset(line_starts, match.start())
+                if line_idx not in reported_percent:
+                    reported_percent.add(line_idx)
+                    trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+                    violations.append(
+                        f"{display_path}:{line_idx + 1}: forbidden RoundedCornerShape percent literal/param "
+                        f"(use LocalLinkpointLook.current.badgeShape instead): {trimmed}"
+                    )
+    return violations
+
+
+def find_unshaped_modal_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "ModalBottomSheet" not in masked and "AlertDialog" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _MODAL_CALL_RE.finditer(masked):
+        top_args = _extract_top_level_call_args_from_masked(masked, match.end() - 1)
+        if _TOP_LEVEL_SHAPE_ARG_RE.search(top_args) is None:
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{line_idx + 1}: {match.group(1)} omits explicit shape argument: {trimmed}"
+            )
+    return violations
+
+
+def find_function_circle_shape_violations(
+    source: str,
+    display_path: str,
+    function_prefixes: Sequence[str],
+    *,
+    require_functions: bool = False,
+) -> list[str]:
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for fn_prefix in function_prefixes:
+        fn_lines = _extract_function_lines(raw_lines, masked_lines, fn_prefix)
+        if require_functions and not fn_lines:
+            violations.append(f"{display_path}:1: expected to locate '{fn_prefix}'")
+            continue
+        for line_no, raw_line, mline in fn_lines:
+            if "CircleShape" in mline and _CIRCLE_SHAPE_RE.search(mline) is not None:
+                violations.append(
+                    f"{display_path}:{line_no}: forbidden CircleShape inside {fn_prefix} "
+                    f"(use LocalLinkpointLook.current.buttonShape / badgeShape): {raw_line.strip()}"
+                )
+    return violations
+
+
+def find_raw_material3_control_violations(
+    source: str,
+    display_path: str,
+    *,
+    exempt_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in exempt_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "(" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _RAW_MATERIAL3_CONTROL_CALL_RE.finditer(masked):
+        idx = _line_index_for_offset(line_starts, match.start())
+        mline = masked_lines[idx] if idx < len(masked_lines) else ""
+        if _DECLARATION_LINE_RE.search(mline.strip()) is not None:
+            continue
+        raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+        violations.append(
+            f"{display_path}:{idx + 1}: forbidden raw Material 3 control {match.group(1)} "
+            f"(use Themed* controls, LinkpointSnackbarHost, or LinkpointLoadingState): {raw_line}"
+        )
+    return violations
+
+
+def find_docked_sheet_or_canonical_shell_rounded_corner_shape_violations(
+    source: str, display_path: str
+) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "RoundedCornerShape" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if "RoundedCornerShape" in mline and _ROUNDED_CORNER_SHAPE_CALL_RE.search(mline) is not None:
+            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: hardcoded RoundedCornerShape( in docked sheet host / canonical shell "
+                f"(use ThemedDockedSheetSurface, sheetTopShapeFor(pack), or look.panelShape): {raw_line}"
+            )
+    return violations
+
+
+def find_raw_dropdown_menu_violations(
+    source: str,
+    display_path: str,
+    *,
+    exempt_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in exempt_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "DropdownMenu" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if "DropdownMenu" in mline and _RAW_DROPDOWN_MENU_CALL_RE.search(mline) is not None:
+            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: forbidden raw DropdownMenu/ExposedDropdownMenu "
+                f"(use ThemedDropdownMenu or ThemedExposedDropdownMenu): {raw_line}"
+            )
+    return violations
+
+
+def find_raw_snackbar_host_violations(
+    source: str,
+    display_path: str,
+    *,
+    exempt_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in exempt_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "SnackbarHost" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if "SnackbarHost" in mline and _RAW_SNACKBAR_HOST_CALL_RE.search(mline) is not None:
+            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: forbidden raw SnackbarHost( "
+                f"(use LinkpointSnackbarHost instead): {raw_line}"
+            )
+    return violations
+
+
+def find_raw_safe_area_inset_and_redundant_sheet_inset_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str = "",
+) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    has_padding = "Padding" in masked
+    has_sheet = rel_ui != "components/ThemedBottomSheet.kt" and "ThemedBottomSheet" in masked
+    if not has_padding and not has_sheet:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    if has_padding:
+        for match in _RAW_SAFE_AREA_INSET_RE.finditer(masked):
+            idx = _line_index_for_offset(line_starts, match.start())
+            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: raw safe-area inset call "
+                f"(use Modifier.safeBottomBarPadding() / Modifier.safeTopBarPadding()): {raw_line}"
+            )
+
+    if has_sheet:
+        for match in _THEMED_BOTTOM_SHEET_CALL_RE.finditer(masked):
+            open_paren = match.end() - 1
+            close_paren = _find_matching_delimiter(masked, open_paren, "(", ")")
+            if close_paren < 0:
+                continue
+            pos = close_paren + 1
+            while pos < len(masked) and masked[pos].isspace():
+                pos += 1
+            if pos >= len(masked) or masked[pos] != "{":
+                continue
+            close_brace = _find_matching_delimiter(masked, pos, "{", "}")
+            if close_brace < 0:
+                continue
+            body = masked[pos + 1 : close_brace]
+            if "Padding" not in body and "Insets" not in body:
+                continue
+            for inset_m in _REDUNDANT_SHEET_INSET_RE.finditer(body):
+                abs_offset = pos + 1 + inset_m.start()
+                line_idx = _line_index_for_offset(line_starts, abs_offset)
+                raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+                violations.append(
+                    f"{display_path}:{line_idx + 1}: redundant {inset_m.group(1)} inside ThemedBottomSheet body "
+                    f"(let ThemedBottomSheet own sheet insets): {raw_line}"
+                )
+    return violations
+
+
+def _is_inside_border_variable_declaration(raw_lines: Sequence[str], start_line_idx: int) -> bool:
+    if _BORDER_ASSIGNMENT_LINE_RE.search(raw_lines[start_line_idx]) is not None:
+        return True
+    lookback_start = max(0, start_line_idx - 6)
+    for idx in range(start_line_idx - 1, lookback_start - 1, -1):
+        trimmed = raw_lines[idx].strip()
+        if not trimmed or trimmed == "}":
+            break
+        if _BORDER_ASSIGNMENT_LINE_RE.search(trimmed) is not None:
+            return True
+    return False
+
+
+def find_mid_alpha_container_fill_violations(
+    source: str,
+    display_path: str,
+    *,
+    allow_inline_exemption: bool = False,
+) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if ".copy" not in masked or "Container" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    border_ranges = _find_balanced_paren_ranges(masked, _BORDER_LINE_RE)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _SEMANTIC_CONTAINER_COPY_ALPHA_RE.finditer(masked):
+        try:
+            alpha = float(match.group(1))
+        except ValueError:
+            continue
+        if alpha <= 0.0 or alpha >= 1.0:
+            continue
+        if _in_any_range(match.start(), border_ranges):
+            continue
+        start_idx = _line_index_for_offset(line_starts, match.start())
+        end_idx = _line_index_for_offset(line_starts, match.end() - 1)
+        if _is_inside_border_variable_declaration(raw_lines, start_idx):
+            continue
+        if allow_inline_exemption and any(
+            _INLINE_CONTAINER_ALPHA_EXEMPTION_RE.search(raw_lines[li]) is not None
+            for li in range(start_idx, min(end_idx + 1, len(raw_lines)))
+        ):
+            continue
+        if start_idx not in reported:
+            reported.add(start_idx)
+            violations.append(
+                f"{display_path}:{start_idx + 1}: translucent *Container.copy(alpha = ...) fill "
+                f"(use cs.opaqueContainerColors(...) or cs.subtleContainerTint(...)): {raw_lines[start_idx].strip()}"
+            )
+    return violations
+
+
+def find_sub_floor_hud_surface_fill_violations(source: str, display_path: str) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if ".copy" not in masked or "surface" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    border_ranges = _find_balanced_paren_ranges(masked, _BORDER_LINE_RE)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _HUD_OVERLAY_SURFACE_COPY_ALPHA_RE.finditer(masked):
+        try:
+            alpha = float(match.group(1))
+        except ValueError:
+            continue
+        if alpha <= 0.0 or alpha >= 1.0:
+            continue
+        if _in_any_range(match.start(), border_ranges):
+            continue
+        start_idx = _line_index_for_offset(line_starts, match.start())
+        if _is_inside_border_variable_declaration(raw_lines, start_idx):
+            continue
+        if start_idx not in reported:
+            reported.add(start_idx)
+            violations.append(
+                f"{display_path}:{start_idx + 1}: hardcoded translucent surface*.copy(alpha < 1.0f) fill "
+                f"(use cs.hudOverlaySurface(look) or cs.hudDisabledOverlaySurface(look)): {raw_lines[start_idx].strip()}"
+            )
+    for match in _HUD_OVERLAY_SURFACE_TOKEN_COPY_ALPHA_RE.finditer(masked):
+        if _in_any_range(match.start(), border_ranges):
+            continue
+        start_idx = _line_index_for_offset(line_starts, match.start())
+        if _is_inside_border_variable_declaration(raw_lines, start_idx):
+            continue
+        if start_idx not in reported:
+            reported.add(start_idx)
+            violations.append(
+                f"{display_path}:{start_idx + 1}: raw surface*.copy(alpha = hudOverlaySurfaceAlpha/hudMacroStripSurfaceAlpha) "
+                f"(use cs.hudOverlaySurface(look)): {raw_lines[start_idx].strip()}"
+            )
+    return violations
+
+
+def is_live_hud_overlay_file(rel_ui: str) -> bool:
+    return "/" not in rel_ui and _LIVE_HUD_OVERLAY_FILE_RE.match(rel_ui) is not None
+
+
+def _is_verified_transient_alpha_animation(masked: str, arg_expr: str) -> bool:
+    if _SIMPLE_IDENT_RE.match(arg_expr) is None:
+        return False
+    candidates: list[str] = [arg_expr]
+    alias_re = re.compile(
+        rf"\bval\s+{re.escape(arg_expr)}\s*=\s*if\s*\([^)]*\)\s*1(?:\.0+)?[fF]?\s*else\s+([A-Za-z_][A-Za-z0-9_]*)"
+    )
+    alias_m = alias_re.search(masked)
+    if alias_m is not None and alias_m.group(1) not in candidates:
+        candidates.append(alias_m.group(1))
+    for candidate in candidates:
+        decl_re = re.compile(rf"\bval\s+{re.escape(candidate)}\s+by\s+animateFloatAsState\s*\(")
+        for decl_m in decl_re.finditer(masked):
+            open_idx = decl_m.end() - 1
+            close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+            anim_args = masked[open_idx + 1 : close_idx] if close_idx > open_idx else ""
+            # Extract targetValue = ... or first arg up to top-level comma
+            tv_m = re.search(r"\btargetValue\s*=", anim_args)
+            if tv_m is not None:
+                sub = anim_args[tv_m.end() :]
+            else:
+                sub = anim_args
+            # Slice up to first top-level comma or newline
+            depth = 0
+            end_pos = len(sub)
+            for idx_c, ch in enumerate(sub):
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    if depth > 0:
+                        depth -= 1
+                elif depth == 0 and ch in (",\n"):
+                    end_pos = idx_c
+                    break
+            target_expr = sub[:end_pos]
+            has_sub_one = False
+            for fl_m in _FLOAT_LITERAL_RE.finditer(target_expr):
+                try:
+                    val = float(fl_m.group(1))
+                except ValueError:
+                    continue
+                if 0.0 < val < 1.0:
+                    has_sub_one = True
+                    break
+            if not has_sub_one:
+                return True
+    return False
+
+
+def find_live_hud_container_alpha_violations(source: str, display_path: str) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if ".alpha" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _MODIFIER_ALPHA_CALL_START_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx <= open_idx:
+            continue
+        raw_arg = masked[open_idx + 1 : close_idx].strip()
+        stripped_num = raw_arg.rstrip("fF")
+        try:
+            literal_alpha = float(stripped_num)
+        except ValueError:
+            literal_alpha = None
+        if literal_alpha is not None and literal_alpha >= 1.0:
+            continue
+        if _is_verified_transient_alpha_animation(masked, raw_arg):
+            continue
+        start_idx = _line_index_for_offset(line_starts, match.start())
+        if start_idx not in reported:
+            reported.add(start_idx)
+            violations.append(
+                f"{display_path}:{start_idx + 1}: steady-state Modifier.alpha(...) below 1.0f in live HUD overlay "
+                f"(use hudRecessedOverlayColors(look) / hudRecessedOverlaySurface(look)): {raw_lines[start_idx].strip()}"
+            )
+    return violations
+
+
+def find_raw_surface_violations(
+    source: str,
+    display_path: str,
+    *,
+    wrapper_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in wrapper_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "Surface" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _RAW_SURFACE_CALL_RE.finditer(masked):
+        idx = _line_index_for_offset(line_starts, match.start())
+        mline = masked_lines[idx] if idx < len(masked_lines) else ""
+        if _DECLARATION_LINE_RE.search(mline.strip()) is not None:
+            continue
+        raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+        violations.append(
+            f"{display_path}:{idx + 1}: raw Surface( call outside core chrome wrappers "
+            f"(use ThemedSurface, ThemedCard, or ThemedInlineStatusBanner): {raw_line}"
+        )
+    return violations
+
+
+def find_raw_border_stroke_violations(
+    source: str,
+    display_path: str,
+    *,
+    wrapper_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in wrapper_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "BorderStroke" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _RAW_BORDER_STROKE_CALL_RE.finditer(masked):
+        idx = _line_index_for_offset(line_starts, match.start())
+        mline = masked_lines[idx] if idx < len(masked_lines) else ""
+        if _DECLARATION_LINE_RE.search(mline.strip()) is not None:
+            continue
+        raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+        violations.append(
+            f"{display_path}:{idx + 1}: raw BorderStroke( call outside core chrome wrappers "
+            f"(use ThemedSurface, ThemedCard, or LocalLinkpointLook.current border tokens): {raw_line}"
+        )
+    return violations
+
+
+def _is_tokenized_look_border_call(masked_lines: Sequence[str], line_idx: int, match: re.Match[str]) -> bool:
+    line = masked_lines[line_idx]
+    after_open_paren = line[match.end() :]
+    if _TOKENIZED_LOOK_BORDER_DIRECT_ARG_RE.search(after_open_paren) is not None:
+        return True
+    ident_m = _MODIFIER_BORDER_FIRST_IDENT_ARG_RE.search(after_open_paren)
+    if ident_m is None:
+        return False
+    first_ident = ident_m.group(1)
+    start_line = max(0, line_idx - 2)
+    prefix = "\n".join(masked_lines[start_line:line_idx])
+    if prefix:
+        prefix += "\n"
+    prefix += line[: match.start()]
+    let_m = _TOKENIZED_LOOK_BORDER_LET_PREFIX_RE.search(prefix)
+    if let_m is None:
+        return False
+    lambda_param = let_m.group(1) or "it"
+    return first_ident == lambda_param
+
+
+def find_raw_modifier_border_violations(
+    source: str,
+    display_path: str,
+    *,
+    wrapper_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in wrapper_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if ".border" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if ".border" not in mline:
+            continue
+        if _DECLARATION_LINE_RE.search(mline.strip()) is not None:
+            continue
+        raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+        for match in _RAW_MODIFIER_BORDER_CALL_RE.finditer(mline):
+            if not _is_tokenized_look_border_call(masked_lines, idx, match):
+                violations.append(
+                    f"{display_path}:{idx + 1}: raw Modifier.border( call outside core chrome wrappers "
+                    f"(use ThemedSurface, ThemedCard, or LocalLinkpointLook.current.borderStroke): {raw_line}"
+                )
+    return violations
+
+
+def find_non_zero_shadow_elevation_literal_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "shadowElevation" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _SHADOW_ELEVATION_LITERAL_RE.finditer(masked):
+        try:
+            val = float(match.group(1))
+        except ValueError:
+            val = 0.0
+        if val > 0.0:
+            idx = _line_index_for_offset(line_starts, match.start())
+            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: non-zero shadowElevation literal "
+                f"(use ThemedSurface/ThemedCard elevation tokens or 0.dp reset): {raw_line}"
+            )
+    return violations
+
+
+def find_non_zero_tonal_elevation_literal_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "tonalElevation" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _TONAL_ELEVATION_LITERAL_RE.finditer(masked):
+        try:
+            val = float(match.group(1))
+        except ValueError:
+            val = 0.0
+        if val > 0.0:
+            idx = _line_index_for_offset(line_starts, match.start())
+            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: non-zero tonalElevation literal "
+                f"(use ThemedSurface/ThemedCard elevation tokens or 0.dp reset): {raw_line}"
+            )
+    return violations
+
+
+def find_raw_divider_violations(
+    source: str,
+    display_path: str,
+    *,
+    wrapper_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in wrapper_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "Divider" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _RAW_DIVIDER_CALL_RE.finditer(masked):
+        idx = _line_index_for_offset(line_starts, match.start())
+        mline = masked_lines[idx] if idx < len(masked_lines) else ""
+        if _DECLARATION_LINE_RE.search(mline.strip()) is not None:
+            continue
+        raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+        violations.append(
+            f"{display_path}:{idx + 1}: raw HorizontalDivider/VerticalDivider call "
+            f"(use ThemedHorizontalDivider or ThemedVerticalDivider): {raw_line}"
+        )
+    return violations
+
+
+def find_density_adoption_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "spacedBy" not in masked:
+        return []
+    if _ARRANGEMENT_SPACED_BY_RE.search(masked) is not None and _DENSITY_TOKEN_REF_RE.search(masked) is None:
+        return [
+            f"{display_path}:1: calls Arrangement.spacedBy(...) without referencing "
+            f"densityTokens, listSpacing, spacingUnit, or layout.look.gap"
+        ]
+    return []
+
+
+def find_literal_spaced_by_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "spacedBy" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _LITERAL_SPACED_BY_RE.finditer(masked):
+        idx = _line_index_for_offset(line_starts, match.start())
+        raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+        prev_line = raw_lines[idx - 1] if idx > 0 else ""
+        if (
+            _INLINE_LITERAL_SPACING_EXEMPTION_RE.search(raw_line) is not None
+            or _INLINE_LITERAL_SPACING_EXEMPTION_RE.search(prev_line) is not None
+        ):
+            continue
+        violations.append(
+            f"{display_path}:{idx + 1}: literal .dp Arrangement.spacedBy(...) "
+            f"(use densityTokens.listSpacing/sectionSpacing or '// guardrail-allow-literal-spacing: <reason>'): "
+            f"{raw_line.strip()}"
+        )
+    return violations
+
+
+def find_zero_content_padding_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "contentPadding" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _ZERO_CONTENT_PADDING_RE.finditer(masked):
+        idx = _line_index_for_offset(line_starts, match.start())
+        if idx in reported:
+            continue
+        raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+        prev_line = raw_lines[idx - 1] if idx > 0 else ""
+        if (
+            _INLINE_ZERO_PADDING_EXEMPTION_RE.search(raw_line) is not None
+            or _INLINE_ZERO_PADDING_EXEMPTION_RE.search(prev_line) is not None
+        ):
+            continue
+        reported.add(idx)
+        violations.append(
+            f"{display_path}:{idx + 1}: unexempted contentPadding = PaddingValues(0.dp) override "
+            f"(use default density-scaled padding or '// guardrail-allow-zero-padding: <reason>'): "
+            f"{raw_line.strip()}"
+        )
+    return violations
+
+
+def find_hardcoded_monospace_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "Monospace" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _HARDCODED_MONOSPACE_RE.finditer(masked):
+        idx = _line_index_for_offset(line_starts, match.start())
+        if idx in reported:
+            continue
+        reported.add(idx)
+        raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+        violations.append(
+            f"{display_path}:{idx + 1}: hardcoded FontFamily.Monospace "
+            f"(use LocalLinkpointLook.current.monoFontFamily): {raw_line}"
+        )
+    return violations
+
+
+def find_hardcoded_font_size_violations(source: str, display_path: str) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if ".sp" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _HARDCODED_FONT_SIZE_RE.finditer(masked):
+        start_idx = _line_index_for_offset(line_starts, match.start())
+        end_idx = _line_index_for_offset(line_starts, match.end() - 1)
+        check_from = max(0, start_idx - 1)
+        exempted = any(
+            _INLINE_FONT_SIZE_EXEMPTION_RE.search(raw_lines[li]) is not None
+            for li in range(check_from, min(end_idx + 1, len(raw_lines)))
+        )
+        if not exempted and start_idx not in reported:
+            reported.add(start_idx)
+            violations.append(
+                f"{display_path}:{start_idx + 1}: hardcoded literal .sp fontSize/lineHeight "
+                f"(use MaterialTheme.typography tokens or '// guardrail-allow-hardcoded-font-size: <reason>'): "
+                f"{raw_lines[start_idx].strip()}"
+            )
+    return violations
+
+
+def find_non_zero_literal_elevation_assignment_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str = "",
+) -> list[str]:
+    if rel_ui in ("components/ThemedControls.kt", "components/ThemedSurfacesAndCards.kt"):
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "Elevation" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _NON_ZERO_LITERAL_ELEVATION_RE.finditer(masked):
+        idx = _line_index_for_offset(line_starts, match.start())
+        if idx in reported:
+            continue
+        reported.add(idx)
+        raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+        violations.append(
+            f"{display_path}:{idx + 1}: non-zero literal shadowElevation/tonalElevation assignment "
+            f"(use ThemedSurface / look.cardElevation tokens): {raw_line}"
+        )
+    return violations
+
+
+# --- LCARS Branch Helpers ---
+
+def _has_arrow_outside_parens(masked_line: str, initial_paren_depth: int) -> bool:
+    paren_depth = initial_paren_depth
+    n = len(masked_line)
+    i = 0
+    while i < n:
+        ch = masked_line[i]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            if paren_depth > 0:
+                paren_depth -= 1
+        elif ch == "-" and paren_depth <= 0 and i + 1 < n and masked_line[i + 1] == ">":
+            return True
+        i += 1
+    return False
+
+
+def is_dedicated_lcars_ui_file(rel_ui: str) -> bool:
+    """Return True for UI files whose filename contains 'Lcars' (case-insensitive), excluding components/LcarsPrimitives.kt."""
+    if rel_ui == "components/LcarsPrimitives.kt":
+        return False
+    file_name = rel_ui.rsplit("/", 1)[-1]
+    return "lcars" in file_name.lower()
+
+
+def collect_non_comment_lines(source: str) -> list[tuple[int, str, str]]:
+    """Return list of (1-based line_no, raw_line, masked_line) for all non-comment code lines."""
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    collected: list[tuple[int, str, str]] = []
+    for idx, mline in enumerate(masked_lines):
+        raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+        trimmed_raw = raw_line.strip()
+        if trimmed_raw.startswith("//") or trimmed_raw.startswith("*") or trimmed_raw.startswith("/*"):
+            continue
+        if not mline.strip():
+            continue
+        collected.append((idx + 1, raw_line, mline))
+    return collected
+
+
+def extract_rounded_corner_shape_calls(source: str) -> list[tuple[int, str, str]]:
+    """Extract (1-based start_line, raw_opening_line, masked_args_text) for balanced RoundedCornerShape(...) calls."""
+    if not source or "RoundedCornerShape" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "RoundedCornerShape" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    calls: list[tuple[int, str, str]] = []
+    for match in _INLINE_LCARS_SHAPE_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx <= open_idx:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        raw_line = raw_lines[line_idx] if line_idx < len(raw_lines) else ""
+        args_text = masked[open_idx + 1 : close_idx]
+        calls.append((line_idx + 1, raw_line, args_text))
+    return calls
+
+
+def _lcars_chrome_tokens_declaration_lines(source: str) -> set[int]:
+    """Return 1-based line numbers belonging to `data class LcarsChromeTokens(...) { ... }`."""
+    if not source or "LcarsChromeTokens" not in source:
+        return set()
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    line_starts = _get_line_starts(source)
+    exempt_lines: set[int] = set()
+    for match in _LCARS_CHROME_TOKENS_DECL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx <= open_idx:
+            continue
+        end_idx = close_idx
+        cursor = close_idx + 1
+        n = len(masked)
+        while cursor < n and masked[cursor].isspace():
+            cursor += 1
+        if cursor < n and masked[cursor] == "{":
+            brace_close = _find_matching_delimiter(masked, cursor, "{", "}")
+            if brace_close > cursor:
+                end_idx = brace_close
+        start_line = _line_index_for_offset(line_starts, match.start()) + 1
+        end_line = _line_index_for_offset(line_starts, end_idx) + 1
+        exempt_lines.update(range(start_line, end_line + 1))
+    return exempt_lines
+
+
+def collect_lcars_branch_lines(
+    source: str,
+    context_header_re: re.Pattern[str] = _LCARS_CONTEXT_HEADER_RE,
+) -> list[tuple[int, str, str]]:
+    """Return list of (1-based line_no, raw_line, masked_line) inside LCARS branches."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if context_header_re.search(masked) is None:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    collected: list[tuple[int, str, str]] = []
+    in_branch = False
+    branch_brace_depth = 0
+    branch_paren_depth = 0
+    branch_saw_brace = False
+    non_braced_remaining = 0
+
+    for idx, mline in enumerate(masked_lines):
+        raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+        trimmed_raw = raw_line.strip()
+        if trimmed_raw.startswith("//") or trimmed_raw.startswith("*") or trimmed_raw.startswith("/*"):
+            continue
+        if _IMPORT_STATEMENT_RE.search(mline) is not None:
+            continue
+        is_header = context_header_re.search(mline) is not None
+        trimmed_code = mline.strip()
+        if in_branch and not branch_saw_brace and not is_header and branch_paren_depth <= 0:
+            if not trimmed_code or trimmed_code.startswith("}") or _has_arrow_outside_parens(mline, branch_paren_depth):
+                in_branch = False
+
+        if not in_branch and is_header:
+            in_branch = True
+            branch_brace_depth = 0
+            branch_paren_depth = 0
+            branch_saw_brace = False
+            non_braced_remaining = 12
+
+        if in_branch:
+            collected.append((idx + 1, raw_line, mline))
+            for ch in mline:
+                if ch == "{":
+                    branch_brace_depth += 1
+                    branch_saw_brace = True
+                elif ch == "}":
+                    branch_brace_depth -= 1
+                elif ch == "(":
+                    branch_paren_depth += 1
+                elif ch == ")":
+                    if branch_paren_depth > 0:
+                        branch_paren_depth -= 1
+            if branch_saw_brace and branch_brace_depth <= 0 and branch_paren_depth <= 0:
+                in_branch = False
+            elif not branch_saw_brace and branch_paren_depth <= 0:
+                non_braced_remaining -= 1
+                if non_braced_remaining <= 0:
+                    in_branch = False
+
+    return collected
+
+
+def find_lcars_branch_violations(
+    source: str,
+    display_path: str,
+    forbidden_re: re.Pattern[str],
+    *,
+    message: str,
+    context_header_re: re.Pattern[str] = _LCARS_CONTEXT_HEADER_RE,
+) -> list[str]:
+    violations: list[str] = []
+    for line_no, raw_line, mline in collect_lcars_branch_lines(source, context_header_re):
+        if forbidden_re.search(mline) is not None:
+            violations.append(f"{display_path}:{line_no}: {message}: {raw_line.strip()}")
+    return violations
+
+
+def find_look_resolver_raw_color_black_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = source.splitlines()
+    masked_lines = masked.splitlines()
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if _RAW_COLOR_BLACK_RE.search(mline) is not None:
+            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            file_name = display_path.rsplit("/", 1)[-1]
+            violations.append(
+                f"{display_path}:{idx + 1}: raw Color.Black literal in {file_name} "
+                f"(derive LCARS and panel surfaces from colorScheme tokens): {raw_line}"
+            )
+    return violations
+
+
+def find_excessive_font_weight_violations(
+    numbered_lines: Sequence[tuple[int, str, str]],
+    display_path: str,
+    *,
+    max_weight: int = 700,
+) -> list[str]:
+    violations: list[str] = []
+    reported: set[int] = set()
+    for line_no, raw_line, mline in numbered_lines:
+        hit = _NAMED_EXCESSIVE_FONT_WEIGHT_RE.search(mline) is not None
+        if not hit:
+            for match in _NUMERIC_FONT_WEIGHT_RE.finditer(mline):
+                if int(match.group(1)) > max_weight:
+                    hit = True
+                    break
+        if hit and line_no not in reported:
+            reported.add(line_no)
+            violations.append(
+                f"{display_path}:{line_no}: fontWeight above {max_weight} "
+                f"(bundled antonio.ttf/nunito_sans.ttf cap wght at 700; use FontWeight.Bold or SemiBold): "
+                f"{raw_line.strip()}"
+            )
+    return violations
+
+
+def find_lcars_isolation_import_violations(
+    source: str,
+    display_path: str,
+    *,
+    allowed_core_imports: frozenset[str] = frozenset(),
+    allowed_world_imports: frozenset[str] = frozenset(),
+) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = source.splitlines()
+    masked_lines = masked.splitlines()
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        match = _IMPORT_STATEMENT_RE.search(mline)
+        if match is None:
+            continue
+        symbol = match.group(1)
+        forbidden_arch = (
+            _FORBIDDEN_LCARS_ARCH_IMPORT_RE.search(symbol) is not None
+            and symbol not in allowed_world_imports
+        )
+        forbidden_core = (
+            _CORE_PACKAGE_IMPORT_RE.search(symbol) is not None
+            and symbol not in allowed_core_imports
+        )
+        if forbidden_arch or forbidden_core:
+            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: forbidden architecture import in LCARS/theme/shell chrome: {raw_line}"
+            )
+    return violations
+
+
+def find_module_lcars_reference_violations(source: str, display_path: str) -> list[str]:
+    if not source or "lcars" not in source.lower():
+        return []
+    raw_lines = _get_raw_lines(source)
+    code = strip_kotlin_comments_preserving_strings(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _LCARS_REFERENCE_WORD_RE.finditer(code):
+        idx = _line_index_for_offset(line_starts, match.start())
+        if idx not in reported:
+            reported.add(idx)
+            violations.append(
+                f"{display_path}:{idx + 1}: LCARS reference in non-UI module "
+                f"(UI layout packs must not leak into non-UI modules): {raw_lines[idx].strip()}"
+            )
+    return violations
+
+
+def find_fixed_height_modifier_violations(source: str, display_path: str) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if ".height" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _FIXED_HEIGHT_MODIFIER_RE.finditer(masked):
+        if _HAIRLINE_FIXED_HEIGHT_MODIFIER_RE.match(match.group(0).strip()) is not None:
+            continue
+        start_idx = _line_index_for_offset(line_starts, match.start())
+        raw_trimmed = raw_lines[start_idx].strip()
+        if _SPACER_FIXED_HEIGHT_LINE_RE.search(raw_trimmed) is not None:
+            continue
+        if start_idx not in reported:
+            reported.add(start_idx)
+            violations.append(
+                f"{display_path}:{start_idx + 1}: fixed .height(...) modifier in desktop/shell chrome "
+                f"(use .heightIn(min = ...) or .fillMaxHeight() inside IntrinsicSize.Min): {raw_trimmed}"
+            )
+    return violations
+
+
+def find_fixed_size_text_container_violations(source: str, display_path: str) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if ".size" not in masked or "Text" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    n = len(masked)
+    for match in _FIXED_SIZE_TEXT_CONTAINER_HEADER_RE.finditer(masked):
+        open_paren = match.end() - 1
+        close_paren = _find_matching_delimiter(masked, open_paren, "(", ")")
+        if close_paren < 0:
+            continue
+        args = masked[open_paren : close_paren + 1]
+        if _LITERAL_FIXED_SIZE_MODIFIER_RE.search(args) is None:
+            continue
+        brace_idx = close_paren + 1
+        while brace_idx < n and masked[brace_idx].isspace():
+            brace_idx += 1
+        if brace_idx >= n or masked[brace_idx] != "{":
+            continue
+        close_brace = _find_matching_delimiter(masked, brace_idx, "{", "}")
+        if close_brace < 0:
+            continue
+        body = masked[brace_idx + 1 : close_brace]
+        if _COMPOSABLE_TEXT_CALL_RE.search(body) is None:
+            continue
+        start_idx = _line_index_for_offset(line_starts, match.start())
+        if start_idx not in reported:
+            reported.add(start_idx)
+            violations.append(
+                f"{display_path}:{start_idx + 1}: fixed .size(...) container wrapping Text(...) "
+                f"(use ThemedInitialsBadge or Modifier.defaultMinSize(scaledAvatarSize(...))): "
+                f"{raw_lines[start_idx].strip()}"
+            )
+    return violations
+
+
+def find_raw_font_scale_violations(
+    source: str,
+    display_path: str,
+    *,
+    allowed_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if not source or (rel_ui is not None and rel_ui in allowed_files):
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "fontScale" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _RAW_FONT_SCALE_READ_RE.finditer(masked):
+        start_idx = _line_index_for_offset(line_starts, match.start())
+        if start_idx not in reported:
+            reported.add(start_idx)
+            violations.append(
+                f"{display_path}:{start_idx + 1}: raw .fontScale read "
+                f"(use currentEffectiveFontScale() instead): {raw_lines[start_idx].strip()}"
+            )
+    return violations
+
+
+def find_non_exhaustive_nav_chrome_when_violations(source: str, display_path: str) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "NavChrome" not in masked or "when" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    n = len(masked)
+    for match in _ANY_WHEN_HEADER_RE.finditer(masked):
+        idx = match.end()
+        depth = 1
+        found_nav_chrome = False
+        found_else = False
+        while idx < n and depth > 0:
+            ch = masked[idx]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            elif depth == 1:
+                prev_ch = masked[idx - 1] if idx > 0 else " "
+                if not (prev_ch.isalnum() or prev_ch == "_"):
+                    if not found_nav_chrome and ch == "N" and _NAV_CHROME_BRANCH_VALUE_RE.match(masked, idx):
+                        found_nav_chrome = True
+                    if not found_else and ch == "e" and _ELSE_ARROW_BRANCH_RE.match(masked, idx):
+                        found_else = True
+                    if found_nav_chrome and found_else:
+                        break
+            idx += 1
+        if found_nav_chrome and found_else:
+            start_idx = _line_index_for_offset(line_starts, match.start())
+            if start_idx not in reported:
+                reported.add(start_idx)
+                violations.append(
+                    f"{display_path}:{start_idx + 1}: non-exhaustive NavChrome when block with else -> fallback "
+                    f"(use exhaustive 21-pack resolvers in LookResolver.kt): {raw_lines[start_idx].strip()}"
+                )
+    return violations
+
+
+def find_viewport_overlay_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+    guarded_overlays: Sequence[str],
+) -> list[str]:
+    violations: list[str] = []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if rel_ui in guarded_overlays:
+        if _VIEWPORT_SAFE_AREA_INSET_RE.search(masked) is None:
+            violations.append(
+                f"{display_path}:1: missing viewport overlay safe-area inset handling "
+                f"(expected viewportOverlayTopSafeAreaPadding/viewportOverlayBottomSafeAreaPadding/WindowInsets.safeDrawing)"
+            )
+    if rel_ui == "WorldCameraPassthroughOverlay.kt":
+        if _RAW_CLICKABLE_RE.search(masked) is not None:
+            violations.append(
+                f"{display_path}:1: raw .clickable(...) call found (use audioClickable instead)"
+            )
+        if _LITERAL_SPACED_BY_RE.search(masked) is not None:
+            violations.append(
+                f"{display_path}:1: literal Arrangement.spacedBy(...) found (use densityTokens instead)"
+            )
+    return violations
+
+
+def find_low_alpha_outline_variant_border_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "outlineVariant" not in masked or ".copy" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if "outlineVariant" not in mline:
+            continue
+        match = _LOW_ALPHA_OUTLINE_VARIANT_RE.search(mline)
+        if match is None:
+            continue
+        try:
+            alpha = float(match.group(1))
+        except ValueError:
+            continue
+        if alpha >= 1.0:
+            continue
+        raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+        if _NON_BORDER_OUTLINE_VARIANT_CONTEXT_RE.search(raw_line) is not None:
+            continue
+        if _WINAMP_UNLIT_DOT_GUARD_RE.search(mline) is not None and idx > 0:
+            window_start = max(0, idx - 5)
+            if any(_DOT_BACKGROUND_RE.search(masked_lines[k]) is not None for k in range(window_start, idx + 1)):
+                continue
+        violations.append(
+            f"{display_path}:{idx + 1}: low-alpha outlineVariant.copy(alpha < 1f) interactive border "
+            f"(use opaque cs.outlineVariant, look.controlBorder, or default ThemedSurface border): "
+            f"{raw_line.strip()}"
+        )
+    return violations
+
+
+def find_low_alpha_semantic_border_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if ".copy" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    n_lines = len(masked_lines)
+    for idx, mline in enumerate(masked_lines):
+        if ".copy" not in mline:
+            continue
+        match = _LOW_ALPHA_SEMANTIC_BORDER_TOKEN_RE.search(mline)
+        if match is None:
+            continue
+        try:
+            alpha = float(match.group(2))
+        except ValueError:
+            continue
+        if alpha >= 1.0:
+            continue
+        raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+        if _NON_BORDER_SEMANTIC_LINE_RE.search(raw_line) is not None:
+            continue
+        divider_start = max(0, idx - 3)
+        if any(_DECORATIVE_DIVIDER_CONTEXT_RE.search(masked_lines[k]) is not None for k in range(divider_start, idx + 1)):
+            continue
+        has_border_on_line = _SEMANTIC_BORDER_CONTEXT_RE.search(mline) is not None
+        lookback_start = max(0, idx - 10)
+        lookback_has_border = any(
+            _BORDER_BLOCK_START_RE.search(masked_lines[k]) is not None for k in range(lookback_start, idx + 1)
+        )
+        if not has_border_on_line and not lookback_has_border:
+            continue
+        lookahead_end = min(n_lines - 1, idx + 3)
+        has_disabled_enforce = any(
+            _DISABLED_ENFORCE_CONTRAST_RE.search(masked_lines[k]) is not None
+            for k in range(lookback_start, lookahead_end + 1)
+        )
+        if has_disabled_enforce and _ELSE_WORD_RE.search(mline) is not None:
+            continue
+        violations.append(
+            f"{display_path}:{idx + 1}: low-alpha semantic border token ({match.group(1)}.copy(alpha < 1f)) "
+            f"(use opaque semantic tokens or ResolvedLook border helpers): {raw_line.strip()}"
+        )
+    return violations
+
+
+def find_unclamped_pipboy_low_alpha_strokes(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+) -> list[str]:
+    is_dedicated = rel_ui.rsplit("/", 1)[-1].startswith("PipBoy")
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = source.splitlines()
+    masked_lines = masked.splitlines()
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+        if _PIP_BOY_LOW_ALPHA_STROKE_EXEMPTION_RE.search(raw_line) is not None:
+            continue
+        match = _PIP_BOY_LOW_ALPHA_ACCENT_COPY_RE.search(mline)
+        if match is None:
+            continue
+        try:
+            alpha = float(match.group(1))
+        except ValueError:
+            continue
+        if alpha >= _PIP_BOY_LOW_ALPHA_STROKE_MIN_ALPHA:
+            continue
+        trimmed = mline.strip()
+        if _PIP_BOY_CHROME_STROKE_CONTEXT_RE.search(mline) is not None:
+            has_stroke_ctx = True
+        elif trimmed.startswith("val ") or trimmed.startswith("var "):
+            has_stroke_ctx = False
+        else:
+            stroke_start = max(0, idx - 3)
+            has_stroke_ctx = False
+            for ctx_idx in range(idx - 1, stroke_start - 1, -1):
+                prev_trimmed = masked_lines[ctx_idx].strip()
+                if prev_trimmed.endswith(")") and not prev_trimmed.endswith("),"):
+                    break
+                if _PIP_BOY_CHROME_STROKE_CONTEXT_RE.search(masked_lines[ctx_idx]) is not None:
+                    has_stroke_ctx = True
+                    break
+        if not has_stroke_ctx:
+            continue
+        if not is_dedicated:
+            ctx_start = max(0, idx - 12)
+            if not any(_PIP_BOY_CONTEXT_MARKER_RE.search(masked_lines[k]) is not None for k in range(ctx_start, idx + 1)):
+                continue
+        violations.append(
+            f"{display_path}:{idx + 1}: unclamped low-alpha (< {_PIP_BOY_LOW_ALPHA_STROKE_MIN_ALPHA}) "
+            f"Pip-Boy stroke (use PipBoyRuntimeContrastTokens): {raw_line.strip()}"
+        )
+    return violations
+
+
+def find_root_panel_surface_override_violations(
+    source: str,
+    display_path: str,
+    *,
+    require_panel_role: bool = False,
+) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = source.splitlines()
+    masked_lines = masked.splitlines()
+    violations: list[str] = []
+    if require_panel_role and _PANEL_SURFACE_ROLE_RE.search(masked) is None:
+        violations.append(
+            f"{display_path}:1: expected root ThemedSurface with ThemedSurfaceRole.PANEL"
+        )
+    line_starts = _compute_line_starts(raw_lines)
+    for match in _THEMED_SURFACE_CALL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx < 0:
+            close_idx = len(masked) - 1
+        start_line = _line_index_for_offset(line_starts, match.start())
+        end_line = _line_index_for_offset(line_starts, close_idx)
+        block_text = masked[match.start() : close_idx + 1]
+        if _PANEL_SURFACE_ROLE_RE.search(block_text) is None:
+            continue
+        for li in range(start_line, min(end_line + 1, len(masked_lines))):
+            ov_m = _PANEL_SURFACE_OVERRIDE_ARG_RE.search(masked_lines[li])
+            if ov_m is not None:
+                raw_trimmed = raw_lines[li].strip() if li < len(raw_lines) else ""
+                violations.append(
+                    f"{display_path}:{li + 1}: {ov_m.group(1)} override on PANEL ThemedSurface ({raw_trimmed})"
+                )
+    return violations
+
+
+def _has_low_alpha_on_container_copy(masked_line: str) -> bool:
+    for match in _ON_CONTAINER_COPY_CALL_START_RE.finditer(masked_line):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked_line, open_idx, "(", ")")
+        args = masked_line[open_idx + 1 : close_idx] if close_idx > open_idx else masked_line[open_idx + 1 :]
+        alpha_m = _ALPHA_PARAM_START_RE.search(args)
+        alpha_expr = args[alpha_m.end() :] if alpha_m is not None else args
+        for num_m in _FLOAT_NUMERIC_LITERAL_RE.finditer(alpha_expr):
+            try:
+                val = float(num_m.group(1))
+            except ValueError:
+                continue
+            if val < 1.0:
+                return True
+    return False
+
+
+def find_themed_button_on_container_low_alpha_text_violations(source: str, display_path: str) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "ThemedButton" not in masked or ".copy" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    n = len(masked)
+    reported: set[int] = set()
+    for match in _THEMED_BUTTON_CALL_RE.finditer(masked):
+        open_paren = match.end() - 1
+        close_paren = _find_matching_delimiter(masked, open_paren, "(", ")")
+        if close_paren < 0:
+            continue
+        pos = close_paren + 1
+        while pos < n and masked[pos].isspace():
+            pos += 1
+        if pos >= n or masked[pos] != "{":
+            continue
+        close_brace = _find_matching_delimiter(masked, pos, "{", "}")
+        if close_brace < 0:
+            continue
+        start_line = _line_index_for_offset(line_starts, pos)
+        end_line = _line_index_for_offset(line_starts, close_brace)
+        for li in range(start_line, min(end_line + 1, len(masked_lines))):
+            if _has_low_alpha_on_container_copy(masked_lines[li]) and li not in reported:
+                reported.add(li)
+                raw_trimmed = raw_lines[li].strip() if li < len(raw_lines) else ""
+                violations.append(
+                    f"{display_path}:{li + 1}: raw < 1.0f alpha override on on*Container inside ThemedButton ({raw_trimmed})"
+                )
+    return violations
+
+
+def _extract_top_level_call_args(args_text: str) -> str:
+    paren_depth = 0
+    brace_depth = 0
+    out: list[str] = []
+    for ch in args_text:
+        if ch == "(":
+            paren_depth += 1
+            out.append(" ")
+        elif ch == ")":
+            paren_depth -= 1
+            out.append(" ")
+        elif ch == "{":
+            brace_depth += 1
+            out.append(" ")
+        elif ch == "}":
+            brace_depth -= 1
+            out.append(" ")
+        else:
+            out.append(ch if paren_depth == 0 and brace_depth == 0 else " ")
+    return "".join(out)
+
+
+def _has_top_level_scrollable_body_false(args_text: str) -> bool:
+    return _SCROLLABLE_BODY_FALSE_ARG_RE.search(_extract_top_level_call_args(args_text)) is not None
+
+
+def _has_top_level_pinned_footer_slot(args_text: str) -> bool:
+    return _PINNED_MODAL_FOOTER_SLOT_ARG_RE.search(_extract_top_level_call_args(args_text)) is not None
+
+
+def _find_last_top_level_composable_call(
+    block_text: str,
+) -> tuple[str, int, int, str] | None:
+    """Return (name, start_offset, lambda_body_start_offset, lambda_body) for the last top-level call."""
+    i = 0
+    n = len(block_text)
+    paren_depth = 0
+    brace_depth = 0
+    last_call: tuple[str, int, int, str] | None = None
+    while i < n:
+        ch = block_text[i]
+        if ch == "(":
+            paren_depth += 1
+            i += 1
+        elif ch == ")":
+            if paren_depth > 0:
+                paren_depth -= 1
+            i += 1
+        elif ch == "{":
+            brace_depth += 1
+            i += 1
+        elif ch == "}":
+            if brace_depth > 0:
+                brace_depth -= 1
+            i += 1
+        elif (
+            paren_depth == 0
+            and brace_depth == 0
+            and ch.isupper()
+            and (i == 0 or (not block_text[i - 1].isalnum() and block_text[i - 1] not in ("_", ".")))
+        ):
+            ident_end = i + 1
+            while ident_end < n and (block_text[ident_end].isalnum() or block_text[ident_end] == "_"):
+                ident_end += 1
+            name = block_text[i:ident_end]
+            after_ident = ident_end
+            while after_ident < n and block_text[after_ident].isspace():
+                after_ident += 1
+            if after_ident < n and block_text[after_ident] in ("(", "{"):
+                cursor = after_ident
+                if block_text[cursor] == "(":
+                    close_paren = _find_matching_delimiter(block_text, cursor, "(", ")")
+                    if close_paren > cursor:
+                        cursor = close_paren + 1
+                        while cursor < n and block_text[cursor].isspace():
+                            cursor += 1
+                    else:
+                        i = ident_end
+                        continue
+                if cursor < n and block_text[cursor] == "{":
+                    close_brace = _find_matching_delimiter(block_text, cursor, "{", "}")
+                    if close_brace > cursor:
+                        last_call = (
+                            name,
+                            i,
+                            cursor + 1,
+                            block_text[cursor + 1 : close_brace],
+                        )
+                        i = close_brace + 1
+                        continue
+                last_call = None
+                i = cursor
+                continue
+            i += 1
+        else:
+            i += 1
+    return last_call
+
+
+def find_trailing_inline_action_row_in_non_scrollable_modal_violations(
+    source: str, display_path: str
+) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "scrollableBody" not in masked:
+        return []
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    n = len(masked)
+    for modal_m in _NON_SCROLLABLE_MODAL_CALL_START_RE.finditer(masked):
+        modal_name = modal_m.group(1)
+        open_paren = modal_m.end() - 1
+        close_paren = _find_matching_delimiter(masked, open_paren, "(", ")")
+        if close_paren <= open_paren:
+            continue
+        args_text = masked[open_paren + 1 : close_paren]
+        if not _has_top_level_scrollable_body_false(args_text) or _has_top_level_pinned_footer_slot(args_text):
+            continue
+        after_paren = close_paren + 1
+        while after_paren < n and masked[after_paren].isspace():
+            after_paren += 1
+        if after_paren >= n or masked[after_paren] != "{":
+            continue
+        close_body = _find_matching_delimiter(masked, after_paren, "{", "}")
+        if close_body <= after_paren:
+            continue
+        body_start_offset = after_paren + 1
+        body_text = masked[body_start_offset:close_body]
+        top_level_trailing = _find_last_top_level_composable_call(body_text)
+        candidate: tuple[int, tuple[str, int, int, str]] | None = None
+        if top_level_trailing is not None:
+            t_name, _t_start, t_lambda_start, t_lambda_body = top_level_trailing
+            if t_name in ("Row", "ThemedFlowActionRow"):
+                candidate = (body_start_offset, top_level_trailing)
+            elif t_name == "Column":
+                inner = _find_last_top_level_composable_call(t_lambda_body)
+                if inner is not None:
+                    candidate = (body_start_offset + t_lambda_start, inner)
+        if candidate is not None:
+            base_offset, (trailing_name, trailing_start, _trailing_lambda_start, trailing_lambda_body) = candidate
+            if (
+                trailing_name in ("Row", "ThemedFlowActionRow")
+                and _THEMED_BUTTON_CALL_RE.search(trailing_lambda_body) is not None
+            ):
+                line_idx = _line_index_for_offset(line_starts, base_offset + trailing_start)
+                violations.append(
+                    f"{display_path}:{line_idx + 1}: trailing inline {trailing_name} action row "
+                    f"containing ThemedButton inside {modal_name}(scrollableBody = false) "
+                    "without pinned confirmButton/dismissButton/footer slot"
+                )
+    return violations
+
+
+def _has_trailing_sibling_composable_in_same_block(body_text: str, after_container_end: int) -> bool:
+    i = after_container_end
+    n = len(body_text)
+    while i < n and body_text[i].isspace():
+        i += 1
+    brace_depth = 0
+    paren_depth = 0
+    while i < n:
+        ch = body_text[i]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            if paren_depth > 0:
+                paren_depth -= 1
+        elif ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            if brace_depth == 0:
+                return False
+            brace_depth -= 1
+        elif brace_depth == 0 and paren_depth == 0 and not ch.isspace() and ch != ";":
+            if _COMPOSABLE_CALL_OR_CONTROL_FLOW_START_RE.match(body_text, i) is not None:
+                return True
+        i += 1
+    return False
+
+
+def find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations(
+    source: str, display_path: str
+) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "scrollableBody" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    n = len(masked)
+    for modal_m in _NON_SCROLLABLE_MODAL_CALL_START_RE.finditer(masked):
+        modal_name = modal_m.group(1)
+        open_paren = modal_m.end() - 1
+        close_paren = _find_matching_delimiter(masked, open_paren, "(", ")")
+        if close_paren <= open_paren:
+            continue
+        args_text = masked[open_paren + 1 : close_paren]
+        if not _has_top_level_scrollable_body_false(args_text):
+            continue
+        after_paren = close_paren + 1
+        while after_paren < n and masked[after_paren].isspace():
+            after_paren += 1
+        if after_paren >= n or masked[after_paren] != "{":
+            continue
+        close_body = _find_matching_delimiter(masked, after_paren, "{", "}")
+        if close_body <= after_paren:
+            continue
+        body_text = masked[after_paren + 1 : close_body]
+        b_len = len(body_text)
+        for c_m in _MODAL_SCROLLABLE_CONTAINER_CALL_RE.finditer(body_text):
+            container_name = c_m.group(1)
+            c_open = c_m.end() - 1
+            c_close = _find_matching_delimiter(body_text, c_open, "(", ")")
+            if c_close <= c_open:
+                continue
+            c_args = body_text[c_open + 1 : c_close]
+            is_scrollable = container_name != "Column" or _VERTICAL_SCROLL_MODIFIER_RE.search(c_args) is not None
+            has_max_height = _HEIGHT_IN_MAX_MODIFIER_RE.search(c_args) is not None
+            has_weight = _WEIGHT_MODIFIER_RE.search(c_args) is not None
+            if is_scrollable and has_max_height and not has_weight:
+                after_c = c_close + 1
+                while after_c < b_len and body_text[after_c].isspace():
+                    after_c += 1
+                if after_c < b_len and body_text[after_c] == "{":
+                    c_close_brace = _find_matching_delimiter(body_text, after_c, "{", "}")
+                    container_end = c_close_brace + 1 if c_close_brace > after_c else c_close + 1
+                else:
+                    container_end = c_close + 1
+                if _has_trailing_sibling_composable_in_same_block(body_text, container_end):
+                    abs_offset = after_paren + 1 + c_m.start()
+                    line_idx = _line_index_for_offset(line_starts, abs_offset)
+                    violations.append(
+                        f"{display_path}:{line_idx + 1}: unweighted heightIn(max = ...) {container_name} "
+                        f"before trailing sibling inside {modal_name}(scrollableBody = false)"
+                    )
+    return violations
+
+
+def find_fixed_chunked_two_grid_violations(source: str, display_path: str) -> list[str]:
+    if not source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "chunked" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    reported: set[int] = set()
+    for match in _FIXED_CHUNKED_TWO_GRID_RE.finditer(masked):
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        if line_idx not in reported:
+            reported.add(line_idx)
+            violations.append(
+                f"{display_path}:{line_idx + 1}: fixed .chunked(2) grid "
+                f"(use AdaptiveTwoColumnGrid instead): {raw_lines[line_idx].strip()}"
+            )
+    return violations
+
+
+# --- Promoted Zero-Allowlist & Ratcheted Spacing / Responsive Layout Checks ---
+
+_LITERAL_CORNER_RADIUS_CALL_RE = re.compile(
+    r"\bCornerRadius\s*\([^)]*\b\d+(?:\.\d+)?\.dp\.toPx\s*\(\s*\)"
+)
+_DECLARATION_LINE_RE = re.compile(
+    r"^(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b"
+)
+_FIXED_WIDTH_DP_MODIFIER_RE = re.compile(r"\.width\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)")
+_FIXED_HEIGHT_DP_MODIFIER_RE = re.compile(r"\.height\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)")
+_AD_HOC_MAX_WIDTH_BREAKPOINT_RE = re.compile(r"\bmaxWidth\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)\.dp\b")
+_AD_HOC_MAX_HEIGHT_BREAKPOINT_RE = re.compile(r"\bmaxHeight\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)f?\.dp\b")
+_WINDOW_CONTAINER_SIZE_VAR_RE = re.compile(
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*LocalWindowInfo\.current\.containerSize\b"
+)
+_WINDOW_CONTAINER_SIZE_DIRECT_DP_CMP_RE = re.compile(
+    r"\bcontainerSize\.(?:width|height)\.toDp\(\)(?:\.value)?\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)(?:\.dp\b|f\b|\b)"
+)
+_VAL_DECL_RE = re.compile(r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=")
+
+_PADDING_CALL_START_RE = re.compile(r"\.padding\s*\(")
+_CONTENT_PADDING_CALL_START_RE = re.compile(r"\bcontentPadding\s*=\s*PaddingValues\s*\(")
+_SPACER_CALL_START_RE = re.compile(r"(?<![A-Za-z0-9_.])Spacer\s*\(")
+_DP_LITERAL_VALUE_RE = re.compile(r"(?<![A-Za-z0-9_.])(\d+(?:\.\d+)?)\.dp\b")
+_INLINE_LITERAL_PADDING_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-literal-padding:\s*\S+")
+_INLINE_LITERAL_CONTENT_PADDING_EXEMPTION_RE = re.compile(
+    r"//\s*guardrail-allow-literal-(?:content-)?padding:\s*\S+"
+)
+_INLINE_LITERAL_SPACER_EXEMPTION_RE = re.compile(
+    r"//\s*guardrail-allow-literal-(?:spacer|padding):\s*\S+"
+)
+_INLINE_SPACING_OVERRIDE_MARKER_RE = re.compile(
+    r"//\s*(guardrail-allow-(?:zero-padding|literal-spacing|literal-content-padding|literal-padding|literal-spacer))\b"
+)
+
+_DRAW_ROUND_RECT_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])drawRoundRect\s*\(")
+_CHAMFER_BRANCH_CONTEXT_RE = re.compile(
+    r"\b(?:HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)|CardStyle\.CHAMFER|isChamfered)\b"
+)
+
+_ROW_CALL_START_RE = re.compile(r"(?<![A-Za-z0-9_.])Row\s*(?:\(|(?=\{))")
+_HORIZONTAL_SCROLL_RE = re.compile(r"\bhorizontalScroll\b")
+_THEMED_BUTTON_CALL_RE = re.compile(r"\bThemedButton\s*\(")
+_NESTED_LAYOUT_CALL_START_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:Column|Row|ThemedFlowActionRow)\s*(?:\(|(?=\{))"
+)
+_TEXT_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])Text\s*\(")
+_MAX_LINES_ONE_RE = re.compile(r"\bmaxLines\s*=\s*1\b")
+_MULTI_BUTTON_ROW_WEIGHT_MODIFIER_RE = re.compile(r"\.weight\s*\(")
+_ELSE_BRANCH_BETWEEN_RE = re.compile(r"\}\s*else\b")
+_IF_BRANCH_START_RE = re.compile(r"\bif\s*\([^)]*\)\s*\{\s*$")
+_COMPACT_ROW_GATE_RE = re.compile(
+    r"\b(?:isCompactActionBarSpace|isCompact|isCompactPhone|compactWidth|fontScale\s*>=|currentEffectiveFontScale|effectiveFontScale)\b"
+)
+
+
+def _has_dp_literal_at_least(text: str, threshold_dp: float = 4.0) -> bool:
+    for match in _DP_LITERAL_VALUE_RE.finditer(text):
+        try:
+            if float(match.group(1)) >= threshold_dp:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _find_density_token_call_violations(
+    source: str,
+    display_path: str,
+    *,
+    call_start_re: re.Pattern[str],
+    exemption_re: re.Pattern[str],
+    label: str,
+) -> list[str]:
+    raw_lines = _get_raw_lines(source)
+    code_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
+    if len(code_lines) < len(raw_lines):
+        code_lines.extend("" for _ in range(len(raw_lines) - len(code_lines)))
+
+    violations: list[str] = []
+    num_lines = len(raw_lines)
+    for idx, raw_line in enumerate(raw_lines):
+        code_line = code_lines[idx]
+        for match in call_start_re.finditer(code_line):
+            arg_parts: list[str] = []
+            depth = 0
+            scan_idx = idx
+            char_idx = match.end() - 1
+            closed = False
+            while scan_idx < num_lines and not closed:
+                scan_code = code_lines[scan_idx]
+                scan_len = len(scan_code)
+                while char_idx < scan_len:
+                    ch = scan_code[char_idx]
+                    arg_parts.append(ch)
+                    if ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                        if depth == 0:
+                            closed = True
+                            break
+                    char_idx += 1
+                if not closed:
+                    arg_parts.append(" ")
+                    scan_idx += 1
+                    char_idx = 0
+            end_line_idx = scan_idx if scan_idx < num_lines else num_lines - 1
+            if _has_dp_literal_at_least("".join(arg_parts), 4.0):
+                check_start = idx - 1 if idx > 0 else idx
+                exempted = any(
+                    exemption_re.search(raw_lines[check_idx]) is not None
+                    for check_idx in range(check_start, end_line_idx + 1)
+                )
+                if not exempted:
+                    violations.append(f"{display_path}:{idx + 1}: {label}: {raw_line.strip()}")
+    return violations
+
+
+def find_literal_corner_radius_violations(source: str, display_path: str) -> list[str]:
+    """Zero-allowlist check: disallow literal CornerRadius(<n>.dp.toPx()) calls."""
+    if "CornerRadius" not in source:
+        return []
+    raw_lines = _get_raw_lines(source)
+    violations: list[str] = []
+    for idx, line in enumerate(raw_lines):
+        trimmed = line.strip()
+        if trimmed.startswith("//") or trimmed.startswith("*") or trimmed.startswith("/*"):
+            continue
+        if _DECLARATION_LINE_RE.search(trimmed) is not None:
+            continue
+        for _ in _LITERAL_CORNER_RADIUS_CALL_RE.finditer(line):
+            violations.append(
+                f"{display_path}:{idx + 1}: literal CornerRadius(<n>.dp.toPx()) call "
+                f"(derive Canvas corner radii from LocalLinkpointLayout.current corner tokens): {trimmed}"
+            )
+    return violations
+
+
+def find_fixed_width_container_violations(source: str, display_path: str) -> list[str]:
+    """Zero-allowlist check: disallow fixed .width(>= 100.dp) container modifiers."""
+    if ".width" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _FIXED_WIDTH_DP_MODIFIER_RE.finditer(code):
+        try:
+            width_dp = float(match.group(1))
+        except ValueError:
+            continue
+        if width_dp < 100.0:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        trimmed = raw_lines[line_idx].strip()
+        if not trimmed.startswith("//") and not trimmed.startswith("*"):
+            violations.append(
+                f"{display_path}:{line_idx + 1}: fixed .width(>=100.dp) container modifier "
+                f"(use .widthIn(...) or proportional sizing): {trimmed}"
+            )
+    return violations
+
+
+def find_literal_padding_violations(source: str, display_path: str) -> list[str]:
+    """Find unexempted literal >= 4.dp .padding(...) calls."""
+    if ".padding" not in source:
+        return []
+    return _find_density_token_call_violations(
+        source,
+        display_path,
+        call_start_re=_PADDING_CALL_START_RE,
+        exemption_re=_INLINE_LITERAL_PADDING_EXEMPTION_RE,
+        label="literal >= 4.dp .padding(...) call (use LocalLinkpointDensity.current tokens)",
+    )
+
+
+def find_literal_content_padding_violations(source: str, display_path: str) -> list[str]:
+    """Find unexempted literal >= 4.dp contentPadding = PaddingValues(...) calls."""
+    if "contentPadding" not in source:
+        return []
+    return _find_density_token_call_violations(
+        source,
+        display_path,
+        call_start_re=_CONTENT_PADDING_CALL_START_RE,
+        exemption_re=_INLINE_LITERAL_CONTENT_PADDING_EXEMPTION_RE,
+        label="literal >= 4.dp contentPadding = PaddingValues(...) call (use ResolvedDensityTokens contentPadding helpers)",
+    )
+
+
+def find_literal_spacer_violations(source: str, display_path: str) -> list[str]:
+    """Find unexempted literal >= 4.dp Spacer(...) calls."""
+    if "Spacer" not in source:
+        return []
+    return _find_density_token_call_violations(
+        source,
+        display_path,
+        call_start_re=_SPACER_CALL_START_RE,
+        exemption_re=_INLINE_LITERAL_SPACER_EXEMPTION_RE,
+        label="literal >= 4.dp Spacer(...) call (use LocalLinkpointDensity.current spacing tokens)",
+    )
+
+
+def find_unguarded_draw_round_rect_violations(source: str, display_path: str) -> list[str]:
+    """Find drawRoundRect(...) calls without CHAMFER handling in the preceding 35 lines."""
+    if "drawRoundRect" not in source:
+        return []
+    raw_lines = _get_raw_lines(source)
+    violations: list[str] = []
+    for idx, line in enumerate(raw_lines):
+        trimmed = line.strip()
+        if trimmed.startswith("//") or trimmed.startswith("*"):
+            continue
+        if _DRAW_ROUND_RECT_CALL_RE.search(line) is None:
+            continue
+        window_start = max(0, idx - 35)
+        has_chamfer = False
+        for lookback in range(window_start, idx + 1):
+            prev_trimmed = raw_lines[lookback].strip()
+            if prev_trimmed.startswith("//") or prev_trimmed.startswith("*"):
+                continue
+            if _CHAMFER_BRANCH_CONTEXT_RE.search(raw_lines[lookback]) is not None:
+                has_chamfer = True
+                break
+        if not has_chamfer:
+            violations.append(
+                f"{display_path}:{idx + 1}: unguarded drawRoundRect (missing CHAMFER handling): {trimmed}"
+            )
+    return violations
+
+
+def find_ad_hoc_max_width_breakpoint_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+) -> list[str]:
+    """Find ad-hoc maxWidth <op> <N>.dp breakpoint checks outside WindowPosture.kt."""
+    if rel_ui == "WindowPosture.kt" or "maxWidth" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _AD_HOC_MAX_WIDTH_BREAKPOINT_RE.finditer(code):
+        try:
+            threshold = float(match.group(1))
+        except ValueError:
+            continue
+        if threshold == 0.0:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        trimmed = raw_lines[line_idx].strip()
+        if not trimmed.startswith("//") and not trimmed.startswith("*"):
+            violations.append(
+                f"{display_path}:{line_idx + 1}: ad-hoc maxWidth breakpoint "
+                f"(use WindowPosture.kt helpers): {trimmed}"
+            )
+    return violations
+
+
+def find_ad_hoc_max_height_breakpoint_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+) -> list[str]:
+    """Find ad-hoc non-zero maxHeight <op> <N>.dp breakpoint checks outside WindowPosture.kt."""
+    if rel_ui == "WindowPosture.kt" or "maxHeight" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _AD_HOC_MAX_HEIGHT_BREAKPOINT_RE.finditer(code):
+        try:
+            threshold = float(match.group(1))
+        except ValueError:
+            continue
+        if threshold == 0.0:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        trimmed = raw_lines[line_idx].strip()
+        if not trimmed.startswith("//") and not trimmed.startswith("*"):
+            violations.append(
+                f"{display_path}:{line_idx + 1}: ad-hoc maxHeight breakpoint "
+                f"(use WindowLayoutClass / WindowPosture.kt helpers): {trimmed}"
+            )
+    return violations
+
+
+def find_raw_window_container_size_breakpoint_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+    exempt_files: frozenset[str],
+) -> list[str]:
+    """Find raw LocalWindowInfo.current.containerSize dp threshold comparisons outside exempt primitives."""
+    if rel_ui in exempt_files or "LocalWindowInfo" not in source or "containerSize" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    code_lines = code.splitlines()
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    seen_lines: set[int] = set()
+
+    def _record(line_idx: int) -> None:
+        if line_idx in seen_lines:
+            return
+        trimmed = raw_lines[line_idx].strip()
+        if not trimmed.startswith("//") and not trimmed.startswith("*"):
+            seen_lines.add(line_idx)
+            violations.append(
+                f"{display_path}:{line_idx + 1}: raw LocalWindowInfo.current.containerSize dp breakpoint "
+                f"(use WindowLayoutClass / WindowPosture.kt helpers): {trimmed}"
+            )
+
+    for match in _WINDOW_CONTAINER_SIZE_DIRECT_DP_CMP_RE.finditer(code):
+        try:
+            threshold = float(match.group(1))
+        except ValueError:
+            continue
+        if threshold != 0.0:
+            _record(_line_index_for_offset(line_starts, match.start()))
+
+    size_vars = {m.group(1) for m in _WINDOW_CONTAINER_SIZE_VAR_RE.finditer(code)}
+    size_var_group = "|".join(re.escape(v) for v in sorted(size_vars)) if size_vars else ""
+    if size_var_group:
+        size_var_direct_re = re.compile(
+            rf"\b(?:{size_var_group})\.(?:width|height)\.toDp\(\)(?:\.value)?"
+            rf"\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)(?:\.dp\b|f\b|\b)"
+        )
+        for match in size_var_direct_re.finditer(code):
+            try:
+                threshold = float(match.group(1))
+            except ValueError:
+                continue
+            if threshold != 0.0:
+                _record(_line_index_for_offset(line_starts, match.start()))
+
+    container_ref = (
+        rf"(?:LocalWindowInfo\.current\.containerSize|{size_var_group})"
+        if size_var_group
+        else r"LocalWindowInfo\.current\.containerSize"
+    )
+    to_dp_re = re.compile(rf"\b{container_ref}\.(?:width|height)\.toDp\(\)")
+
+    dp_vars: set[str] = set()
+    for idx, line in enumerate(code_lines):
+        decl = _VAL_DECL_RE.search(line)
+        if not decl:
+            continue
+        window = "\n".join(code_lines[idx : min(len(code_lines), idx + 4)])
+        if to_dp_re.search(window):
+            dp_vars.add(decl.group(1))
+
+    if dp_vars:
+        dp_var_group = "|".join(re.escape(v) for v in sorted(dp_vars))
+        dp_cmp_re = re.compile(
+            rf"\b(?:{dp_var_group})\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)(?:\.dp\b|f\b|\b)"
+        )
+        dp_rev_cmp_re = re.compile(
+            rf"\b(\d+(?:\.\d+)?)(?:\.dp|f)\s*(?:>=|<=|<|>)\s*(?:{dp_var_group})\b"
+        )
+        for rx in (dp_cmp_re, dp_rev_cmp_re):
+            for match in rx.finditer(code):
+                try:
+                    threshold = float(match.group(1))
+                except ValueError:
+                    continue
+                if threshold != 0.0:
+                    _record(_line_index_for_offset(line_starts, match.start()))
+
+    return violations
+
+
+def find_fixed_height_container_violations(source: str, display_path: str) -> list[str]:
+    """Find fixed .height(>= 40.dp) container modifiers."""
+    if ".height" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _FIXED_HEIGHT_DP_MODIFIER_RE.finditer(code):
+        try:
+            height_dp = float(match.group(1))
+        except ValueError:
+            continue
+        if height_dp < 40.0:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        trimmed = raw_lines[line_idx].strip()
+        if not trimmed.startswith("//") and not trimmed.startswith("*"):
+            violations.append(
+                f"{display_path}:{line_idx + 1}: fixed .height(>=40.dp) container modifier "
+                f"(use .heightIn(min = ...) or .defaultMinSize(minHeight = ...)): {trimmed}"
+            )
+    return violations
+
+
+def _find_matching_delimiter(text: str, open_index: int, open_char: str, close_char: str) -> int:
+    depth = 0
+    for idx in range(open_index, len(text)):
+        ch = text[idx]
+        if ch == open_char:
+            depth += 1
+        elif ch == close_char:
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def find_ungated_multi_button_row_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+) -> tuple[list[str], list[str]]:
+    """Find ungated multi-button Row calls.
+
+    Returns (high_risk_violations, legacy_violations) where high_risk_violations
+    have maxLines = 1 or mixed weighted/unweighted buttons (zero tolerance).
+    """
+    if rel_ui == "components/AdaptiveActionBarPrimitives.kt":
+        return [], []
+    if "Row" not in source or "ThemedButton" not in source:
+        return [], []
+
+    clean = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    high_risk: list[str] = []
+    legacy: list[str] = []
+
+    search_pos = 0
+    clean_len = len(clean)
+    while True:
+        row_match = _ROW_CALL_START_RE.search(clean, search_pos)
+        if row_match is None:
+            break
+        pos = row_match.end() - 1
+        search_pos = row_match.end()
+        header = ""
+        if clean[pos] == "(":
+            end_paren = _find_matching_delimiter(clean, pos, "(", ")")
+            if end_paren == -1:
+                continue
+            header = clean[pos : end_paren + 1]
+            k = end_paren + 1
+            while k < clean_len and clean[k].isspace():
+                k += 1
+            brace_start = k if (k < clean_len and clean[k] == "{") else -1
+        else:
+            brace_start = pos
+
+        if brace_start == -1 or _HORIZONTAL_SCROLL_RE.search(header) is not None:
+            continue
+
+        brace_end = _find_matching_delimiter(clean, brace_start, "{", "}")
+        if brace_end == -1:
+            continue
+
+        body = clean[brace_start : brace_end + 1]
+        buttons: list[tuple[int, bool, bool, bool]] = []
+        btn_pos = 0
+        body_len = len(body)
+        while True:
+            btn_match = _THEMED_BUTTON_CALL_RE.search(body, btn_pos)
+            if btn_match is None:
+                break
+            bp = btn_match.end() - 1
+            btn_pos = btn_match.end()
+            be = _find_matching_delimiter(body, bp, "(", ")")
+            if be == -1:
+                continue
+            b_header = body[bp : be + 1]
+            bk = be + 1
+            while bk < body_len and body[bk].isspace():
+                bk += 1
+            if bk < body_len and body[bk] == "{":
+                bbe = _find_matching_delimiter(body, bk, "{", "}")
+                b_body = body[bk : bbe + 1] if bbe != -1 else ""
+            else:
+                b_body = ""
+
+            nested_in_layout = False
+            if btn_match.start() > 1:
+                prefix = body[1 : btn_match.start()]
+                l_search = 0
+                while True:
+                    layout_match = _NESTED_LAYOUT_CALL_START_RE.search(prefix, l_search)
+                    if layout_match is None:
+                        break
+                    l_search = layout_match.end()
+                    lp = layout_match.end()  # +1 offset into body, -1 for last char -> layout_match.end()
+                    if body[lp] == "(":
+                        le = _find_matching_delimiter(body, lp, "(", ")")
+                        if le != -1:
+                            lk = le + 1
+                            while lk < body_len and body[lk].isspace():
+                                lk += 1
+                            l_brace = lk if (lk < body_len and body[lk] == "{") else -1
+                        else:
+                            l_brace = -1
+                    else:
+                        l_brace = lp
+                    if l_brace != -1:
+                        lbe = _find_matching_delimiter(body, l_brace, "{", "}")
+                        if lbe != -1 and (l_brace + 1) <= btn_match.start() < lbe:
+                            nested_in_layout = True
+                            break
+            if not nested_in_layout:
+                has_text = _TEXT_CALL_RE.search(b_body) is not None
+                has_clamp = _MAX_LINES_ONE_RE.search(b_body) is not None
+                has_weight = _MULTI_BUTTON_ROW_WEIGHT_MODIFIER_RE.search(b_header) is not None
+                buttons.append((btn_match.start(), has_text, has_clamp, has_weight))
+
+        has_any_text = any(b[1] for b in buttons)
+        is_mutually_exclusive_if_else = False
+        if len(buttons) == 2:
+            between = body[buttons[0][0] : buttons[1][0]]
+            before_first = body[: buttons[0][0]].rstrip()
+            if (
+                _ELSE_BRANCH_BETWEEN_RE.search(between) is not None
+                and _IF_BRANCH_START_RE.search(before_first) is not None
+            ):
+                is_mutually_exclusive_if_else = True
+
+        if len(buttons) >= 2 and has_any_text and not is_mutually_exclusive_if_else:
+            line_idx = _line_index_for_offset(line_starts, row_match.start())
+            line_no = line_idx + 1
+            ctx_start = max(0, line_no - 35)
+            ctx = "\n".join(raw_lines[ctx_start : min(line_no, len(raw_lines))])
+            if _COMPACT_ROW_GATE_RE.search(ctx) is None:
+                is_clamped = any(b[2] for b in buttons)
+                any_weighted = any(b[3] for b in buttons)
+                all_weighted = all(b[3] for b in buttons)
+                is_mixed_weight = any_weighted and not all_weighted
+                snippet = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+                if is_clamped or is_mixed_weight:
+                    reasons = []
+                    if is_clamped:
+                        reasons.append("maxLines=1")
+                    if is_mixed_weight:
+                        reasons.append("mixed unweighted/weighted buttons")
+                    high_risk.append(
+                        f"{display_path}:{line_no}: high-risk un-gated multi-button Row "
+                        f"({' + '.join(reasons)}): {snippet}"
+                    )
+                else:
+                    legacy.append(
+                        f"{display_path}:{line_no}: un-gated multi-button Row "
+                        f"(use AdaptiveCardActionBar/AdaptiveContentActionRow/ThemedFlowActionRow): {snippet}"
+                    )
+    return high_risk, legacy
+
+
+def find_inline_spacing_override_markers(source: str, display_path: str) -> list[str]:
+    """Find inline spacing override guardrail comment markers."""
+    if "guardrail-allow-" not in source:
+        return []
+    raw_lines = _get_raw_lines(source)
+    hits: list[str] = []
+    for idx, line in enumerate(raw_lines):
+        for match in _INLINE_SPACING_OVERRIDE_MARKER_RE.finditer(line):
+            hits.append(
+                f"{display_path}:{idx + 1}: inline spacing override marker "
+                f"'{match.group(1)}' (prefer densityTokens instead of adding new overrides): {line.strip()}"
+            )
+    return hits
+
+
+def _evaluate_ratcheted_count_map(
+    observed_by_key: Mapping[str, list[str]],
+    allowlist: Mapping[str, int],
+    *,
+    allowlist_name: str,
+    label: str,
+    display_prefix_for_key,
+    strict_manifest_checks: bool,
+) -> list[str]:
+    """Enforce strict exact-count zero-slack ratcheting for a per-file allowlist."""
+    violations: list[str] = []
+    for key, hits in sorted(observed_by_key.items()):
+        if not hits:
+            continue
+        budget = allowlist.get(key)
+        if budget is None:
+            violations.extend(hits)
+        elif len(hits) > budget:
+            display = display_prefix_for_key(key)
+            violations.append(
+                f"{display}:1: {label} count exceeded {allowlist_name} budget "
+                f"({budget} -> {len(hits)}; fix new violations instead of raising allowlist)"
+            )
+            violations.extend(hits)
+
+    if strict_manifest_checks:
+        for key, budget in sorted(allowlist.items()):
+            actual = len(observed_by_key.get(key, ()))
+            display = display_prefix_for_key(key)
+            if actual == 0:
+                violations.append(
+                    f"{display}:1: stale {allowlist_name} entry "
+                    f"(0 remaining {label} sites, budget was {budget}; remove entry from "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
+            elif actual < budget:
+                violations.append(
+                    f"{display}:1: over-sized {allowlist_name} budget "
+                    f"(actual {actual} < budget {budget}; ratchet down in "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
+    return violations
+
+
+# --- Single-Pass Repo Orchestrator ---
+
+def _resolve_ui_display_path(
+    repo_root: Path,
+    rel_ui: str,
+    ui_display_paths: Mapping[str, str] | None = None,
+) -> str:
+    if ui_display_paths is not None and rel_ui in ui_display_paths:
+        return ui_display_paths[rel_ui]
+    for ui_rel_path in UI_KOTLIN_REL_PATHS:
+        if (repo_root / ui_rel_path / rel_ui).is_file():
+            return f"{ui_rel_path.as_posix()}/{rel_ui}"
+    return _UI_PREFIX + rel_ui
+
+
+def check_ui_semantic_token_invariants(
+    repo_root: Path,
+    ui_sources: Mapping[str, str],
+    manifest: UiTokenExemptionManifest,
+    *,
+    strict_manifest_checks: bool = True,
+    ratcheted_allowlists: UiRatchetedTokenAllowlists | None = None,
+    ui_display_paths: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Run all promoted zero-allowlist and ratcheted semantic token invariants in a single pass."""
+    violations: list[str] = []
+
+    if ratcheted_allowlists is None:
+        allowlists_path = repo_root / UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH
+        if strict_manifest_checks or allowlists_path.is_file():
+            ratcheted_allowlists, allowlist_errors = load_ui_ratcheted_token_allowlists(allowlists_path)
+            violations.extend(allowlist_errors)
+        else:
+            ratcheted_allowlists = default_ui_ratcheted_token_allowlists()
+
+    matched_raw_bw: set[str] = set()
+    matched_raw_m3: set[str] = set()
+    matched_raw_dropdown: set[str] = set()
+    matched_raw_snackbar: set[str] = set()
+    active_container_alpha_exemptions: set[str] = set()
+
+    observed_literal_padding: dict[str, list[str]] = {}
+    observed_literal_content_padding: dict[str, list[str]] = {}
+    observed_literal_spacer: dict[str, list[str]] = {}
+    observed_draw_round_rect: dict[str, list[str]] = {}
+    observed_ad_hoc_max_width: dict[str, list[str]] = {}
+    observed_fixed_height: dict[str, list[str]] = {}
+    observed_ungated_multi_button_row: dict[str, list[str]] = {}
+    observed_inline_spacing_overrides: dict[str, list[str]] = {}
+
+    for rel_ui, source in ui_sources.items():
+        display = _resolve_ui_display_path(repo_root, rel_ui, ui_display_paths)
+
+        # 1. Raw Color.White / Color.Black / Color(0x...)
+        if rel_ui in manifest.raw_black_white_exempt_files:
+            if find_hardcoded_color_violations(source, display):
+                matched_raw_bw.add(rel_ui)
+        else:
+            violations.extend(find_hardcoded_color_violations(source, display))
+
+        # 2. Unconditional RoundedCornerShape(<literal>.dp) across all viewer/ui/
+        violations.extend(find_unconditional_rounded_corner_shape_dp_violations(source, display))
+
+        # 3. ThemedButton overriding look.buttonShape with MaterialTheme.shapes.small
+        violations.extend(find_themed_button_material_small_shape_violations(source, display))
+
+        # 4. cornerLarge.coerceAtLeast and RoundedCornerShape percent literals/params
+        violations.extend(find_corner_large_clamp_and_percent_shape_violations(source, display))
+
+        # 5. ModalBottomSheet / AlertDialog omitting shape
+        violations.extend(find_unshaped_modal_violations(source, display))
+
+        # 6 & 7. CircleShape inside shared badge/audio mute and icon button wrappers
+        if rel_ui == "components/AccessibleToggleAndMenuControls.kt":
+            violations.extend(
+                find_function_circle_shape_violations(
+                    source,
+                    display,
+                    ("fun MasterAudioMuteButton(",),
+                    require_functions=strict_manifest_checks,
+                )
+            )
+        if rel_ui == "components/AccessibleEntityStatusControls.kt":
+            violations.extend(
+                find_function_circle_shape_violations(
+                    source,
+                    display,
+                    ("fun ThemedStatusBadge(",),
+                    require_functions=strict_manifest_checks,
+                )
+            )
+        if rel_ui == "components/ThemedControls.kt":
+            violations.extend(
+                find_function_circle_shape_violations(
+                    source,
+                    display,
+                    ("fun ThemedIconButton(", "fun ThemedFilledTonalIconButton("),
+                    require_functions=strict_manifest_checks,
+                )
+            )
+
+        # 8. Raw Material 3 controls (all 55) outside shared wrappers
+        if rel_ui in manifest.raw_material3_control_exempt_files:
+            if find_raw_material3_control_violations(source, display):
+                matched_raw_m3.add(rel_ui)
+        else:
+            violations.extend(find_raw_material3_control_violations(source, display))
+
+        # 9. Hardcoded RoundedCornerShape( in docked sheet hosts / canonical shells
+        if rel_ui in manifest.docked_sheet_and_canonical_shell_files:
+            violations.extend(
+                find_docked_sheet_or_canonical_shell_rounded_corner_shape_violations(source, display)
+            )
+
+        # 10. Raw DropdownMenu / ExposedDropdownMenu outside wrappers
+        if rel_ui in manifest.raw_dropdown_menu_exempt_files:
+            if find_raw_dropdown_menu_violations(source, display):
+                matched_raw_dropdown.add(rel_ui)
+        else:
+            violations.extend(find_raw_dropdown_menu_violations(source, display))
+
+        # 11. Raw safe-area inset calls & redundant insets inside ThemedBottomSheet
+        violations.extend(
+            find_raw_safe_area_inset_and_redundant_sheet_inset_violations(
+                source, display, rel_ui=rel_ui
+            )
+        )
+
+        # 12. Mid-alpha container fills
+        allow_inline_alpha = rel_ui in manifest.verified_container_alpha_exemption_files
+        violations.extend(
+            find_mid_alpha_container_fill_violations(
+                source, display, allow_inline_exemption=allow_inline_alpha
+            )
+        )
+        if allow_inline_alpha and find_mid_alpha_container_fill_violations(
+            source, display, allow_inline_exemption=False
+        ):
+            active_container_alpha_exemptions.add(rel_ui)
+
+        # 13. Sub-floor HUD surface fills
+        sub_floor_hits = find_sub_floor_hud_surface_fill_violations(source, display)
+        expected_sub_floor = manifest.decorative_or_glass_gated_surface_fill_counts.get(rel_ui)
+        if expected_sub_floor is None:
+            violations.extend(sub_floor_hits)
+        elif len(sub_floor_hits) > expected_sub_floor:
+            violations.append(
+                f"{display}:1: exceeded decorative_or_glass_gated_surface_fill_counts "
+                f"({expected_sub_floor} -> {len(sub_floor_hits)})"
+            )
+            violations.extend(sub_floor_hits)
+        elif strict_manifest_checks and len(sub_floor_hits) < expected_sub_floor:
+            violations.append(
+                f"{display}:1: stale decorative_or_glass_gated_surface_fill_counts entry "
+                f"(expected {expected_sub_floor}, actual {len(sub_floor_hits)}; lower or remove)"
+            )
+
+        # 14. Live HUD overlay steady-state Modifier.alpha
+        if is_live_hud_overlay_file(rel_ui):
+            violations.extend(find_live_hud_container_alpha_violations(source, display))
+
+        # 15. Raw SnackbarHost outside UndoSnackbar
+        if rel_ui in manifest.raw_snackbar_host_exempt_files:
+            if find_raw_snackbar_host_violations(source, display):
+                matched_raw_snackbar.add(rel_ui)
+        else:
+            violations.extend(find_raw_snackbar_host_violations(source, display))
+
+        # 16, 17, 18. Raw Surface(, BorderStroke(, Modifier.border( outside coreChromeWrapperFiles
+        violations.extend(
+            find_raw_surface_violations(
+                source, display, wrapper_files=manifest.core_chrome_wrapper_files, rel_ui=rel_ui
+            )
+        )
+        violations.extend(
+            find_raw_border_stroke_violations(
+                source, display, wrapper_files=manifest.core_chrome_wrapper_files, rel_ui=rel_ui
+            )
+        )
+        violations.extend(
+            find_raw_modifier_border_violations(
+                source, display, wrapper_files=manifest.core_chrome_wrapper_files, rel_ui=rel_ui
+            )
+        )
+
+        # 19 & 20. Non-zero shadowElevation / tonalElevation literals
+        violations.extend(find_non_zero_shadow_elevation_literal_violations(source, display))
+        violations.extend(find_non_zero_tonal_elevation_literal_violations(source, display))
+
+        # 21. Raw HorizontalDivider / VerticalDivider outside coreDividerWrapperFiles
+        violations.extend(
+            find_raw_divider_violations(
+                source, display, wrapper_files=manifest.core_divider_wrapper_files, rel_ui=rel_ui
+            )
+        )
+
+        # 22, 23, 24. Density token adoption, literal Arrangement.spacedBy, zero contentPadding
+        violations.extend(find_density_adoption_violations(source, display))
+        violations.extend(find_literal_spaced_by_violations(source, display))
+        violations.extend(find_zero_content_padding_violations(source, display))
+
+        # 25, 26, 27. FontFamily.Monospace, hardcoded .sp fontSize, non-zero literal elevation assignments
+        violations.extend(find_hardcoded_monospace_violations(source, display))
+        violations.extend(find_hardcoded_font_size_violations(source, display))
+        violations.extend(
+            find_non_zero_literal_elevation_assignment_violations(source, display, rel_ui=rel_ui)
+        )
+
+        # 28-33. LCARS branch checks in UI files outside components/LcarsPrimitives.kt
+        if rel_ui != "components/LcarsPrimitives.kt":
+            dedicated_lcars_module = is_dedicated_lcars_ui_file(rel_ui)
+            lcars_branch_lines = (
+                collect_non_comment_lines(source)
+                if dedicated_lcars_module
+                else collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
+            )
+            if lcars_branch_lines:
+                lcars_line_numbers = {line_no for line_no, _, _ in lcars_branch_lines}
+                for line_no, raw_line, mline in lcars_branch_lines:
+                    trimmed = raw_line.strip()
+                    if _INLINE_LCARS_ELBOW_CANVAS_RE.search(mline) is not None:
+                        violations.append(
+                            f"{display}:{line_no}: inline LCARS Canvas elbow path outside LcarsPrimitives.kt: {trimmed}"
+                        )
+                    if _HARDCODED_LCARS_GEOMETRY_DP_RE.search(mline) is not None:
+                        violations.append(
+                            f"{display}:{line_no}: hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt: {trimmed}"
+                        )
+                    if _HARDCODED_LCARS_LETTER_SPACING_SP_RE.search(mline) is not None:
+                        violations.append(
+                            f"{display}:{line_no}: hardcoded LCARS letterSpacing .sp literal: {trimmed}"
+                        )
+                for start_line, raw_line, args_text in extract_rounded_corner_shape_calls(source):
+                    if start_line not in lcars_line_numbers:
+                        continue
+                    trimmed = raw_line.strip()
+                    if _PILL_999_DP_ARG_RE.search(args_text) is not None:
+                        violations.append(
+                            f"{display}:{start_line}: literal RoundedCornerShape(999.dp) in LCARS branch "
+                            f"(use LcarsPrimitives / LcarsChromeTokens): {trimmed}"
+                        )
+                    violations.append(
+                        f"{display}:{start_line}: inline RoundedCornerShape(...) in LCARS branch outside LcarsPrimitives.kt: {trimmed}"
+                    )
+                violations.extend(find_excessive_font_weight_violations(lcars_branch_lines, display))
+            violations.extend(
+                find_lcars_branch_violations(
+                    source,
+                    display,
+                    _HARDCODED_LCARS_ELBOW_PADDING_RE,
+                    message="hardcoded LCARS floater elbow padding dp literal outside LcarsPrimitives.kt",
+                    context_header_re=_LCARS_FLOATER_ELBOW_CONTEXT_HEADER_RE,
+                )
+            )
+            if dedicated_lcars_module:
+                violations.extend(find_lcars_isolation_import_violations(source, display))
+        else:
+            # LcarsPrimitives.kt checks: letterSpacing, FontWeight > 700, import isolation
+            raw_lines = source.splitlines()
+            masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
+            for idx, mline in enumerate(masked_lines):
+                if _HARDCODED_LCARS_LETTER_SPACING_SP_RE.search(mline) is not None:
+                    violations.append(
+                        f"{display}:{idx + 1}: hardcoded LCARS letterSpacing .sp literal: {raw_lines[idx].strip()}"
+                    )
+            numbered = [
+                (idx + 1, raw_lines[idx], masked_lines[idx])
+                for idx in range(min(len(raw_lines), len(masked_lines)))
+            ]
+            violations.extend(find_excessive_font_weight_violations(numbered, display))
+            violations.extend(find_lcars_isolation_import_violations(source, display))
+
+        # ShellChromePrimitives.kt, ShellChromePrimitivesCore.kt, and extracted shell-chrome files import isolation
+        if rel_ui in {
+            "ShellBookBottomDockChrome.kt",
+            "ShellChromePrimitives.kt",
+            "ShellChromePrimitivesCore.kt",
+            "ShellCyberpunkTelemetry.kt",
+            "ShellHeaderFrames.kt",
+            "ShellMetroCompactChrome.kt",
+            "ShellNavigationRails.kt",
+            "ShellTabLabelsAndBadges.kt",
+        }:
+            violations.extend(
+                find_lcars_isolation_import_violations(
+                    source,
+                    display,
+                    allowed_core_imports=manifest.shell_chrome_allowed_core_imports,
+                )
+            )
+
+        # Desktop chrome adaptive heights
+        if rel_ui in manifest.desktop_chrome_adaptive_height_files:
+            violations.extend(find_fixed_height_modifier_violations(source, display))
+
+        # Fixed square .size(...) wrapping Text(...)
+        violations.extend(find_fixed_size_text_container_violations(source, display))
+
+        # Raw .fontScale reads
+        violations.extend(
+            find_raw_font_scale_violations(
+                source, display, allowed_files=manifest.raw_font_scale_allowed_files, rel_ui=rel_ui
+            )
+        )
+
+        # Non-exhaustive NavChrome when switches
+        violations.extend(find_non_exhaustive_nav_chrome_when_violations(source, display))
+
+        # Viewport overlays
+        if rel_ui in manifest.viewport_overlay_guarded_files or rel_ui == manifest.viewport_overlay_tokens_file:
+            violations.extend(
+                find_viewport_overlay_violations(
+                    source,
+                    display,
+                    rel_ui=rel_ui,
+                    guarded_overlays=manifest.viewport_overlay_guarded_files,
+                )
+            )
+
+        # Low-alpha interactive borders (outlineVariant & 7 semantic tokens)
+        violations.extend(find_low_alpha_outline_variant_border_violations(source, display))
+        violations.extend(find_low_alpha_semantic_border_violations(source, display))
+
+        # Pip-Boy unclamped low-alpha primary strokes
+        is_dedicated_pipboy = rel_ui.rsplit("/", 1)[-1].startswith("PipBoy")
+        if is_dedicated_pipboy or rel_ui in manifest.pip_boy_audited_shared_files:
+            violations.extend(find_unclamped_pipboy_low_alpha_strokes(source, display, rel_ui=rel_ui))
+
+        # WardrobeHygieneDrawer root PANEL ThemedSurface overrides
+        if rel_ui == "WardrobeHygieneDrawer.kt":
+            violations.extend(
+                find_root_panel_surface_override_violations(
+                    source, display, require_panel_role=strict_manifest_checks
+                )
+            )
+
+        # ThemedButton low-alpha on*Container text overrides
+        violations.extend(find_themed_button_on_container_low_alpha_text_violations(source, display))
+
+        # Unweighted heightIn(max = ...) scrollable container before trailing siblings in non-scrollable modals
+        violations.extend(
+            find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations(source, display)
+        )
+        violations.extend(
+            find_trailing_inline_action_row_in_non_scrollable_modal_violations(source, display)
+        )
+
+        # Fixed .chunked(2) grid
+        violations.extend(find_fixed_chunked_two_grid_violations(source, display))
+
+        # Promoted zero-allowlist checks: literal CornerRadius(<n>.dp.toPx()), fixed .width(>=100.dp),
+        # ad-hoc maxHeight breakpoints, and raw LocalWindowInfo.current.containerSize dp breakpoints
+        violations.extend(find_literal_corner_radius_violations(source, display))
+        violations.extend(find_fixed_width_container_violations(source, display))
+        violations.extend(find_ad_hoc_max_height_breakpoint_violations(source, display, rel_ui=rel_ui))
+        violations.extend(
+            find_raw_window_container_size_breakpoint_violations(
+                source,
+                display,
+                rel_ui=rel_ui,
+                exempt_files=manifest.window_container_size_breakpoint_exempt_files,
+            )
+        )
+
+        # Promoted ratcheted checks: spacing, responsive layout, drawRoundRect, multi-button rows, inline overrides
+        pad_hits = find_literal_padding_violations(source, display)
+        if pad_hits:
+            observed_literal_padding[rel_ui] = pad_hits
+        cpad_hits = find_literal_content_padding_violations(source, display)
+        if cpad_hits:
+            observed_literal_content_padding[rel_ui] = cpad_hits
+        spacer_hits = find_literal_spacer_violations(source, display)
+        if spacer_hits:
+            observed_literal_spacer[rel_ui] = spacer_hits
+        drr_hits = find_unguarded_draw_round_rect_violations(source, display)
+        if drr_hits:
+            observed_draw_round_rect[rel_ui] = drr_hits
+        mw_hits = find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui)
+        if mw_hits:
+            observed_ad_hoc_max_width[rel_ui] = mw_hits
+        fh_hits = find_fixed_height_container_violations(source, display)
+        if fh_hits:
+            observed_fixed_height[rel_ui] = fh_hits
+        hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
+            source, display, rel_ui=rel_ui
+        )
+        violations.extend(hr_row_hits)
+        if legacy_row_hits:
+            observed_ungated_multi_button_row[rel_ui] = legacy_row_hits
+        override_hits = find_inline_spacing_override_markers(source, display)
+        if override_hits:
+            observed_inline_spacing_overrides[rel_ui] = override_hits
+
+    # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) & PresenceGlanceWidget density ---
+    widgets_dir = repo_root / WIDGETS_KOTLIN_REL_PATH
+    if widgets_dir.is_dir():
+        for kt_file in sorted(widgets_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_widget = kt_file.relative_to(widgets_dir).as_posix()
+            display = _WIDGETS_PREFIX + rel_widget
+            widget_source = kt_file.read_text(encoding="utf-8")
+            violations.extend(find_hardcoded_color_violations(widget_source, display))
+            if rel_widget == "PresenceGlanceWidget.kt":
+                widget_key = f"widgets/{rel_widget}"
+                w_pad = find_literal_padding_violations(widget_source, display)
+                if w_pad:
+                    observed_literal_padding[widget_key] = w_pad
+                w_cpad = find_literal_content_padding_violations(widget_source, display)
+                if w_cpad:
+                    observed_literal_content_padding[widget_key] = w_cpad
+                w_spacer = find_literal_spacer_violations(widget_source, display)
+                if w_spacer:
+                    observed_literal_spacer[widget_key] = w_spacer
+                w_overrides = find_inline_spacing_override_markers(widget_source, display)
+                if w_overrides:
+                    observed_inline_spacing_overrides[widget_key] = w_overrides
+
+    def _display_for_density_key(key: str) -> str:
+        if key.startswith("widgets/"):
+            return _WIDGETS_PREFIX + key[len("widgets/") :]
+        return _resolve_ui_display_path(repo_root, key, ui_display_paths)
+
+    def _display_for_ui_key(key: str) -> str:
+        return _resolve_ui_display_path(repo_root, key, ui_display_paths)
+
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_literal_padding,
+            ratcheted_allowlists.legacy_literal_padding_allowlist,
+            allowlist_name="legacy_literal_padding_allowlist",
+            label="literal >= 4.dp .padding(...)",
+            display_prefix_for_key=_display_for_density_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_literal_content_padding,
+            ratcheted_allowlists.legacy_literal_content_padding_allowlist,
+            allowlist_name="legacy_literal_content_padding_allowlist",
+            label="literal >= 4.dp contentPadding = PaddingValues(...)",
+            display_prefix_for_key=_display_for_density_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_literal_spacer,
+            ratcheted_allowlists.legacy_literal_spacer_allowlist,
+            allowlist_name="legacy_literal_spacer_allowlist",
+            label="literal >= 4.dp Spacer(...)",
+            display_prefix_for_key=_display_for_density_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_draw_round_rect,
+            ratcheted_allowlists.draw_round_rect_non_chamfer_allowlist,
+            allowlist_name="draw_round_rect_non_chamfer_allowlist",
+            label="unguarded drawRoundRect",
+            display_prefix_for_key=_display_for_ui_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_ad_hoc_max_width,
+            ratcheted_allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
+            allowlist_name="legacy_ad_hoc_max_width_breakpoint_allowlist",
+            label="ad-hoc maxWidth breakpoint",
+            display_prefix_for_key=_display_for_ui_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_fixed_height,
+            ratcheted_allowlists.legacy_fixed_height_container_allowlist,
+            allowlist_name="legacy_fixed_height_container_allowlist",
+            label="fixed .height(>=40.dp) container",
+            display_prefix_for_key=_display_for_ui_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_ungated_multi_button_row,
+            ratcheted_allowlists.legacy_ungated_multi_button_row_allowlist,
+            allowlist_name="legacy_ungated_multi_button_row_allowlist",
+            label="un-gated multi-button Row",
+            display_prefix_for_key=_display_for_ui_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_inline_spacing_overrides,
+            ratcheted_allowlists.inline_spacing_override_allowlist,
+            allowlist_name="inline_spacing_override_allowlist",
+            label="inline spacing override marker",
+            display_prefix_for_key=_display_for_density_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+
+    # --- Theme directories: LookResolver, LCARS branch checks, FontWeight > 700, isolation, NavChrome when ---
+    for theme_rel_path in THEME_KOTLIN_REL_PATHS:
+        theme_dir = repo_root / theme_rel_path
+        theme_prefix = theme_rel_path.as_posix() + "/"
+        if not theme_dir.is_dir():
+            continue
+        for kt_file in sorted(theme_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_theme = kt_file.relative_to(theme_dir).as_posix()
+            display = theme_prefix + rel_theme
+            source = kt_file.read_text(encoding="utf-8")
+            raw_lines = source.splitlines()
+            masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
+
+            theme_file_name = rel_theme.rsplit("/", 1)[-1]
+            if theme_file_name.startswith("Look") and theme_file_name.endswith(".kt"):
+                violations.extend(find_look_resolver_raw_color_black_violations(source, display))
+
+            if rel_theme not in manifest.canonical_theme_registry_files:
+                lcars_branch_lines = collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
+                lcars_line_numbers = {line_no for line_no, _, _ in lcars_branch_lines}
+                exempt_shape_lines = (
+                    _lcars_chrome_tokens_declaration_lines(source)
+                    if rel_theme == "LookTokenModels.kt"
+                    else frozenset()
+                )
+                for line_no, raw_line, mline in lcars_branch_lines:
+                    trimmed = raw_line.strip()
+                    if _INLINE_LCARS_ELBOW_CANVAS_RE.search(mline) is not None:
+                        violations.append(
+                            f"{display}:{line_no}: inline LCARS Canvas elbow path outside LcarsPrimitives.kt: {trimmed}"
+                        )
+                    if _HARDCODED_LCARS_GEOMETRY_DP_RE.search(mline) is not None:
+                        violations.append(
+                            f"{display}:{line_no}: hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt: {trimmed}"
+                        )
+                    if _HARDCODED_LCARS_LETTER_SPACING_SP_RE.search(mline) is not None:
+                        violations.append(
+                            f"{display}:{line_no}: hardcoded LCARS letterSpacing .sp literal: {trimmed}"
+                        )
+                if lcars_line_numbers:
+                    for start_line, raw_line, args_text in extract_rounded_corner_shape_calls(source):
+                        if start_line not in lcars_line_numbers or start_line in exempt_shape_lines:
+                            continue
+                        trimmed = raw_line.strip()
+                        if _PILL_999_DP_ARG_RE.search(args_text) is not None:
+                            violations.append(
+                                f"{display}:{start_line}: literal RoundedCornerShape(999.dp) in LCARS branch: {trimmed}"
+                            )
+                        if _NON_ZERO_DP_LITERAL_RE.search(args_text) is not None:
+                            violations.append(
+                                f"{display}:{start_line}: inline literal RoundedCornerShape(...) in LCARS branch: {trimmed}"
+                            )
+                violations.extend(
+                    find_lcars_branch_violations(
+                        source,
+                        display,
+                        _HARDCODED_LCARS_ELBOW_PADDING_RE,
+                        message="hardcoded LCARS floater elbow padding dp literal outside LcarsPrimitives.kt",
+                        context_header_re=_LCARS_FLOATER_ELBOW_CONTEXT_HEADER_RE,
+                    )
+                )
+
+            numbered = [
+                (idx + 1, raw_lines[idx], masked_lines[idx])
+                for idx in range(min(len(raw_lines), len(masked_lines)))
+            ]
+            violations.extend(find_excessive_font_weight_violations(numbered, display))
+
+            allowed_world = (
+                manifest.motion_tokens_allowed_world_imports
+                if rel_theme == "MotionTokens.kt"
+                else frozenset()
+            )
+            violations.extend(
+                find_lcars_isolation_import_violations(
+                    source, display, allowed_world_imports=allowed_world
+                )
+            )
+            violations.extend(find_non_exhaustive_nav_chrome_when_violations(source, display))
+
+    # --- Non-UI modules: zero LCARS references ---
+    for mod_rel in NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS:
+        mod_dir = repo_root / mod_rel
+        if not mod_dir.is_dir():
+            continue
+        for kt_file in sorted(mod_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            violations.extend(
+                find_module_lcars_reference_violations(kt_file.read_text(encoding="utf-8"), rel_repo)
+            )
+
+    # --- Wear OS module: synced theme, zero raw colors, zero inline dp literals ---
+    wear_dir = repo_root / "wear/src/main/kotlin"
+    if wear_dir.is_dir():
+        for kt_file in sorted(wear_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            violations.extend(
+                find_wear_semantic_token_violations(kt_file.read_text(encoding="utf-8"), rel_repo)
+            )
+
+    # --- Stale exemption & required-file checks (when manifest is active on real repo) ---
+    if strict_manifest_checks:
+        for rel in sorted(manifest.raw_black_white_exempt_files - matched_raw_bw):
+            violations.append(
+                f"{_UI_PREFIX}{rel}:1: stale raw_black_white_exempt_files entry (0 remaining raw color literals; remove exemption)"
+            )
+        for rel in sorted(manifest.raw_material3_control_exempt_files - matched_raw_m3):
+            violations.append(
+                f"{_UI_PREFIX}{rel}:1: stale raw_material3_control_exempt_files entry (0 remaining raw Material 3 control calls; remove exemption)"
+            )
+        for rel in sorted(manifest.raw_dropdown_menu_exempt_files - matched_raw_dropdown):
+            violations.append(
+                f"{_UI_PREFIX}{rel}:1: stale raw_dropdown_menu_exempt_files entry (0 remaining raw DropdownMenu calls; remove exemption)"
+            )
+        for rel in sorted(manifest.raw_snackbar_host_exempt_files - matched_raw_snackbar):
+            violations.append(
+                f"{_UI_PREFIX}{rel}:1: stale raw_snackbar_host_exempt_files entry (0 remaining raw SnackbarHost calls; remove exemption)"
+            )
+        for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
+            violations.append(
+                f"{_UI_PREFIX}{rel}:1: stale verified_container_alpha_exemption_files entry (remove to lock in progress)"
+            )
+        for rel in sorted(manifest.decorative_or_glass_gated_surface_fill_counts):
+            if rel not in ui_sources:
+                violations.append(
+                    f"{_UI_PREFIX}{rel}:1: stale decorative_or_glass_gated_surface_fill_counts entry (file not found)"
+                )
+        for rel in sorted(manifest.core_chrome_wrapper_files):
+            if rel not in ui_sources:
+                violations.append(
+                    f"{_UI_PREFIX}{rel}:1: stale core_chrome_wrapper_files entry (file not found)"
+                )
+        for rel in sorted(manifest.core_divider_wrapper_files):
+            if rel not in ui_sources:
+                violations.append(
+                    f"{_UI_PREFIX}{rel}:1: stale core_divider_wrapper_files entry (file not found)"
+                )
+        for rel in manifest.desktop_chrome_adaptive_height_files:
+            if rel not in ui_sources:
+                violations.append(
+                    f"{_UI_PREFIX}{rel}:1: missing expected desktop_chrome_adaptive_height_files entry"
+                )
+        for rel in (*manifest.viewport_overlay_guarded_files, manifest.viewport_overlay_tokens_file):
+            if rel not in ui_sources:
+                violations.append(
+                    f"{_UI_PREFIX}{rel}:1: missing expected viewport overlay file"
+                )
+        for req_ui in (
+            "components/AccessibleToggleAndMenuControls.kt",
+            "components/AccessibleEntityStatusControls.kt",
+            "components/ThemedControls.kt",
+            "components/LcarsPrimitives.kt",
+            "ShellChromePrimitives.kt",
+            "WardrobeHygieneDrawer.kt",
+        ):
+            if req_ui not in ui_sources:
+                violations.append(f"{_UI_PREFIX}{req_ui}:1: missing expected UI guardrail target file")
+        for req_viewer_theme_ui in (
+            "ShellChromePrimitivesCore.kt",
+            "components/PipBoyRuntimeContrastTokens.kt",
+        ):
+            if req_viewer_theme_ui not in ui_sources:
+                violations.append(
+                    f"{_VIEWER_THEME_UI_PREFIX}{req_viewer_theme_ui}:1: missing expected UI guardrail target file"
+                )
+        if not any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS):
+            violations.append(f"{_VIEWER_THEME_PREFIX}LookResolver.kt:1: missing expected LookResolver.kt")
+
+    # --- Exact-count ratchet for pre-existing tracked live regressions on main ---
+    # Any file NOT in tracked_live_regression_budgets is strictly zero-allowlist.
+    # Any file IN tracked_live_regression_budgets must match its exact count:
+    #   - actual > budget: fail immediately with summary + every violation
+    #   - actual < budget (when strict_manifest_checks): fail with stale-budget reminder
+    if manifest.tracked_live_regression_budgets:
+        by_file: dict[str, list[str]] = {}
+        for item in violations:
+            rel_path = item.split(":", 1)[0]
+            by_file.setdefault(rel_path, []).append(item)
+
+        filtered: list[str] = []
+        for rel_path, items in by_file.items():
+            budget = manifest.tracked_live_regression_budgets.get(rel_path)
+            if budget is None:
+                filtered.extend(items)
+            elif len(items) > budget:
+                filtered.append(
+                    f"{rel_path}:1: tracked live regression budget exceeded "
+                    f"({budget} -> {len(items)}); fix new semantic token violations"
+                )
+                filtered.extend(items)
+            elif strict_manifest_checks and len(items) < budget:
+                filtered.append(
+                    f"{rel_path}:1: stale tracked_live_regression_budgets entry "
+                    f"(expected {budget}, actual {len(items)}; lower or remove to lock in progress)"
+                )
+
+        if strict_manifest_checks:
+            for rel_path, budget in sorted(manifest.tracked_live_regression_budgets.items()):
+                if rel_path not in by_file:
+                    filtered.append(
+                        f"{rel_path}:1: stale tracked_live_regression_budgets entry "
+                        f"(expected {budget}, actual 0; remove entry to lock in zero-allowlist enforcement)"
+                    )
+        return filtered
+
+    return violations
+
+
+_WEAR_RAW_COLOR_RE = re.compile(
+    r"\bColor\s*\(\s*0x[0-9A-Fa-f]{6,8}"
+    r"|\bColor\.(?:Black|White|Red|Green|Blue|Yellow|Gray|Cyan|Magenta|DarkGray|LightGray)\b"
+    r"|\b0xFF[0-9A-Fa-f]{6}\b"
+)
+_WEAR_BARE_MATERIAL_THEME_RE = re.compile(r"\bMaterialTheme\s*\{")
+_WEAR_MATERIAL_SCOPE_START_RE = re.compile(r"\bmaterialScope\s*\(")
+_WEAR_DP_LITERAL_RE = re.compile(r"\b\d+(?:\.\d+)?\.dp\b|DimensionBuilders\.dp\s*\(")
+_WEAR_GENERATED_TOKEN_FILES = frozenset({"GeneratedWearDesignTokens.kt"})
+_WEAR_SPACING_TOKEN_FILES = frozenset({"GeneratedWearDesignTokens.kt", "WearSpacingTokens.kt"})
+
+
+def find_wear_semantic_token_violations(source: str, rel_path: str) -> list[str]:
+    """Validate that `:wear` Kotlin sources use synced Wear tokens instead of raw literals."""
+    file_name = Path(rel_path).name
+    if file_name in _WEAR_GENERATED_TOKEN_FILES:
+        return []
+
+    violations: list[str] = []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = source.splitlines()
+    masked_lines = masked.splitlines()
+
+    for idx in range(min(len(raw_lines), len(masked_lines))):
+        line_no = idx + 1
+        code = masked_lines[idx]
+        raw = raw_lines[idx].strip()
+        if not code.strip():
+            continue
+        if _WEAR_RAW_COLOR_RE.search(code):
+            violations.append(
+                f"{rel_path}:{line_no}: unexempted raw color literal in :wear "
+                f"(use LocalWearStatusColors / WearStatusPalette / GeneratedWearDesignTokens): {raw}"
+            )
+        if _WEAR_BARE_MATERIAL_THEME_RE.search(code):
+            violations.append(
+                f"{rel_path}:{line_no}: bare MaterialTheme without colorScheme in :wear "
+                f"(use LinkpointWearTheme): {raw}"
+            )
+        if file_name not in _WEAR_SPACING_TOKEN_FILES and _WEAR_DP_LITERAL_RE.search(code):
+            violations.append(
+                f"{rel_path}:{line_no}: literal dp/DimensionBuilders.dp in :wear "
+                f"(use WearSpacingTokens): {raw}"
+            )
+
+    for match in _WEAR_MATERIAL_SCOPE_START_RE.finditer(masked):
+        open_idx = match.end() - 1
+        depth = 0
+        close_idx: int | None = None
+        for pos in range(open_idx, len(masked)):
+            ch = masked[pos]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    close_idx = pos
+                    break
+        if close_idx is None:
+            continue
+        args = masked[open_idx + 1 : close_idx]
+        if "defaultColorScheme" not in args and "colorScheme" not in args:
+            line_no = masked.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_path}:{line_no}: materialScope(...) without defaultColorScheme in :wear "
+                f"(pass defaultColorScheme = wearProtoLayoutColorScheme(palette))"
+            )
+
+    return violations

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
@@ -8,7 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 /**
@@ -20,10 +20,7 @@ import java.util.UUID
  */
 class ConferenceUiTest {
 
-    private fun readAppSource(relPath: String): String {
-        val f = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath)).first { it.exists() }
-        return f.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun conferenceUnreadCountsRollIntoMessagesTotalAndGlobalTotal() {
@@ -95,10 +92,10 @@ class ConferenceUiTest {
 
     @Test
     fun chatScreenKeepsThreeTabsAndWiresConferenceUiInsideMessages() {
-        val chatScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt")
-        val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ScreenSubViewRegistry.kt")
+        val chatScreen = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
+        val viewerHost = loadPackage("viewer-host", "app.linkpoint.viewer") + "\n" +
+            loadPackage("viewer-host", "app.linkpoint.viewer")
 
         // Keep ChatScreen limited to its 3 existing top tabs (Local, Messages, Groups).
         assertTrue(viewerHost.contains("SCREEN_CHAT"))
@@ -119,9 +116,9 @@ class ConferenceUiTest {
 
     @Test
     fun friendsAndRadarScreensWireMultiSelectConferenceLaunchWithThemedControls() {
-        val peopleScreens = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ContactSetsUi.kt")
+        val peopleScreens = loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(peopleScreens.contains("friends_conference_select_toggle"))
         assertTrue(peopleScreens.contains("radar_conference_select_toggle"))
@@ -137,10 +134,10 @@ class ConferenceUiTest {
 
     @Test
     fun offerHostsAndBackgroundNotificationsHandleConferenceInvitationAndMessages() {
-        val dialogHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
-        val notifCenter = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
-        val bgNotif = readAppSource("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt")
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val dialogHost = loadPackage("app", "app.linkpoint.viewer.ui")
+        val notifCenter = loadPackage("app", "app.linkpoint.viewer.ui")
+        val bgNotif = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(dialogHost.contains("is PendingOffer.ConferenceInvitation"))
         assertTrue(notifCenter.contains("NotificationOfferSubtype.CONFERENCE_INVITATION"))

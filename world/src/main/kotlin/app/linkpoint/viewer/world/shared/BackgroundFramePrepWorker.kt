@@ -54,6 +54,7 @@ class BackgroundFramePrepWorker(
         val waterHeight: Float = Float.NaN,
         val localProbeLocalId: Long? = null,
         val planarMirrorLocalId: Long? = null,
+        val friendIdsVersion: Long = 0L,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -79,6 +80,7 @@ class BackgroundFramePrepWorker(
             waterHeight: Float = Float.NaN,
             localProbeLocalId: Long? = null,
             planarMirrorLocalId: Long? = null,
+            friendIdsVersion: Long = 0L,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -101,6 +103,7 @@ class BackgroundFramePrepWorker(
             cachedWaterHeight = this.waterHeight,
             cachedLocalProbeLocalId = this.localProbeLocalId,
             cachedPlanarMirrorLocalId = this.planarMirrorLocalId,
+            cachedFriendIdsVersion = this.friendIdsVersion,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -124,6 +127,7 @@ class BackgroundFramePrepWorker(
             waterHeight = waterHeight,
             localProbeLocalId = localProbeLocalId,
             planarMirrorLocalId = planarMirrorLocalId,
+            friendIdsVersion = friendIdsVersion,
         )
     }
 
@@ -149,6 +153,7 @@ class BackgroundFramePrepWorker(
         val waterHeight: Float = Float.NaN,
         val localProbeLocalId: Long? = null,
         val planarMirrorLocalId: Long? = null,
+        val friendIdsVersion: Long = 0L,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -172,6 +177,7 @@ class BackgroundFramePrepWorker(
             waterHeight: Float = Float.NaN,
             localProbeLocalId: Long? = null,
             planarMirrorLocalId: Long? = null,
+            friendIdsVersion: Long = 0L,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -194,6 +200,7 @@ class BackgroundFramePrepWorker(
             cachedWaterHeight = this.waterHeight,
             cachedLocalProbeLocalId = this.localProbeLocalId,
             cachedPlanarMirrorLocalId = this.planarMirrorLocalId,
+            cachedFriendIdsVersion = this.friendIdsVersion,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -217,6 +224,7 @@ class BackgroundFramePrepWorker(
             waterHeight = waterHeight,
             localProbeLocalId = localProbeLocalId,
             planarMirrorLocalId = planarMirrorLocalId,
+            friendIdsVersion = friendIdsVersion,
         )
     }
 
@@ -234,6 +242,7 @@ class BackgroundFramePrepWorker(
         val localProbeVolume: LocalProbeCullingVolume? = null,
         val planarMirrorCuller: FrustumCuller? = null,
         val occlusionConfig: OcclusionCullingConfig? = null,
+        val friendAvatarIds: Set<UUID> = emptySet(),
     )
 
     /** One queued predictive preload texture ID paired with its merged [PredictiveTextureUsageHint]. */
@@ -308,6 +317,7 @@ class BackgroundFramePrepWorker(
         waterHeight: Float = Float.NaN,
         localProbeLocalId: Long? = null,
         planarMirrorLocalId: Long? = null,
+        friendIdsVersion: Long = 0L,
     ): Boolean {
         if (closed) return false
         val targetKey: CullingKey? =
@@ -337,6 +347,7 @@ class BackgroundFramePrepWorker(
                 waterHeight = waterHeight,
                 localProbeLocalId = localProbeLocalId,
                 planarMirrorLocalId = planarMirrorLocalId,
+                friendIdsVersion = friendIdsVersion,
             )
         }
         val snap = latest ?: return false
@@ -363,6 +374,7 @@ class BackgroundFramePrepWorker(
             waterHeight = waterHeight,
             localProbeLocalId = localProbeLocalId,
             planarMirrorLocalId = planarMirrorLocalId,
+            friendIdsVersion = friendIdsVersion,
         )
     }
 
@@ -397,6 +409,8 @@ class BackgroundFramePrepWorker(
         planarMirrorCuller: FrustumCuller? = null,
         planarMirrorLocalId: Long? = null,
         occlusionConfig: OcclusionCullingConfig? = null,
+        friendAvatarIds: Set<UUID> = emptySet(),
+        friendIdsVersion: Long = 0L,
     ) {
         if (closed || cullingParams.bypassBackgroundPrepCache) return
         if (hasFreshOrInFlight(
@@ -421,6 +435,7 @@ class BackgroundFramePrepWorker(
                 waterHeight = waterHeight,
                 localProbeLocalId = localProbeVolume?.probeLocalId,
                 planarMirrorLocalId = if (planarMirrorCuller != null) planarMirrorLocalId else null,
+                friendIdsVersion = friendIdsVersion,
             )
         ) {
             return
@@ -460,6 +475,8 @@ class BackgroundFramePrepWorker(
             planarMirrorCuller = planarMirrorCuller,
             planarMirrorLocalId = if (planarMirrorCuller != null) planarMirrorLocalId else null,
             occlusionConfig = occlusionConfig,
+            friendAvatarIds = friendAvatarIds,
+            friendIdsVersion = friendIdsVersion,
         )
     }
 
@@ -499,12 +516,15 @@ class BackgroundFramePrepWorker(
         planarMirrorCuller: FrustumCuller? = null,
         planarMirrorLocalId: Long? = null,
         occlusionConfig: OcclusionCullingConfig? = null,
+        friendAvatarIds: Set<UUID> = emptySet(),
+        friendIdsVersion: Long = 0L,
     ) {
         if (closed) return
         val versionAtSchedule = scene.structuralVersion
         val normalizedForward = normalizeForward(camForward)
         val hiddenCopy = if (waterHiddenLocalIds.isEmpty()) emptySet() else HashSet(waterHiddenLocalIds)
         val derenderedCopy = if (derenderedIds.isEmpty()) emptySet() else HashSet(derenderedIds)
+        val friendCopy = if (friendAvatarIds.isEmpty()) emptySet() else HashSet(friendAvatarIds)
         val exemptCopy = if (exemptLocalIds.isEmpty()) emptySet() else HashSet(exemptLocalIds)
         val priorVisibleCopy = if (priorVisibleLocalIds.isEmpty()) emptySet() else HashSet(priorVisibleLocalIds)
         val occlusionConfigCopy = occlusionConfig?.let { cfg ->
@@ -537,6 +557,7 @@ class BackgroundFramePrepWorker(
                     waterHeight = waterHeight,
                     localProbeLocalId = localProbeVolume?.probeLocalId,
                     planarMirrorLocalId = effectiveMirrorId,
+                    friendIdsVersion = friendIdsVersion,
                 ),
                 scene = scene,
                 culler = culler,
@@ -550,6 +571,7 @@ class BackgroundFramePrepWorker(
                 localProbeVolume = localProbeVolume,
                 planarMirrorCuller = planarMirrorCuller,
                 occlusionConfig = occlusionConfigCopy,
+                friendAvatarIds = friendCopy,
             )
         val taskToSubmit: Pair<PendingCullRequest, Long>? =
             synchronized(cullLock) {
@@ -616,6 +638,7 @@ class BackgroundFramePrepWorker(
                     planarMirrorCuller = request.planarMirrorCuller,
                     scratch = sceneCullerScratch,
                     occlusionConfig = request.occlusionConfig,
+                    friendAvatarIds = request.friendAvatarIds,
                 )
             val prepared =
                 PreparedScene(
@@ -641,6 +664,7 @@ class BackgroundFramePrepWorker(
                     waterHeight = key.waterHeight,
                     localProbeLocalId = key.localProbeLocalId,
                     planarMirrorLocalId = key.planarMirrorLocalId,
+                    friendIdsVersion = key.friendIdsVersion,
                 )
             synchronized(cullLock) {
                 if (!closed && generation == cullGeneration) {
@@ -690,6 +714,7 @@ class BackgroundFramePrepWorker(
         waterHeight: Float = Float.NaN,
         localProbeLocalId: Long? = null,
         planarMirrorLocalId: Long? = null,
+        friendIdsVersion: Long = 0L,
     ): SceneCullingResult? {
         val snap = latest ?: return null
         if (!snap.matches(
@@ -714,6 +739,7 @@ class BackgroundFramePrepWorker(
                 waterHeight = waterHeight,
                 localProbeLocalId = localProbeLocalId,
                 planarMirrorLocalId = planarMirrorLocalId,
+                friendIdsVersion = friendIdsVersion,
             )
         ) {
             return null
@@ -947,6 +973,7 @@ class BackgroundFramePrepWorker(
             cachedWaterHeight: Float,
             cachedLocalProbeLocalId: Long?,
             cachedPlanarMirrorLocalId: Long?,
+            cachedFriendIdsVersion: Long,
             sceneVersion: Long,
             camPos: Vec3,
             drawDistanceMeters: Float,
@@ -970,9 +997,11 @@ class BackgroundFramePrepWorker(
             waterHeight: Float,
             localProbeLocalId: Long?,
             planarMirrorLocalId: Long?,
+            friendIdsVersion: Long,
         ): Boolean {
             if (cachedSceneVersion != sceneVersion) return false
             if (cachedBlacklistVersion != blacklistVersion) return false
+            if (cachedFriendIdsVersion != friendIdsVersion) return false
             if (cachedMeshDecodeVersion != meshDecodeVersion) return false
             if (cachedJellyDollStateVersion != jellyDollStateVersion) return false
             if (cachedCullWorldAnimeshByScreenSize != cullWorldAnimeshByScreenSize) return false

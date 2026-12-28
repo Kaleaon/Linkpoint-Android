@@ -30,6 +30,7 @@ enum class ChatTranslationError(
     val defaultMessage: String,
 ) {
     TRANSLATION_FAILED("Translation failed"),
+    LANGUAGE_DETECTION_UNAVAILABLE("Language detection unavailable. Check Google Play services and retry when the model is ready."),
     DOWNLOAD_FAILED("Download failed"),
     DELETE_FAILED("Delete failed"),
     INSUFFICIENT_STORAGE("Insufficient storage space"),
@@ -64,7 +65,7 @@ class ChatTranslationController(
     private val isMeteredNetworkProvider: () -> Boolean,
     private val governance: TranslationModelGovernance? = null,
     private val errorMessageProvider: (ChatTranslationError) -> String = { it.defaultMessage },
-    private val maxMessageStates: Int = DEFAULT_MAX_MESSAGE_STATES,
+    maxMessageStates: Int = DEFAULT_MAX_MESSAGE_STATES,
     private val maxConversationDetectedLanguages: Int = DEFAULT_MAX_CONVERSATION_DETECTED_LANGUAGES,
 ) {
     init {
@@ -92,8 +93,55 @@ class ChatTranslationController(
     private val inFlightJobs = HashMap<Long, Job>()
     private val autoTranslatedIds = LinkedHashSet<Long>()
     private val stateLock = Any()
+    private var maxMessageStatesLimit: Int = maxMessageStates
+
+    val currentMaxMessageStates: Int
+        get() = synchronized(stateLock) { maxMessageStatesLimit }
+
+    val translationEngine: ChatTranslationEngine
+        get() = engine
 
     fun autoTranslatedIdCount(): Int = synchronized(stateLock) { autoTranslatedIds.size }
+
+    /**
+     * Updates runtime translation limits (e.g., after device tier reclassification). Prunes
+     * eldest non-loading message states and excess auto-translated IDs before forwarding
+     * translator and cache caps to [engine].
+     */
+    fun updateLimits(
+        maxLiveTranslators: Int,
+        translationCacheMaxEntries: Int,
+        maxMessageStates: Int,
+    ) {
+        require(maxLiveTranslators > 0) { "maxLiveTranslators must be positive" }
+        require(translationCacheMaxEntries > 0) { "translationCacheMaxEntries must be positive" }
+        require(maxMessageStates > 0) { "maxMessageStates must be positive" }
+        synchronized(stateLock) {
+            maxMessageStatesLimit = maxMessageStates
+            val current = _messageStates.value
+            if (current.size > maxMessageStatesLimit) {
+                val updated = LinkedHashMap<Long, MessageTranslationState>(current.size)
+                updated.putAll(current)
+                val iterator = updated.entries.iterator()
+                while (updated.size > maxMessageStatesLimit && iterator.hasNext()) {
+                    val entry = iterator.next()
+                    if (entry.value !is MessageTranslationState.Loading) {
+                        iterator.remove()
+                    }
+                }
+                _messageStates.value = updated
+            }
+            val autoIterator = autoTranslatedIds.iterator()
+            while (autoTranslatedIds.size > maxMessageStatesLimit && autoIterator.hasNext()) {
+                val _ = autoIterator.next()
+                autoIterator.remove()
+            }
+        }
+        engine.updateLimits(
+            maxCachedTranslators = maxLiveTranslators,
+            maxCacheEntries = translationCacheMaxEntries,
+        )
+    }
 
     private fun isSessionEpochCurrent(expectedEpoch: Long): Boolean = synchronized(stateLock) {
         _sessionEpoch.value == expectedEpoch
@@ -818,12 +866,12 @@ class ChatTranslationController(
     ) {
         val current = _messageStates.value
         val updated = LinkedHashMap<Long, MessageTranslationState>(
-            minOf(current.size + 1, maxMessageStates + 1),
+            minOf(current.size + 1, maxMessageStatesLimit + 1),
         )
         updated.putAll(current)
         val _ = updated.remove(messageId)
         updated[messageId] = state
-        while (updated.size > maxMessageStates) {
+        while (updated.size > maxMessageStatesLimit) {
             val oldestKey = updated.entries.iterator().next().key
             val _ = updated.remove(oldestKey)
         }
@@ -834,7 +882,7 @@ class ChatTranslationController(
         val _ = autoTranslatedIds.remove(messageId)
         val _ = autoTranslatedIds.add(messageId)
         val iterator = autoTranslatedIds.iterator()
-        while (autoTranslatedIds.size > maxMessageStates && iterator.hasNext()) {
+        while (autoTranslatedIds.size > maxMessageStatesLimit && iterator.hasNext()) {
             val _ = iterator.next()
             iterator.remove()
         }
