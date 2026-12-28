@@ -738,6 +738,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = plan,
         )
         assertFalse(denied.canRez)
@@ -756,6 +758,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = plan,
         )
         assertFalse(full.canRez)
@@ -782,6 +786,8 @@ class StudioPlanRezzerTest {
             activeGroupId = groupId,
             groups = listOf(GroupInfo(id = groupId, name = "Builders", acceptNotices = true, powers = ParcelGroupPowers.LAND_ALLOW_CREATE)),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = plan,
         )
         assertTrue(groupAllowed.canRez)
@@ -865,6 +871,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = false,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = complexPlan,
             targetParcelBudget = 3,
         )
@@ -885,6 +893,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = StudioPlan(name = "Empty", prims = emptyList()),
             targetParcelBudget = 117,
         )
@@ -918,6 +928,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             project = meshProject,
         )
         assertTrue(connectedWarning.canRez)
@@ -1011,6 +1023,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             project = project,
             targetParcelBudget = 4,
         )
@@ -1038,6 +1052,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             project = project,
             targetParcelBudget = 5,
         )
@@ -1084,6 +1100,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = memberGroups,
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = plan,
         )
         assertFalse(noActiveGroup.canRez)
@@ -1097,6 +1115,8 @@ class StudioPlanRezzerTest {
             activeGroupId = otherGroupId,
             groups = memberGroups,
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = plan,
         )
         assertFalse(wrongActiveGroup.canRez)
@@ -1109,6 +1129,8 @@ class StudioPlanRezzerTest {
             activeGroupId = parcelGroupId,
             groups = memberGroups,
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = plan,
         )
         assertTrue(activeGroupMatchesSetParcel.canRez)
@@ -1127,6 +1149,8 @@ class StudioPlanRezzerTest {
             activeGroupId = otherGroupId,
             groups = memberGroups,
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = plan,
         )
         assertFalse(inactiveOnGroupOwned.canRez)
@@ -1139,6 +1163,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = memberGroups,
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = plan,
         )
         assertFalse(nullActiveOnGroupOwned.canRez)
@@ -1174,6 +1200,8 @@ class StudioPlanRezzerTest {
             activeGroupId = nilUuid,
             groups = nilGroups,
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = plan,
         )
         assertFalse(deniedFlagParcel.canRez)
@@ -1192,6 +1220,8 @@ class StudioPlanRezzerTest {
             activeGroupId = nilUuid,
             groups = nilGroups,
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             plan = plan,
         )
         assertFalse(deniedOwnerParcel.canRez)
@@ -1262,6 +1292,7 @@ class StudioPlanRezzerTest {
             groups = emptyList(),
             rlvaAllowsRez = true,
             rlvaAllowsEdit = false,
+            anchorAvailable = true,
             plan = plan,
         )
         assertFalse(directPreflight.canRez)
@@ -1424,6 +1455,7 @@ class StudioPlanRezzerTest {
             plan = resolvablePlan,
             uploadLocalTextures = true,
             prequotedUploads = quoteSummary.quotesByLocalId,
+            approvedUploadFeeLinden = quoteSummary.totalUploadPrice,
         )
         assertTrue("Expected Completed, got $retryOutcome", retryOutcome is StudioPlanRezOutcome.Completed)
         val completed = retryOutcome as StudioPlanRezOutcome.Completed
@@ -2059,6 +2091,7 @@ class StudioPlanRezzerTest {
             project = project,
             uploadBundledAssets = true,
             prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
         )
         assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
         val completed = outcome as StudioPlanRezOutcome.Completed
@@ -2371,6 +2404,7 @@ class StudioPlanRezzerTest {
             uploadBundledAssets = true,
             prequotedTextureUploads = quoteSummary.quotesByLocalId,
             prequotedMaterialUploads = quoteSummary.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quoteSummary.totalUploadPrice,
             onProgress = { progressEvents += it },
         )
         val uploadElapsed = testScheduler.currentTime - uploadStart
@@ -2451,8 +2485,15 @@ class StudioPlanRezzerTest {
                 }
             }
 
+            val quote = coordinator.quoteAssetUploads(project)
             val failedOutcome = withContext(fakeMainDispatcher) {
-                coordinator.rezOrReconcileTrustedProject(project = project, uploadBundledAssets = true)
+                coordinator.rezOrReconcileTrustedProject(
+                    project = project,
+                    uploadBundledAssets = true,
+                    prequotedTextureUploads = quote.quotesByLocalId,
+                    prequotedMaterialUploads = quote.materialQuotesByLocalId,
+                    approvedUploadFeeLinden = quote.totalUploadPrice,
+                )
             }
             assertTrue("Expected Failed, got $failedOutcome", failedOutcome is StudioPlanRezOutcome.Failed)
 
@@ -2472,7 +2513,13 @@ class StudioPlanRezzerTest {
             session.onUploadTexture = { name, _ ->
                 uploadedNamesRetry += name
             }
-            val retryOutcome = coordinator.rezOrReconcileTrustedProject(project = project, uploadBundledAssets = true)
+            val retryOutcome = coordinator.rezOrReconcileTrustedProject(
+                project = project,
+                uploadBundledAssets = true,
+                prequotedTextureUploads = quote.quotesByLocalId,
+                prequotedMaterialUploads = quote.materialQuotesByLocalId,
+                approvedUploadFeeLinden = quote.totalUploadPrice,
+            )
             assertTrue("Expected Completed on retry, got $retryOutcome", retryOutcome is StudioPlanRezOutcome.Completed)
             val completed = retryOutcome as StudioPlanRezOutcome.Completed
             assertEquals(6 - promotedBeforeRetry.size, completed.uploadedTexturesCount)
@@ -2513,10 +2560,17 @@ class StudioPlanRezzerTest {
             }
         }
 
+        val quote = coordinator.quoteAssetUploads(project)
         val outcomeDeferred = CompletableDeferred<StudioPlanRezOutcome>()
         val job: Job = launch {
             outcomeDeferred.complete(
-                coordinator.rezOrReconcileTrustedProject(project = project, uploadBundledAssets = true),
+                coordinator.rezOrReconcileTrustedProject(
+                    project = project,
+                    uploadBundledAssets = true,
+                    prequotedTextureUploads = quote.quotesByLocalId,
+                    prequotedMaterialUploads = quote.materialQuotesByLocalId,
+                    approvedUploadFeeLinden = quote.totalUploadPrice,
+                ),
             )
         }
         twoSucceeded.await()
@@ -2533,7 +2587,13 @@ class StudioPlanRezzerTest {
 
         // Retry completes remaining textures without re-uploading already-promoted ones.
         session.onUploadTexture = null
-        val retryOutcome = coordinator.rezOrReconcileTrustedProject(project = project, uploadBundledAssets = true)
+        val retryOutcome = coordinator.rezOrReconcileTrustedProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+        )
         assertTrue("Expected Completed, got $retryOutcome", retryOutcome is StudioPlanRezOutcome.Completed)
         assertEquals(6 - promotedCount, (retryOutcome as StudioPlanRezOutcome.Completed).uploadedTexturesCount)
         assertEquals(6, coordinator.loadTrustedManifest(project)!!.promotedTextureUuids().size)
@@ -2559,8 +2619,15 @@ class StudioPlanRezzerTest {
                 materialCount = 2,
             )
 
+            val quote = coordinator.quoteAssetUploads(project)
             val outcome = withContext(fakeMainDispatcher) {
-                coordinator.rezOrReconcileTrustedProject(project = project, uploadBundledAssets = true)
+                coordinator.rezOrReconcileTrustedProject(
+                    project = project,
+                    uploadBundledAssets = true,
+                    prequotedTextureUploads = quote.quotesByLocalId,
+                    prequotedMaterialUploads = quote.materialQuotesByLocalId,
+                    approvedUploadFeeLinden = quote.totalUploadPrice,
+                )
             }
             assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
             // 1 save after Phase 1 + 1 save after Phase 2 + 1 save for the single prim = 3 saves.
@@ -2997,6 +3064,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             project = oversizedProject,
         )
         assertFalse("Expected oversized linkset to block preflight", blocked.canRez)
@@ -3028,6 +3097,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             project = splitProject,
         )
         assertTrue("Expected two 150-prim linksets to pass preflight, got ${allowed.blockers}", allowed.canRez)
@@ -3070,6 +3141,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             project = wideProject,
         )
         assertFalse("Expected >54m linkset to block preflight", blocked.canRez)
@@ -3125,6 +3198,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             project = oppositeChildrenProject,
         )
         assertFalse("Expected 60m child-to-child span to block preflight", oppositeBlocked.canRez)
@@ -3169,6 +3244,8 @@ class StudioPlanRezzerTest {
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
             project = unlinkedFarProject,
         )
         assertTrue("Expected unlinked prims >54m apart to pass preflight, got ${unlinkedAllowed.blockers}", unlinkedAllowed.canRez)
@@ -4054,7 +4131,14 @@ class StudioPlanRezzerTest {
             pbrMaterials = mapOf(matId to GltfMaterial(metallicFactor = 0.8f, roughnessFactor = 0.25f)),
         )
 
-        val outcome = coordinator.rezOrReconcileTrustedProject(project = project, uploadBundledAssets = true)
+        val quote = coordinator.quoteAssetUploads(project)
+        val outcome = coordinator.rezOrReconcileTrustedProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+        )
         assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
         val completed = outcome as StudioPlanRezOutcome.Completed
         assertTrue(completed.linked)
@@ -4394,7 +4478,12 @@ class StudioPlanRezzerTest {
         assertEquals(setOf(diffuseId, bundledNormId, localSpecId), quote.quotesByLocalId.keys)
         assertEquals(30, quote.totalUploadPrice)
 
-        val outcome = coordinator.rezOrReconcileTrustedProject(project = project)
+        val outcome = coordinator.rezOrReconcileTrustedProject(
+            project = project,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+        )
         assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
 
         val manifest = coordinator.loadTrustedManifest(project)!!
@@ -4631,7 +4720,12 @@ class StudioPlanRezzerTest {
         assertEquals(setOf(diffuseId), quote.quotesByLocalId.keys)
         assertEquals(10, quote.totalUploadPrice)
 
-        val outcome = coordinator.rezOrReconcileTrustedProject(project = project)
+        val outcome = coordinator.rezOrReconcileTrustedProject(
+            project = project,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+        )
         assertTrue(outcome is StudioPlanRezOutcome.Completed)
         assertTrue("Expected zero commitLegacyFaceMaterials calls", session.committedLegacyMaterials.isEmpty())
     }
@@ -4940,7 +5034,13 @@ class StudioPlanRezzerTest {
             ),
         )
 
-        val outcome = coordinator.rezOrReconcileTrustedProject(project = project)
+        val quote = coordinator.quoteAssetUploads(project)
+        val outcome = coordinator.rezOrReconcileTrustedProject(
+            project = project,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+        )
         assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
         val completed = outcome as StudioPlanRezOutcome.Completed
         assertEquals(3, completed.uploadedTexturesCount)
@@ -5528,9 +5628,13 @@ class StudioPlanRezzerTest {
                 )
                 ),
         )
+        val quote = coordinator.quoteAssetUploads(validProject)
         val outcome = coordinator.rezOrReconcileProject(
             project = validProject,
             uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
             anchorOverride = Vec3(128f, 128f, 25f),
         )
         assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
@@ -5712,7 +5816,13 @@ class StudioPlanRezzerTest {
         assertEquals(setOf(pbrMatId, assetOnlyMatId), quote.materialQuotesByLocalId.keys)
         assertEquals(50, quote.totalUploadPrice)
 
-        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+        )
         assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
         val completed = outcome as StudioPlanRezOutcome.Completed
         assertEquals(3, completed.uploadedTexturesCount)
@@ -5794,7 +5904,13 @@ class StudioPlanRezzerTest {
         assertTrue("PBR materials must not be quoted without ModifyMaterialParams", quote.materialQuotesByLocalId.isEmpty())
         assertEquals(20, quote.totalUploadPrice)
 
-        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+        )
         assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
         val completed = outcome as StudioPlanRezOutcome.Completed
         assertEquals(2, completed.uploadedTexturesCount)
@@ -6225,6 +6341,7 @@ class StudioPlanRezzerTest {
         uploadBundledAssets: Boolean = true,
         prequotedTextureUploads: Map<UUID, AssetUploadQuote> = emptyMap(),
         prequotedMaterialUploads: Map<UUID, AssetUploadQuote> = emptyMap(),
+        approvedUploadFeeLinden: Int? = null,
         anchorOverride: Vec3? = null,
         conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
         deletionPolicy: StudioBuildDeletionPolicy = StudioBuildDeletionPolicy.UNTRACK_ONLY,
@@ -6236,6 +6353,7 @@ class StudioPlanRezzerTest {
         uploadBundledAssets = uploadBundledAssets,
         prequotedTextureUploads = prequotedTextureUploads,
         prequotedMaterialUploads = prequotedMaterialUploads,
+        approvedUploadFeeLinden = approvedUploadFeeLinden,
         anchorOverride = anchorOverride,
         conflictResolution = conflictResolution,
         deletionPolicy = deletionPolicy,
@@ -6763,6 +6881,7 @@ class StudioPlanRezzerTest {
                 ),
             ),
         )
+        val phase1Quote = coordinator.quoteAssetUploads(texProject)
         session.callLog.clear()
         session.onUploadTexture = { _, _ ->
             session.scene.updateObjectLocal(liveLocalId) { it.copy(scale = Vec3(5f, 0.2f, 3f)) }
@@ -6770,6 +6889,9 @@ class StudioPlanRezzerTest {
         val phase1Outcome = coordinator.rezOrReconcileTrustedProject(
             project = texProject,
             uploadBundledAssets = true,
+            prequotedTextureUploads = phase1Quote.quotesByLocalId,
+            prequotedMaterialUploads = phase1Quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = phase1Quote.totalUploadPrice,
             conflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
             anchorOverride = anchor,
         )
@@ -6805,6 +6927,7 @@ class StudioPlanRezzerTest {
                 ),
             ),
         )
+        val phase2Quote = coordinator.quoteAssetUploads(matProject)
         session.callLog.clear()
         session.onUploadMaterial = { _, _ ->
             session.scene.updateObjectLocal(liveLocalId) { it.copy(scale = Vec3(6f, 0.2f, 3f)) }
@@ -6812,6 +6935,9 @@ class StudioPlanRezzerTest {
         val phase2Outcome = coordinator.rezOrReconcileTrustedProject(
             project = matProject,
             uploadBundledAssets = true,
+            prequotedTextureUploads = phase2Quote.quotesByLocalId,
+            prequotedMaterialUploads = phase2Quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = phase2Quote.totalUploadPrice,
             conflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
             anchorOverride = anchor,
         )
@@ -6821,6 +6947,146 @@ class StudioPlanRezzerTest {
         // Promoted material UUID mapping is persisted on disk so retries do not re-upload.
         val afterPhase2Manifest = requireNotNull(coordinator.findMatchingManifest(matProject))
         assertTrue(afterPhase2Manifest.promotedMaterials.containsKey(localMatId.toString()))
+    }
+
+    @Test
+    fun rezOrReconcileProjectFailsClosedWhenUploadQuotesOrFeeApprovalMissing() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val texId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000091")
+        val matId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000092")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-fee-guard", projectName = "Fee Guard"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "GuardedPrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                    materialIds = listOf(matId),
+                ),
+            ),
+            pbrMaterials = mapOf(matId to GltfMaterial(metallicFactor = 0.4f, roughnessFactor = 0.5f)),
+            assets = mapOf(
+                texId to PfsBundledAsset(id = texId, extension = "png", bytes = byteArrayOf(1, 2, 3, 4), kind = PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        // 1. Missing quotes -> Blocked(UploadFeeQuoteRequired) with zero upload/rez calls.
+        val missingQuoteOutcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            approvedUploadFeeLinden = 100,
+        )
+        assertTrue("Expected Blocked for missing quotes, got $missingQuoteOutcome", missingQuoteOutcome is StudioPlanRezOutcome.Blocked)
+        assertTrue(
+            StudioPlanPreflightBlocker.UploadFeeQuoteRequired(unquotedAssetCount = 2) in
+                (missingQuoteOutcome as StudioPlanRezOutcome.Blocked).preflight.blockers,
+        )
+        assertTrue("Expected zero upload or rez calls, got ${session.callLog}", session.callLog.isEmpty())
+
+        // 2. Quoted (L$20 total) but approvedUploadFeeLinden == null -> Blocked(UploadFeeApprovalRequired).
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(20, quote.totalUploadPrice)
+        session.callLog.clear()
+        val unapprovedOutcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = null,
+        )
+        assertTrue("Expected Blocked for unapproved fee, got $unapprovedOutcome", unapprovedOutcome is StudioPlanRezOutcome.Blocked)
+        assertTrue(
+            StudioPlanPreflightBlocker.UploadFeeApprovalRequired(quotedUploadFeeLinden = 20, approvedUploadFeeLinden = null) in
+                (unapprovedOutcome as StudioPlanRezOutcome.Blocked).preflight.blockers,
+        )
+        assertTrue("Expected zero upload or rez calls, got ${session.callLog}", session.callLog.isEmpty())
+
+        // 3. Quoted (L$20 total) but approvedUploadFeeLinden == 10 (< 20) -> Blocked(UploadFeeApprovalRequired).
+        val underCapOutcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = 10,
+        )
+        assertTrue("Expected Blocked for insufficient fee cap, got $underCapOutcome", underCapOutcome is StudioPlanRezOutcome.Blocked)
+        assertTrue(
+            StudioPlanPreflightBlocker.UploadFeeApprovalRequired(quotedUploadFeeLinden = 20, approvedUploadFeeLinden = 10) in
+                (underCapOutcome as StudioPlanRezOutcome.Blocked).preflight.blockers,
+        )
+        assertTrue("Expected zero upload or rez calls, got ${session.callLog}", session.callLog.isEmpty())
+
+        // 4. Quoted (L$20 total) with approvedUploadFeeLinden == 20 -> Completed.
+        val approvedOutcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = 20,
+        )
+        assertTrue("Expected Completed with approved fee, got $approvedOutcome", approvedOutcome is StudioPlanRezOutcome.Completed)
+        val completed = approvedOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(1, completed.uploadedTexturesCount)
+        assertEquals(1, completed.uploadedMaterialsCount)
+    }
+
+    @Test
+    fun rezOrReconcileProjectAllowsFreeZeroLindenQuotesWithoutExplicitFeeApproval() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val texId = UUID.fromString("cccccccc-0000-4000-8000-000000000093")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-free-upload", projectName = "Free Upload"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "FreePrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                texId to PfsBundledAsset(id = texId, extension = "png", bytes = byteArrayOf(5, 6, 7, 8), kind = PfsAssetKind.TEXTURE),
+            ),
+        )
+        val freeQuote = AssetUploadQuote(
+            assetType = "texture",
+            inventoryType = "texture",
+            assetTypeCode = 0,
+            invTypeCode = 0,
+            folderId = UUID.randomUUID(),
+            name = "FreeTex",
+            description = "",
+            nextOwnerMask = 581632,
+            uploaderUrl = "https://sim.example/upload/free",
+            uploadPrice = 0,
+        )
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = mapOf(texId to freeQuote),
+            approvedUploadFeeLinden = null,
+        )
+        assertTrue("Expected Completed for L$0 quote without paid approval, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (outcome as StudioPlanRezOutcome.Completed).uploadedTexturesCount)
     }
 
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
