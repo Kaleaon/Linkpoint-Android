@@ -38,13 +38,11 @@ import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 
 /**
- * The Mac OS X Aqua classic shell (MacAquaShell), extracted verbatim from
- * ClassicAppShells.kt so that file stays within its shrinking
- * file-size ratchet budget. Same package; callers unchanged.
- */
-/**
  * 17. Mac OS X Aqua: Jaguar/Panther brushed horizontal pinstripe header, left-aligned
  * translucent traffic-light gel controls, and floating refractive glass Dock with active dot.
+ *
+ * Extracted verbatim from ClassicAppShells.kt so that file stays within its shrinking
+ * file-size ratchet budget. Same package; callers unchanged.
  */
 @Composable
 internal fun MacAquaShell(
