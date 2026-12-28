@@ -36,6 +36,7 @@ internal object TaskPermissionUpdatePolicy {
         val sanitized = ObjectPermissionsLogic.sanitizeNextOwnerMask(
             ownerMask = allowed,
             desiredNextOwnerMask = preserved or requestedMct,
+            assetType = item.assetType,
         )
         return sanitized.takeIf { it == (preserved or requestedMct) }
     }
