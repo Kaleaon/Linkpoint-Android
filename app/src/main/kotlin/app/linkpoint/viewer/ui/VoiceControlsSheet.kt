@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -252,6 +253,7 @@ fun VoiceControlsSheet(
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
+    embeddedInFloater: Boolean = LocalEmbeddedInFloater.current,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -377,6 +379,7 @@ fun VoiceControlsSheet(
         onClose = onClose,
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        embeddedInFloater = embeddedInFloater,
         modifier = modifier.testTag("voice_controls_sheet"),
     ) {
         VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)
@@ -606,8 +609,8 @@ fun VoiceControlsSheet(
             routingState = audioRouting,
             headTrackingStatus = headTrackingStatus,
             headTrackedSpatialAudioEnabled = audioSettings.headTrackedSpatialAudio,
-            onSelectRoute = { deviceType ->
-                val _ = host.selectVoiceAudioRoute(deviceType)
+            onSelectRoute = { deviceType, endpointId ->
+                val _ = host.selectVoiceAudioRoute(deviceType, endpointId)
             },
             onRecenterHeadTracking = { host.recenterHeadTracking() },
         )

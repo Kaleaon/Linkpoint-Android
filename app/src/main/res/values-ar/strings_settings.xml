@@ -2714,6 +2714,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">إغلاق معاينة الاستيراد</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">طيّ %1$s</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: من %2$s إلى %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">تجاهل خطأ XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">ملف XML المحدد فارغ.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">لا يحتوي ملف XML المحدد على معاملات شكل معروفة.</string>
@@ -2724,6 +2725,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">الشكل المرتدى غير قابل للتعديل. طبّقه للمعاينة، ثم استخدم الحفظ كشكل جديد.</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">معاينة استيراد الشكل</string>
     <string name="settings_outfits_appearance_xml_import_read_error">تعذّرت قراءة ملف XML للشكل: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">تضمين %1$s</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">يغيّر ملف XML هذا جنس الأفاتار من ذكر إلى أنثى ويحدّث المنزلقات الخاصة بالجنس.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">يغيّر ملف XML هذا جنس الأفاتار من أنثى إلى ذكر ويحدّث المنزلقات الخاصة بالجنس.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">يتجاوز ملف XML المحدد حد الأمان البالغ 512 KB.</string>

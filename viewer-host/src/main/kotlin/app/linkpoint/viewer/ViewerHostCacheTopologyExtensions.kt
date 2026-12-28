@@ -102,7 +102,11 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         }
         return
     }
-    cancelPendingLookbookWritesForGrid(caches.activeGridKey())
+    val outgoingKey = caches.activeGridKey()
+    cancelPendingAppSearchSyncsForGrid(outgoingKey)
+    cancelPendingLookbookWritesForGrid(outgoingKey)
+    cancelPendingInventorySnapshotWritesForGrid(outgoingKey)
+    cancelPendingGroupNoticeDigestWritesForGrid(outgoingKey)
     outboundChatQueue.clear()
     clearSessionNotifications()
     if (updateLindenSession && session.state.value != ConnectionState.CONNECTED) {

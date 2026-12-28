@@ -2,12 +2,14 @@
     <string name="alpha_body_map_action_next_zone">Next body zone</string>
     <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
     <string name="alpha_body_map_action_toggle_zone">Toggle %1$s</string>
-    <string name="alpha_body_map_canvas_cd">Interactive 2D avatar body-zone map</string>
+    <string name="alpha_body_map_canvas_cd">Interactive 2D avatar body-zone map (%1$s view, %2$s). Use the body zones list below for keyboard or switch controls.</string>
     <string name="alpha_body_map_channel_eyes">Eyes Alpha</string>
     <string name="alpha_body_map_channel_hair">Hair Alpha</string>
     <string name="alpha_body_map_channel_head">Head Alpha</string>
     <string name="alpha_body_map_channel_lower">Lower Alpha</string>
     <string name="alpha_body_map_channel_upper">Upper Alpha</string>
+    <string name="alpha_body_map_chip_state_hidden">Hidden</string>
+    <string name="alpha_body_map_chip_state_visible">Visible</string>
     <string name="alpha_body_map_close_cd">Close alpha body map</string>
     <string name="alpha_body_map_confirm_title">Save &amp; Wear Alpha Mask</string>
     <string name="alpha_body_map_confirm_upload_action">Upload &amp; Wear</string>
@@ -64,6 +66,11 @@
     <string name="alpha_body_map_zone_thigh_right">Right thigh</string>
     <string name="alpha_body_map_zone_upper_arm_left">Left upper arm</string>
     <string name="alpha_body_map_zone_upper_arm_right">Right upper arm</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">%1$d zone hidden</item>
+        <item quantity="other">%1$d zones hidden</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Body zones</string>
     <string name="automation_add_step_button">Add step to routine</string>
     <string name="automation_add_step_section_title">Add step</string>
     <string name="automation_back_cd">Back</string>
