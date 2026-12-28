@@ -1941,7 +1941,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
-    <string name="shell_root_47_ok">47-OK</string>
+    <string name="shell_root_47_ok" translatable="false">47-OK</string>
     <string name="shell_root_account_menu">Account menu (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.</string>
     <string name="shell_root_auto_reply">Auto-Reply</string>
@@ -1965,7 +1965,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Invite only</string>
     <string name="shell_root_group_open_enrollment">Open enrollment</string>
     <string name="shell_root_ignore">Ignore</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
+    <string name="shell_root_lcars_47" translatable="false">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Location Hidden</string>
     <string name="shell_root_log_out">Log Out</string>

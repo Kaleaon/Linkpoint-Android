@@ -155,6 +155,7 @@ internal fun ViewerSession.sendAnimationsImpl(updates: List<Pair<UUID, Boolean>>
     if (updates.isEmpty() || tearingDown || _state.value != ConnectionState.CONNECTED) return
     val identity = snapshotSessionIdentity() ?: return
     val root = circuit ?: return
+    localAnimationTracker.recordUpdates(updates)
     root.send(Messages.agentAnimations(identity.agentId, identity.sessionId, updates))
 }
 

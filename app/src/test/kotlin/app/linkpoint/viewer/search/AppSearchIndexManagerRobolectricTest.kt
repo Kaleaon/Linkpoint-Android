@@ -7,6 +7,7 @@ import androidx.appsearch.app.GenericDocument
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -16,7 +17,6 @@ import app.linkpoint.viewer.data.CachedOutfitMetadataCodec
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -137,7 +137,7 @@ class AppSearchIndexManagerRobolectricTest {
 
         val api29Manager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             sdkIntProvider = { Build.VERSION_CODES.Q },
         )
         val api29Kind = api29Manager.initialize()
@@ -149,7 +149,7 @@ class AppSearchIndexManagerRobolectricTest {
         // In Robolectric at API 35, PlatformStorage is unavailable and must degrade to UNAVAILABLE, never LOCAL.
         val api35Manager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
         )
         val api35Kind = api35Manager.initialize()
@@ -159,7 +159,7 @@ class AppSearchIndexManagerRobolectricTest {
 
         val failingPlatformManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
             backendFactory = { error("PlatformStorage unavailable") },
         )
@@ -174,7 +174,7 @@ class AppSearchIndexManagerRobolectricTest {
         val backend = InMemoryAppSearchBackend(AppSearchStorageKind.PLATFORM)
         val manager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backend },
             initialMaxLandmarks = 3,
             initialMaxFriends = 3,
@@ -285,7 +285,7 @@ class AppSearchIndexManagerRobolectricTest {
         val backend = InMemoryAppSearchBackend(AppSearchStorageKind.PLATFORM)
         val manager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backend },
         )
 
@@ -386,7 +386,7 @@ class AppSearchIndexManagerRobolectricTest {
         val backend = InMemoryAppSearchBackend(AppSearchStorageKind.PLATFORM)
         val manager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backend },
         )
 
@@ -449,7 +449,7 @@ class AppSearchIndexManagerRobolectricTest {
         // Restart manager with same Context + backend to verify persisted scope registry drives clearGrid.
         val restartedManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backend },
         )
 
@@ -503,7 +503,7 @@ class AppSearchIndexManagerRobolectricTest {
 
         val manager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backend },
         )
 
@@ -533,7 +533,7 @@ class AppSearchIndexManagerRobolectricTest {
         val backend = InMemoryAppSearchBackend(AppSearchStorageKind.PLATFORM)
         val manager = AppSearchIndexManager(
             context = null,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { backend },
         )
 

@@ -36,8 +36,8 @@ import kotlin.math.abs
 class UiSoundPolicyTest {
 
     @Test
-    fun allThirteenUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
-        assertEquals(13, UiSoundEffect.entries.size)
+    fun allUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
+        assertEquals(14, UiSoundEffect.entries.size)
         assertEquals(5, UiSoundCategory.entries.size)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

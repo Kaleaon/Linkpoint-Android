@@ -591,8 +591,12 @@ class Materials(
 
     internal fun unbindLocalBoxProbeOnRetiredInstance(mi: MaterialInstance) {
         val probeId = localBoxProbeBuckets.onInstanceRetired(mi)
+        val hadBucketSh = probeId != null && localBoxProbeBuckets.hasBoundDiffuseSh(probeId)
         if ((probeId != null || localBoxProbeState.hasBoundProbe) && safeMaterialNativeObject(mi) != 0L) {
             applyLocalBoxProbeToInstance(mi, null, null, LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND)
+            if (hadBucketSh && iblDiffuseShState.ready) {
+                applyIblDiffuseShToInstance(mi)
+            }
         }
     }
 
@@ -1398,12 +1402,13 @@ class Materials(
         probeLocalId: Long,
         probeTexture: Texture?,
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
-    ) = bindLocalBoxProbeBucketImpl(probeLocalId, probeTexture, uniforms)
+        diffuseSh12: FloatArray? = null,
+    ) = bindLocalBoxProbeBucketImpl(probeLocalId, probeTexture, uniforms, diffuseSh12)
 
     /**
      * Zero-allocation scalar-input variant of [bindLocalBoxProbeBucket] that checks transform,
-     * scale, mip level, intensity, weight, and texture identity before building
-     * [LocalBoxProbeBindingLogic.BoxProbeUniforms] or [Vec3] axis objects.
+     * scale, mip level, intensity, weight, texture identity, and optional 12-float 2-band diffuse
+     * SH before building [LocalBoxProbeBindingLogic.BoxProbeUniforms] or [Vec3] axis objects.
      */
     internal fun bindLocalBoxProbeBucketFromTransform(
         probeLocalId: Long,
@@ -1421,7 +1426,8 @@ class Materials(
         maxMipLevel: Float,
         iblIntensity: Float,
         weight: Float,
-    ) = bindLocalBoxProbeBucketFromTransformImpl(probeLocalId, probeTexture, centerX, centerY, centerZ, rotX, rotY, rotZ, rotW, halfExtentX, halfExtentY, halfExtentZ, maxMipLevel, iblIntensity, weight)
+        diffuseSh12: FloatArray? = null,
+    ) = bindLocalBoxProbeBucketFromTransformImpl(probeLocalId, probeTexture, centerX, centerY, centerZ, rotX, rotY, rotZ, rotW, halfExtentX, halfExtentY, halfExtentZ, maxMipLevel, iblIntensity, weight, diffuseSh12)
 
     /**
      * Unbind any previously bound per-probe buckets whose `localId` is no longer in
@@ -1516,10 +1522,13 @@ class Materials(
 
     internal fun hasUnderwaterCausticsParam(mat: Material): Boolean = resolveUnderwaterCausticsSupport(underwaterCausticsCapsCache, mat) { name -> mat.hasParameter(name) }
 
-    internal fun applyIblDiffuseShToInstance(mi: MaterialInstance) {
+    internal fun applyIblDiffuseShToInstance(
+        mi: MaterialInstance,
+        coeffs: FloatArray = iblDiffuseShState.coeffs,
+    ) {
         val caps = iblDiffuseShCapsFor(mi.material)
         IblDiffuseShBindingLogic.applyIblDiffuseShParams(
-            coeffs = iblDiffuseShState.coeffs,
+            coeffs = coeffs,
             caps = caps,
             setFloat3 = { name, x, y, z -> mi.setParameter(name, x, y, z) },
         )

@@ -44,6 +44,7 @@ object Caps {
     const val CAP_AGENT_STATE: String = "AgentState"
     const val CAP_SIM_CONSOLE_ASYNC: String = "SimConsoleAsync"
     const val CAP_SIM_CONSOLE: String = "SimConsole"
+    const val CAP_DISPATCH_REGION_INFO: String = "DispatchRegionInfo"
 
     val WANTED = listOf(
         "EventQueueGet",
@@ -107,6 +108,7 @@ object Caps {
         "GetCreatorExperiences",
         "GetMetadata",
         "EstateChangeInfo",
+        CAP_DISPATCH_REGION_INFO,
         "ModifyRegion",
         CAP_RETRIEVE_NAV_MESH_SRC,
         CAP_NAV_MESH_GENERATION_STATUS,
@@ -154,6 +156,7 @@ object Caps {
         CAP_TERRAIN_NAV_MESH_PROPERTIES,
         CAP_CHARACTER_PROPERTIES,
         CAP_AGENT_STATE,
+        CAP_DISPATCH_REGION_INFO,
     )
 
     /**

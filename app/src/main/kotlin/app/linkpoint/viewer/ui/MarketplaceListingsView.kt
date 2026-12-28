@@ -323,6 +323,7 @@ private fun MarketplaceSearchAndFilterHeader(
             onValueChange = onSearchQueryChange,
             enabled = !actionBusy,
             singleLine = true,
+            accessibilityLabel = stringResource(R.string.inventory_marketplace_search_placeholder),
             placeholder = {
                 Text(
                     text = stringResource(R.string.inventory_marketplace_search_placeholder),

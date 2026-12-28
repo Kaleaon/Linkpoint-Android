@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.audio
 
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.damageAlertSoundOn
 import app.linkpoint.viewer.data.earsAtCamera
 import app.linkpoint.viewer.data.environmentAcousticsEnabled
 import app.linkpoint.viewer.data.headTrackedSpatialAudio
+import app.linkpoint.viewer.data.healthReductionThreshold
 import app.linkpoint.viewer.data.masterMuted
 import app.linkpoint.viewer.data.masterVolume
 import app.linkpoint.viewer.data.mediaFilterEnabled
@@ -67,6 +69,8 @@ data class AudioSettings(
     val imAndGroupSoundsOn: Boolean = true,
     val inventoryAndCommerceSoundsOn: Boolean = true,
     val worldEventSoundsOn: Boolean = true,
+    val damageAlertSoundOn: Boolean = true,
+    val healthReductionThreshold: Float = DEFAULT_HEALTH_REDUCTION_THRESHOLD,
     val cameraAndUiSoundsOn: Boolean = true,
     val mutedUiSoundEffects: Set<UiSoundEffect> = emptySet(),
     val customUiSoundUuids: Map<UiSoundEffect, UUID> = emptyMap(),
@@ -180,9 +184,22 @@ data class AudioSettings(
     val effectiveUiInteractionVolume: Float
         get() = if (effectiveUiInteractionOn) effectiveUiVolume else 0f
 
+    val effectiveHealthReductionThreshold: Float
+        get() = healthReductionThreshold.coerceIn(MIN_HEALTH_REDUCTION_THRESHOLD, MAX_HEALTH_REDUCTION_THRESHOLD)
+
+    /** True when a health reduction of [dropAmount] points should play [UiSoundEffect.HEALTH_REDUCTION]. */
+    fun shouldPlayHealthReductionAlert(dropAmount: Float): Boolean = effectiveUiOn &&
+        worldEventSoundsOn &&
+        damageAlertSoundOn &&
+        dropAmount.isFinite() &&
+        dropAmount >= effectiveHealthReductionThreshold
+
     companion object {
         const val MIN_SPOKEN_READOUT_RATE: Float = 0.5f
         const val MAX_SPOKEN_READOUT_RATE: Float = 2.0f
+        const val MIN_HEALTH_REDUCTION_THRESHOLD: Float = 1f
+        const val MAX_HEALTH_REDUCTION_THRESHOLD: Float = 100f
+        const val DEFAULT_HEALTH_REDUCTION_THRESHOLD: Float = 10f
         const val DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD: Int = 10
 
         fun load(p: Prefs) = AudioSettings(
@@ -201,6 +218,8 @@ data class AudioSettings(
             imAndGroupSoundsOn = p.uiSoundsImAndGroupsOn,
             inventoryAndCommerceSoundsOn = p.uiSoundsInventoryAndCommerceOn,
             worldEventSoundsOn = p.uiSoundsWorldEventsOn,
+            damageAlertSoundOn = p.damageAlertSoundOn,
+            healthReductionThreshold = p.healthReductionThreshold,
             cameraAndUiSoundsOn = p.uiSoundsCameraAndUiOn,
             mutedUiSoundEffects = p.uiSoundMutedEventNames.mapNotNullTo(LinkedHashSet()) { name ->
                 UiSoundEffect.entries.firstOrNull { it.name == name }

@@ -523,6 +523,13 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
         }
     }
     scope.launch {
+        session.healthDrops.collect { drop ->
+            if (audioSettings.value.shouldPlayHealthReductionAlert(drop.dropAmount)) {
+                playUiSound(UiSoundEffect.HEALTH_REDUCTION, respectDoNotDisturb = false)
+            }
+        }
+    }
+    scope.launch {
         errorRecoveryManager.activeError.collect { err ->
             if (err != null) {
                 val isExpectedHandoverRecovery =
