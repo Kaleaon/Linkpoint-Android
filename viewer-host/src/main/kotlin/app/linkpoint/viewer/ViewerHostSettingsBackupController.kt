@@ -221,6 +221,7 @@ class ViewerHostSettingsBackupController(
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
         host.compactDensityEnabled.value = prefs.compactDensityEnabled
+        host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
         host.compactGroupsSlot.value = prefs.compactGroupsSlot
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
@@ -367,7 +368,6 @@ class ViewerHostSettingsBackupController(
         host.doubleTapLandAction.value = prefs.doubleTapLandAction
         val reloadedHudLayout = prefs.hudOverlayLayoutSettings
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
-        host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
         host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings
         host.hudToolbarLayoutSettings.value = prefs.hudToolbarLayoutSettings
         val _ = host.multiHudState.setGlobalLayout(
