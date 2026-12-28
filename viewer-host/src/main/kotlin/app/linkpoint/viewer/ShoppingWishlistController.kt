@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.HopItinerary
@@ -13,10 +14,15 @@ import app.linkpoint.viewer.data.ShoppingWishlistStore
 import app.linkpoint.viewer.data.WishlistDecision
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryTarget
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
@@ -53,9 +59,14 @@ class ShoppingWishlistController(
     private val store: ShoppingWishlistStore,
     private val hopItineraryController: HopItineraryController,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val scope: CoroutineScope? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val lock = Any()
     private var boundAccountScope: String? = null
+    private var hydratedAccountScope: String? = null
+    private var hydratingAccountScope: String? = null
+    private var hydrationJob: Job? = null
 
     private val _state = MutableStateFlow(ShoppingWishlistUiState())
     val state: StateFlow<ShoppingWishlistUiState> = _state.asStateFlow()
@@ -63,22 +74,96 @@ class ShoppingWishlistController(
     val isAccountBound: Boolean
         get() = synchronized(lock) { boundAccountScope != null }
 
+    /**
+     * Binds [accountScope] without reading persisted wishlist items from disk, cancelling any
+     * in-flight hydration and clearing stale prior-account state on account change.
+     */
     fun bindAccount(accountScope: String) {
         val normalized = accountScope.trim()
         if (normalized.isEmpty()) {
             reset()
             return
         }
-        val loaded = synchronized(lock) {
+        synchronized(lock) {
+            val accountChanged = boundAccountScope != normalized
             boundAccountScope = normalized
-            store.load(normalized)
+            hydrationJob?.cancel()
+            hydrationJob = null
+            hydratingAccountScope = null
+            if (accountChanged) {
+                hydratedAccountScope = null
+                _state.update {
+                    it.copy(
+                        items = emptyList(),
+                        pendingPurchaseConfirmation = null,
+                    )
+                }
+            }
         }
-        _state.update {
-            it.copy(
-                items = loaded.items,
-                pendingPurchaseConfirmation = null,
-            )
+    }
+
+    /**
+     * Idempotently hydrates persisted wishlist items for the bound account (asynchronously on
+     * [ioDispatcher] when a [scope] is provided). Discards stale results if the bound account
+     * changes, resets, or is trimmed while in-flight.
+     */
+    fun ensureHydrated() {
+        synchronized(lock) {
+            ensureHydratedLocked()
         }
+    }
+
+    /**
+     * Trims idle shopping wishlist memory according to [tier] without deleting persisted files.
+     * On [MemoryTrimTier.AGGRESSIVE], dehydrates closed drawer items back to an unhydrated state
+     * so they reload from disk on next open.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        if (!tier.isAggressive) return
+        synchronized(lock) {
+            val current = _state.value
+            if (current.drawerOpen || current.pendingPurchaseConfirmation != null) {
+                return
+            }
+            hydrationJob?.cancel()
+            hydrationJob = null
+            hydratingAccountScope = null
+            hydratedAccountScope = null
+            _state.update { it.copy(items = emptyList()) }
+        }
+    }
+
+    private fun ensureHydratedLocked() {
+        val targetScope = boundAccountScope ?: return
+        if (hydratedAccountScope == targetScope) return
+        val coroutineScope = scope
+        if (coroutineScope == null) {
+            hydrateSyncLocked(targetScope)
+            return
+        }
+        if (hydrationJob?.isActive == true && hydratingAccountScope == targetScope) return
+        hydrationJob?.cancel()
+        hydratingAccountScope = targetScope
+        hydrationJob = coroutineScope.launch(ioDispatcher) {
+            val loaded = store.load(targetScope)
+            synchronized(lock) {
+                if (boundAccountScope != targetScope || hydratingAccountScope != targetScope) return@launch
+                hydratedAccountScope = targetScope
+                hydratingAccountScope = null
+                hydrationJob = null
+                _state.update { it.copy(items = loaded.items) }
+            }
+        }
+    }
+
+    private fun hydrateSyncLocked(targetScope: String) {
+        if (hydratedAccountScope == targetScope) return
+        hydrationJob?.cancel()
+        hydrationJob = null
+        hydratingAccountScope = null
+        val loaded = store.load(targetScope)
+        hydratedAccountScope = targetScope
+        _state.update { it.copy(items = loaded.items) }
     }
 
     /** Clears bound account scope and in-memory state on logout or disconnect. */
@@ -115,12 +200,17 @@ class ShoppingWishlistController(
     }
 
     private fun resetLocked() {
+        hydrationJob?.cancel()
+        hydrationJob = null
+        hydratingAccountScope = null
+        hydratedAccountScope = null
         boundAccountScope = null
         _state.value = ShoppingWishlistUiState()
     }
 
     fun openDrawer() {
         _state.update { it.copy(drawerOpen = true) }
+        ensureHydrated()
     }
 
     fun dismissDrawer() {
@@ -225,6 +315,12 @@ class ShoppingWishlistController(
         objectName: String,
         salePrice: Int?,
     ): ShoppingWishlistItem? {
+        synchronized(lock) {
+            val activeScope = boundAccountScope
+            if (activeScope != null && hydratedAccountScope != activeScope) {
+                hydrateSyncLocked(activeScope)
+            }
+        }
         val matched = ShoppingWishlistReducer.findMatchingForPurchase(
             items = _state.value.items,
             vendorObjectId = vendorObjectId,
@@ -458,6 +554,7 @@ class ShoppingWishlistController(
 
     private fun mutateSnapshot(transform: (ShoppingWishlistSnapshot) -> ShoppingWishlistSnapshot): Boolean = synchronized(lock) {
         val scope = boundAccountScope ?: return false
+        hydrateSyncLocked(scope)
         val currentSnap = ShoppingWishlistSnapshot(items = _state.value.items)
         val nextSnap = transform(currentSnap)
         store.save(scope, nextSnap)

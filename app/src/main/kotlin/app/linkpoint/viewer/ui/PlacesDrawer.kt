@@ -174,6 +174,10 @@ fun PlacesDrawer(
     )
     val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    DisposableEffect(host.hopItineraryController) {
+        host.hopItineraryController.onPanelOpened()
+        onDispose { host.hopItineraryController.onPanelClosed() }
+    }
     val destinationsUrl = remember(activeGrid) {
         PlacesUiLogic.destinationsUrlForGrid(activeGrid)
     }

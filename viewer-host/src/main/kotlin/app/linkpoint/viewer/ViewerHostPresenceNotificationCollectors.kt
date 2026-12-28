@@ -219,7 +219,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     }
     landWatchdog.bindAccount(activeAccountKey(), gridScope = activeGridCacheKey.value)
     landWatchdog.attachToSession(session)
-    hydrateRecentPeopleForAccount(activeAccountKey())
+    bindRecentPeopleAccount(activeAccountKey())
     scope.launch {
         session.recentPeople.drop(1).collect { entries ->
             val persistenceScope = connectedPersistenceScope() ?: return@collect

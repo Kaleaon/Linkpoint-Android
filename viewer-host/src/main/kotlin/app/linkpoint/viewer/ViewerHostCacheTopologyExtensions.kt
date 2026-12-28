@@ -42,11 +42,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     session.setVipFriendIds(emptySet())
     contactSetState.value = ContactSetState.EMPTY
     avatarMarkColors.value = emptyMap()
-    synchronized(recentPeoplePersistenceLock) {
-        recentPeopleBoundAccountScope = null
-        lastPersistedRecentAccountScope = null
-        lastPersistedRecentPeople = null
-    }
+    resetRecentPeopleLifecycleState()
     session.clearRecentPeople()
     teleportRallyController.dismissTeleportRally()
     aoProfile.value = AoProfile()
@@ -62,7 +58,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     landWatchdog.reset()
     parcelAudio.clearAccountScope()
     hopItineraryController.reset()
-    shoppingWishlistController.reset()
+    shoppingWishlistControllerIfCreated()?.reset()
     roleplayController.resetSessionState()
 }
 

@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -209,6 +210,10 @@ private fun formatRecentRelativeTime(lastSeenAtMs: Long, nowMs: Long): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RecentPeopleScreen(host: ViewerHost) {
+    DisposableEffect(host) {
+        host.onRecentPeoplePanelOpened()
+        onDispose { host.onRecentPeoplePanelClosed() }
+    }
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()

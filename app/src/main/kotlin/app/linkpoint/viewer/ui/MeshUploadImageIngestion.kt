@@ -170,6 +170,9 @@ fun AssetUploadScreen(
     var pbrPackSession by remember { mutableStateOf<PbrPackUploadSession?>(null) }
     val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    LaunchedEffect(host.lindenLedger) {
+        host.lindenLedger.ensureHydrated()
+    }
 
     fun clearBulkQueue() {
         bulkController.clear()

@@ -397,6 +397,13 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
         updatesDelegate.value.trimMemory(tier)
     }
     companionSessionManager.trimMemory(tier)
+    lindenLedger.trimMemory(tier)
+    performanceDeckController.trimMemory(tier)
+    hopItineraryController.trimMemory(tier)
+    shoppingWishlistControllerIfCreated()?.trimMemory(tier)
+    landWatchdog.trimMemory(tier)
+    trimRecentPeopleMemory(tier)
+    appearanceBomPreview.trimMemory(tier)
     uiSounds.trimMemory(aggressive = aggressive)
     meshes.clearPhysicsGeometryCache()
     val _ = scope.launch(Dispatchers.IO) {

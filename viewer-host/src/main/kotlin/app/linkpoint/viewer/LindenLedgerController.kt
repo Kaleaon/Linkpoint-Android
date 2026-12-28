@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
@@ -62,6 +63,9 @@ class LindenLedgerController(
     private var nextHistoricalDisplayId = -1L
     private var currentSessionNotices: List<PaymentNotice> = emptyList()
     private var hydrationJob: Job? = null
+    private var hydratedAccountKey: String? = null
+    private var hydratingAccountKey: String? = null
+    private var openPanelCount: Int = 0
 
     private val _ledgerEntries = MutableStateFlow<List<PaymentNotice>>(emptyList())
     val ledgerEntries: StateFlow<List<PaymentNotice>> = _ledgerEntries.asStateFlow()
@@ -73,33 +77,101 @@ class LindenLedgerController(
     val spendGuardrails: StateFlow<LindenSpendGuardrailConfig> = _spendGuardrails.asStateFlow()
 
     /**
-     * Binds [accountKey] as the active ledger scope, immediately loading its spend guardrail
-     * configuration and asynchronously hydrating its persisted transaction history.
+     * Binds [accountKey] as the active ledger scope, loading its spend guardrail configuration
+     * and clearing stale prior-account entries without reading persisted ledger files from disk.
+     * Call [ensureHydrated] when opening the ledger UI or when session notices require history.
      */
     fun bindAccount(accountKey: String) {
         val normalizedKey = accountKey.trim()
-        val jobToLaunch: Job
         synchronized(lock) {
             val accountChanged = activeAccountKey != normalizedKey
             activeAccountKey = normalizedKey
             _spendGuardrails.value = loadGuardrails(normalizedKey)
-            if (accountChanged) {
+            hydrationJob?.cancel()
+            hydrationJob = null
+            hydratingAccountKey = null
+            if (accountChanged || normalizedKey.isEmpty()) {
+                hydratedAccountKey = null
                 resetInMemoryEntriesLocked()
             }
-            hydrationJob?.cancel()
-            jobToLaunch = scope.launch(ioDispatcher) {
-                val loaded = store.loadAll(normalizedKey)
-                synchronized(lock) {
-                    if (activeAccountKey != normalizedKey) return@launch
-                    for (record in loaded) {
-                        hydratedRecords.putIfAbsent(record.recordKey, record)
-                        lastPersistedByRecordKey.putIfAbsent(record.recordKey, record)
-                    }
-                    rebuildMergedStateLocked()
-                }
-            }
-            hydrationJob = jobToLaunch
         }
+    }
+
+    /**
+     * Idempotently hydrates persisted ledger history for the currently bound account off the
+     * calling thread. Safe to call repeatedly from UI entry points or background collectors.
+     */
+    fun ensureHydrated() {
+        synchronized(lock) {
+            ensureHydratedLocked()
+        }
+    }
+
+    /** Marks a ledger UI panel as open and triggers asynchronous hydration if needed. */
+    fun onPanelOpened() {
+        synchronized(lock) {
+            openPanelCount += 1
+            ensureHydratedLocked()
+        }
+    }
+
+    /** Marks a ledger UI panel as closed so aggressive memory trims can dehydrate history. */
+    fun onPanelClosed() {
+        synchronized(lock) {
+            if (openPanelCount > 0) {
+                openPanelCount -= 1
+            }
+        }
+    }
+
+    /**
+     * Releases redundant or idle in-memory ledger structures according to [tier] without deleting
+     * any persisted ledger files or dropping live session notices or spend guardrail configs.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        synchronized(lock) {
+            dropHistoricalPersistenceSnapshotsLocked()
+            if (tier.isAggressive && openPanelCount == 0) {
+                hydrationJob?.cancel()
+                hydrationJob = null
+                hydratingAccountKey = null
+                hydratedAccountKey = null
+                val activeKeys = HashSet<String>(sessionNoticeToRecordKey.values)
+                hydratedRecords.keys.retainAll(activeKeys)
+                historicalDisplayIds.clear()
+                nextHistoricalDisplayId = -1L
+                rebuildMergedStateLocked()
+            }
+        }
+    }
+
+    private fun ensureHydratedLocked() {
+        val targetKey = activeAccountKey
+        if (targetKey.isEmpty()) return
+        if (hydratedAccountKey == targetKey) return
+        if (hydrationJob?.isActive == true && hydratingAccountKey == targetKey) return
+        hydrationJob?.cancel()
+        hydratingAccountKey = targetKey
+        hydrationJob = scope.launch(ioDispatcher) {
+            val loaded = store.loadAll(targetKey)
+            synchronized(lock) {
+                if (activeAccountKey != targetKey || hydratingAccountKey != targetKey) return@launch
+                for (record in loaded) {
+                    hydratedRecords.putIfAbsent(record.recordKey, record)
+                    lastPersistedByRecordKey.putIfAbsent(record.recordKey, record)
+                }
+                hydratedAccountKey = targetKey
+                hydratingAccountKey = null
+                hydrationJob = null
+                rebuildMergedStateLocked()
+            }
+        }
+    }
+
+    private fun dropHistoricalPersistenceSnapshotsLocked() {
+        if (lastPersistedByRecordKey.isEmpty()) return
+        val activeKeys = HashSet<String>(sessionNoticeToRecordKey.values)
+        lastPersistedByRecordKey.keys.retainAll(activeKeys)
     }
 
     /**
@@ -159,6 +231,8 @@ class LindenLedgerController(
                 // Re-bind if caller transitioned accounts before bindAccount ran.
                 hydrationJob?.cancel()
                 hydrationJob = null
+                hydratingAccountKey = null
+                hydratedAccountKey = null
                 activeAccountKey = normalizedKey
                 _spendGuardrails.value = loadGuardrails(normalizedKey)
                 resetInMemoryEntriesLocked()
@@ -201,6 +275,7 @@ class LindenLedgerController(
             toPersist = changed
             newlyConfirmedObjectPayments = confirmedObjects
             rebuildMergedStateLocked()
+            ensureHydratedLocked()
         }
 
         if (toPersist.isNotEmpty()) {
@@ -223,6 +298,8 @@ class LindenLedgerController(
             if (activeAccountKey == normalizedKey) {
                 hydrationJob?.cancel()
                 hydrationJob = null
+                hydratingAccountKey = null
+                hydratedAccountKey = normalizedKey
                 resetInMemoryEntriesLocked()
             }
         }
@@ -264,6 +341,8 @@ class LindenLedgerController(
     private fun resetLocked() {
         hydrationJob?.cancel()
         hydrationJob = null
+        hydratingAccountKey = null
+        hydratedAccountKey = null
         activeAccountKey = ""
         resetInMemoryEntriesLocked()
         _spendGuardrails.value = LindenSpendGuardrailConfig()

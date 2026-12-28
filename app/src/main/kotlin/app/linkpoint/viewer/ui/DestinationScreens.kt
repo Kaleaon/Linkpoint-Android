@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -586,6 +587,10 @@ fun TransactionsScreen(
     val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    DisposableEffect(host.lindenLedger) {
+        host.lindenLedger.onPanelOpened()
+        onDispose { host.lindenLedger.onPanelClosed() }
+    }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TRANSACTIONS] ?: "all"
     var activeWindow by remember { mutableStateOf(TransactionsTimeWindow.ALL) }

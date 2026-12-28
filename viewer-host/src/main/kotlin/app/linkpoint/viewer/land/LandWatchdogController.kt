@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.land
 
 import android.content.Context
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.RentalNoticeSignalBus
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.GridCacheKey
@@ -87,6 +88,10 @@ class LandWatchdogController(
     private var activeAccountKey: String = ""
     private var activeGridScope: String = ""
     private var hydrationJob: Job? = null
+    private var hydratedAccountKey: String? = null
+    private var hydratingAccountKey: String? = null
+    private var localeReconciliationJob: Job? = null
+    private var openPanelCount: Int = 0
 
     private val _leases = MutableStateFlow<List<RentLeaseRecord>>(emptyList())
     val leases: StateFlow<List<RentLeaseRecord>> = _leases.asStateFlow()
@@ -97,7 +102,11 @@ class LandWatchdogController(
     private val _activeQuotaAlert = MutableStateFlow<LandQuotaAlert?>(null)
     val activeQuotaAlert: StateFlow<LandQuotaAlert?> = _activeQuotaAlert.asStateFlow()
 
-    /** Binds [accountKey] and asynchronously hydrates its isolated rent leases from disk. */
+    /**
+     * Binds [accountKey] and [gridScope] without reading persisted rent leases from disk or
+     * updating alarm locales on the startup path. Call [ensureHydrated] when opening the Land
+     * Watchdog panel or let incoming rental signals hydrate on demand.
+     */
     fun bindAccount(
         accountKey: String,
         gridScope: String = "",
@@ -110,36 +119,138 @@ class LandWatchdogController(
             if (normalizedGrid.isNotEmpty()) {
                 activeGridScope = normalizedGrid
             }
-            if (changed) {
+            hydrationJob?.cancel()
+            hydrationJob = null
+            hydratingAccountKey = null
+            localeReconciliationJob?.cancel()
+            localeReconciliationJob = null
+            if (changed || normalizedKey.isEmpty()) {
+                hydratedAccountKey = null
                 _leases.value = emptyList()
                 _pendingLeasePrompt.value = null
             }
-            hydrationJob?.cancel()
-            if (normalizedKey.isEmpty()) {
-                hydrationJob = null
+        }
+    }
+
+    /**
+     * Idempotently hydrates persisted rent leases for the bound account off the calling thread
+     * and reconciles alarm locales for any loaded leases.
+     */
+    fun ensureHydrated() {
+        synchronized(lock) {
+            ensureHydratedLocked()
+        }
+    }
+
+    /** Marks the Land Watchdog panel as open and triggers asynchronous hydration if needed. */
+    fun onPanelOpened() {
+        synchronized(lock) {
+            openPanelCount += 1
+            ensureHydratedLocked()
+        }
+    }
+
+    /** Marks the Land Watchdog panel as closed so aggressive trims may dehydrate idle leases. */
+    fun onPanelClosed() {
+        synchronized(lock) {
+            if (openPanelCount > 0) {
+                openPanelCount -= 1
+            }
+        }
+    }
+
+    /**
+     * Schedules asynchronous alarm locale reconciliation off the calling thread (e.g., after
+     * login or on locale changes) without blocking startup.
+     */
+    fun scheduleLocaleReconciliation(refreshContext: Context = context) {
+        synchronized(lock) {
+            localeReconciliationJob?.cancel()
+            localeReconciliationJob = scope.launch(ioDispatcher) {
+                refreshLocale(refreshContext)
+            }
+        }
+    }
+
+    /**
+     * Trims idle lease memory according to [tier] without deleting persisted files or dismissing
+     * active prompts/quota alerts.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        if (!tier.isAggressive) return
+        synchronized(lock) {
+            if (openPanelCount > 0 || _pendingLeasePrompt.value != null) {
                 return
             }
-            hydrationJob = scope.launch(ioDispatcher) {
-                val loaded = store.loadAll(normalizedKey)
-                synchronized(lock) {
-                    if (activeAccountKey != normalizedKey) return@launch
-                    _leases.value = loaded
+            hydrationJob?.cancel()
+            hydrationJob = null
+            hydratingAccountKey = null
+            hydratedAccountKey = null
+            _leases.value = emptyList()
+        }
+    }
+
+    private fun ensureHydratedLocked() {
+        val targetKey = activeAccountKey
+        if (targetKey.isEmpty()) return
+        if (hydratedAccountKey == targetKey) return
+        if (hydrationJob?.isActive == true && hydratingAccountKey == targetKey) return
+        hydrationJob?.cancel()
+        hydratingAccountKey = targetKey
+        hydrationJob = scope.launch(ioDispatcher) {
+            val loaded = store.loadAll(targetKey)
+            val shouldReconcile = synchronized(lock) {
+                if (activeAccountKey != targetKey || hydratingAccountKey != targetKey) {
+                    false
+                } else {
+                    mergeHydratedLeasesLocked(loaded)
+                    hydratedAccountKey = targetKey
+                    hydratingAccountKey = null
+                    hydrationJob = null
+                    loaded.isNotEmpty()
                 }
-                if (loaded.isNotEmpty()) {
-                    val nowMs = clock()
-                    for (lease in loaded) {
-                        val draft = EventCalendarIntents.fromRentLease(lease, context = context)
-                        val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
-                        updateLeaseAlarmsLocale(
-                            context,
-                            seriesId,
-                            draft,
-                            nowMs,
-                        )
-                    }
+            }
+            if (shouldReconcile) {
+                val nowMs = clock()
+                for (lease in loaded) {
+                    val draft = EventCalendarIntents.fromRentLease(lease, context = context)
+                    val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
+                    updateLeaseAlarmsLocale(
+                        context,
+                        seriesId,
+                        draft,
+                        nowMs,
+                    )
                 }
             }
         }
+    }
+
+    private fun hydrateSyncIfNeededLocked(targetKey: String) {
+        if (targetKey.isEmpty() || hydratedAccountKey == targetKey) return
+        hydrationJob?.cancel()
+        hydrationJob = null
+        hydratingAccountKey = null
+        val loaded = store.loadAll(targetKey)
+        mergeHydratedLeasesLocked(loaded)
+        hydratedAccountKey = targetKey
+    }
+
+    private fun mergeHydratedLeasesLocked(loaded: List<RentLeaseRecord>) {
+        if (loaded.isEmpty()) return
+        val existing = _leases.value
+        if (existing.isEmpty()) {
+            _leases.value = loaded
+            return
+        }
+        val byId = LinkedHashMap<String, RentLeaseRecord>(loaded.size + existing.size)
+        for (lease in loaded) {
+            byId[lease.id] = lease
+        }
+        for (lease in existing) {
+            byId[lease.id] = lease
+        }
+        _leases.value = byId.values.sortedWith(compareBy<RentLeaseRecord> { it.expiryTimeUtcMs }.thenBy { it.id })
     }
 
     /** Attaches rental signal and live parcel/group quota observers to [session]. */
@@ -171,6 +282,10 @@ class LandWatchdogController(
         synchronized(lock) {
             hydrationJob?.cancel()
             hydrationJob = null
+            hydratingAccountKey = null
+            hydratedAccountKey = null
+            localeReconciliationJob?.cancel()
+            localeReconciliationJob = null
             activeAccountKey = ""
             activeGridScope = ""
             _leases.value = emptyList()
@@ -260,6 +375,7 @@ class LandWatchdogController(
             if (activeAccountKey.isNotEmpty() && normalizedKey.isNotEmpty() && activeAccountKey != normalizedKey) {
                 return RentalSignalOutcome.Ignored
             }
+            hydrateSyncIfNeededLocked(activeAccountKey)
             findMatchingLeaseLocked(
                 rentBoxId = notice.targetId,
                 rentBoxName = notice.targetName,
@@ -315,6 +431,7 @@ class LandWatchdogController(
      */
     fun onObjectRentalSignal(signal: DetectedRentalSignal): RentalSignalOutcome {
         val matched = synchronized(lock) {
+            hydrateSyncIfNeededLocked(activeAccountKey)
             findMatchingLeaseLocked(
                 rentBoxId = signal.rentBoxId,
                 rentBoxName = signal.rentBoxName,

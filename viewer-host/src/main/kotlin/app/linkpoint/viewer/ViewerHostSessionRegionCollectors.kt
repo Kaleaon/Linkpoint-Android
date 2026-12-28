@@ -862,6 +862,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     hopItineraryController.bindAccount(accountKey)
                     shoppingWishlistController.bindAccount(accountKey)
                     landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
+                    landWatchdog.scheduleLocaleReconciliation()
                     parcelAudio.bindAccountScope(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                     outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
@@ -871,7 +872,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val loadedVipIds = prefs.loadVipFriendIds(accountKey)
                     vipFriendIds.value = loadedVipIds
                     session.setVipFriendIds(loadedVipIds)
-                    hydrateRecentPeopleForAccount(accountKey)
+                    bindRecentPeopleAccount(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
                         entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),

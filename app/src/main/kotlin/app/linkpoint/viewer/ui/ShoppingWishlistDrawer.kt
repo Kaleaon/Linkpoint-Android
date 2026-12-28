@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,6 +93,12 @@ internal fun ShoppingWishlistDrawerHost(
             ledger = ledgerEntries,
             config = spendGuardrails,
         )
+    }
+
+    LaunchedEffect(wishlistState.drawerOpen) {
+        if (wishlistState.drawerOpen) {
+            host.lindenLedger.ensureHydrated()
+        }
     }
 
     if (wishlistState.drawerOpen) {

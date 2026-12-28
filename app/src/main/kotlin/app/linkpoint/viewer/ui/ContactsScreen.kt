@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -165,6 +166,9 @@ internal fun ContactsScreen(
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
+    LaunchedEffect(host) {
+        host.ensureRecentPeopleHydrated()
+    }
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val groupProfiles by host.session.groupProfiles.collectAsStateWithLifecycle()
     val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()

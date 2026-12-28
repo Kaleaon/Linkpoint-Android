@@ -59,6 +59,10 @@ internal fun TransactionsDetailInspector(
     val balance by host.session.balance.collectAsStateWithLifecycle()
     val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
 
+    LaunchedEffect(host.lindenLedger) {
+        host.lindenLedger.ensureHydrated()
+    }
+
     LaunchedEffect(notices) {
         selectionState.pruneStaleTransaction(notices)
     }

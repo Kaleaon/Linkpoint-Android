@@ -473,6 +473,8 @@ internal class ViewerHostWorldNavigationDomainImpl(
             }
         },
         cancelActiveTeleport = { with(host) { session.cancelTeleportSession() } },
+        scope = scope,
+        ioDispatcher = runtime.persistenceIoDispatcher,
     )
 
     /** Shared pre-teleport crowd readiness coordinator intercepting all teleport entry points. */

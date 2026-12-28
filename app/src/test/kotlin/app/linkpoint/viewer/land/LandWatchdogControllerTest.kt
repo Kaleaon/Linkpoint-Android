@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.provider.CalendarContract
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
@@ -675,7 +676,9 @@ class LandWatchdogControllerTest {
             clock = { nowMs },
         )
         reconnectedController.bindAccount(accountKey, "secondlife_agni")
+        assertTrue("bindAccount must not eagerly hydrate leases at startup", reconnectedController.leases.value.isEmpty())
 
+        reconnectedController.scheduleLocaleReconciliation()
         assertEquals(1, reconnectedController.leases.value.size)
         val afterReconnect = EventReminderStore.loadAll(app)
         assertEquals(3, afterReconnect.size)
@@ -698,5 +701,81 @@ class LandWatchdogControllerTest {
                 shadowOf(registeredPi!!).savedIntent.getStringExtra(EventReminderReceiver.EXTRA_EVENT_TITLE),
             )
         }
+    }
+
+    @Test
+    fun bindIsLazyHydratesOnPanelOrPaymentAndDehydratesOnAggressiveTrim() {
+        val isolatedStore = RentLeaseStore(tempFolder.newFolder("lazy_trim_watchdog"))
+        val rentalBoxId = UUID.randomUUID()
+        val persistedLease = RentLeaseRecord(
+            id = "lease_lazy_1",
+            rentBoxId = rentalBoxId,
+            rentBoxName = "Bayside Rental Box",
+            parcelName = "Sunset Loft",
+            regionName = "Bayside",
+            slurl = "secondlife://Bayside/100/100/25",
+            gridScope = "secondlife_agni",
+            amountLinden = 500,
+            cycleDurationDays = 7,
+            expiryTimeUtcMs = nowMs + 7L * RentLeaseRecord.MS_PER_DAY,
+            createdAtUtcMs = nowMs - 1_000L,
+            updatedAtUtcMs = nowMs - 1_000L,
+        )
+        val _ = isolatedStore.upsert(accountKey, persistedLease)
+
+        var scheduleCalls = 0
+        var localeUpdateCalls = 0
+        val lazyController = LandWatchdogController(
+            context = app,
+            store = isolatedStore,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+            scheduleLeaseAlarms = { _, _, _, _, _, _ -> scheduleCalls++ },
+            cancelLeaseAlarms = { _, _, _ -> },
+            updateLeaseAlarmsLocale = { _, _, _, _ -> localeUpdateCalls++ },
+        )
+
+        // bindAccount stays lazy: no disk read and no alarm scheduling/locale updates at startup.
+        lazyController.bindAccount(accountKey, "secondlife_agni")
+        assertTrue(lazyController.leases.value.isEmpty())
+        assertEquals(0, scheduleCalls)
+        assertEquals(0, localeUpdateCalls)
+
+        // Opening LandWatchdogPanel hydrates persisted leases.
+        lazyController.onPanelOpened()
+        assertEquals(1, lazyController.leases.value.size)
+        assertEquals("Sunset Loft", lazyController.leases.value.first().parcelName)
+
+        // AGGRESSIVE trim while panel is open preserves leases.
+        lazyController.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(1, lazyController.leases.value.size)
+
+        // Closing panel + AGGRESSIVE trim dehydrates leases without deleting disk file.
+        lazyController.onPanelClosed()
+        lazyController.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertTrue(lazyController.leases.value.isEmpty())
+        assertEquals(1, isolatedStore.loadAll(accountKey).size)
+
+        // Confirmed outgoing object payment hydrates on demand and extends the matching lease.
+        val paymentNotice = PaymentNotice(
+            id = 77L,
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = rentalBoxId,
+            targetName = "Bayside Rental Box",
+            isResident = false,
+            amount = 500,
+            timestampMs = nowMs,
+        )
+        val _ = lazyController.onConfirmedOutgoingObjectPayment(accountKey, paymentNotice)
+        assertEquals(1, lazyController.leases.value.size)
+        assertTrue(lazyController.leases.value.first().expiryTimeUtcMs > persistedLease.expiryTimeUtcMs)
+        assertTrue(scheduleCalls > 0)
+
+        // scheduleLocaleReconciliation updates localized reminders asynchronously.
+        val callsBeforeLocale = localeUpdateCalls
+        lazyController.scheduleLocaleReconciliation(app)
+        assertTrue(localeUpdateCalls > callsBeforeLocale)
     }
 }

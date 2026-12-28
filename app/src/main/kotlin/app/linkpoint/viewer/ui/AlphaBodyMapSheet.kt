@@ -117,6 +117,7 @@ internal fun AlphaBodyMapSheet(
     previewDispatcher: CoroutineDispatcher = Dispatchers.Default,
     onPushAlphaPreviewMasks: (Map<Int, J2kImage>) -> Unit = host.appearanceBomPreview::setEphemeralAlphaMaskPreviews,
     onClearAlphaPreviewMasks: () -> Unit = host.appearanceBomPreview::clearEphemeralAlphaMaskPreviews,
+    onAlphaPreviewSessionActive: (Boolean) -> Unit = host.appearanceBomPreview::setAlphaPreviewSessionActive,
     requestUploadQuoteAction: suspend (String) -> AssetUploadQuote? = { name ->
         runCatching { host.session.requestTextureUploadQuote(name = name) }
             .onFailure { if (it is CancellationException) throw it }
@@ -203,7 +204,9 @@ internal fun AlphaBodyMapSheet(
 
     // Always restore prior avatar appearance & evict temporary preview textures on dismiss
     DisposableEffect(Unit) {
+        onAlphaPreviewSessionActive(true)
         onDispose {
+            onAlphaPreviewSessionActive(false)
             onClearAlphaPreviewMasks()
         }
     }

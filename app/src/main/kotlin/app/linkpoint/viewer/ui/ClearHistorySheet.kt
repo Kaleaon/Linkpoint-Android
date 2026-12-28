@@ -116,6 +116,9 @@ internal fun ClearHistorySheet(
     val recentTeleports by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val savedPasswordsCount by host.savedPasswordCount.collectAsStateWithLifecycle()
     val lindenEntries by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    LaunchedEffect(host.lindenLedger) {
+        host.lindenLedger.ensureHydrated()
+    }
 
     var scope by rememberSaveable { mutableStateOf(ClearHistoryScope.ACTIVE_GRID) }
     var snapshot by remember {
