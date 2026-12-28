@@ -2050,4 +2050,3 @@ internal fun QueuedChatBubble(
         }
     }
 }
-

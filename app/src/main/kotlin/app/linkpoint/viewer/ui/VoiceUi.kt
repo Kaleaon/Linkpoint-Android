@@ -97,8 +97,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1234,13 +1234,14 @@ fun VoiceControlsSheet(
         VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)
 
         if (!failure.isNullOrBlank()) {
-            Text(
-                text = failure.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("voice_failure_message"),
+            // Mirror c1194 (Apple s2136 parity): voice failure -> ThemedInline
+            // ERROR/assertive, bodySmall + voice_failure_message tag kept.
+            ThemedInlineStatusBanner(
+                message = failure.orEmpty(),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("voice_failure_message"),
             )
         }
 
@@ -1563,29 +1564,17 @@ fun VoiceControlsSheet(
 
         val selfModNotice = moderatorSelfMutedNotice
         if (selfModNotice != null) {
-            // Mirror c1193 (Apple s2135 parity): voice-moderation
-            // self-mute notice -> ThemedInline WARNING with
-            // assertive override when muted, NEUTRAL polite when
-            // unmuted, incumbent bodySmall explicit,
-            // voice_moderator_self_notice tag kept, no bottom
-            // action (Android has no Dismiss sibling here).
+            // Mirror c1193 (Apple s2135 parity): ThemedInline WARNING/assertive
+            // when muted, NEUTRAL/polite when unmuted; tag kept, no Dismiss sibling.
             ThemedInlineStatusBanner(
                 message = if (selfModNotice) {
                     stringResource(R.string.social_voice_moderator_muted_self)
                 } else {
                     stringResource(R.string.social_voice_moderator_unmuted_self)
                 },
-                tone = if (selfModNotice) {
-                    StatusBadgeTone.WARNING
-                } else {
-                    StatusBadgeTone.NEUTRAL
-                },
+                tone = if (selfModNotice) StatusBadgeTone.WARNING else StatusBadgeTone.NEUTRAL,
                 textStyle = MaterialTheme.typography.bodySmall,
-                liveRegionMode = if (selfModNotice) {
-                    LiveRegionMode.Assertive
-                } else {
-                    LiveRegionMode.Polite
-                },
+                liveRegionMode = if (selfModNotice) LiveRegionMode.Assertive else LiveRegionMode.Polite,
                 modifier = Modifier.testTag("voice_moderator_self_notice"),
             )
         }
