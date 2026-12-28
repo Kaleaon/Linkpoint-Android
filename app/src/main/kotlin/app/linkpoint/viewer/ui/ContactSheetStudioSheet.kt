@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,12 +48,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.ContactSheetComposer
 import app.linkpoint.viewer.world.ContactSheetOptions
@@ -234,12 +235,35 @@ fun ContactSheetStudioSheet(
         modifier = modifier.testTag("contact_sheet_studio"),
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         headerFocusRequester = headerFocusRequester,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "contact_sheet_backdrop",
     ) {
         val sheetSpec = LocalAdaptiveSheetSpec.current
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val handleTileTap: (Int) -> Unit = { idx ->
+            val pendingSwap = swapSourceIndex
+            if (pendingSwap != null) {
+                if (pendingSwap != idx) {
+                    onSwapTiles(pendingSwap, idx)
+                    selectedTileIndex = idx
+                    performHaptic(HapticEffect.CONFIRM)
+                }
+                swapSourceIndex = null
+            } else {
+                selectedTileIndex = idx
+                performHaptic(HapticEffect.CONFIRM)
+            }
+        }
+        val handleRetakeTile: (Int) -> Unit = { idx ->
+            swapSourceIndex = null
+            onRetakeTile(idx)
+        }
+        val handleToggleSwapTile: (Int) -> Unit = { idx ->
+            swapSourceIndex = if (swapSourceIndex == idx) null else idx
+            performHaptic(HapticEffect.CONFIRM)
+        }
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -258,7 +282,7 @@ fun ContactSheetStudioSheet(
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.focusRequester(headerFocusRequester),
+                        modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
                     )
                     Text(
                         text = sheetSubtitle,
@@ -286,8 +310,15 @@ fun ContactSheetStudioSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .then(
+                        if (!unifiedScroll) {
+                            Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState())
+                        } else {
+                            Modifier
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (sheetSpec.twoColumn) {
@@ -296,39 +327,30 @@ fun ContactSheetStudioSheet(
                         horizontalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        ContactSheetGridPreview(
-                            tiles = tiles,
-                            preset = preset,
-                            studioBackdrop = studioBackdrop,
-                            showAngleLabels = showAngleLabels,
-                            selectedTileIndex = selectedTileIndex,
-                            swapSourceIndex = swapSourceIndex,
-                            retakingTileIndex = retakingTileIndex,
-                            controlsEnabled = !isBusy,
-                            onTileTap = { idx ->
-                                val pendingSwap = swapSourceIndex
-                                if (pendingSwap != null) {
-                                    if (pendingSwap != idx) {
-                                        onSwapTiles(pendingSwap, idx)
-                                        selectedTileIndex = idx
-                                        performHaptic(HapticEffect.CONFIRM)
-                                    }
-                                    swapSourceIndex = null
-                                } else {
-                                    selectedTileIndex = idx
-                                    performHaptic(HapticEffect.CONFIRM)
-                                }
-                            },
-                            onRetakeTile = { idx ->
-                                swapSourceIndex = null
-                                onRetakeTile(idx)
-                            },
-                            onToggleSwapTile = { idx ->
-                                swapSourceIndex = if (swapSourceIndex == idx) null else idx
-                                performHaptic(HapticEffect.CONFIRM)
-                            },
+                        Column(
                             modifier = Modifier.weight(1.1f),
-                        )
+                            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                        ) {
+                            ContactSheetGridPreview(
+                                tiles = tiles,
+                                preset = preset,
+                                studioBackdrop = studioBackdrop,
+                                showAngleLabels = showAngleLabels,
+                                selectedTileIndex = selectedTileIndex,
+                                swapSourceIndex = swapSourceIndex,
+                                retakingTileIndex = retakingTileIndex,
+                                controlsEnabled = !isBusy,
+                                onTileTap = handleTileTap,
+                            )
+                            ContactSheetSelectedTileActionBar(
+                                tiles = tiles,
+                                selectedTileIndex = selectedTileIndex,
+                                swapSourceIndex = swapSourceIndex,
+                                controlsEnabled = !isBusy,
+                                onRetakeTile = handleRetakeTile,
+                                onToggleSwapTile = handleToggleSwapTile,
+                            )
+                        }
                         Column(
                             modifier = Modifier.weight(0.9f),
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -364,28 +386,15 @@ fun ContactSheetStudioSheet(
                         swapSourceIndex = swapSourceIndex,
                         retakingTileIndex = retakingTileIndex,
                         controlsEnabled = !isBusy,
-                        onTileTap = { idx ->
-                            val pendingSwap = swapSourceIndex
-                            if (pendingSwap != null) {
-                                if (pendingSwap != idx) {
-                                    onSwapTiles(pendingSwap, idx)
-                                    selectedTileIndex = idx
-                                    performHaptic(HapticEffect.CONFIRM)
-                                }
-                                swapSourceIndex = null
-                            } else {
-                                selectedTileIndex = idx
-                                performHaptic(HapticEffect.CONFIRM)
-                            }
-                        },
-                        onRetakeTile = { idx ->
-                            swapSourceIndex = null
-                            onRetakeTile(idx)
-                        },
-                        onToggleSwapTile = { idx ->
-                            swapSourceIndex = if (swapSourceIndex == idx) null else idx
-                            performHaptic(HapticEffect.CONFIRM)
-                        },
+                        onTileTap = handleTileTap,
+                    )
+                    ContactSheetSelectedTileActionBar(
+                        tiles = tiles,
+                        selectedTileIndex = selectedTileIndex,
+                        swapSourceIndex = swapSourceIndex,
+                        controlsEnabled = !isBusy,
+                        onRetakeTile = handleRetakeTile,
+                        onToggleSwapTile = handleToggleSwapTile,
                     )
                     ContactSheetControlsPanel(
                         preset = preset,

@@ -5,17 +5,25 @@ import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocusable
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -35,6 +43,8 @@ import app.linkpoint.viewer.world.ContactSheetTile
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -224,5 +234,144 @@ class PhototoolsTurnaroundComposeTest {
         } finally {
             ContactSheetComposer.recycleTiles(tiles)
         }
+    }
+
+    @Test
+    fun contactSheetVendor6At320dpHasActionBarTargetsHeaderFocusAndFlatFocusableTiles() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val tiles = buildTestTiles(TurnaroundPreset.VENDOR_6)
+        var retakenIndex: Int? = null
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp).height(640.dp)) {
+                        ContactSheetStudioSheet(
+                            host = host,
+                            tiles = tiles,
+                            preset = TurnaroundPreset.VENDOR_6,
+                            studioBackdrop = StudioBackdropMode.STUDIO_WHITE,
+                            snapshotMetadata = SnapshotMetadata(regionName = "Studio"),
+                            selectedFormat = SnapshotFormat.PNG,
+                            onRetakeTile = { retakenIndex = it },
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNode(isHeading())
+                .assertIsDisplayed()
+                .assertIsFocused()
+
+            val retakeNode = composeRule.onNodeWithTag("contact_sheet_retake_tile_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+            assertTrue(retakeNode.fetchSemanticsNode().size.width > 0)
+
+            val swapNode = composeRule.onNodeWithTag("contact_sheet_swap_tile_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+            assertTrue(swapNode.fetchSemanticsNode().size.width > 0)
+
+            val _ = retakeNode.performClick()
+            assertEquals(2, retakenIndex)
+
+            val _ = composeRule.onNodeWithTag("contact_sheet_tile_2").assertIsSelected()
+            for (idx in tiles.indices) {
+                val tileInteraction = composeRule.onNodeWithTag("contact_sheet_tile_$idx")
+                val _ = composeRule.onNode(
+                    isFocusable() and hasTestTag("contact_sheet_tile_$idx"),
+                ).assertExists()
+                val tileSemantics = tileInteraction.fetchSemanticsNode()
+                assertFalse(
+                    "Tile $idx should not nest clickable descendants",
+                    hasClickableDescendant(tileSemantics),
+                )
+            }
+        } finally {
+            ContactSheetComposer.recycleTiles(tiles)
+        }
+    }
+
+    @Test
+    fun contactSheetOrbit360At320dpCompactHeightScrollsCleanlyWith48dpActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val tiles = buildTestTiles(TurnaroundPreset.ORBIT_360_8)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp).height(360.dp)) {
+                        ContactSheetStudioSheet(
+                            host = host,
+                            tiles = tiles,
+                            preset = TurnaroundPreset.ORBIT_360_8,
+                            studioBackdrop = StudioBackdropMode.STUDIO_WHITE,
+                            snapshotMetadata = SnapshotMetadata(regionName = "Studio"),
+                            selectedFormat = SnapshotFormat.PNG,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNode(isHeading()).assertIsFocused()
+
+            val retakeNode = composeRule.onNodeWithTag("contact_sheet_retake_tile_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+            assertTrue(retakeNode.fetchSemanticsNode().size.width > 0)
+
+            val swapNode = composeRule.onNodeWithTag("contact_sheet_swap_tile_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+            assertTrue(swapNode.fetchSemanticsNode().size.width > 0)
+
+            for (idx in tiles.indices) {
+                val tileInteraction = composeRule.onNodeWithTag("contact_sheet_tile_$idx")
+                val _ = composeRule.onNode(
+                    isFocusable() and hasTestTag("contact_sheet_tile_$idx"),
+                ).assertExists()
+                assertFalse(
+                    "Tile $idx should not nest clickable descendants",
+                    hasClickableDescendant(tileInteraction.fetchSemanticsNode()),
+                )
+            }
+
+            val _ = composeRule.onNodeWithTag("contact_sheet_save_sheet")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        } finally {
+            ContactSheetComposer.recycleTiles(tiles)
+        }
+    }
+
+    private fun buildTestTiles(preset: TurnaroundPreset): List<ContactSheetTile> {
+        val rig = CameraRig()
+        val plan = TurnaroundCapture.buildPlan(preset, rig.captureRailAnchorPose())
+        return plan.angles.mapIndexed { idx, angle ->
+            val bmp = createBitmap(160, 200, Bitmap.Config.ARGB_8888)
+            val shade = 180 + (idx * 7) % 50
+            bmp.eraseColor(Color.rgb(shade, shade, shade))
+            ContactSheetTile(index = angle.index, label = angle.label, pose = angle, bitmap = bmp)
+        }
+    }
+
+    private fun hasClickableDescendant(node: SemanticsNode): Boolean = node.children.any { child ->
+        SemanticsActions.OnClick in child.config || hasClickableDescendant(child)
     }
 }
