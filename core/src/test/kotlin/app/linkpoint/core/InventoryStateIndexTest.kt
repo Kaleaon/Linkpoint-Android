@@ -821,4 +821,143 @@ class InventoryStateIndexTest {
         assertEquals(item2, lazyNext.findItem(item2.id))
         assertNull(lazyNext.findItem(item3.id))
     }
+
+    @Test
+    fun `current outfit subtree cache handles nested folders, cycles, and invalidates on copy while preserving equality`() {
+        val rootId = UUID(0, 1)
+        val cofId = UUID(0, 46)
+        val cofChildId = UUID(0, 47)
+        val cofGrandchildId = UUID(0, 48)
+        val extraCofId = UUID(0, 49)
+        val extraCofChildId = UUID(0, 50)
+        val regularFolderId = UUID(0, 51)
+        val cofItem = InventoryItem(UUID(1, 48), cofGrandchildId, "COF Link", 24, 18, "", UUID(2, 48))
+        val regularItem = InventoryItem(UUID(1, 51), regularFolderId, "Regular Shirt", 5, 18, "", UUID(2, 51))
+
+        val initial = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                cofChildId to InventoryFolder(cofChildId, cofId, "Subfolder", -1, 1),
+                regularFolderId to InventoryFolder(regularFolderId, rootId, "Clothing", 5, 1),
+            ),
+            items = mapOf(
+                regularFolderId to listOf(regularItem),
+            ),
+            loaded = setOf(rootId, cofId, cofChildId, regularFolderId),
+        )
+
+        assertTrue(initial.isInCurrentOutfit(cofId))
+        assertTrue(initial.isCurrentOutfitFolder(cofId))
+        assertTrue(initial.isInCurrentOutfit(cofChildId))
+        assertTrue(initial.isCurrentOutfitFolder(cofChildId))
+        assertFalse(initial.isInCurrentOutfit(cofGrandchildId))
+        assertFalse(initial.isCurrentOutfitFolder(regularFolderId))
+        assertFalse(initial.isItemInCurrentOutfit(regularItem))
+        assertFalse(initial.isCurrentOutfitFolder(UUID(9, 9)))
+
+        // Equality and hashCode must stay identical to an untouched equal snapshot.
+        val untouchedEqual = InventoryState(
+            rootId = rootId,
+            folders = initial.folders,
+            items = initial.items,
+            loaded = initial.loaded,
+        )
+        assertEquals(initial, untouchedEqual)
+        assertEquals(initial.hashCode(), untouchedEqual.hashCode())
+
+        // copy() adding a grandchild under COF and a secondary typeDefault==46 folder must invalidate the cache.
+        val updated = initial.copy(
+            folders = initial.folders + mapOf(
+                cofGrandchildId to InventoryFolder(cofGrandchildId, cofChildId, "Grandchild", -1, 1),
+                extraCofId to InventoryFolder(extraCofId, regularFolderId, "Alt COF", 46, 1),
+                extraCofChildId to InventoryFolder(extraCofChildId, extraCofId, "Alt COF Child", -1, 1),
+            ),
+            items = initial.items + (cofGrandchildId to listOf(cofItem)),
+        )
+        assertTrue(updated.isInCurrentOutfit(cofGrandchildId))
+        assertTrue(updated.isCurrentOutfitFolder(cofGrandchildId))
+        assertTrue(updated.isItemInCurrentOutfit(cofItem))
+        assertTrue(updated.isInCurrentOutfit(extraCofId))
+        assertTrue(updated.isCurrentOutfitFolder(extraCofChildId))
+        assertFalse(updated.isCurrentOutfitFolder(regularFolderId))
+
+        // Original snapshot remains unaffected.
+        assertFalse(initial.isCurrentOutfitFolder(cofGrandchildId))
+        assertFalse(initial.isCurrentOutfitFolder(extraCofId))
+
+        // copy() removing COF folders invalidates membership.
+        val removed = updated.copy(
+            folders = updated.folders - cofId - cofChildId - cofGrandchildId - extraCofId - extraCofChildId,
+        )
+        assertFalse(removed.isCurrentOutfitFolder(cofId))
+        assertFalse(removed.isCurrentOutfitFolder(cofGrandchildId))
+        assertFalse(removed.isItemInCurrentOutfit(cofItem))
+
+        // Cyclic parent pointers inside COF subtree must terminate cleanly.
+        val cycA = UUID(0, 60)
+        val cycB = UUID(0, 61)
+        val cyclic = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                cycA to InventoryFolder(cycA, cycB, "Cyclic COF", 46, 1),
+                cycB to InventoryFolder(cycB, cycA, "Cyclic Child", -1, 1),
+            ),
+        )
+        assertTrue(cyclic.isCurrentOutfitFolder(cycA))
+        assertTrue(cyclic.isCurrentOutfitFolder(cycB))
+    }
+
+    @Test
+    fun `cached current outfit checks stay fast across 20000 items in deep folder hierarchy`() {
+        val rootId = UUID(0, 1)
+        val cofId = UUID(0, 46)
+        val folders = LinkedHashMap<UUID, InventoryFolder>(2500)
+        val items = LinkedHashMap<UUID, List<InventoryItem>>(2500)
+        folders[rootId] = InventoryFolder(rootId, null, "My Inventory", 8, 1)
+        folders[cofId] = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+
+        // Build deep chains of non-COF folders so uncached parent walks would be expensive.
+        val allItems = ArrayList<InventoryItem>(20_000)
+        var itemSeq = 0L
+        for (branch in 0 until 200) {
+            var parent = rootId
+            for (depth in 0 until 10) {
+                val fid = UUID(70, (branch * 10 + depth).toLong())
+                folders[fid] = InventoryFolder(fid, parent, "Folder_${branch}_$depth", -1, 1)
+                parent = fid
+            }
+            val leafItems = ArrayList<InventoryItem>(100)
+            for (k in 0 until 100) {
+                val item = InventoryItem(
+                    id = UUID(71, itemSeq),
+                    parentId = parent,
+                    name = "Item_$itemSeq",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID(72, itemSeq),
+                )
+                val _ = leafItems.add(item)
+                val _ = allItems.add(item)
+                itemSeq++
+            }
+            items[parent] = leafItems
+        }
+
+        val inv = InventoryState(rootId = rootId, folders = folders, items = items, loaded = folders.keys)
+        // Warm cache once, then measure 20,000 O(1) membership checks.
+        assertTrue(inv.isCurrentOutfitFolder(cofId))
+        val startNs = System.nanoTime()
+        var inCofCount = 0
+        for (item in allItems) {
+            if (inv.isItemInCurrentOutfit(item)) {
+                inCofCount++
+            }
+        }
+        val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
+        assertEquals(0, inCofCount)
+        assertTrue("20,000 cached COF checks should complete quickly (took ${elapsedMs}ms)", elapsedMs < 500L)
+    }
 }

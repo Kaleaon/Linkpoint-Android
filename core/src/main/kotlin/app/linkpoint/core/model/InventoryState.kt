@@ -235,6 +235,35 @@ data class InventoryState(
         total
     }
 
+    private val currentOutfitSubtreeIds: Set<UUID> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (folders.isEmpty()) return@lazy emptySet()
+        val cofRoots = LinkedHashSet<UUID>()
+        currentOutfitFolderId()?.let { val _ = cofRoots.add(it) }
+        for (folder in folders.values) {
+            if (folder.typeDefault == 46) {
+                val _ = cofRoots.add(folder.id)
+            }
+        }
+        if (cofRoots.isEmpty()) return@lazy emptySet()
+        val result = HashSet<UUID>()
+        val queue = ArrayDeque<UUID>()
+        for (root in cofRoots) {
+            if (result.add(root)) {
+                queue.addLast(root)
+            }
+        }
+        val childIdsByParent = folderIndex.childIdsByParent
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            for (childId in childIdsByParent[current].orEmpty()) {
+                if (result.add(childId)) {
+                    queue.addLast(childId)
+                }
+            }
+        }
+        result
+    }
+
     private val loadedItemCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (items.isEmpty()) return@lazy 0
         var total = 0
@@ -1168,22 +1197,10 @@ data class InventoryState(
     }
 
     /** True when [folderId] is the Current Outfit folder (`typeDefault == 46`) or lies inside its subtree. */
-    fun isInCurrentOutfit(folderId: UUID): Boolean {
-        var cur: UUID? = folderId
-        val visited = HashSet<UUID>()
-        while (cur != null && visited.add(cur)) {
-            val folder = folders[cur] ?: break
-            if (folder.typeDefault == 46) return true
-            cur = folder.parentId
-        }
-        return false
-    }
+    fun isInCurrentOutfit(folderId: UUID): Boolean = folderId in currentOutfitSubtreeIds
 
     /** True when [folderId] is the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`) or lies inside its subtree. */
-    fun isCurrentOutfitFolder(folderId: UUID): Boolean {
-        val cofId = currentOutfitFolderId()
-        return isInCurrentOutfit(folderId) || (cofId != null && isInSubtree(folderId, cofId))
-    }
+    fun isCurrentOutfitFolder(folderId: UUID): Boolean = folderId in currentOutfitSubtreeIds
 
     /** True when [item] resides directly in Current Outfit or inside a subfolder under Current Outfit. */
     fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)

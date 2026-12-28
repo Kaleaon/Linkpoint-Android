@@ -296,7 +296,6 @@ class ShoppingWishlistController(
     ): InventoryActionLogic.DemoTrashPlan {
         val seenIds = HashSet<UUID>()
         val targets = ArrayList<InventoryTarget>()
-        val itemsById = inventoryState.items.values.flatten().associateBy { it.id }
         for (entry in _state.value.items) {
             if (entry.decision != WishlistDecision.SKIPPED && entry.decision != WishlistDecision.PURCHASED) {
                 continue
@@ -307,16 +306,16 @@ class ShoppingWishlistController(
             if (entry.linkedDemoIsFolder) {
                 val folder = inventoryState.folders[uuid]
                 if (folder != null) {
-                    targets.add(InventoryTarget.Folder(folder))
+                    val _ = targets.add(InventoryTarget.Folder(folder))
                 } else {
-                    itemsById[uuid]?.let { targets.add(InventoryTarget.Item(it)) }
+                    inventoryState.findItem(uuid)?.let { val _ = targets.add(InventoryTarget.Item(it)) }
                 }
             } else {
-                val item = itemsById[uuid]
+                val item = inventoryState.findItem(uuid)
                 if (item != null) {
-                    targets.add(InventoryTarget.Item(item))
+                    val _ = targets.add(InventoryTarget.Item(item))
                 } else {
-                    inventoryState.folders[uuid]?.let { targets.add(InventoryTarget.Folder(it)) }
+                    inventoryState.folders[uuid]?.let { val _ = targets.add(InventoryTarget.Folder(it)) }
                 }
             }
         }
@@ -342,6 +341,7 @@ class ShoppingWishlistController(
         val results = ArrayList<WishlistDemoLinkCandidate>()
 
         for (folder in inventoryState.folders.values) {
+            if (!InventoryActionLogic.isDemoFolder(folder)) continue
             if (
                 folder.isProtectedDefault ||
                 inventoryState.isProtectedFolder(folder.id) ||
@@ -354,10 +354,9 @@ class ShoppingWishlistController(
             ) {
                 continue
             }
-            if (!InventoryActionLogic.isDemoFolder(folder)) continue
             val score = scoreDemoName(folder.name, titleTokens, creatorTokens)
             if (score > 0) {
-                results.add(
+                val _ = results.add(
                     WishlistDemoLinkCandidate(
                         id = folder.id,
                         name = folder.name,
@@ -370,6 +369,9 @@ class ShoppingWishlistController(
 
         for (folderItems in inventoryState.items.values) {
             for (invItem in folderItems) {
+                if (!InventoryActionLogic.isDemoText(invItem.name) && !InventoryActionLogic.isDemoText(invItem.description)) {
+                    continue
+                }
                 if (
                     inventoryState.isLibraryItem(invItem) ||
                     inventoryState.isItemInCurrentOutfit(invItem) ||
@@ -377,12 +379,9 @@ class ShoppingWishlistController(
                 ) {
                     continue
                 }
-                if (!InventoryActionLogic.isDemoText(invItem.name) && !InventoryActionLogic.isDemoText(invItem.description)) {
-                    continue
-                }
                 val score = scoreDemoName("${invItem.name} ${invItem.description}", titleTokens, creatorTokens)
                 if (score > 0) {
-                    results.add(
+                    val _ = results.add(
                         WishlistDemoLinkCandidate(
                             id = invItem.id,
                             name = invItem.name,
@@ -405,15 +404,15 @@ class ShoppingWishlistController(
         return inventoryState.folders.values
             .asSequence()
             .filter { folder ->
-                !folder.isProtectedDefault &&
+                InventoryActionLogic.isDemoFolder(folder) &&
+                    !folder.isProtectedDefault &&
                     !inventoryState.isProtectedFolder(folder.id) &&
                     !inventoryState.isLibraryFolder(folder.id) &&
                     !inventoryState.isCurrentOutfitFolder(folder.id) &&
                     folder.id != inventoryState.rootId &&
                     folder.id != inventoryState.libraryRootId &&
                     folder.id != trashId &&
-                    !inventoryState.isFolderInTrash(folder.id) &&
-                    InventoryActionLogic.isDemoFolder(folder)
+                    !inventoryState.isFolderInTrash(folder.id)
             }
             .map { folder ->
                 WishlistDemoLinkCandidate(

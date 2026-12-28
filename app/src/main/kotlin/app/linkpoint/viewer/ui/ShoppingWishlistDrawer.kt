@@ -19,6 +19,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -33,6 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ShoppingWishlistController
+import app.linkpoint.viewer.ShoppingWishlistUiState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.WishlistDemoLinkCandidate
 import app.linkpoint.viewer.data.ShoppingWishlistBudgetCalculator
@@ -59,32 +62,95 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
+
+private data class DemoPickerScanResult(
+    val suggestions: List<WishlistDemoLinkCandidate> = emptyList(),
+    val allDemoFolders: List<WishlistDemoLinkCandidate> = emptyList(),
+)
 
 /**
  * Global host for the Shopping Wishlist bottom-sheet drawer and post-purchase confirmation dialog,
  * mounted inside `RootModalDialogs` so both Inventory Demos and World quick tools can open it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ShoppingWishlistDrawerHost(
     host: ViewerHost,
+    scanDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onHostComposed: (() -> Unit)? = null,
 ) {
+    onHostComposed?.invoke()
     val controller = host.shoppingWishlistController
     val wishlistState by controller.state.collectAsStateWithLifecycle()
+
+    if (wishlistState.drawerOpen) {
+        ShoppingWishlistOpenDrawerHost(
+            host = host,
+            controller = controller,
+            wishlistState = wishlistState,
+            scanDispatcher = scanDispatcher,
+        )
+    }
+
+    wishlistState.pendingPurchaseConfirmation?.let { matchedItem ->
+        ThemedAlertDialog(
+            onDismissRequest = controller::dismissPurchaseConfirmation,
+            title = { Text(stringResource(R.string.commerce_wishlist_mark_purchased_title)) },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.commerce_wishlist_mark_purchased_body,
+                        LocaleFormatters.isolateBidi(matchedItem.title),
+                    ),
+                )
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = { controller.confirmMarkPurchased(matchedItem.id) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("shopping_wishlist_mark_purchased_confirm"),
+                ) {
+                    Text(stringResource(R.string.commerce_wishlist_mark_purchased_confirm))
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = controller::dismissPurchaseConfirmation,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShoppingWishlistOpenDrawerHost(
+    host: ViewerHost,
+    controller: ShoppingWishlistController,
+    wishlistState: ShoppingWishlistUiState,
+    scanDispatcher: CoroutineDispatcher,
+) {
     val ledgerEntries by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
-    val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
-    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var demoPickerItem by remember { mutableStateOf<ShoppingWishlistItem?>(null) }
     var pendingTrashPlan by remember { mutableStateOf<InventoryActionLogic.DemoTrashPlan?>(null) }
+    var trashPlanJob by remember { mutableStateOf<Job?>(null) }
 
     val budgetRollup = remember(wishlistState.items, ledgerEntries, spendGuardrails) {
         ShoppingWishlistBudgetCalculator.calculate(
@@ -94,105 +160,124 @@ internal fun ShoppingWishlistDrawerHost(
         )
     }
 
-    if (wishlistState.drawerOpen) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ThemedBottomSheet(
-            onDismissRequest = {
-                statusBanner = null
-                host.dismissShoppingWishlist()
-            },
-            title = stringResource(R.string.commerce_wishlist_title),
-            sheetState = sheetState,
-            accentColor = MaterialTheme.colorScheme.primary,
-            onClose = {
-                statusBanner = null
-                host.dismissShoppingWishlist()
-            },
-            closeTestTag = "shopping_wishlist_close",
-            closeContentDescription = stringResource(R.string.commerce_wishlist_close_cd),
-            scrollableBody = false,
-            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
-            modifier = Modifier.testTag("shopping_wishlist_drawer"),
-        ) {
-            ShoppingWishlistDrawerContent(
-                items = wishlistState.items,
-                budgetRollup = budgetRollup,
-                statusMessage = statusBanner,
-                onWearDemo = { item ->
-                    val demoUuid = item.linkedDemoId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                    if (demoUuid == null) {
-                        demoPickerItem = item
-                    } else {
-                        scope.launch {
-                            try {
-                                if (item.linkedDemoIsFolder) {
-                                    val _ = host.session.wearOutfitFolderResult(demoUuid, replace = false)
-                                } else {
-                                    val invItem = inv.findItem(demoUuid)
-                                    if (invItem != null) {
-                                        val _ = host.session.wearItemResult(invItem, replace = false)
-                                    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ThemedBottomSheet(
+        onDismissRequest = {
+            statusBanner = null
+            host.dismissShoppingWishlist()
+        },
+        title = stringResource(R.string.commerce_wishlist_title),
+        sheetState = sheetState,
+        accentColor = MaterialTheme.colorScheme.primary,
+        onClose = {
+            statusBanner = null
+            host.dismissShoppingWishlist()
+        },
+        closeTestTag = "shopping_wishlist_close",
+        closeContentDescription = stringResource(R.string.commerce_wishlist_close_cd),
+        scrollableBody = false,
+        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        modifier = Modifier.testTag("shopping_wishlist_drawer"),
+    ) {
+        ShoppingWishlistDrawerContent(
+            items = wishlistState.items,
+            budgetRollup = budgetRollup,
+            statusMessage = statusBanner,
+            onWearDemo = { item ->
+                val demoUuid = item.linkedDemoId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                if (demoUuid == null) {
+                    demoPickerItem = item
+                } else {
+                    scope.launch {
+                        try {
+                            if (item.linkedDemoIsFolder) {
+                                val _ = host.session.wearOutfitFolderResult(demoUuid, replace = false)
+                            } else {
+                                val invItem = host.session.inventory.value.findItem(demoUuid)
+                                if (invItem != null) {
+                                    val _ = host.session.wearItemResult(invItem, replace = false)
                                 }
-                                statusBanner = context.getString(
-                                    R.string.commerce_wishlist_wear_demo_started,
-                                    item.linkedDemoName ?: item.title,
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                statusBanner = context.getString(R.string.commerce_wishlist_demo_picker_empty)
                             }
+                            statusBanner = context.getString(
+                                R.string.commerce_wishlist_wear_demo_started,
+                                item.linkedDemoName ?: item.title,
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            statusBanner = context.getString(R.string.commerce_wishlist_demo_picker_empty)
                         }
                     }
-                },
-                onOpenDemoPicker = { item -> demoPickerItem = item },
-                onTeleport = { item ->
-                    val launched = host.teleportToWishlistItem(item)
-                    if (launched) {
-                        host.dismissShoppingWishlist()
-                    }
-                },
-                onToggleDecision = { item, decision ->
-                    controller.setDecision(item.id, decision)
-                },
-                onRemoveItem = { item ->
-                    controller.removeItem(item.id)
-                },
-                onLaunchBuyTour = {
-                    val tour = controller.launchBuyTour()
-                    if (tour != null) {
-                        statusBanner = context.getString(
-                            R.string.commerce_wishlist_buy_tour_started,
-                            tour.stops.size,
-                        )
-                        host.dismissShoppingWishlist()
-                    }
-                },
-                onRequestTrashSkipped = {
-                    val plan = controller.planSkippedDemoTrash(
-                        inventoryState = inv,
-                        activeWornItemIds = inv.activeWornItemIds(
-                            wornWearables = wornWearables,
-                            wornAttachmentIds = wornAttachmentIds,
-                        ),
+                }
+            },
+            onOpenDemoPicker = { item -> demoPickerItem = item },
+            onTeleport = { item ->
+                val launched = host.teleportToWishlistItem(item)
+                if (launched) {
+                    host.dismissShoppingWishlist()
+                }
+            },
+            onToggleDecision = { item, decision ->
+                controller.setDecision(item.id, decision)
+            },
+            onRemoveItem = { item ->
+                controller.removeItem(item.id)
+            },
+            onLaunchBuyTour = {
+                val tour = controller.launchBuyTour()
+                if (tour != null) {
+                    statusBanner = context.getString(
+                        R.string.commerce_wishlist_buy_tour_started,
+                        tour.stops.size,
                     )
+                    host.dismissShoppingWishlist()
+                }
+            },
+            onRequestTrashSkipped = {
+                trashPlanJob?.cancel()
+                trashPlanJob = scope.launch {
+                    val invSnapshot = host.session.inventory.value
+                    val wornWearablesSnapshot = host.session.wornWearables.value
+                    val wornAttachmentIdsSnapshot = host.session.wornAttachmentIds.value
+                    val plan = withContext(scanDispatcher) {
+                        controller.planSkippedDemoTrash(
+                            inventoryState = invSnapshot,
+                            activeWornItemIds = invSnapshot.activeWornItemIds(
+                                wornWearables = wornWearablesSnapshot,
+                                wornAttachmentIds = wornAttachmentIdsSnapshot,
+                            ),
+                        )
+                    }
                     if (plan.isEmpty) {
                         statusBanner = context.getString(R.string.commerce_wishlist_trash_nothing_eligible)
                     } else {
                         pendingTrashPlan = plan
                     }
-                },
-            )
-        }
+                }
+            },
+        )
     }
 
     demoPickerItem?.let { item ->
-        val suggestions = remember(item, inv) { controller.suggestDemoCandidates(item, inv) }
-        val allDemoFolders = remember(inv) { controller.listAllDemoFolders(inv) }
+        val scanResult by produceState(
+            initialValue = DemoPickerScanResult(),
+            key1 = item,
+            key2 = controller,
+            key3 = scanDispatcher,
+        ) {
+            host.session.inventory.collectLatest { invSnapshot ->
+                value = withContext(scanDispatcher) {
+                    DemoPickerScanResult(
+                        suggestions = controller.suggestDemoCandidates(item, invSnapshot),
+                        allDemoFolders = controller.listAllDemoFolders(invSnapshot),
+                    )
+                }
+            }
+        }
         ShoppingWishlistDemoPickerDialog(
             item = item,
-            suggestions = suggestions,
-            allDemoFolders = allDemoFolders,
+            suggestions = scanResult.suggestions,
+            allDemoFolders = scanResult.allDemoFolders,
             onSelectCandidate = { candidate: WishlistDemoLinkCandidate ->
                 controller.linkDemo(
                     itemId = item.id,
@@ -263,40 +348,6 @@ internal fun ShoppingWishlistDrawerHost(
             dismissButton = {
                 ThemedButton(
                     onClick = { pendingTrashPlan = null },
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
-
-    wishlistState.pendingPurchaseConfirmation?.let { matchedItem ->
-        ThemedAlertDialog(
-            onDismissRequest = controller::dismissPurchaseConfirmation,
-            title = { Text(stringResource(R.string.commerce_wishlist_mark_purchased_title)) },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.commerce_wishlist_mark_purchased_body,
-                        LocaleFormatters.isolateBidi(matchedItem.title),
-                    ),
-                )
-            },
-            confirmButton = {
-                ThemedButton(
-                    onClick = { controller.confirmMarkPurchased(matchedItem.id) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("shopping_wishlist_mark_purchased_confirm"),
-                ) {
-                    Text(stringResource(R.string.commerce_wishlist_mark_purchased_confirm))
-                }
-            },
-            dismissButton = {
-                ThemedButton(
-                    onClick = controller::dismissPurchaseConfirmation,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {

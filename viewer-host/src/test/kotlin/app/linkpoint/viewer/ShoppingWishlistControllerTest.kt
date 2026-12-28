@@ -227,4 +227,244 @@ class ShoppingWishlistControllerTest {
             wishlistController.state.value.items.first { it.id == item.id }.decision,
         )
     }
+
+    @Test
+    fun `planSkippedDemoTrash uses indexed findItem lookup for linked items and keeps itemById lazy for folder-only plans`() {
+        val (wishlistController, _) = createControllers()
+        val rootId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val demoFolderId = UUID.randomUUID()
+        val demoItemId = UUID.randomUUID()
+        val fallbackItemId = UUID.randomUUID()
+
+        val demoItem = InventoryItem(
+            id = demoItemId,
+            parentId = folderId,
+            name = "Velvet Hair [DEMO]",
+            assetType = 6,
+            invType = 6,
+            description = "demo",
+            assetId = UUID.randomUUID(),
+        )
+        val fallbackItem = InventoryItem(
+            id = fallbackItemId,
+            parentId = folderId,
+            name = "Boots [DEMO]",
+            assetType = 6,
+            invType = 6,
+            description = "demo",
+            assetId = UUID.randomUUID(),
+        )
+
+        val folderOnlyState = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1),
+                folderId to InventoryFolder(folderId, rootId, "Objects", typeDefault = -1, version = 1),
+                demoFolderId to InventoryFolder(demoFolderId, rootId, "Hair [DEMO]", typeDefault = -1, version = 1),
+            ),
+            items = linkedMapOf(folderId to listOf(demoItem, fallbackItem)),
+        )
+
+        val skippedFolder = wishlistController.pinVendor("Hair", "Aurelia", 350, "secondlife://Uber/1/1/1", "Uber")
+        wishlistController.setDecision(skippedFolder.id, WishlistDecision.SKIPPED)
+        wishlistController.linkDemo(skippedFolder.id, demoFolderId.toString(), isFolder = true, demoName = "Hair [DEMO]")
+
+        val folderPlan = wishlistController.planSkippedDemoTrash(
+            inventoryState = folderOnlyState,
+            activeWornItemIds = emptySet(),
+        )
+        assertEquals(setOf(demoFolderId), folderPlan.folderIds.toSet())
+        assertTrue(folderPlan.itemIds.isEmpty())
+        assertFalse(
+            "Folder-only planSkippedDemoTrash must not force itemById index initialization",
+            folderOnlyState.isItemByIdInitialized(),
+        )
+
+        // Linking an item directly (and a folder-flagged fallback to an item ID) resolves via findItem().
+        val skippedItem = wishlistController.pinVendor("Velvet Hair", "Aurelia", 350, "secondlife://Uber/2/2/2", "Uber")
+        wishlistController.setDecision(skippedItem.id, WishlistDecision.SKIPPED)
+        wishlistController.linkDemo(skippedItem.id, demoItemId.toString(), isFolder = false, demoName = "Velvet Hair [DEMO]")
+
+        val skippedFallback = wishlistController.pinVendor("Boots", "Ironcraft", 300, "secondlife://Uber/3/3/3", "Uber")
+        wishlistController.setDecision(skippedFallback.id, WishlistDecision.PURCHASED)
+        wishlistController.linkDemo(skippedFallback.id, fallbackItemId.toString(), isFolder = true, demoName = "Boots [DEMO]")
+
+        val mixedPlan = wishlistController.planSkippedDemoTrash(
+            inventoryState = folderOnlyState,
+            activeWornItemIds = emptySet(),
+        )
+        assertEquals(setOf(demoFolderId), mixedPlan.folderIds.toSet())
+        assertEquals(setOf(demoItemId, fallbackItemId), mixedPlan.itemIds.toSet())
+        assertTrue(folderOnlyState.isItemByIdInitialized())
+    }
+
+    @Test
+    fun `demo-first filtering preserves exact candidate exclusion and ranking parity`() {
+        val (wishlistController, _) = createControllers()
+        val rootId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val cofSubId = UUID.randomUUID()
+        val protectedSystemId = UUID.randomUUID()
+        val userProtectedId = UUID.randomUUID()
+        val regularFolderId = UUID.randomUUID()
+
+        val eligibleFolderHigh = UUID.randomUUID()
+        val eligibleFolderLow = UUID.randomUUID()
+        val trashedDemoFolder = UUID.randomUUID()
+        val libraryDemoFolder = UUID.randomUUID()
+        val cofDemoFolder = UUID.randomUUID()
+        val nonDemoMatchingFolder = UUID.randomUUID()
+
+        val eligibleDemoItemId = UUID.randomUUID()
+        val cofDemoItemId = UUID.randomUUID()
+        val trashedDemoItemId = UUID.randomUUID()
+        val libraryDemoItemId = UUID.randomUUID()
+        val nonDemoMatchingItemId = UUID.randomUUID()
+
+        val inv = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            userProtectedFolderIds = setOf(userProtectedId),
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", typeDefault = 8, version = 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", typeDefault = 46, version = 1),
+                cofSubId to InventoryFolder(cofSubId, cofId, "Attached Demos", typeDefault = -1, version = 1),
+                protectedSystemId to InventoryFolder(protectedSystemId, rootId, "Objects DEMO Velvet", typeDefault = 6, version = 1),
+                userProtectedId to InventoryFolder(userProtectedId, rootId, "Pinned Velvet DEMO", typeDefault = -1, version = 1),
+                regularFolderId to InventoryFolder(regularFolderId, rootId, "Unpacked", typeDefault = -1, version = 1),
+                eligibleFolderHigh to InventoryFolder(eligibleFolderHigh, rootId, "Aurelia Velvet Wave Hair DEMO", typeDefault = -1, version = 1),
+                eligibleFolderLow to InventoryFolder(eligibleFolderLow, rootId, "Velvet Jacket DEMO", typeDefault = -1, version = 1),
+                trashedDemoFolder to InventoryFolder(trashedDemoFolder, trashId, "Aurelia Velvet DEMO", typeDefault = -1, version = 1),
+                libraryDemoFolder to InventoryFolder(libraryDemoFolder, libraryRootId, "Aurelia Velvet DEMO", typeDefault = -1, version = 1),
+                cofDemoFolder to InventoryFolder(cofDemoFolder, cofSubId, "Aurelia Velvet DEMO", typeDefault = -1, version = 1),
+                nonDemoMatchingFolder to InventoryFolder(nonDemoMatchingFolder, rootId, "Aurelia Velvet Wave Hair Full", typeDefault = -1, version = 1),
+            ),
+            items = linkedMapOf(
+                regularFolderId to listOf(
+                    InventoryItem(eligibleDemoItemId, regularFolderId, "Aurelia Velvet Wave Hair [DEMO]", 6, 6, "", UUID.randomUUID()),
+                    InventoryItem(nonDemoMatchingItemId, regularFolderId, "Aurelia Velvet Wave Hair Full", 6, 6, "", UUID.randomUUID()),
+                ),
+                cofSubId to listOf(
+                    InventoryItem(cofDemoItemId, cofSubId, "Aurelia Velvet Wave Hair [DEMO]", 6, 6, "", UUID.randomUUID()),
+                ),
+                trashId to listOf(
+                    InventoryItem(trashedDemoItemId, trashId, "Aurelia Velvet Wave Hair [DEMO]", 6, 6, "", UUID.randomUUID()),
+                ),
+                libraryRootId to listOf(
+                    InventoryItem(libraryDemoItemId, libraryRootId, "Aurelia Velvet Wave Hair [DEMO]", 6, 6, "", UUID.randomUUID()),
+                ),
+            ),
+        )
+
+        val item = wishlistController.pinVendor(
+            title = "Velvet Wave Hair",
+            creatorName = "Aurelia Hair",
+            priceLinden = 350,
+            storeSlurl = "secondlife://Fameshed/128/144/25",
+            regionName = "Fameshed",
+        )
+
+        val suggestions = wishlistController.suggestDemoCandidates(item, inv)
+        assertEquals(
+            listOf(eligibleFolderHigh, eligibleDemoItemId, eligibleFolderLow),
+            suggestions.map { it.id },
+        )
+
+        val allDemoFolders = wishlistController.listAllDemoFolders(inv)
+        assertEquals(
+            listOf(eligibleFolderHigh, eligibleFolderLow),
+            allDemoFolders.map { it.id },
+        )
+    }
+
+    @Test
+    fun `large inventory demo scans and skipped trash planning stay fast across 20000 items`() {
+        val (wishlistController, _) = createControllers()
+        val rootId = UUID(0, 1)
+        val trashId = UUID(0, 14)
+        val cofId = UUID(0, 46)
+        val folders = LinkedHashMap<UUID, InventoryFolder>(2200)
+        val items = LinkedHashMap<UUID, List<InventoryItem>>(2200)
+
+        folders[rootId] = InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1)
+        folders[trashId] = InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1)
+        folders[cofId] = InventoryFolder(cofId, rootId, "Current Outfit", typeDefault = 46, version = 1)
+
+        var itemSeq = 0L
+        for (f in 0 until 2000) {
+            val fid = UUID(100, f.toLong())
+            folders[fid] = InventoryFolder(fid, rootId, "WardrobeFolder_$f", typeDefault = -1, version = 1)
+            val folderItems = ArrayList<InventoryItem>(10)
+            for (k in 0 until 10) {
+                val iid = UUID(200, itemSeq)
+                val _ = folderItems.add(
+                    InventoryItem(
+                        id = iid,
+                        parentId = fid,
+                        name = "RegularItem_$itemSeq",
+                        assetType = 6,
+                        invType = 6,
+                        description = "",
+                        assetId = UUID(201, itemSeq),
+                    ),
+                )
+                itemSeq++
+            }
+            items[fid] = folderItems
+        }
+
+        val matchingDemoFolderId = UUID(300, 1)
+        folders[matchingDemoFolderId] = InventoryFolder(
+            matchingDemoFolderId,
+            rootId,
+            "Aurelia Velvet Wave Hair [DEMO]",
+            typeDefault = -1,
+            version = 1,
+        )
+        val skippedDemoItemId = UUID(300, 2)
+        items[matchingDemoFolderId] = listOf(
+            InventoryItem(
+                id = skippedDemoItemId,
+                parentId = matchingDemoFolderId,
+                name = "Aurelia Velvet Wave Hair [DEMO] Attachment",
+                assetType = 6,
+                invType = 6,
+                description = "demo",
+                assetId = UUID(301, 2),
+            ),
+        )
+
+        val inv = InventoryState(rootId = rootId, folders = folders, items = items, loaded = folders.keys)
+        val wishItem = wishlistController.pinVendor(
+            title = "Velvet Wave Hair",
+            creatorName = "Aurelia Hair",
+            priceLinden = 350,
+            storeSlurl = "secondlife://Fameshed/128/144/25",
+            regionName = "Fameshed",
+        )
+        wishlistController.setDecision(wishItem.id, WishlistDecision.SKIPPED)
+        wishlistController.linkDemo(wishItem.id, skippedDemoItemId.toString(), isFolder = false, demoName = "Aurelia Velvet Wave Hair [DEMO]")
+
+        val startNs = System.nanoTime()
+        val suggestions = wishlistController.suggestDemoCandidates(wishItem, inv)
+        val allDemoFolders = wishlistController.listAllDemoFolders(inv)
+        val trashPlan = wishlistController.planSkippedDemoTrash(inv, activeWornItemIds = emptySet())
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+        assertEquals(2, suggestions.size)
+        assertEquals(matchingDemoFolderId, suggestions.first().id)
+        assertEquals(listOf(matchingDemoFolderId), allDemoFolders.map { it.id })
+        assertEquals(setOf(skippedDemoItemId), trashPlan.itemIds.toSet())
+        assertTrue(
+            "Large-inventory demo scans + trash plan should stay fast (took ${elapsedMs}ms)",
+            elapsedMs < 1_500L,
+        )
+    }
 }
