@@ -6,12 +6,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -35,7 +37,6 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -432,95 +433,99 @@ class CompactNavOverflowMeasurementRobolectricTest {
 
     @Test
     fun compactDockShell_atBorderlineSemiBoldWidth_scrollsWithUnclippedActiveLabels() {
-        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
+        RuntimeEnvironment.setQualifiers("w540dp-h800dp")
         RuntimeEnvironment.setFontScale(1.0f)
         val layoutPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.COMPACT_DOCK }
-        var borderlineWidthInt: Int? = null
-        var activeHighContrast by mutableStateOf(false)
-        var activeSelected by mutableStateOf(longCustomCompactItems.first())
-        var renderShell by mutableStateOf(false)
+        var selectedDestination by mutableStateOf(longCustomCompactItems.first())
+        var highContrast by mutableStateOf(false)
+        var thresholdScroll = true
+        var needsScrollNormal = true
+        var needsScrollSemiBold = false
+        var maxNormalWidthPx = 0
+        var maxSemiBoldWidthPx = 0
 
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
                 layout = layoutPack,
-                highContrastOverride = activeHighContrast,
+                highContrastOverride = highContrast,
             ) {
-                val barHorizontalPadding =
-                    (LocalLinkpointLayout.current.spacingUnit * 0.4f)
-                        .coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing)
-                if (!renderShell) {
-                    val normalStyle = MaterialTheme.typography.labelSmall
-                    val semiBoldStyle = normalStyle.copy(fontWeight = FontWeight.SemiBold)
-                    for (candidateWidth in 360..540) {
-                        val candidateDp = candidateWidth.dp
-                        val thresholdScroll = shouldScrollCompactNavBar(
-                            windowWidthDp = candidateDp,
-                            fontScale = 1.0f,
-                        )
-                        val normalOverflows = rememberCompactNavBarNeedsOverflowScroll(
-                            items = longCustomCompactItems,
-                            labelStyle = normalStyle,
-                            casing = ShellTabLabelCasing.DEFAULT,
-                            barHorizontalPadding = barHorizontalPadding,
-                            interTabSpacing = 0.dp,
-                            tabHorizontalPadding = 2.dp,
-                            availableWidthDp = candidateDp,
-                        )
-                        val semiBoldOverflows = rememberCompactNavBarNeedsOverflowScroll(
-                            items = longCustomCompactItems,
-                            labelStyle = semiBoldStyle,
-                            casing = ShellTabLabelCasing.DEFAULT,
-                            barHorizontalPadding = barHorizontalPadding,
-                            interTabSpacing = 0.dp,
-                            tabHorizontalPadding = 2.dp,
-                            availableWidthDp = candidateDp,
-                        )
-                        if (borderlineWidthInt == null && !thresholdScroll && !normalOverflows && semiBoldOverflows) {
-                            borderlineWidthInt = candidateWidth
-                        }
-                    }
-                } else {
-                    val widthDp = checkNotNull(borderlineWidthInt).dp
-                    CompositionLocalProvider(LocalCompactNavBarAvailableWidth provides widthDp) {
-                        Box(Modifier.size(width = widthDp, height = 800.dp)) {
-                            LinkpointNavChromeShell(
-                                navChrome = NavChrome.COMPACT_DOCK,
-                                state = makeState(
-                                    viewportWidthDp = widthDp,
-                                    compactItems = longCustomCompactItems,
-                                    selectedDestination = activeSelected,
-                                ),
-                            ) {
-                                Text("Compact Dock borderline body")
-                            }
-                        }
+                val density = LocalDensity.current
+                val textMeasurer = rememberTextMeasurer()
+                val normalStyle = MaterialTheme.typography.labelSmall
+                val semiBoldStyle = normalStyle.copy(fontWeight = FontWeight.SemiBold)
+                val barHorizontalPadding = (layoutPack.spacingUnit * 0.4f).coerceIn(
+                    2.dp,
+                    LocalLinkpointDensity.current.compactSpacing,
+                )
+                val labels = longCustomCompactItems.map { dest ->
+                    stringResource(resolveTabLabelRes(destination = dest, useRailLabel = false, useCompactShortLabel = false))
+                }
+                maxNormalWidthPx = labels.maxOf { label ->
+                    textMeasurer.measure(text = label, style = normalStyle, maxLines = 1, softWrap = false).size.width
+                }
+                maxSemiBoldWidthPx = labels.maxOf { label ->
+                    textMeasurer.measure(text = label, style = semiBoldStyle, maxLines = 1, softWrap = false).size.width
+                }
+                val targetBudgetDp = with(density) {
+                    (maxNormalWidthPx + 0.5f).toDp()
+                }
+                val borderlineWidthDp = (targetBudgetDp + 4.dp) * longCustomCompactItems.size + barHorizontalPadding * 2
+
+                thresholdScroll = rememberShouldScrollCompactNavBar(availableWidthDp = borderlineWidthDp)
+                needsScrollNormal = rememberCompactNavBarNeedsOverflowScroll(
+                    items = longCustomCompactItems,
+                    labelStyle = normalStyle,
+                    casing = ShellTabLabelCasing.DEFAULT,
+                    barHorizontalPadding = barHorizontalPadding,
+                    interTabSpacing = 0.dp,
+                    tabHorizontalPadding = 2.dp,
+                    availableWidthDp = borderlineWidthDp,
+                )
+                needsScrollSemiBold = rememberCompactNavBarNeedsOverflowScroll(
+                    items = longCustomCompactItems,
+                    labelStyle = semiBoldStyle,
+                    casing = ShellTabLabelCasing.DEFAULT,
+                    barHorizontalPadding = barHorizontalPadding,
+                    interTabSpacing = 0.dp,
+                    tabHorizontalPadding = 2.dp,
+                    availableWidthDp = borderlineWidthDp,
+                )
+
+                Box(Modifier.size(width = borderlineWidthDp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.COMPACT_DOCK,
+                        state = makeState(
+                            viewportWidthDp = borderlineWidthDp,
+                            compactItems = longCustomCompactItems,
+                            selectedDestination = selectedDestination,
+                        ),
+                    ) {
+                        Text("Compact Dock borderline body")
                     }
                 }
             }
         }
         composeRule.waitForIdle()
 
-        val resolvedBorderlineWidth = borderlineWidthInt
-        assertNotNull(
-            "Expected a borderline viewport width where FontWeight.Normal fits but FontWeight.SemiBold overflows",
-            resolvedBorderlineWidth,
+        assertTrue(
+            "Expected SemiBold width ($maxSemiBoldWidthPx) to exceed Normal width ($maxNormalWidthPx)",
+            maxSemiBoldWidthPx > maxNormalWidthPx,
         )
-        composeRule.runOnUiThread { renderShell = true }
-        composeRule.waitForIdle()
+        assertFalse("Expected threshold scroll to be inactive at borderline width", thresholdScroll)
+        assertFalse("Expected Normal weight labels to fit equal-weight slots at borderline width", needsScrollNormal)
+        assertTrue("Expected SemiBold weight labels to exceed equal-weight slots at borderline width", needsScrollSemiBold)
 
-        for (highContrast in listOf(false, true)) {
-            composeRule.runOnUiThread { activeHighContrast = highContrast }
-            composeRule.waitForIdle()
-
-            val _ = composeRule.onNode(
-                matcher = hasAnyAncestor(hasTestTag("shell_compact_bar")) and
-                    SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
-            ).assertExists()
-
+        for (contrastMode in listOf(false, true)) {
+            composeRule.runOnUiThread { highContrast = contrastMode }
             for (dest in longCustomCompactItems) {
-                composeRule.runOnUiThread { activeSelected = dest }
+                composeRule.runOnUiThread { selectedDestination = dest }
                 composeRule.waitForIdle()
+
+                val _ = composeRule.onNode(
+                    matcher = hasAnyAncestor(hasTestTag("shell_compact_bar")) and
+                        SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+                ).assertExists()
                 assertBarTextUnclipped(
                     barTag = "shell_compact_bar",
                     expectedDestinations = longCustomCompactItems,
