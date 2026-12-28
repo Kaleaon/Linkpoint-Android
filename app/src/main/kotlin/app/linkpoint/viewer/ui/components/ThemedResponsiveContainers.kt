@@ -500,6 +500,7 @@ fun MovableTwoPaneLayout(
     secondaryContent: @Composable (Modifier) -> Unit,
     layoutKey: Any? = null,
     secondaryLayoutKey: Any? = layoutKey,
+    deferPrimaryFocusRestore: Boolean = false,
     deferSecondaryFocusRestore: Boolean = false,
     content: @Composable (
         primaryPane: @Composable (Modifier) -> Unit,
@@ -512,10 +513,16 @@ fun MovableTwoPaneLayout(
     val secondaryFocusController = rememberMovableFocusController(secondaryLayoutKey)
     val currentPrimaryFocusController = rememberUpdatedState(primaryFocusController)
     val currentSecondaryFocusController = rememberUpdatedState(secondaryFocusController)
+    val currentDeferPrimaryFocusRestore = rememberUpdatedState(deferPrimaryFocusRestore)
     val currentDeferSecondaryFocusRestore = rememberUpdatedState(deferSecondaryFocusRestore)
     val movablePrimary = remember {
         movableContentOf<Modifier> { paneModifier ->
-            currentPrimaryContent.value(paneModifier.movableFocusPreserving(currentPrimaryFocusController.value))
+            currentPrimaryContent.value(
+                paneModifier.movableFocusPreserving(
+                    controller = currentPrimaryFocusController.value,
+                    deferRestore = currentDeferPrimaryFocusRestore.value,
+                ),
+            )
         }
     }
     val movableSecondary = remember {
@@ -644,9 +651,9 @@ fun MovableListDetailContainer(
 
     val showInlineDetail = showDetail && !slotInSheet
     val detailTransitionInFlight = showDetail && (wantSheet != slotInSheet || mountSheetHost != wantSheet)
-    val primaryFocusKey = Pair(layoutKey, showInlineDetail)
+    val primaryFocusKey = layoutKey?.let { Pair(it, showInlineDetail) }
     val secondaryFocusKey = if (showDetail) {
-        Triple(layoutKey, slotInSheet, showInlineDetail)
+        layoutKey?.let { Triple(it, slotInSheet, showInlineDetail) }
     } else {
         null
     }
@@ -656,6 +663,7 @@ fun MovableListDetailContainer(
         secondaryContent = detailContent,
         layoutKey = primaryFocusKey,
         secondaryLayoutKey = secondaryFocusKey,
+        deferPrimaryFocusRestore = detailTransitionInFlight,
         deferSecondaryFocusRestore = detailTransitionInFlight,
     ) { movablePrimary, movableDetail ->
         Box(modifier = modifier.fillMaxSize()) {

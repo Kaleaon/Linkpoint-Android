@@ -128,17 +128,6 @@ fun defaultTopEssentialsChips(isTabletViewport: Boolean): List<DefaultTopEssenti
     DefaultTopEssentialsChip.entries.filterNot { it.tabletOnly }
 }
 
-fun estimateDefaultTopStartChipWidthsDp(
-    isTabletViewport: Boolean,
-    densityProfile: DensityProfile = DensityProfile.STANDARD,
-    fontScale: Float = 1f,
-): List<Float> {
-    val densityTokens = LookResolver.densityTokensFor(densityProfile)
-    return defaultTopEssentialsChips(isTabletViewport = isTabletViewport).map { chip ->
-        chip.estimatedWidthDp(densityTokens = densityTokens, fontScale = fontScale)
-    }
-}
-
 val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp
 const val ONE_HANDED_LOWER_HUD_TOP_PADDING: Float = HudLayout.MAX_EDGE_PADDING
 val HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH: Dp = 112.dp
