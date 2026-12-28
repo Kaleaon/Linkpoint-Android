@@ -1314,21 +1314,6 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
     system("Emptied folder")
 }
 
-internal fun ViewerSession.purgeInventoryFolderImpl(folderId: UUID) {
-    requireConnected()
-    scope.launch {
-        try {
-            purgeInventoryFolderAsync(folderId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: InventoryGuardException) {
-            // Guard already emitted a typed error notice.
-        } catch (e: Exception) {
-            _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not empty folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.EMPTY_FOLDER, e.message?.takeIf { it.isNotBlank() })))
-        }
-    }
-}
-
 internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
     if (isSentinelTextAssetId(assetId)) {
         throw java.io.IOException("This notecard has no readable asset ID.")

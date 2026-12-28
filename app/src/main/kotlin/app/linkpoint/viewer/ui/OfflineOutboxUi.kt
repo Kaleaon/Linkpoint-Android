@@ -67,10 +67,12 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
@@ -1441,28 +1443,29 @@ internal fun OfflineOutboxReviewSheet(
                 )
             }
 
-            LazyColumn(
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            CompactChromeAdaptiveList(
+                items = items,
+                key = { it.id },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false))
                     .testTag("offline_outbox_review_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            ) {
-                items(items, key = { it.id }) { item ->
-                    OfflineOutboxItemCard(
-                        item = item,
-                        selectable = true,
-                        selected = item.id in selectedIds,
-                        enabled = !syncing,
-                        onToggleSelected = { checked ->
-                            deselectedIds = if (checked) deselectedIds - item.id else deselectedIds + item.id
-                        },
-                        onEdit = { editingItem = item },
-                        onDiscard = { pendingDiscardItem = item },
-                        onRetry = { host.syncApprovedOutboxItems(setOf(item.id)) },
-                    )
-                }
+            ) { item ->
+                OfflineOutboxItemCard(
+                    item = item,
+                    selectable = true,
+                    selected = item.id in selectedIds,
+                    enabled = !syncing,
+                    onToggleSelected = { checked ->
+                        deselectedIds = if (checked) deselectedIds - item.id else deselectedIds + item.id
+                    },
+                    onEdit = { editingItem = item },
+                    onDiscard = { pendingDiscardItem = item },
+                    onRetry = { host.syncApprovedOutboxItems(setOf(item.id)) },
+                )
             }
         }
     }
