@@ -41,7 +41,7 @@
     <string name="commerce_buy_land_rejected">Achat de terrains bloqués : %1$s</string>
     <string name="commerce_buy_land_sale_price">Prix de vente</string>
     <string name="commerce_buy_land_select_group">Sélectionner le groupe admissible</string>
-    <string name="commerce_buy_land_sent">Demande d\'achat de colis envoyée pour L$ %1$s.</string>
+    <string name="commerce_buy_land_sent">Demande d\'achat de parcelle envoyée pour L$ %1$s.</string>
     <string name="commerce_buy_land_shortfall">Solde insuffisant : court par L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_title">Acheter un terrain</string>

@@ -107,20 +107,10 @@ class WorldChatBarTest {
     private fun readUiDeclaration(symbol: String): String = KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", symbol)
 
     private fun readAppTestSource(relPath: String): String {
-        val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                File(file.parentFile, "WorldViewportFocus.kt"),
-                File(file.parentFile, "WorldDockedOverlayBand.kt"),
-            )
-
-            else -> listOf(file)
+        if (File(relPath).name == "WorldScreen.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
-        return files.joinToString("\n") { it.readText() }
+        return KotlinPackageSourceLookup.readAppSource(relPath)
     }
 
     @Test

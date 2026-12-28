@@ -5349,11 +5349,7 @@ class ViewerHost(
     // Declared before mcpApprovalNotifications and init {} because mcpApprovalNotifications.start()
     // runs inside init {} and synchronously reads toneRotationDispatcher via channelRegistrationContextProvider.
     var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
-    internal val toneRotationLock = Any()
-    internal val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
-    internal val toneRequestSeq = HashMap<String, Long>()
-
-    internal fun recordDndOverrideLostChannelIds(newlyLostChannelIds: Set<String>) = recordDndOverrideLostChannelIdsImpl(newlyLostChannelIds)
+    internal val toneRequestCoordinator = NotificationToneRequestCoordinator(this)
 
     val mcpPendingApprovals = mcpPolicy.pendingApprovals
     val mcpApprovalNotifications = McpApprovalNotificationController(
@@ -9102,26 +9098,24 @@ class ViewerHost(
         setChatAutoReplaceLists(merged)
     }
 
-    fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
-        val next = (toneRequestSeq[channelKey] ?: 0L) + 1L
-        val _ = toneRequestSeq.put(channelKey, next)
-        next
-    }
+    fun nextToneRequestSeq(channelKey: String): Long = toneRequestCoordinator.nextToneRequestSeq(channelKey)
 
-    fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = isLatestToneRequestImpl(channelKey, seq)
+    fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = toneRequestCoordinator.isLatestToneRequest(channelKey, seq)
 
-    fun advanceAllToneRequestSeqs() = advanceAllToneRequestSeqsImpl()
+    fun advanceAllToneRequestSeqs() = toneRequestCoordinator.advanceAllToneRequestSeqs()
 
-    fun <T> withToneRotationLock(block: () -> T): T = withToneRotationLockImpl(block)
+    fun <T> withToneRotationLock(block: () -> T): T = toneRequestCoordinator.withToneRotationLock(block)
 
     fun enqueueToneRotation(
         channelKey: String,
         block: suspend () -> Unit,
-    ) = enqueueToneRotationImpl(channelKey, block)
+    ) = toneRequestCoordinator.enqueueToneRotation(channelKey, block)
 
-    suspend fun awaitPendingToneRotations() = awaitPendingToneRotationsImpl()
+    suspend fun awaitPendingToneRotations() = toneRequestCoordinator.awaitPendingToneRotations()
 
     fun queryVersionedChannelCanBypassDnd(versionedChannelId: String): Boolean = queryVersionedChannelCanBypassDndImpl(versionedChannelId)
+
+    internal fun recordDndOverrideLostChannelIds(newlyLostChannelIds: Set<String>) = recordDndOverrideLostChannelIdsImpl(newlyLostChannelIds)
 
     /**
      * Returns whether the active OS `NotificationChannel` for [channel] currently has Android's
@@ -9156,35 +9150,37 @@ class ViewerHost(
     /**
      * Updates UI state immediately for [channel] and asynchronously persists [toneUri], increments
      * its Android notification channel revision counter, creates the new versioned channel
-     * preserving OS customizations, and deletes the prior channel ID on [Dispatchers.IO] in strict
-     * per-channel order. Returns early without rotating when the normalized tone matches the
-     * currently active tone and the OS channel sound has not been overridden.
+     * preserving OS customizations, and deletes the prior channel ID on [toneRotationDispatcher] in
+     * strict per-channel order with latest-wins coalescing. Returns early without rotating when
+     * superseded or when the live OS channel sound already matches [toneUri].
      */
-    fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) = setNotificationToneImpl(channel, toneUri)
+    fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) = toneRequestCoordinator.setBackgroundTone(channel, toneUri)
 
     /**
      * Updates incoming voice call ringtone UI state immediately and asynchronously persists
      * [toneUri], increments the device-local incoming call channel revision counter, creates the
      * new `voice_incoming_call_v<revision>` channel with `USAGE_NOTIFICATION_RINGTONE`, and
-     * deletes the superseded channel ID on [Dispatchers.IO] in strict revision order.
+     * deletes the superseded channel ID on [toneRotationDispatcher] in strict revision order with
+     * latest-wins coalescing.
      */
-    fun setIncomingVoiceCallRingtone(toneUri: String?) = setIncomingVoiceCallRingtoneImpl(toneUri)
+    fun setIncomingVoiceCallRingtone(toneUri: String?) = toneRequestCoordinator.setIncomingVoiceCallRingtone(toneUri)
 
     /**
      * Updates missed voice call tone UI state immediately and asynchronously persists [toneUri],
      * increments the device-local missed call channel revision counter, creates the new
      * `voice_missed_call_v<revision>` channel with `USAGE_NOTIFICATION`, and deletes the
-     * superseded channel ID on [Dispatchers.IO] in strict revision order.
+     * superseded channel ID on [toneRotationDispatcher] in strict revision order with latest-wins
+     * coalescing.
      */
-    fun setMissedVoiceCallTone(toneUri: String?) = setMissedVoiceCallToneImpl(toneUri)
+    fun setMissedVoiceCallTone(toneUri: String?) = toneRequestCoordinator.setMissedVoiceCallTone(toneUri)
 
     /**
      * Updates app updates tone UI state immediately and asynchronously persists [toneUri],
      * increments the device-local app updates channel revision counter, creates the new
      * `app_updates_v<revision>` channel with `USAGE_NOTIFICATION`, and deletes the superseded
-     * channel ID on [Dispatchers.IO] in strict revision order.
+     * channel ID on [toneRotationDispatcher] in strict revision order with latest-wins coalescing.
      */
-    fun setAppUpdatesTone(toneUri: String?) = setAppUpdatesToneImpl(toneUri)
+    fun setAppUpdatesTone(toneUri: String?) = toneRequestCoordinator.setAppUpdatesTone(toneUri)
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
         prefs.auroraGodRaysEnabled = enabled
