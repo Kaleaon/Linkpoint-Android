@@ -1979,6 +1979,23 @@ class ThemeAndLayoutTest {
 
             val snackbarStyle = resolveLinkpointSnackbarStyle(look, scheme)
             assertEquals("$key × pipboy snackbar elevation must be 0.dp", 0.dp, snackbarStyle.elevation)
+
+            val floaterExpanded = look.resolveFloaterChrome(isActive = true, isShaded = false)
+            val floaterShaded = look.resolveFloaterChrome(isActive = true, isShaded = true)
+            assertEquals("$key × pipboy floater must use TERMINAL_BAR headerStyle", DesktopHeaderStyle.TERMINAL_BAR, floaterExpanded.headerStyle)
+            assertTrue("$key × pipboy floater must use monospace title", floaterExpanded.useMonospaceTitle)
+            assertEquals("$key × pipboy expanded floater shape must be RoundedCornerShape(2.dp)", RoundedCornerShape(2.dp), floaterExpanded.shape)
+            assertEquals(
+                "$key × pipboy expanded floater titleBarFocusShape must match 2dp rounded top corners",
+                RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+                floaterExpanded.titleBarFocusShape,
+            )
+            assertEquals("$key × pipboy shaded floater headerStyle must be TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, floaterShaded.headerStyle)
+            assertTrue("$key × pipboy shaded floater must use monospace title", floaterShaded.useMonospaceTitle)
+            assertEquals("$key × pipboy shaded floater shape must be RoundedCornerShape(2.dp)", RoundedCornerShape(2.dp), floaterShaded.shape)
+            assertEquals("$key × pipboy shaded floater titleBarFocusShape must match shape", RoundedCornerShape(2.dp), floaterShaded.titleBarFocusShape)
+            assertEquals("$key × pipboy floater shadow must be NONE", DesktopShadowSpec.NONE, floaterExpanded.shadow)
+            assertEquals("$key × pipboy floater elevation must be 0.dp", 0.dp, floaterExpanded.elevation)
         }
 
         // pipboy_green error token must stay legible without washing out to #FFCAC3
@@ -2681,7 +2698,7 @@ class ThemeAndLayoutTest {
 
                 LayoutPacks.PIP_BOY.key -> {
                     val pipDa = pack.desktopAdaptation
-                    assertEquals(DesktopHeaderStyle.STANDARD, pipDa.windowChrome.headerStyle)
+                    assertEquals(DesktopHeaderStyle.TERMINAL_BAR, pipDa.windowChrome.headerStyle)
                     assertEquals(26.dp, pipDa.windowChrome.titleBarHeight)
                     assertEquals(DesktopCornerStyle.SHARP, pipDa.windowChrome.cornerStyle)
                     assertEquals(2.dp, pipDa.windowChrome.panelRadius)
@@ -3080,6 +3097,13 @@ class ThemeAndLayoutTest {
         }
 
         // 3. windowChrome.cornerStyle (all 4 variants)
+        val baseShadedFloater = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = true,
+            desktopAdaptation = base,
+        )
         for (corner in DesktopCornerStyle.entries) {
             val resolved = LookResolver.resolveFloaterChrome(
                 layout = layout,
@@ -3089,7 +3113,25 @@ class ThemeAndLayoutTest {
                 desktopAdaptation = base.copy(windowChrome = base.windowChrome.copy(cornerStyle = corner)),
             )
             assertEquals(corner, resolved.cornerStyle)
-            if (corner != base.windowChrome.cornerStyle) {
+            if (corner == DesktopCornerStyle.SHARP) {
+                assertEquals(
+                    "cornerStyle=SHARP on non-chamfer packs must keep RoundedCornerShape(panelRadius)",
+                    RoundedCornerShape(base.windowChrome.panelRadius),
+                    resolved.shape,
+                )
+                val resolvedShaded = LookResolver.resolveFloaterChrome(
+                    layout = layout,
+                    colorScheme = scheme,
+                    isActive = true,
+                    isShaded = true,
+                    desktopAdaptation = base.copy(windowChrome = base.windowChrome.copy(cornerStyle = corner)),
+                )
+                assertNotEquals(
+                    "cornerStyle=SHARP must change shaded resolved shape",
+                    baseShadedFloater.shape,
+                    resolvedShaded.shape,
+                )
+            } else if (corner != base.windowChrome.cornerStyle) {
                 assertNotEquals("cornerStyle=$corner must change resolved shape", baseFloater.shape, resolved.shape)
             }
         }
@@ -4088,15 +4130,16 @@ class ThemeAndLayoutTest {
                 DesktopAdaptation.DEFAULT,
                 pack.desktopAdaptation,
             )
-            if (pack.key == LayoutPacks.TERMINAL.key) {
+            val terminalBarPackKeys = setOf(LayoutPacks.TERMINAL.key, LayoutPacks.PIP_BOY.key)
+            if (pack.key in terminalBarPackKeys) {
                 assertEquals(
-                    "TERMINAL must use TERMINAL_BAR headerStyle",
+                    "${pack.key} must use TERMINAL_BAR headerStyle",
                     DesktopHeaderStyle.TERMINAL_BAR,
                     pack.desktopAdaptation.windowChrome.headerStyle,
                 )
             } else {
                 assertNotEquals(
-                    "Non-TERMINAL pack '${pack.key}' must not set TERMINAL_BAR headerStyle",
+                    "Non-TERMINAL/PIP_BOY pack '${pack.key}' must not set TERMINAL_BAR headerStyle",
                     DesktopHeaderStyle.TERMINAL_BAR,
                     pack.desktopAdaptation.windowChrome.headerStyle,
                 )
@@ -4121,18 +4164,42 @@ class ThemeAndLayoutTest {
                 val activeChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
                 val inactiveChrome = resolved.resolveFloaterChrome(isActive = false, isShaded = false)
 
-                if (pack.key == LayoutPacks.TERMINAL.key) {
-                    val activeShadedChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = true)
-                    val inactiveShadedChrome = resolved.resolveFloaterChrome(isActive = false, isShaded = true)
-                    assertEquals("$tag active cornerStyle must be ROUNDED", DesktopCornerStyle.ROUNDED, activeChrome.cornerStyle)
-                    assertEquals("$tag inactive cornerStyle must be ROUNDED", DesktopCornerStyle.ROUNDED, inactiveChrome.cornerStyle)
-                    assertEquals("$tag active open shape must be RoundedCornerShape(4.dp)", RoundedCornerShape(4.dp), activeChrome.shape)
-                    assertEquals("$tag inactive open shape must be RoundedCornerShape(4.dp)", RoundedCornerShape(4.dp), inactiveChrome.shape)
-                    assertEquals("$tag active shaded shape must be RoundedCornerShape(3.2.dp)", RoundedCornerShape(3.2.dp), activeShadedChrome.shape)
-                    assertEquals("$tag inactive shaded shape must be RoundedCornerShape(3.2.dp)", RoundedCornerShape(3.2.dp), inactiveShadedChrome.shape)
-                } else {
-                    assertNotEquals("$tag active headerStyle must not bleed TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, activeChrome.headerStyle)
-                    assertNotEquals("$tag inactive headerStyle must not bleed TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, inactiveChrome.headerStyle)
+                when (pack.key) {
+                    LayoutPacks.TERMINAL.key -> {
+                        val activeShadedChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = true)
+                        val inactiveShadedChrome = resolved.resolveFloaterChrome(isActive = false, isShaded = true)
+                        assertEquals("$tag active cornerStyle must be ROUNDED", DesktopCornerStyle.ROUNDED, activeChrome.cornerStyle)
+                        assertEquals("$tag inactive cornerStyle must be ROUNDED", DesktopCornerStyle.ROUNDED, inactiveChrome.cornerStyle)
+                        assertEquals("$tag active open shape must be RoundedCornerShape(4.dp)", RoundedCornerShape(4.dp), activeChrome.shape)
+                        assertEquals("$tag inactive open shape must be RoundedCornerShape(4.dp)", RoundedCornerShape(4.dp), inactiveChrome.shape)
+                        assertEquals("$tag active shaded shape must be RoundedCornerShape(3.2.dp)", RoundedCornerShape(3.2.dp), activeShadedChrome.shape)
+                        assertEquals("$tag inactive shaded shape must be RoundedCornerShape(3.2.dp)", RoundedCornerShape(3.2.dp), inactiveShadedChrome.shape)
+                    }
+
+                    LayoutPacks.PIP_BOY.key -> {
+                        val activeShadedChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = true)
+                        val inactiveShadedChrome = resolved.resolveFloaterChrome(isActive = false, isShaded = true)
+                        val expectedTopFocusShape = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
+                        assertEquals("$tag active headerStyle must be TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, activeChrome.headerStyle)
+                        assertEquals("$tag inactive headerStyle must be TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, inactiveChrome.headerStyle)
+                        assertTrue("$tag active must use monospace title", activeChrome.useMonospaceTitle)
+                        assertTrue("$tag inactive must use monospace title", inactiveChrome.useMonospaceTitle)
+                        assertEquals("$tag active cornerStyle must be SHARP", DesktopCornerStyle.SHARP, activeChrome.cornerStyle)
+                        assertEquals("$tag inactive cornerStyle must be SHARP", DesktopCornerStyle.SHARP, inactiveChrome.cornerStyle)
+                        assertEquals("$tag active open shape must be RoundedCornerShape(2.dp)", RoundedCornerShape(2.dp), activeChrome.shape)
+                        assertEquals("$tag inactive open shape must be RoundedCornerShape(2.dp)", RoundedCornerShape(2.dp), inactiveChrome.shape)
+                        assertEquals("$tag active open focus shape must be 2dp rounded top", expectedTopFocusShape, activeChrome.titleBarFocusShape)
+                        assertEquals("$tag inactive open focus shape must be 2dp rounded top", expectedTopFocusShape, inactiveChrome.titleBarFocusShape)
+                        assertEquals("$tag active shaded shape must be RoundedCornerShape(2.dp)", RoundedCornerShape(2.dp), activeShadedChrome.shape)
+                        assertEquals("$tag inactive shaded shape must be RoundedCornerShape(2.dp)", RoundedCornerShape(2.dp), inactiveShadedChrome.shape)
+                        assertEquals("$tag active shaded focus shape must match shape", RoundedCornerShape(2.dp), activeShadedChrome.titleBarFocusShape)
+                        assertEquals("$tag inactive shaded focus shape must match shape", RoundedCornerShape(2.dp), inactiveShadedChrome.titleBarFocusShape)
+                    }
+
+                    else -> {
+                        assertNotEquals("$tag active headerStyle must not bleed TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, activeChrome.headerStyle)
+                        assertNotEquals("$tag inactive headerStyle must not bleed TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, inactiveChrome.headerStyle)
+                    }
                 }
                 if (pack.key != LayoutPacks.RULE_RAIL.key) {
                     assertFalse("$tag active must not bleed Art Deco stepped frame", activeChrome.isGeometricStepped)

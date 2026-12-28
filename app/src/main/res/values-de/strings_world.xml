@@ -1024,10 +1024,6 @@
         <item quantity="other">Zeige die obersten %1$d von %2$d Texturen</item>
     </plurals>
     <string name="texture_console_vram_summary">Grafikspeicher %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Angenommen von %1$s (%2$d Objekt); Lieferung noch nicht bestätigt — prüfe dein Inventar.</item>
-        <item quantity="other">Angenommen von %1$s (%2$d Objekte); Lieferung noch nicht bestätigt — prüfe dein Inventar.</item>
-    </plurals>
     <string name="unpack_banner_done_title">%1$s entpackt</string>
     <string name="unpack_banner_error_title">%1$s konnte nicht entpackt werden</string>
     <string name="unpack_banner_unconfirmed_title">Kopie unbestätigt — Box blieb in der Welt</string>
@@ -1057,10 +1053,6 @@
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="one">Ordner wird erstellt &amp; %1$d Objekt wird kopiert…</item>
         <item quantity="other">Ordner wird erstellt &amp; %1$d Objekte werden kopiert…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Geliefert von %1$s (%2$d Objekt).</item>
-        <item quantity="other">Geliefert von %1$s (%2$d Objekte).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box wurde ins Inventar zurückgegeben.</string>
     <string name="unpack_fallback_item">Entpacktes Objekt</string>
@@ -2901,7 +2893,7 @@
     <string name="world_eep_editor_apply_to_region">Bewerben Sie sich für Region</string>
     <string name="world_eep_editor_confirm_apply">Beantragen</string>
     <string name="world_eep_editor_confirm_cancel">Abbrechen</string>
-    <string name="world_eep_editor_confirm_parcel_body">Überschreiben Sie die EEP-Umgebung für das Paket \"%1$s\"? Andere Bewohner dieses Pakets werden diese Änderung sofort sehen.</string>
+    <string name="world_eep_editor_confirm_parcel_body">EEP-Umgebung für die Parzelle \"%1$s\" überschreiben? Andere Bewohner auf dieser Parzelle sehen diese Änderung sofort.</string>
     <string name="world_eep_editor_confirm_parcel_title">Bewerben Sie sich für Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Überschreiben Sie die EEP-Umgebung für die Region \"%1$s\"? Alle Bewohner dieser Region werden diese Änderung sofort sehen.</string>
     <string name="world_eep_editor_confirm_region_title">Bewerben Sie sich für die Region?</string>
@@ -5091,7 +5083,7 @@
     <string name="world_sound_stream_unsupported_url">Nicht unterstützte Stream-URL (muss http:// oder https:// sein)</string>
     <string name="world_sound_streaming_media">Streaming-Medien: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(nur Textur, keine URL)</string>
-    <string name="world_sound_this_parcel_has_no_media">Dieses Paket hat keinen Media Stream.</string>
+    <string name="world_sound_this_parcel_has_no_media">Diese Parzelle hat keinen Medienstream.</string>
     <string name="world_sound_track_copy">Titel kopieren</string>
     <string name="world_sound_track_copy_cd">%1$s kopieren</string>
     <string name="world_sound_track_search">Titel suchen</string>

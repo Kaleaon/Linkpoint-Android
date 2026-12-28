@@ -1010,9 +1010,6 @@
         <item quantity="other">%2$d개 텍스처 중 상위 %1$d개 표시 중</item>
     </plurals>
     <string name="texture_console_vram_summary">비디오 메모리 %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="other">%1$s에서 수락함(항목 %2$d개); 전달이 아직 확인되지 않았으니 인벤토리를 확인하세요.</item>
-    </plurals>
     <string name="unpack_banner_done_title">%1$s 언팩 완료</string>
     <string name="unpack_banner_error_title">%1$s 언팩 실패</string>
     <string name="unpack_banner_unconfirmed_title">복사 미확인 — 상자가 월드에 유지됨</string>
@@ -1038,9 +1035,6 @@
     </plurals>
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="other">폴더를 만들고 항목 %1$d개를 복사하는 중…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="other">%1$s에서 전달됨(항목 %2$d개).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 상자를 인벤토리로 반환했습니다.</string>
     <string name="unpack_fallback_item">포장 해제된 항목</string>
@@ -2779,8 +2773,8 @@
     <string name="world_eep_editor_apply_to_region">지방에 적용</string>
     <string name="world_eep_editor_confirm_apply">적용</string>
     <string name="world_eep_editor_confirm_cancel">취소</string>
-    <string name="world_eep_editor_confirm_parcel_body">소포 \"%1$s\"의 EEP 환경을 덮어? 이 소포에 다른 주민은 즉시이 변경을 볼 수 있습니다.</string>
-    <string name="world_eep_editor_confirm_parcel_title">소포에 적용?</string>
+    <string name="world_eep_editor_confirm_parcel_body">구획 \"%1$s\"의 EEP 환경을 덮어쓰시겠습니까? 이 구획의 다른 주민에게도 변경 사항이 즉시 표시됩니다.</string>
+    <string name="world_eep_editor_confirm_parcel_title">구획에 적용하시겠습니까?</string>
     <string name="world_eep_editor_confirm_region_body">지역 \"%1$s\"의 EEP 환경을 덮어? 이 지역의 모든 거주자는 즉시이 변경 사항을 볼 수 있습니다.</string>
     <string name="world_eep_editor_confirm_region_title">지역에 적용?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 환경</string>
@@ -4900,7 +4894,7 @@
     <string name="world_sound_stream_unsupported_url">지원되지 않는 스트림 URL입니다 (http:// 또는 https://여야 합니다)</string>
     <string name="world_sound_streaming_media">스트리밍 미디어: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(텍스처 전용, URL 없음)</string>
-    <string name="world_sound_this_parcel_has_no_media">이 소포에는 미디어 스트림이 없습니다.</string>
+    <string name="world_sound_this_parcel_has_no_media">이 구획에는 미디어 스트림이 없습니다.</string>
     <string name="world_sound_track_copy">트랙 복사</string>
     <string name="world_sound_track_copy_cd">%1$s 복사</string>
     <string name="world_sound_track_search">트랙 검색</string>

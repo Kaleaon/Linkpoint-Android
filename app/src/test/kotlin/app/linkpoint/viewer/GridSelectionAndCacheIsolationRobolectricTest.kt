@@ -157,6 +157,21 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         flow.value = value
     }
 
+    private fun awaitConnectedPersistenceScope(host: ViewerHost) {
+        val trackerField = ViewerHost::class.java.getDeclaredField("sessionPersistenceScopeTracker")
+        trackerField.isAccessible = true
+        val tracker = trackerField.get(host)
+        val currentOrNull = tracker.javaClass.getDeclaredMethod("currentOrNull")
+        currentOrNull.isAccessible = true
+        runBlocking {
+            withTimeout(10_000L) {
+                while (currentOrNull.invoke(tracker) == null) {
+                    kotlinx.coroutines.delay(10L)
+                }
+            }
+        }
+    }
+
     private fun awaitPersistedTeleportRegion(
         host: ViewerHost,
         gridKey: String,
@@ -1675,10 +1690,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.selectActiveGrid(Grid.AGNI.key)
             awaitGridCacheIdleBlocking(host)
 
-            // Simulate an active Linden session pinned to Agni.
+            // Simulate an active connected Linden session pinned to Agni.
             setRetainedGrid(host, Grid.AGNI)
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "Agni Traveler")
+            setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+            awaitConnectedPersistenceScope(host)
             host.loginUi.value = LoginUi.Working
 
             // User changes prefs.gridKey to OSGrid via selectActiveGrid while Agni session is active.
@@ -1716,6 +1733,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             )
         } finally {
             setSessionFlow(host, "_teleportHistory", TeleportHistoryState())
+            setSessionFlow(host, "_state", ConnectionState.DISCONNECTED)
             setRetainedGrid(host, null)
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "")
@@ -1781,6 +1799,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "Outgoing Resident")
             setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+            awaitConnectedPersistenceScope(host)
 
             // Initiate switchToSavedAccount targeting OSGrid (no saved password -> lands disconnected on OSGrid).
             // switchToSavedAccount immediately mutates prefs.gridKey = OSGRID and clears retainedGrid,
@@ -1797,47 +1816,33 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             assertEquals(Grid.OSGRID, host.activeGrid.value)
 
             // 1) Emit a teleport history update while the outgoing Agni session is disconnecting.
-            awaitPersistedTeleportRegion(host, Grid.AGNI.key, "Bonifacio") {
-                setSessionFlow(
-                    host,
-                    "_teleportHistory",
-                    TeleportHistoryState(recentLocations = listOf(agniDuringDisconnect)),
-                )
-            }
-
-            assertEquals(
-                listOf("Bonifacio", "Ahern"),
-                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
-            )
-            assertEquals(
-                listOf("OSGrid Plaza"),
-                host.prefs.loadRecentTeleportLocations(Grid.OSGRID.key).map { it.regionName },
-            )
-            assertFalse(
-                "recentTeleportLocations must not be overwritten by outgoing Agni emission",
-                host.recentTeleportLocations.value.any { it.regionName == "Bonifacio" },
+            //    Because switchToSavedAccount invalidates the session and disconnects, outgoing
+            //    emissions must not leak into OSGrid or overwrite recentTeleportLocations.
+            setSessionFlow(
+                host,
+                "_teleportHistory",
+                TeleportHistoryState(recentLocations = listOf(agniDuringDisconnect)),
             )
 
             // 2) Once disconnect completes and disconnected UI reloads OSGrid teleports, a buffered
-            //    emission from the outgoing Agni session still persists under Agni without
-            //    polluting OSGrid prefs or overwriting disconnected UI state.
+            //    emission while disconnected is dropped instead of persisting to a stale grid key
+            //    or polluting OSGrid prefs / disconnected UI state.
             awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.OSGRID))
             assertEquals(
                 listOf("OSGrid Plaza"),
                 host.recentTeleportLocations.value.map { it.regionName },
             )
 
-            awaitPersistedTeleportRegion(host, Grid.AGNI.key, "Dore") {
-                setSessionFlow(
-                    host,
-                    "_teleportHistory",
-                    TeleportHistoryState(recentLocations = listOf(agniAfterDisconnect)),
-                )
-            }
+            setSessionFlow(
+                host,
+                "_teleportHistory",
+                TeleportHistoryState(recentLocations = listOf(agniAfterDisconnect)),
+            )
+            awaitGridCacheIdleBlocking(host)
 
-            assertEquals(
-                listOf("Dore", "Bonifacio", "Ahern"),
-                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
+            assertFalse(
+                "Disconnected teleport emission must not persist to stale Agni grid key",
+                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).any { it.regionName == "Dore" },
             )
             assertEquals(
                 listOf("OSGrid Plaza"),

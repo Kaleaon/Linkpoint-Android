@@ -1038,4 +1038,156 @@ class UiInteractionAudioAuditTest {
         )
         assertEquals(listOf(7), primitiveViolations.map { it.lineNumber })
     }
+
+    @Test
+    fun scannerFlagsSilentSemanticsClickAndLongClickOverridesWhileAllowingLabelOnlyAudioWiredAndQuietMarkers() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.semantics.clearAndSetSemantics
+            import androidx.compose.ui.semantics.onClick
+            import androidx.compose.ui.semantics.onLongClick
+            import androidx.compose.ui.semantics.semantics
+            fun SemanticsClickSample(
+                performUiAudio: (UiInteractionSound) -> Unit,
+                currentPerformUiAudio: (UiInteractionSound) -> Unit,
+                onAction: () -> Unit,
+            ) {
+                val silentSemanticsClick = Modifier.semantics {
+                    onClick(label = "Edit") {
+                        onAction()
+                        true
+                    }
+                }
+                val silentClearClick = Modifier.clearAndSetSemantics {
+                    onClick(label = "Map") {
+                        onAction()
+                        true
+                    }
+                }
+                val silentNamedActionClick = Modifier.semantics {
+                    onClick(label = "Open", action = {
+                        onAction()
+                        true
+                    })
+                }
+                val silentLongClick = Modifier.clearAndSetSemantics {
+                    onLongClick(label = "Options") {
+                        onAction()
+                        true
+                    }
+                }
+                val labelOnlyClick = Modifier.semantics {
+                    onClick(label = "Edit", action = null)
+                    onLongClick(label = "Options", action = null)
+                    onClick(label = "DefaultNullAction")
+                }
+                val audioWiredClick = Modifier.semantics(mergeDescendants = true) {
+                    onClick(label = "Toggle") {
+                        LinkpointUiAudio.performToggle(currentPerformUiAudio, true)
+                        onAction()
+                        true
+                    }
+                }
+                val audioWiredLongClick = Modifier.semantics {
+                    onLongClick(label = "Select") {
+                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                        onAction()
+                        true
+                    }
+                }
+                val quietClick = Modifier.semantics {
+                    // ui-audio-quiet: delegates to audio-wired helper
+                    onClick(label = "Quiet") {
+                        onAction()
+                        true
+                    }
+                    onLongClick(label = "Inline quiet") { onAction(); true } // ui-audio-quiet: intentionally silent
+                }
+                val nonPrimitiveMarkerRejected = Modifier.semantics {
+                    // ui-audio-primitive: must not bypass outside primitive files
+                    onClick(label = "Blocked") {
+                        onAction()
+                        true
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanSource("SemanticsClickSample.kt", sample)
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.SILENT_SEMANTICS_CLICK_VIOLATION,
+                UiInteractionAudioScanner.SILENT_SEMANTICS_CLICK_VIOLATION,
+                UiInteractionAudioScanner.SILENT_SEMANTICS_CLICK_VIOLATION,
+                UiInteractionAudioScanner.SILENT_SEMANTICS_LONG_CLICK_VIOLATION,
+                UiInteractionAudioScanner.SILENT_SEMANTICS_CLICK_VIOLATION,
+            ),
+            violations.map { it.modifierName },
+        )
+        assertTrue(
+            "Click violation message must guide developers to action = null and ui-audio-quiet: ${violations.first()}",
+            violations.first().toString().contains("onClick(label = ..., action = null)") &&
+                violations.first().toString().contains("ui-audio-quiet"),
+        )
+        assertTrue(
+            "Long-click violation message must guide developers to onLongClick(label = ..., action = null): ${violations[3]}",
+            violations[3].toString().contains("onLongClick(label = ..., action = null)"),
+        )
+
+        val wearSample =
+            """
+            package app.linkpoint.wear.ui
+            import androidx.compose.ui.Modifier
+            fun WearSemanticsSample(onAction: () -> Unit) {
+                Modifier.clearAndSetSemantics {
+                    onClick(label = "Activate") {
+                        onAction()
+                        true
+                    }
+                }
+                Modifier.semantics {
+                    onClick(label = "Audio") {
+                        LocalWearUiAudioFeedback.current(WearUiSound.TAP)
+                        onAction()
+                        true
+                    }
+                    onClick(label = "LabelOnly", action = null)
+                }
+            }
+            """.trimIndent()
+        val wearViolations = UiInteractionAudioScanner.scanWearSource("WearSemanticsSample.kt", wearSample)
+        assertEquals(
+            listOf(UiInteractionAudioScanner.SILENT_SEMANTICS_CLICK_VIOLATION),
+            wearViolations.map { it.modifierName },
+        )
+        assertTrue(
+            "Wear violation message must point to LocalWearUiAudioFeedback: ${wearViolations.single()}",
+            wearViolations.single().toString().contains("LocalWearUiAudioFeedback"),
+        )
+
+        val primitiveSample =
+            """
+            package app.linkpoint.viewer.ui.components
+            import androidx.compose.ui.Modifier
+            fun PrimitiveSemanticsSample(onAction: () -> Unit) {
+                Modifier.semantics {
+                    // ui-audio-primitive: wrapper dispatches audio inside delegate
+                    onClick(label = "Primitive") {
+                        onAction()
+                        true
+                    }
+                }
+            }
+            """.trimIndent()
+        assertTrue(
+            "Line-annotated semantics onClick in allowed primitive file must pass",
+            UiInteractionAudioScanner.scanSource("components/LinkpointUiAudio.kt", primitiveSample).isEmpty(),
+        )
+        assertEquals(
+            listOf(UiInteractionAudioScanner.SILENT_SEMANTICS_CLICK_VIOLATION),
+            UiInteractionAudioScanner.scanSource("RegularScreen.kt", primitiveSample).map { it.modifierName },
+        )
+    }
 }

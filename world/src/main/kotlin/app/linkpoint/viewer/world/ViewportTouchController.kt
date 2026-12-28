@@ -1143,9 +1143,10 @@ class ViewportTouchController(
      * Complete a pointer-up event against [v], invoking [View.performClick] (via [invokePerformClick])
      * iff [tapDetector] recognizes a single-finger tap.
      *
-     * When [isDoubleTapEnabled] is true (and neither TalkBack touch exploration nor HUD layout
-     * edit mode is active), single-tap confirmation is deferred by [ViewportTapDetector.doubleTapTimeoutMs]
-     * so a second tap within the window triggers double-tap without firing single-tap `performClick`.
+     * When [isDoubleTapEnabled] is true (and TalkBack touch exploration, HUD layout edit mode,
+     * camera passthrough, and [CameraMode.MOUSELOOK] are all inactive), single-tap confirmation
+     * is deferred by [ViewportTapDetector.doubleTapTimeoutMs] so a second tap within the window
+     * triggers double-tap without firing single-tap `performClick`.
      */
     fun finishPointerUp(
         v: View,
@@ -1160,11 +1161,17 @@ class ViewportTouchController(
         val touchExploration = worldSv?.isTouchExplorationEnabled() == true
         val upTimeMs = if (touchExploration) lastDownTimeMs else eventTimeMs
         val passthroughActive = !isHudEditActive() && isCameraPassthroughActive()
-        val doubleTapActive = isDoubleTapEnabled() && !touchExploration && !isHudEditActive() && !passthroughActive
+        val doubleTapActive = isDoubleTapEnabled() &&
+            !touchExploration &&
+            !isHudEditActive() &&
+            !passthroughActive &&
+            cameraRig.mode != CameraMode.MOUSELOOK
         if (!doubleTapActive) {
             cancelPendingSingleTap()
             tapDetector.clearDoubleTapHistory()
-            if (!handlePointerUp(pointerId, x, y, upTimeMs)) {
+            val tapped = handlePointerUp(pointerId, x, y, upTimeMs)
+            tapDetector.clearDoubleTapHistory()
+            if (!tapped) {
                 return false
             }
             if (passthroughActive) {

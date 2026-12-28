@@ -75,7 +75,10 @@ DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES = 20
 DEFAULT_AUTOMATED_PR_EXPIRY_PREFIXES: tuple[str, ...] = DEFAULT_DRAFT_EXPIRY_PREFIXES
 DEFAULT_AUTOMATED_PR_EXPIRY_TTL_DAYS = 7
 DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS = 48.0
-DEFAULT_AUTOMATED_PR_EXPIRY_MAX_CLOSURES = 20
+DEFAULT_AUTOMATED_PR_EXPIRY_MAX_CLOSURES = 50
+DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS = DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS
+DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS = 1.0
+DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS = 12.0
 KEEP_DRAFT_LABEL = "keep-draft"
 KEEP_OPEN_LABEL = "keep-open"
 AUTOMATED_PR_EXPIRY_WARNING_MARKER_PREFIX = "automated-pr-expiry-warning"
@@ -218,6 +221,8 @@ class AutomatedPrExpiryDecision:
     commits_behind: int | None = None
     commit_age_days: float | None = None
     warning_comment_age_hours: float | None = None
+    effective_grace_hours: float | None = None
+    expiry_path: str | None = None  # "standard" | "severe_drift" | None
 
 
 class PruneError(RuntimeError):
@@ -1405,6 +1410,9 @@ def classify_automated_pr_expiry(
     ttl_days: float = DEFAULT_AUTOMATED_PR_EXPIRY_TTL_DAYS,
     warning_comment: AutomatedPrExpiryWarningInfo | None = None,
     grace_hours: float = DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+    severe_drift_commits: int = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS,
+    severe_drift_ttl_days: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS,
+    severe_drift_grace_hours: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS,
 ) -> AutomatedPrExpiryDecision:
     """Classify an open non-draft automated PR for two-step stale expiry (warn -> wait_grace -> close)."""
     branch = pr.head_ref.strip()
@@ -1498,7 +1506,8 @@ def classify_automated_pr_expiry(
         )
     has_conflict = tree_eval.is_conflict
     has_drift = commits_behind is not None and commits_behind >= min_commits_behind
-    if not (has_conflict or has_drift):
+    has_severe_drift = commits_behind is not None and commits_behind >= severe_drift_commits
+    if not (has_conflict or has_drift or has_severe_drift):
         return AutomatedPrExpiryDecision(
             action="skip_not_conflicting_or_stale",
             reason=(
@@ -1512,11 +1521,28 @@ def classify_automated_pr_expiry(
             commits_behind=commits_behind,
             commit_age_days=commit_age_days,
         )
-    if commit_age_days is None or commit_age_days < ttl_days:
+    qualifies_standard = (
+        (has_conflict or has_drift)
+        and commit_age_days is not None
+        and commit_age_days >= ttl_days
+    )
+    qualifies_severe_drift = (
+        has_severe_drift
+        and commit_age_days is not None
+        and commit_age_days >= severe_drift_ttl_days
+    )
+    if not (qualifies_standard or qualifies_severe_drift):
         age_desc = f"{commit_age_days:.1f}d" if commit_age_days is not None else "unknown"
+        if has_severe_drift and severe_drift_ttl_days < ttl_days:
+            skip_reason = (
+                f"PR #{pr.number} head-commit age ({age_desc}) is below severe-drift TTL "
+                f"({severe_drift_ttl_days:g}d) and standard TTL ({ttl_days:g}d)"
+            )
+        else:
+            skip_reason = f"PR #{pr.number} head-commit age ({age_desc}) is below TTL ({ttl_days:g}d)"
         return AutomatedPrExpiryDecision(
             action="skip_within_ttl",
-            reason=f"PR #{pr.number} head-commit age ({age_desc}) is below TTL ({ttl_days}d)",
+            reason=skip_reason,
             pr=pr,
             branch=branch,
             sha=current_sha,
@@ -1525,30 +1551,50 @@ def classify_automated_pr_expiry(
             commit_age_days=commit_age_days,
         )
 
+    assert commit_age_days is not None
+    if qualifies_severe_drift and (not qualifies_standard or severe_drift_grace_hours <= grace_hours):
+        expiry_path = "severe_drift"
+        effective_ttl_days = severe_drift_ttl_days
+        effective_grace_hours = severe_drift_grace_hours
+    else:
+        expiry_path = "standard"
+        effective_ttl_days = ttl_days
+        effective_grace_hours = grace_hours
+
     trigger_bits: list[str] = []
     if has_conflict:
         trigger_bits.append("git merge-tree conflict")
-    if has_drift:
-        trigger_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
-    trigger_bits.append(f"head commit {commit_age_days:.1f}d old (>= {ttl_days}d TTL)")
+    if expiry_path == "severe_drift":
+        trigger_bits.append(
+            f"{commits_behind} commits behind '{base_branch}' (>= {severe_drift_commits} severe-drift threshold)"
+        )
+        trigger_bits.append(
+            f"head commit {commit_age_days:.1f}d old (>= {effective_ttl_days:g}d severe-drift TTL)"
+        )
+    else:
+        if has_drift:
+            trigger_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
+        trigger_bits.append(f"head commit {commit_age_days:.1f}d old (>= {effective_ttl_days:g}d TTL)")
     trigger_summary = ", ".join(trigger_bits)
 
     if warning_comment is None or not warning_comment.exists:
         return AutomatedPrExpiryDecision(
             action="warn",
-            reason=f"post expiry warning ({trigger_summary}; grace={grace_hours:g}h)",
+            reason=f"post expiry warning ({trigger_summary}; grace={effective_grace_hours:g}h)",
             pr=pr,
             branch=branch,
             sha=current_sha,
             tree_eval=tree_eval,
             commits_behind=commits_behind,
             commit_age_days=commit_age_days,
+            effective_grace_hours=effective_grace_hours,
+            expiry_path=expiry_path,
         )
-    if warning_comment.age_hours is None or warning_comment.age_hours < grace_hours:
+    if warning_comment.age_hours is None or warning_comment.age_hours < effective_grace_hours:
         warn_age = f"{warning_comment.age_hours:.1f}h" if warning_comment.age_hours is not None else "unknown"
         return AutomatedPrExpiryDecision(
             action="wait_grace",
-            reason=f"waiting for grace period ({warn_age} < {grace_hours:g}h; {trigger_summary})",
+            reason=f"waiting for grace period ({warn_age} < {effective_grace_hours:g}h; {trigger_summary})",
             pr=pr,
             branch=branch,
             sha=current_sha,
@@ -1556,11 +1602,13 @@ def classify_automated_pr_expiry(
             commits_behind=commits_behind,
             commit_age_days=commit_age_days,
             warning_comment_age_hours=warning_comment.age_hours,
+            effective_grace_hours=effective_grace_hours,
+            expiry_path=expiry_path,
         )
     return AutomatedPrExpiryDecision(
         action="close",
         reason=(
-            f"grace period elapsed ({warning_comment.age_hours:.1f}h >= {grace_hours:g}h; "
+            f"grace period elapsed ({warning_comment.age_hours:.1f}h >= {effective_grace_hours:g}h; "
             f"{trigger_summary})"
         ),
         pr=pr,
@@ -1570,6 +1618,8 @@ def classify_automated_pr_expiry(
         commits_behind=commits_behind,
         commit_age_days=commit_age_days,
         warning_comment_age_hours=warning_comment.age_hours,
+        effective_grace_hours=effective_grace_hours,
+        expiry_path=expiry_path,
     )
 
 
@@ -1647,6 +1697,7 @@ def build_automated_pr_expiry_warning_comment(
     commit_age_days: float | None = None,
     tree_eval: TreeMergeEvaluation | None = None,
     grace_hours: float = DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+    expiry_path: str | None = None,
 ) -> str:
     marker = f"<!-- {AUTOMATED_PR_EXPIRY_WARNING_MARKER_PREFIX}:{branch}:{sha} -->"
     details: list[str] = []
@@ -1657,12 +1708,14 @@ def build_automated_pr_expiry_warning_comment(
     if commit_age_days is not None:
         details.append(f"head commit is {commit_age_days:.1f} days old")
     trigger_line = f"- **Staleness trigger:** {'; '.join(details)}\n" if details else ""
+    path_line = f"- **Expiry path:** `{expiry_path}`\n" if expiry_path else ""
     return (
         f"{marker}\n"
         f"### Stale automated PR scheduled for expiry in {grace_hours:g} hours\n\n"
         f"Pull request #{pr_number} (`{branch}`) has no recent head commits and is stale against `{base_branch}`.\n\n"
         f"- **Branch:** `{branch}`\n"
         f"- **Head SHA:** `{sha}`\n"
+        f"{path_line}"
         f"{trigger_line}"
         f"- **Grace window:** `{grace_hours:g}` hours before automated archival, closure, and branch deletion.\n\n"
         f"To keep this pull request open, add the `{KEEP_OPEN_LABEL}` or `{KEEP_DRAFT_LABEL}` label, "
@@ -1681,6 +1734,7 @@ def post_automated_pr_expiry_warning_comment(
     commit_age_days: float | None = None,
     tree_eval: TreeMergeEvaluation | None = None,
     grace_hours: float = DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+    expiry_path: str | None = None,
     token: str | None = None,
     api_url: str = GITHUB_API_URL,
 ) -> bool:
@@ -1704,6 +1758,7 @@ def post_automated_pr_expiry_warning_comment(
         commit_age_days=commit_age_days,
         tree_eval=tree_eval,
         grace_hours=grace_hours,
+        expiry_path=expiry_path,
     )
     post_url = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments"
     _github_api_request(
@@ -1831,6 +1886,9 @@ def collect_automated_pr_expiry_decisions(
     min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
     ttl_days: float = DEFAULT_AUTOMATED_PR_EXPIRY_TTL_DAYS,
     grace_hours: float = DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+    severe_drift_commits: int = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS,
+    severe_drift_ttl_days: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS,
+    severe_drift_grace_hours: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS,
     check_comments: bool = True,
     token: str | None = None,
     now: float | None = None,
@@ -1910,8 +1968,11 @@ def collect_automated_pr_expiry_decisions(
 
         has_conflict = tree_eval.is_conflict
         has_drift = commits_behind >= min_commits_behind
+        has_severe_drift = commits_behind >= severe_drift_commits
+        qualifies_standard = (has_conflict or has_drift) and commit_age_days >= ttl_days
+        qualifies_severe_drift = has_severe_drift and commit_age_days >= severe_drift_ttl_days
         warning_comment: AutomatedPrExpiryWarningInfo | None = None
-        if (has_conflict or has_drift) and commit_age_days >= ttl_days and check_comments:
+        if (qualifies_standard or qualifies_severe_drift) and check_comments:
             if not repo:
                 raise PruneError(
                     "automated PR expiry requires --repo owner/repo to inspect expiry warning comments."
@@ -1940,6 +2001,9 @@ def collect_automated_pr_expiry_decisions(
                 ttl_days=ttl_days,
                 warning_comment=warning_comment,
                 grace_hours=grace_hours,
+                severe_drift_commits=severe_drift_commits,
+                severe_drift_ttl_days=severe_drift_ttl_days,
+                severe_drift_grace_hours=severe_drift_grace_hours,
             )
         )
 
@@ -1956,6 +2020,9 @@ def run_automated_pr_expiry(
     min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
     ttl_days: float = DEFAULT_AUTOMATED_PR_EXPIRY_TTL_DAYS,
     grace_hours: float = DEFAULT_AUTOMATED_PR_EXPIRY_GRACE_HOURS,
+    severe_drift_commits: int = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS,
+    severe_drift_ttl_days: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS,
+    severe_drift_grace_hours: float = DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS,
     max_closures: int = DEFAULT_AUTOMATED_PR_EXPIRY_MAX_CLOSURES,
     archive_ref_prefix: str = "",
     open_prs_file: Path | None = None,
@@ -1975,9 +2042,14 @@ def run_automated_pr_expiry(
         or ttl_days < 0
         or not math.isfinite(grace_hours)
         or grace_hours < 0
+        or severe_drift_commits < 0
+        or not math.isfinite(severe_drift_ttl_days)
+        or severe_drift_ttl_days < 0
+        or not math.isfinite(severe_drift_grace_hours)
+        or severe_drift_grace_hours < 0
     ):
         raise PruneError(
-            "automated PR expiry cap, drift, finite TTL, and finite grace hours must be non-negative"
+            "automated PR expiry cap, drift thresholds, finite TTLs, and finite grace hours must be non-negative"
         )
     cleaned_archive_prefix = archive_ref_prefix.strip()
     if cleaned_archive_prefix:
@@ -2011,6 +2083,9 @@ def run_automated_pr_expiry(
         min_commits_behind=min_commits_behind,
         ttl_days=ttl_days,
         grace_hours=grace_hours,
+        severe_drift_commits=severe_drift_commits,
+        severe_drift_ttl_days=severe_drift_ttl_days,
+        severe_drift_grace_hours=severe_drift_grace_hours,
         check_comments=check_comments,
         token=token,
         now=now,
@@ -2072,6 +2147,9 @@ def run_automated_pr_expiry(
     else:
         assert resolved_repo is not None
         for item in to_warn:
+            effective_grace_hours = (
+                item.effective_grace_hours if item.effective_grace_hours is not None else grace_hours
+            )
             posted = post_automated_pr_expiry_warning_comment(
                 resolved_repo,
                 item.pr.number,
@@ -2081,7 +2159,8 @@ def run_automated_pr_expiry(
                 commits_behind=item.commits_behind,
                 commit_age_days=item.commit_age_days,
                 tree_eval=item.tree_eval,
-                grace_hours=grace_hours,
+                grace_hours=effective_grace_hours,
+                expiry_path=item.expiry_path,
                 token=token,
                 api_url=api_url,
             )
@@ -2091,11 +2170,14 @@ def run_automated_pr_expiry(
                         "pr_number": item.pr.number,
                         "branch": item.branch,
                         "sha": item.sha,
+                        "expiry_path": item.expiry_path,
+                        "effective_grace_hours": effective_grace_hours,
                     }
                 )
                 print(
                     f"[prune_merged_branches] Warned stale automated PR #{item.pr.number} "
-                    f"{remote}/{item.branch} (sha={item.sha})."
+                    f"{remote}/{item.branch} (sha={item.sha}, path={item.expiry_path}, "
+                    f"grace={effective_grace_hours:g}h)."
                 )
 
         for item in to_close:
@@ -2158,6 +2240,8 @@ def run_automated_pr_expiry(
                     "pr_number": item.pr.number,
                     "branch": item.branch,
                     "sha": item.sha,
+                    "expiry_path": item.expiry_path,
+                    "effective_grace_hours": item.effective_grace_hours,
                     "archive_ref": archive_ref,
                     "branch_deleted": deleted,
                     "recovery_command": f"git push {remote} {item.sha}:refs/heads/{item.branch}",
@@ -2185,6 +2269,9 @@ def run_automated_pr_expiry(
             "prefixes": list(normalized_prefixes),
             "ttl_days": ttl_days,
             "grace_hours": grace_hours,
+            "severe_drift_commits": severe_drift_commits,
+            "severe_drift_ttl_days": severe_drift_ttl_days,
+            "severe_drift_grace_hours": severe_drift_grace_hours,
             "min_commits_behind": min_commits_behind,
             "max_closures": max_closures,
             "archive_ref_prefix": cleaned_archive_prefix or None,
@@ -2204,6 +2291,8 @@ def run_automated_pr_expiry(
                     "sha": d.sha,
                     "commits_behind": d.commits_behind,
                     "commit_age_days": round(d.commit_age_days, 2) if d.commit_age_days is not None else None,
+                    "expiry_path": d.expiry_path,
+                    "effective_grace_hours": d.effective_grace_hours,
                     "merge_status": d.tree_eval.status if d.tree_eval is not None else None,
                     "reason": d.reason,
                 }
@@ -2216,6 +2305,8 @@ def run_automated_pr_expiry(
                     "sha": d.sha,
                     "commits_behind": d.commits_behind,
                     "commit_age_days": round(d.commit_age_days, 2) if d.commit_age_days is not None else None,
+                    "expiry_path": d.expiry_path,
+                    "effective_grace_hours": d.effective_grace_hours,
                     "warning_comment_age_hours": (
                         round(d.warning_comment_age_hours, 2)
                         if d.warning_comment_age_hours is not None
@@ -4275,6 +4366,33 @@ def build_parser() -> argparse.ArgumentParser:
             f"(default: {DEFAULT_AUTOMATED_PR_EXPIRY_MAX_CLOSURES})."
         ),
     )
+    parser.add_argument(
+        "--automated-pr-severe-drift-commits",
+        type=int,
+        default=DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS,
+        help=(
+            "Commits behind <remote>/<base> at which a non-draft automated PR qualifies for severe-drift fast-track expiry "
+            f"(default: {DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS})."
+        ),
+    )
+    parser.add_argument(
+        "--automated-pr-severe-drift-ttl-days",
+        type=float,
+        default=DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS,
+        help=(
+            "Minimum head-commit age in days before a severely drifted non-draft automated PR qualifies for fast-track expiry "
+            f"(default: {DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS:g})."
+        ),
+    )
+    parser.add_argument(
+        "--automated-pr-severe-drift-grace-hours",
+        type=float,
+        default=DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS,
+        help=(
+            "Minimum grace period in hours after warning comment before closing a severely drifted non-draft automated PR "
+            f"(default: {DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS:g})."
+        ),
+    )
     return parser
 
 
@@ -4329,6 +4447,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
+        if args.automated_pr_severe_drift_commits < 0:
+            print(
+                "prune_merged_branches error: --automated-pr-severe-drift-commits must be a non-negative integer.",
+                file=sys.stderr,
+            )
+            return 2
+        if (
+            not math.isfinite(args.automated_pr_severe_drift_ttl_days)
+            or args.automated_pr_severe_drift_ttl_days < 0
+        ):
+            print(
+                "prune_merged_branches error: --automated-pr-severe-drift-ttl-days must be finite and non-negative.",
+                file=sys.stderr,
+            )
+            return 2
+        if (
+            not math.isfinite(args.automated_pr_severe_drift_grace_hours)
+            or args.automated_pr_severe_drift_grace_hours < 0
+        ):
+            print(
+                "prune_merged_branches error: --automated-pr-severe-drift-grace-hours must be finite and non-negative.",
+                file=sys.stderr,
+            )
+            return 2
         automated_prefixes = (
             tuple(args.automated_pr_prefix)
             if args.automated_pr_prefix is not None
@@ -4362,6 +4504,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 min_commits_behind=args.min_commits_behind,
                 ttl_days=args.automated_pr_ttl_days,
                 grace_hours=args.automated_pr_grace_hours,
+                severe_drift_commits=args.automated_pr_severe_drift_commits,
+                severe_drift_ttl_days=args.automated_pr_severe_drift_ttl_days,
+                severe_drift_grace_hours=args.automated_pr_severe_drift_grace_hours,
                 max_closures=args.automated_pr_max_closures,
                 archive_ref_prefix=args.archive_ref_prefix,
                 open_prs_file=args.open_prs_file,
