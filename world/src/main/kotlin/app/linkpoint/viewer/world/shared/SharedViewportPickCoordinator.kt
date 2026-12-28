@@ -369,7 +369,7 @@ class SharedViewportPickCoordinator(
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
         if (viewWidth <= 0 || viewHeight <= 0) return false
-        if (isDiagnosticPickMode() || hudControls.isHudEditActive()) return false
+        if (isDiagnosticPickMode() || hudControls.isHudEditActive() || cameraRig.mode == CameraMode.MOUSELOOK) return false
         if (hudControls.hitsVisibleHud(tapX, tapY, viewWidth, viewHeight)) return false
         val pose = lastCameraPoseProvider()
         val fov = fovDegreesProvider()
@@ -387,7 +387,7 @@ class SharedViewportPickCoordinator(
         val gen = pickGeneration.incrementAndGet()
         val ignoreId = ownLocalIdProvider()
         pickExecutor.execute {
-            if (isDestroyed() || pickGeneration.get() != gen) return@execute
+            if (isDestroyed() || pickGeneration.get() != gen || cameraRig.mode == CameraMode.MOUSELOOK) return@execute
             val ray = WorldPicker.screenToRay(
                 normX = eyeMap.normX,
                 normY = eyeMap.normY,
@@ -422,9 +422,16 @@ class SharedViewportPickCoordinator(
 
                 else -> null
             }
-            if (resolvedPoint != null && !isDestroyed() && pickGeneration.get() == gen) {
+            if (
+                resolvedPoint != null &&
+                !isDestroyed() &&
+                pickGeneration.get() == gen &&
+                cameraRig.mode != CameraMode.MOUSELOOK
+            ) {
                 postToMainThread {
-                    if (!isDestroyed()) onWorldDoubleTapProvider()?.invoke(resolvedPoint)
+                    if (!isDestroyed() && cameraRig.mode != CameraMode.MOUSELOOK) {
+                        onWorldDoubleTapProvider()?.invoke(resolvedPoint)
+                    }
                 }
             }
         }
