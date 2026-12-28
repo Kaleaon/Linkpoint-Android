@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,7 +74,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -184,86 +182,16 @@ internal fun WorldActionAccordionSection(
     isDanger: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val expandedStateDesc = stringResource(R.string.world_action_accordion_expanded)
-    val collapsedStateDesc = stringResource(R.string.world_action_accordion_collapsed)
-    val headerBg = if (isDanger) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
-    val headerBorder = if (isDanger) cs.error else cs.outlineVariant
-    val accentTint = if (isDanger) cs.error else cs.primary
-    val titleColor = if (isDanger) cs.error else cs.onSurface
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedClickableSurface(
-            onClick = onToggle,
-            color = headerBg,
-            shape = MaterialTheme.shapes.small,
-            border = resolveWorldActionTileBorder(
-                look = LocalLinkpointLook.current,
-                borderColor = headerBorder,
-            ),
-            modifier = modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .semantics {
-                    stateDescription = if (expanded) expandedStateDesc else collapsedStateDesc
-                },
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentTint,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (count != null && count > 0) {
-                    ThemedSurface(
-                        containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
-                        shape = MaterialTheme.shapes.extraSmall,
-                    ) {
-                        Text(
-                            text = count.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isDanger) cs.onErrorContainer else cs.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-                Icon(
-                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                    contentDescription = null,
-                    tint = if (isDanger) cs.error else cs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        if (expanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                content = content,
-            )
-        }
-    }
+    app.linkpoint.viewer.ui.components.ThemedAccordionSection(
+        title = title,
+        expanded = expanded,
+        onToggle = onToggle,
+        modifier = modifier,
+        icon = icon,
+        count = count,
+        isDanger = isDanger,
+        content = content,
+    )
 }
 
 internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
