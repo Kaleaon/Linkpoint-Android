@@ -1209,16 +1209,18 @@ class RlvaWornOutfitPipelineTest {
                 assertEquals(listOf(lockedSkinId), session.wornWearables.value[WearableType.SKIN]?.map { it.itemId })
                 assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
 
-                // Under @sharedunwear=n, replacement is still blocked.
-                grid.sendOwnerSay(controllerId, "Collar", "@detach:Restraints=y,sharedunwear=n,attach:Replacement=force,getoutfit:shirt=6202")
+                // Under manual-only @sharedunwear=n (once @detach:Restraints=n is cleared), manual removal
+                // remains blocked, while scripted @attach:Replacement=force replaces both wearables.
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:Restraints=y,sharedunwear=n,getoutfit:shirt=6202")
                 val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on 6202") { g ->
                     g.chatMessagesWithChannel.lastOrNull { it.first == 6202 }?.second
                 }
-                assertEquals(listOf(lockedSkinId), session.wornWearables.value[WearableType.SKIN]?.map { it.itemId })
-                assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+                assertFalse(
+                    "Manual wearable removal must remain blocked under @sharedunwear=n",
+                    session.attachmentRlvaGate.canRemoveWearable(WearableType.SHIRT, listOf(lockedShirtId)).isAllowed,
+                )
 
-                // Clearing locks allows @attach:Replacement=force to replace both wearables.
-                grid.sendOwnerSay(controllerId, "Collar", "@sharedunwear=y,attach:Replacement=force,getoutfit:shirt=6203")
+                grid.sendOwnerSay(controllerId, "Collar", "@attach:Replacement=force,getoutfit:shirt=6203")
                 val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on 6203") { g ->
                     g.chatMessagesWithChannel.lastOrNull { it.first == 6203 }?.second
                 }

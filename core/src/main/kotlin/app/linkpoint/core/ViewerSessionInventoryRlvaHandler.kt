@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaMutationOrigin
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -835,7 +836,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
     val prepared = prepareRlvaSharedFolderLocked(
         subPath = eff.subPath,
         recursive = eff.recursive,
-        isFolderAllowed = rlva::canAttachSharedFolder,
+        isFolderAllowed = { path -> rlva.canAttachSharedFolder(path, RlvaMutationOrigin.SCRIPT) },
     ) ?: return
     val c = circuit ?: return
     val inv = prepared.inventory
@@ -913,7 +914,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             (
                 replacedIds.isNotEmpty() && (
                     !rlva.canRemoveOutfitLayer(layerName) ||
-                        !attachmentRlvaGate.canDetachSharedFolderItem(replacedIds).isAllowed
+                        !attachmentRlvaGate.canDetachSharedFolderItem(replacedIds, origin = RlvaMutationOrigin.SCRIPT).isAllowed
                     )
                 )
         ) {
@@ -980,7 +981,17 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
         val targetId = inv.linkTargetId(item)
         val itemIds = setOf(targetId, rawItem.id, item.id)
         val folderPointId = RlvaEngine.parseAttachPointFromFolderPath(folderPath)
-        if (!attachmentRlvaGate.canAttachSharedItem(folderPath, itemIds, replaceExisting = eff.replaceExisting, explicitAttachmentPt = folderPointId).isAllowed) continue
+        if (
+            !attachmentRlvaGate.canAttachSharedItem(
+                folderPath = folderPath,
+                itemIds = itemIds,
+                replaceExisting = eff.replaceExisting,
+                explicitAttachmentPt = folderPointId,
+                origin = RlvaMutationOrigin.SCRIPT,
+            ).isAllowed
+        ) {
+            continue
+        }
         val resolvedKnownPt = folderPointId ?: attachmentStateReconciler.resolveKnownPointId(itemIds, scene, selfId)
         if (resolvedKnownPt != null) {
             batchIdsByPoint.getOrPut(resolvedKnownPt) { LinkedHashSet() } += itemIds
@@ -1177,7 +1188,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
     val prepared = prepareRlvaSharedFolderLocked(
         subPath = eff.subPath,
         recursive = eff.recursive,
-        isFolderAllowed = rlva::canDetachSharedFolder,
+        isFolderAllowed = { path -> rlva.canDetachSharedFolder(path, RlvaMutationOrigin.SCRIPT) },
         skipNostripDescendants = eff.recursive,
     ) ?: return
     val c = circuit ?: return
@@ -1225,7 +1236,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
         }
         val effType = inv.effectiveAssetType(item)
         if (effType == 6 || effType == 49) {
-            if (!attachmentRlvaGate.canDetachSharedItem(folderPath, rawItem.id, targetId).isAllowed) {
+            if (!attachmentRlvaGate.canDetachSharedItem(folderPath, rawItem.id, targetId, origin = RlvaMutationOrigin.SCRIPT).isAllowed) {
                 continue
             }
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
@@ -1335,7 +1346,7 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachLocked(eff: RlvaEffect.
             (root.fullId != null && attachmentStateReconciler.isRecentlyDetached(root.fullId)) ||
                 (root.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(root.attachItemId))
         if (isOptimisticallyDetached) return
-        if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName, ignoreGlobalRemAttach = true).isAllowed) {
+        if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName, origin = RlvaMutationOrigin.SCRIPT).isAllowed) {
             root.attachItemId?.let { lockedItemIds += it }
             root.fullId?.let { lockedItemIds += it }
             return
@@ -1408,7 +1419,7 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachLocked(eff: RlvaEffect.
             return
         }
 
-        if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName, ignoreGlobalRemAttach = true).isAllowed) {
+        if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName, origin = RlvaMutationOrigin.SCRIPT).isAllowed) {
             lockedItemIds += rawId
             lockedItemIds += targetId
             return
@@ -1548,7 +1559,7 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
                 val modifiedStackableSlots = LinkedHashSet<WearableType>()
                 for (slot in slotsToRemove) {
                     val layers = updatedWearables[slot].orEmpty()
-                    val part = attachmentRlvaGate.partitionDetachableWearables(layers, checkUnshared = false)
+                    val part = attachmentRlvaGate.partitionDetachableWearables(layers, origin = RlvaMutationOrigin.SCRIPT)
                     if (part.removable.isEmpty()) continue
                     if (part.locked.isEmpty()) {
                         val _ = updatedWearables.remove(slot)
@@ -1626,7 +1637,7 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachSelfLocked(eff: RlvaEff
             (rootObj.fullId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.fullId)) ||
                 (rootObj.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.attachItemId))
         if (isOptimisticallyDetached) return
-        if (!attachmentRlvaGate.canForceDetachSelf(issuingId, sceneObj = sceneObj, rootObj = rootObj).isAllowed) {
+        if (!attachmentRlvaGate.canForceDetachSelf(issuingId, sceneObj = sceneObj, rootObj = rootObj, origin = RlvaMutationOrigin.SCRIPT).isAllowed) {
             return
         }
         c.send(Messages.objectDetach(agentId, sessionId, listOf(rootObj.localId)))
@@ -1649,7 +1660,14 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachSelfLocked(eff: RlvaEff
         val attachedIds = attachmentStateReconciler.snapshotAttachedItemIds()
         val isTrackedAttached = issuingId in attachedIds || targetId in attachedIds
         if ((isInCof || isTrackedAttached) && targetId != Messages.NULL_UUID) {
-            if (!attachmentRlvaGate.canForceDetachSelf(issuingId, itemId = invItem?.id ?: issuingId, targetId = targetId).isAllowed) {
+            if (
+                !attachmentRlvaGate.canForceDetachSelf(
+                    issuingId,
+                    itemId = invItem?.id ?: issuingId,
+                    targetId = targetId,
+                    origin = RlvaMutationOrigin.SCRIPT,
+                ).isAllowed
+            ) {
                 return
             }
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
@@ -2242,8 +2260,7 @@ internal fun ViewerSession.takeObjectIfCurrentImpl(
 internal fun ViewerSession.takeCopyObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY)
 
 /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
-internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean =
-    returnObjectCheckedImpl(localId)
+internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean = returnObjectCheckedImpl(localId)
 
 internal fun ViewerSession.returnObjectCheckedImpl(
     localId: Long,

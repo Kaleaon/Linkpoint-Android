@@ -2,6 +2,23 @@ package app.linkpoint.core.tools
 
 import java.util.UUID
 
+/**
+ * Classifies whether an attachment, wearable, or `#RLV` shared-folder mutation was initiated
+ * manually by the local wearer ([USER]) or by a scripted RLVa `@command` ([SCRIPT]).
+ *
+ * Manual-only global locks (`@sharedwear`, `@sharedunwear`, `@unsharedwear`, `@unsharedunwear`,
+ * `@addattach=n`, `@defaultwear=n`, `@remattach=n`, bare `@addoutfit=n` / `@remoutfit=n`) apply
+ * only to [USER] origin, whereas explicit per-object, per-point, per-layer, and `#RLV` folder
+ * attach/detach locks apply to both [USER] and [SCRIPT] origins.
+ */
+enum class RlvaMutationOrigin {
+    /** Manual wearer action (UI click, drag/drop, inventory edit, or direct session call). */
+    USER,
+
+    /** Scripted RLVa `@command` action (`@attach*`, `@detach*`, `@remoutfit=force`, `@remattach=force`, `@detachme=force`). */
+    SCRIPT,
+}
+
 /** Policy controlling which object owners are allowed to issue RLVa `@commands`. */
 enum class RlvaOwnerVerificationMode {
     /** Only execute RLVa commands from objects owned by the local agent (default). */

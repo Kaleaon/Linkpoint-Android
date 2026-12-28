@@ -38,6 +38,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaMutationOrigin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
@@ -1671,8 +1672,8 @@ class RlvaAttachmentPolicyGateTest {
         assertFalse(gate.canAttachInventoryItem(unknownItemId, unknownItemId, attachmentPt = 0, add = true).isAllowed)
 
         // Scripted #RLV attach bypasses global @addattach=n, @defaultwear=n, and @remattach=n when unlocked.
-        assertTrue(gate.canAttach(attachmentPt = 1, add = true, ignoreGlobalAddAttach = true).isAllowed)
-        assertTrue(gate.canAttach(attachmentPt = 0, add = true, ignoreGlobalAddAttach = true).isAllowed)
+        assertTrue(gate.canAttach(attachmentPt = 1, add = true, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertTrue(gate.canAttach(attachmentPt = 0, add = true, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
         assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(pelvisItemId), replaceExisting = true).isAllowed)
         assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(unknownItemId), replaceExisting = false).isAllowed)
         assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(unknownItemId), replaceExisting = true).isAllowed)
@@ -1684,12 +1685,28 @@ class RlvaAttachmentPolicyGateTest {
         assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(pelvisItemId), replaceExisting = false).isAllowed)
         assertFalse(gate.canAttachSharedItem("Outfits/Formal", listOf(pelvisItemId), replaceExisting = true).isAllowed)
 
-        // Folder locks (@attach:<folder>=n, @sharedwear=n) still block scripted #RLV attach.
+        // Explicit folder locks (@attach:<folder>=n) block scripted #RLV attach, while manual-only
+        // @sharedwear=n blocks USER origin and does NOT block SCRIPT origin.
         val _ = rlva.processCommand(collarFullId, "Collar", "@attach:Outfits/Locked=n")
         assertFalse(gate.canAttachSharedItem("Outfits/Locked", listOf(unknownItemId), replaceExisting = false).isAllowed)
         assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(unknownItemId), replaceExisting = false).isAllowed)
         val _ = rlva.processCommand(collarFullId, "Collar", "@sharedwear=n")
-        assertFalse(gate.canAttachSharedItem("Outfits/Formal", listOf(unknownItemId), replaceExisting = false).isAllowed)
+        assertTrue(
+            gate.canAttachSharedItem(
+                "Outfits/Formal",
+                listOf(unknownItemId),
+                replaceExisting = false,
+                origin = RlvaMutationOrigin.SCRIPT,
+            ).isAllowed,
+        )
+        assertFalse(
+            gate.canAttachSharedItem(
+                "Outfits/Formal",
+                listOf(unknownItemId),
+                replaceExisting = false,
+                origin = RlvaMutationOrigin.USER,
+            ).isAllowed,
+        )
         val _ = rlva.processCommand(collarFullId, "Collar", "@sharedwear=y")
 
         // Per-object @detach=n self-lock blocks unresolvable default-point replace on unknownItemId.
@@ -1699,7 +1716,7 @@ class RlvaAttachmentPolicyGateTest {
     }
 
     @Test
-    fun `AttachmentRlvaGate canDetachSceneObject respects ignoreGlobalRemAttach under global self and per-point locks`() {
+    fun `AttachmentRlvaGate canDetachSceneObject respects RlvaMutationOrigin under global self and per-point locks`() {
         val rlva = RlvaEngine()
         val tracker = WornAttachmentTracker()
         val scene = app.linkpoint.core.scene.SceneStore()
@@ -1775,41 +1792,41 @@ class RlvaAttachmentPolicyGateTest {
             attachedItemIdsProvider = { setOf(collarItemId, chestItemId, spineItemId, handItemId) },
         )
 
-        // Opt-in guarantee: disabled engine always allows regardless of ignoreGlobalRemAttach.
+        // Opt-in guarantee: disabled engine always allows regardless of origin.
         assertTrue(gate.canDetachSceneObject(handLocalId).isAllowed)
-        assertTrue(gate.canDetachSceneObject(handLocalId, ignoreGlobalRemAttach = true).isAllowed)
+        assertTrue(gate.canDetachSceneObject(handLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
 
         rlva.enabled = true
         val _ = rlva.processCommand(collarFullId, "Collar", "@remattach=n")
 
-        // Global @remattach=n blocks default (manual) calls and is bypassed when ignoreGlobalRemAttach = true.
+        // Global @remattach=n blocks default (manual USER) calls and is bypassed when origin = SCRIPT.
         assertFalse(gate.canDetachSceneObject(handLocalId).isAllowed)
-        assertFalse(gate.canDetachSceneObject(handLocalId, ignoreGlobalRemAttach = false).isAllowed)
-        assertTrue(gate.canDetachSceneObject(handLocalId, ignoreGlobalRemAttach = true).isAllowed)
-        assertTrue(gate.canDetachSceneObject(chestLocalId, ignoreGlobalRemAttach = true).isAllowed)
-        assertTrue(gate.canDetachSceneObject(spineLocalId, ignoreGlobalRemAttach = true).isAllowed)
+        assertFalse(gate.canDetachSceneObject(handLocalId, origin = RlvaMutationOrigin.USER).isAllowed)
+        assertTrue(gate.canDetachSceneObject(handLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertTrue(gate.canDetachSceneObject(chestLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertTrue(gate.canDetachSceneObject(spineLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
 
         // Per-object @detach=n and per-point @remattach:<point>=n / @detach:<point>=n remain enforced
-        // even when ignoreGlobalRemAttach = true.
+        // even when origin = SCRIPT.
         val _ = rlva.processCommand(collarFullId, "Collar", "@detach=n,remattach:chest=n,detach:spine=n")
-        assertFalse(gate.canDetachSceneObject(collarLocalId, ignoreGlobalRemAttach = false).isAllowed)
-        assertFalse(gate.canDetachSceneObject(collarLocalId, ignoreGlobalRemAttach = true).isAllowed)
-        assertFalse(gate.canDetachSceneObject(collarChildLocalId, ignoreGlobalRemAttach = true).isAllowed)
+        assertFalse(gate.canDetachSceneObject(collarLocalId, origin = RlvaMutationOrigin.USER).isAllowed)
+        assertFalse(gate.canDetachSceneObject(collarLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertFalse(gate.canDetachSceneObject(collarChildLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
 
-        assertFalse(gate.canDetachSceneObject(chestLocalId, ignoreGlobalRemAttach = false).isAllowed)
-        assertFalse(gate.canDetachSceneObject(chestLocalId, ignoreGlobalRemAttach = true).isAllowed)
+        assertFalse(gate.canDetachSceneObject(chestLocalId, origin = RlvaMutationOrigin.USER).isAllowed)
+        assertFalse(gate.canDetachSceneObject(chestLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
 
-        assertFalse(gate.canDetachSceneObject(spineLocalId, ignoreGlobalRemAttach = false).isAllowed)
-        assertFalse(gate.canDetachSceneObject(spineLocalId, ignoreGlobalRemAttach = true).isAllowed)
+        assertFalse(gate.canDetachSceneObject(spineLocalId, origin = RlvaMutationOrigin.USER).isAllowed)
+        assertFalse(gate.canDetachSceneObject(spineLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
 
-        // Unrelated unlocked attachment stays allowed with ignoreGlobalRemAttach = true and blocked with false.
-        assertFalse(gate.canDetachSceneObject(handLocalId, ignoreGlobalRemAttach = false).isAllowed)
-        assertTrue(gate.canDetachSceneObject(handLocalId, ignoreGlobalRemAttach = true).isAllowed)
+        // Unrelated unlocked attachment stays allowed with SCRIPT origin and blocked with USER origin.
+        assertFalse(gate.canDetachSceneObject(handLocalId, origin = RlvaMutationOrigin.USER).isAllowed)
+        assertTrue(gate.canDetachSceneObject(handLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
 
         // Disabling RLVa restores immediate allow for all locks.
         rlva.enabled = false
-        assertTrue(gate.canDetachSceneObject(collarLocalId, ignoreGlobalRemAttach = false).isAllowed)
-        assertTrue(gate.canDetachSceneObject(chestLocalId, ignoreGlobalRemAttach = true).isAllowed)
+        assertTrue(gate.canDetachSceneObject(collarLocalId, origin = RlvaMutationOrigin.USER).isAllowed)
+        assertTrue(gate.canDetachSceneObject(chestLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
     }
 
     @Test
@@ -2065,7 +2082,7 @@ class RlvaAttachmentPolicyGateTest {
         // Same-point Add re-attach to Neck is allowed; Replace mode on Neck is still governed by @detach:neck=n.
         assertTrue(gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 39, add = true).isAllowed)
 
-        // 3. Global @remattach=n blocks moving collar off Neck (unless ignoreGlobalRemAttach = true)
+        // 3. Global @remattach=n blocks moving collar off Neck (unless origin = SCRIPT)
         // and blocks worn item with unknown current point even when attachmentPt = 0.
         val _ = rlva.processCommand(relayId, "Relay", "@clear")
         val _ = rlva.processCommand(relayId, "Relay", "@remattach=n")
@@ -2083,7 +2100,7 @@ class RlvaAttachmentPolicyGateTest {
                 collarItemId,
                 attachmentPt = 6,
                 add = true,
-                ignoreGlobalRemAttach = true,
+                origin = RlvaMutationOrigin.SCRIPT,
             ).isAllowed,
         )
         val unknownPtAdd = gate.canAttachInventoryItem(unknownWornItemId, unknownWornItemId, attachmentPt = 0, add = true)
@@ -2621,5 +2638,155 @@ class RlvaAttachmentPolicyGateTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun `RlvaMutationOrigin separates manual sharedwear and sharedunwear locks from scripted policy gates`() {
+        val rlva = RlvaEngine(enabled = true)
+        val tracker = WornAttachmentTracker()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val collarId = UUID.randomUUID()
+        val otherRelayId = UUID.randomUUID()
+        val rlvRootId = UUID.randomUUID()
+        val outfitsId = UUID.randomUUID()
+        val formalId = UUID.randomUUID()
+        val lockedId = UUID.randomUUID()
+        val formalAttachId = UUID.randomUUID()
+        val formalAttachFullId = UUID.randomUUID()
+        val formalShirtId = UUID.randomUUID()
+        val lockedShirtId = UUID.randomUUID()
+        val selfDetachItemId = UUID.randomUUID()
+        val selfDetachFullId = UUID.randomUUID()
+
+        val selfLocalId = 10L
+        val formalLocalId = 11L
+        val selfDetachLocalId = 12L
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(
+            SimObject(
+                localId = formalLocalId,
+                fullId = formalAttachFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 1, // Chest
+                attachItemId = formalAttachId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = selfDetachLocalId,
+                fullId = selfDetachFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 9, // Spine
+                attachItemId = selfDetachItemId,
+            ),
+        )
+        tracker.recordFallback(formalAttachId, 1)
+        tracker.recordFallback(selfDetachItemId, 9)
+
+        val inv = InventoryState(
+            rootId = MockGrid.INV_ROOT,
+            folders = mapOf(
+                MockGrid.INV_ROOT to InventoryFolder(MockGrid.INV_ROOT, null, "My Inventory", typeDefault = 8, version = 1),
+                rlvRootId to InventoryFolder(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1, version = 1),
+                outfitsId to InventoryFolder(outfitsId, rlvRootId, "Outfits", typeDefault = -1, version = 1),
+                formalId to InventoryFolder(formalId, outfitsId, "Formal", typeDefault = -1, version = 1),
+                lockedId to InventoryFolder(lockedId, outfitsId, "Locked", typeDefault = -1, version = 1),
+            ),
+            items = mapOf(
+                formalId to listOf(
+                    InventoryItem(formalAttachId, formalId, "Formal Brooch", assetType = 6, invType = 6, description = "", assetId = UUID.randomUUID()),
+                    InventoryItem(formalShirtId, formalId, "Formal Shirt", assetType = 5, invType = 18, description = "", assetId = UUID.randomUUID(), flags = WearableType.SHIRT.code),
+                    InventoryItem(selfDetachItemId, formalId, "Self Gadget", assetType = 6, invType = 6, description = "", assetId = UUID.randomUUID()),
+                ),
+                lockedId to listOf(
+                    InventoryItem(lockedShirtId, lockedId, "Locked Shirt", assetType = 5, invType = 18, description = "", assetId = UUID.randomUUID(), flags = WearableType.SHIRT.code),
+                ),
+            ),
+            loaded = setOf(MockGrid.INV_ROOT, rlvRootId, outfitsId, formalId, lockedId),
+        )
+        val gate = AttachmentRlvaGate(
+            rlva = rlva,
+            wornAttachmentTracker = tracker,
+            scene = scene,
+            selfIdProvider = { selfId },
+            inventoryProvider = { inv },
+            attachedItemIdsProvider = { setOf(formalAttachId, selfDetachItemId) },
+        )
+
+        // 1. @sharedwear=n / @sharedwear:Outfits=n and @sharedunwear=n / @sharedunwear:Outfits=n block USER only.
+        val _ = rlva.processCommand(
+            otherRelayId,
+            "Relay",
+            "@sharedwear=n,sharedwear:Outfits=n,sharedunwear=n,sharedunwear:Outfits=n,addattach=n,defaultwear=n,remattach=n,unsharedwear=n,unsharedunwear=n",
+        )
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+        assertTrue(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+        assertTrue("isFolderLocked must keep USER semantics for InventoryRlvaGuard", rlva.isFolderLocked("Outfits/Formal"))
+        assertTrue("hasAnySharedFolderLock must keep USER semantics for InventoryRlvaGuard", rlva.hasAnySharedFolderLock())
+
+        // AttachmentRlvaGate: USER is blocked, SCRIPT is allowed across attach, detach, replace, partition, and @detachme.
+        assertFalse(gate.canAttachSharedFolderItem(listOf(formalAttachId), RlvaMutationOrigin.USER).isAllowed)
+        assertTrue(gate.canAttachSharedFolderItem(listOf(formalAttachId), RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertFalse(gate.canDetachSharedFolderItem(listOf(formalAttachId), RlvaMutationOrigin.USER).isAllowed)
+        assertTrue(gate.canDetachSharedFolderItem(listOf(formalAttachId), RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertFalse(gate.canAttach(attachmentPt = 1, add = false, origin = RlvaMutationOrigin.USER).isAllowed)
+        assertTrue(gate.canAttach(attachmentPt = 1, add = false, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertFalse(gate.canAttach(attachmentPt = 0, add = false, origin = RlvaMutationOrigin.USER).isAllowed)
+        assertTrue(gate.canAttach(attachmentPt = 0, add = false, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertFalse(gate.canDetachInventoryItem(formalAttachId, formalAttachId, origin = RlvaMutationOrigin.USER).isAllowed)
+        assertTrue(gate.canDetachInventoryItem(formalAttachId, formalAttachId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertFalse(gate.canDetachSceneObject(formalLocalId, origin = RlvaMutationOrigin.USER).isAllowed)
+        assertTrue(gate.canDetachSceneObject(formalLocalId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertTrue(gate.canDetachSharedItem("Outfits/Formal", formalAttachId, formalAttachId, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
+        assertFalse(gate.canDetachSharedItem("Outfits/Formal", formalAttachId, formalAttachId, origin = RlvaMutationOrigin.USER).isAllowed)
+
+        val formalShirt = WornWearable(WearableType.SHIRT, formalShirtId, UUID.randomUUID(), "Formal Shirt")
+        val lockedShirt = WornWearable(WearableType.SHIRT, lockedShirtId, UUID.randomUUID(), "Locked Shirt")
+        assertEquals(2, gate.partitionDetachableWearables(listOf(formalShirt, lockedShirt), RlvaMutationOrigin.USER).locked.size)
+        assertEquals(2, gate.partitionDetachableWearables(listOf(formalShirt, lockedShirt), RlvaMutationOrigin.SCRIPT).removable.size)
+
+        // @detachme=force bypasses @sharedunwear=n held by another object when origin = SCRIPT.
+        assertTrue(
+            gate.canForceDetachSelf(
+                issuingObjectId = selfDetachFullId,
+                sceneObj = scene.get(selfDetachLocalId),
+                rootObj = scene.get(selfDetachLocalId),
+                origin = RlvaMutationOrigin.SCRIPT,
+            ).isAllowed,
+        )
+        assertFalse(
+            gate.canForceDetachSelf(
+                issuingObjectId = selfDetachFullId,
+                sceneObj = scene.get(selfDetachLocalId),
+                rootObj = scene.get(selfDetachLocalId),
+                origin = RlvaMutationOrigin.USER,
+            ).isAllowed,
+        )
+
+        // 2. Explicit folder locks (@attach:<folder>=n, @attachall:<folder>=n, @detach:<folder>=n, @detachall:<folder>=n)
+        // must still block BOTH USER and SCRIPT origins.
+        val _ = rlva.processCommand(collarId, "Collar", "@attach:Outfits/Locked=n,detach:Outfits/Locked=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Locked", RlvaMutationOrigin.USER))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Locked", RlvaMutationOrigin.SCRIPT))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Locked", RlvaMutationOrigin.USER))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Locked", RlvaMutationOrigin.SCRIPT))
+        val partWithExplicitLock = gate.partitionDetachableWearables(listOf(formalShirt, lockedShirt), RlvaMutationOrigin.SCRIPT)
+        assertEquals(listOf(formalShirt), partWithExplicitLock.removable)
+        assertEquals(listOf(lockedShirt), partWithExplicitLock.locked)
+
+        val _ = rlva.processCommand(collarId, "Collar", "@attachall:Outfits=n,detachall:Outfits=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+        assertFalse(
+            gate.canForceDetachSelf(
+                issuingObjectId = selfDetachFullId,
+                sceneObj = scene.get(selfDetachLocalId),
+                rootObj = scene.get(selfDetachLocalId),
+                origin = RlvaMutationOrigin.SCRIPT,
+            ).isAllowed,
+        )
     }
 }

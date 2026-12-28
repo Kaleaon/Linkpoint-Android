@@ -33,6 +33,7 @@ import app.linkpoint.core.tools.RlvaAuditOutcome
 import app.linkpoint.core.tools.RlvaCommandCategory
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaMutationOrigin
 import app.linkpoint.core.tools.RlvaVisionSphereState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -647,14 +648,20 @@ class RlvaSharedFolderAndVisionTest {
                 assertFalse(cuffId in cofLinksAfterDetach)
                 assertFalse(preWornCuffId in cofLinksAfterDetach)
 
-                // 5. Folder-level @detach:Outfits/Casual=n and @sharedunwear=n MUST block scripted folder detach.
+                // 5. Folder-level @detach:Outfits/Casual=n MUST block scripted folder detach,
+                // while manual-only @sharedunwear=n MUST allow scripted @detach:Outfits/Casual=force
+                // and still block manual detach.
                 grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Casual=force,detach:Outfits/Casual=n,detach:Outfits/Casual=force,getinvworn:Outfits=105")
                 assertEquals("|03,Casual|30,Formal|30", awaitChannelReply(105))
                 assertTrue(cuffId in session.wornItemIdsSnapshot())
 
-                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Casual=y,sharedunwear=n,detach:Outfits/Casual=force,getinvworn:Outfits=106")
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Casual=y,sharedunwear=n,getinvworn:Outfits=106")
                 assertEquals("|03,Casual|30,Formal|30", awaitChannelReply(106))
-                assertTrue(cuffId in session.wornItemIdsSnapshot())
+                assertFalse("Manual detach must stay blocked under @sharedunwear=n", session.detachInventoryItem(cuffId))
+
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Casual=force,getinvworn:Outfits=107")
+                assertEquals("|02,Casual|10,Formal|30", awaitChannelReply(107))
+                assertFalse("Scripted @detach:Outfits/Casual=force must succeed under @sharedunwear=n", cuffId in session.wornItemIdsSnapshot())
 
                 session.logout()
             } finally {
@@ -3264,5 +3271,118 @@ class RlvaSharedFolderAndVisionTest {
             "All malformed @tpto commands must be audited as UNSUPPORTED, got ${audit.map { it.outcome }}",
             audit.all { it.outcome == RlvaAuditOutcome.UNSUPPORTED },
         )
+    }
+
+    @Test
+    fun `scripted shared attach detach remoutfit remattach and detachme succeed under sharedwear and sharedunwear while manual actions stay blocked`(): Unit = runBlocking {
+        val cofId = UUID(0, 700)
+        val rlvRootId = UUID(0, 701)
+        val outfitsId = UUID(0, 702)
+        val formalId = UUID(0, 703)
+        val lockedId = UUID(0, 704)
+        val formalShirtId = UUID(0, 705)
+        val formalShirtAssetId = UUID(0, 706)
+        val formalCuffId = UUID(0, 707)
+        val formalGadgetId = UUID(0, 708)
+        val lockedShirtId = UUID(0, 709)
+        val lockedShirtAssetId = UUID(0, 710)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(formalId, outfitsId, "Formal", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedId, outfitsId, "Locked", typeDefault = -1),
+            )
+            extraFolderItems[formalId] = listOf(
+                MockGrid.MockInventoryItemSpec(formalShirtId, formalId, "Formal Shirt", assetType = 5, invType = 18, flags = WearableType.SHIRT.code, assetId = formalShirtAssetId),
+                MockGrid.MockInventoryItemSpec(formalCuffId, formalId, "Formal Cuff", assetType = 6, invType = 6, assetId = UUID(0, 711)),
+                MockGrid.MockInventoryItemSpec(formalGadgetId, formalId, "Self Gadget", assetType = 6, invType = 6, assetId = UUID(0, 712)),
+            )
+            extraFolderItems[lockedId] = listOf(
+                MockGrid.MockInventoryItemSpec(lockedShirtId, lockedId, "Locked Shirt", assetType = 5, invType = 18, flags = WearableType.JACKET.code, assetId = lockedShirtAssetId),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-origin-e2e-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(rlvRootId)
+                session.fetchInventoryFolder(outfitsId)
+                session.fetchInventoryFolder(formalId)
+                session.fetchInventoryFolder(lockedId)
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.JACKET to listOf(WornWearable(WearableType.JACKET, lockedShirtId, lockedShirtAssetId, "Locked Shirt")),
+                    ),
+                    syncedFromServer = true,
+                )
+
+                val relayId = UUID.randomUUID()
+                val guard = InventoryRlvaGuard(session.rlva)
+
+                suspend fun awaitReply(channel: Int): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == channel }?.second
+                }
+
+                // Activate manual-only @sharedwear=n, @sharedunwear=n, @sharedunwear:Outfits=n plus explicit @detach:Outfits/Locked=n.
+                grid.sendOwnerSay(relayId, "Relay", "@sharedwear=n,sharedunwear=n,sharedunwear:Outfits=n,detach:Outfits/Locked=n,version=701")
+                assertTrue(awaitReply(701).isNotBlank())
+
+                // Manual inventory guard & direct session actions remain blocked.
+                assertFalse(guard.canMutateFolder(session.inventory.value, formalId, InventoryRlvaGuard.FolderMutationAction.RENAME).isAllowed)
+                assertFalse(session.rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+                assertTrue(session.rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+                val formalCuffItem = requireNotNull(session.inventory.value.findItem(formalCuffId))
+                assertFalse(session.attachInventoryItem(formalCuffItem))
+
+                // 1. Scripted @attach:Outfits/Formal=force succeeds under @sharedwear=n and @sharedunwear=n.
+                grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Formal=force,getinvworn:Outfits=702")
+                assertTrue(awaitReply(702).contains("Formal|30"))
+                assertTrue(formalShirtId in session.wornWearables.value[WearableType.SHIRT].orEmpty().map { it.itemId })
+                assertTrue(formalCuffId in session.wornItemIdsSnapshot())
+                assertTrue(formalGadgetId in session.wornItemIdsSnapshot())
+
+                // 2. Scripted @remoutfit=force strips Formal Shirt despite @sharedunwear=n, while keeping Locked Shirt under @detach:Outfits/Locked=n.
+                grid.sendOwnerSay(relayId, "Relay", "@remoutfit=force,getoutfit=703")
+                val _ = awaitReply(703)
+                assertTrue("Formal Shirt should be removed by @remoutfit=force under @sharedunwear=n", session.wornWearables.value[WearableType.SHIRT].orEmpty().isEmpty())
+                assertEquals(
+                    "Locked Shirt under explicit @detach:Outfits/Locked=n must remain worn",
+                    listOf(lockedShirtId),
+                    session.wornWearables.value[WearableType.JACKET].orEmpty().map { it.itemId },
+                )
+
+                // 3. Scripted @detachme=force from formalGadgetId detaches itself despite @sharedunwear=n held by relayId.
+                grid.sendOwnerSay(formalGadgetId, "Self Gadget", "@detachme=force,getinvworn:Outfits=704")
+                val _ = awaitReply(704)
+                assertFalse("@detachme=force must detach under @sharedunwear=n held by another object", formalGadgetId in session.wornItemIdsSnapshot())
+
+                // 4. Scripted @remattach=force detaches Formal Cuff despite @sharedunwear=n.
+                session.attachmentStateReconciler.recordAttach(
+                    itemIds = setOf(formalCuffId),
+                    attachmentPt = 1, // Chest (body attachment)
+                    replacedIds = emptySet(),
+                    optimisticCofAddItemId = formalCuffId,
+                    recordReplacedOptimisticCofRemoval = false,
+                )
+                grid.sendOwnerSay(relayId, "Relay", "@remattach=force,getinvworn:Outfits=705")
+                val _ = awaitReply(705)
+                assertFalse("@remattach=force must detach unlocked #RLV body attachment under @sharedunwear=n", formalCuffId in session.wornItemIdsSnapshot())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
     }
 }
