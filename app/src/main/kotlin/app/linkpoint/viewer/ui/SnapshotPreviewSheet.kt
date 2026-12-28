@@ -2146,6 +2146,7 @@ private fun SnapshotPreviewFeeAndStatusSection(
         )
     }
 }
+
 @Composable
 private fun SnapshotPreviewImageCard(
     displayBmp: Bitmap?,

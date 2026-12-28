@@ -10,6 +10,7 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
