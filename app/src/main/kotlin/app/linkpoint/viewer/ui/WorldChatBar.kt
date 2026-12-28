@@ -813,7 +813,9 @@ fun WorldChatBar(
                 null
             }
             val resolvedTargetSize = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-            val surfaceModifier = chatBarModifier.defaultMinSize(minHeight = resolvedTargetSize)
+            val surfaceModifier = chatBarModifier
+                .defaultMinSize(minHeight = resolvedTargetSize)
+                .testTag("world_chat_bar_surface")
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
                 shape = chatBarSurfaceConfig.shape,
