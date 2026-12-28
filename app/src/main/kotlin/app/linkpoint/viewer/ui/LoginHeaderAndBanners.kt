@@ -431,6 +431,13 @@ internal fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.MAC_AQUA_TITLEBAR -> {
+            val pinstripeTitleColor = ColorContrast.bestOnMacAquaPinstripeColor(
+                base = cs.surfaceContainerHigh,
+                stripeColor = cs.onSurface,
+                preferred = cs.onSurface,
+                alternate = cs.onBackground,
+                minRatio = look.textFloor,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -445,7 +452,7 @@ internal fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_linkpoint_aqua_sign_in),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = pinstripeTitleColor,
                 )
             }
         }

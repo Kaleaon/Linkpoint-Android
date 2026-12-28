@@ -18,10 +18,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.MacAquaCheckboxColors
 import app.linkpoint.viewer.ui.components.MacAquaRadioColors
 import app.linkpoint.viewer.ui.components.MacAquaSwitchColors
@@ -1131,6 +1134,241 @@ class MacAquaChromeComposeRobolectricTest {
                         porcelainSpec.contains("bottomCornerRadius=${LayoutPacks.MAC_AQUA.cornerMedium}") &&
                         !porcelainSpec.contains("cornerRadius=${LayoutPacks.MAC_AQUA.cornerLarge}"),
                 )
+            }
+        }
+    }
+
+    @Test
+    fun loginScreenPreservesMacAquaTitlebarAndTextContrastInHighContrast() {
+        val app = testApp()
+        val palette = aquaPinstripePalette()
+        app.host.setLayout(LayoutPacks.MAC_AQUA.key)
+        app.host.setPalette(palette.key)
+        var glassEnabled by mutableStateOf(true)
+        var capturedSurfaceTreatment: SurfaceTreatment? = null
+        var capturedTextFloor = 0.0
+        var capturedHeaderBase = Color.Unspecified
+        var capturedHeaderStripe = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.MAC_AQUA,
+                highContrastOverride = true,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    capturedSurfaceTreatment = look.surfaceTreatment
+                    capturedTextFloor = look.textFloor
+                    capturedHeaderBase = cs.surfaceContainerHigh
+                    capturedHeaderStripe = cs.onSurface
+                    LoginScreen(host = app.host)
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Expected high-contrast MAC_AQUA to downgrade surfaceTreatment to STANDARD (glass=$effectsEnabled)",
+                SurfaceTreatment.STANDARD,
+                capturedSurfaceTreatment,
+            )
+            assertTrue(
+                "Expected high-contrast textFloor >= WCAG_AAA_TEXT (glass=$effectsEnabled), got $capturedTextFloor",
+                capturedTextFloor >= ColorContrast.WCAG_AAA_TEXT,
+            )
+
+            val cardNode = composeRule.onNodeWithTag("login_form_card")
+            val _ = cardNode.assertExists()
+            val cardBounds = cardNode.getUnclippedBoundsInRoot()
+
+            val headerNode = composeRule.onNodeWithTag("login_header_mac_aqua")
+            val _ = headerNode.assertExists().assertIsDisplayed()
+            val headerBounds = headerNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected positive header width in high contrast (glass=$effectsEnabled), got ${headerBounds.width}",
+                headerBounds.width > 0.dp,
+            )
+            assertTrue(
+                "Expected positive header height in high contrast (glass=$effectsEnabled), got ${headerBounds.height}",
+                headerBounds.height > 0.dp,
+            )
+            assertTrue(
+                "Expected Mac Aqua header left (${headerBounds.left}) to align flush with login_form_card left (${cardBounds.left}) in high contrast (glass=$effectsEnabled)",
+                abs(headerBounds.left.value - cardBounds.left.value) <= 1f,
+            )
+            assertTrue(
+                "Expected Mac Aqua header top (${headerBounds.top}) to align flush with login_form_card top (${cardBounds.top}) in high contrast (glass=$effectsEnabled)",
+                abs(headerBounds.top.value - cardBounds.top.value) <= 1f,
+            )
+            assertTrue(
+                "Expected Mac Aqua header right (${headerBounds.right}) to align flush with login_form_card right (${cardBounds.right}) in high contrast (glass=$effectsEnabled)",
+                abs(headerBounds.right.value - cardBounds.right.value) <= 1f,
+            )
+
+            val trafficLightsNode = composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
+            val _ = trafficLightsNode.assertExists().assertIsDisplayed()
+            val trafficLightsBounds = trafficLightsNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected mac_aqua_traffic_lights inside login_header_mac_aqua bounds in high contrast (glass=$effectsEnabled)",
+                trafficLightsBounds.left >= cardBounds.left - 1.dp &&
+                    trafficLightsBounds.top >= cardBounds.top - 1.dp &&
+                    trafficLightsBounds.right <= cardBounds.right + 1.dp &&
+                    trafficLightsBounds.bottom <= headerBounds.bottom + 1.dp,
+            )
+
+            val cardModifiers = collectModifierNames(cardNode.fetchSemanticsNode())
+            assertFalse(
+                "Expected login_form_card not to attach macAquaPorcelainSurface in high contrast (glass=$effectsEnabled), got $cardModifiers",
+                "ThemedMacAquaPorcelainSurfaceElement" in cardModifiers,
+            )
+            assertFalse(
+                "Expected login_form_card not to attach themedLiquidGlass in high contrast (glass=$effectsEnabled), got $cardModifiers",
+                "ThemedLiquidGlassElement" in cardModifiers,
+            )
+
+            val titleNode = composeRule.onNode(
+                hasAnyAncestor(hasTestTag("login_header_mac_aqua")) and
+                    SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+                useUnmergedTree = true,
+            )
+            val _ = titleNode.assertExists().assertIsDisplayed()
+            val titleLayoutResults = mutableListOf<TextLayoutResult>()
+            val layoutAction = titleNode.fetchSemanticsNode().config
+                .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue(
+                "Expected GetTextLayoutResult action on Mac Aqua login titlebar text (glass=$effectsEnabled)",
+                layoutAction != null,
+            )
+            assertTrue(
+                "Expected TextLayoutResult to populate on Mac Aqua login titlebar text (glass=$effectsEnabled)",
+                layoutAction!!.invoke(titleLayoutResults),
+            )
+            assertTrue(
+                "Expected non-empty TextLayoutResult on Mac Aqua login titlebar text (glass=$effectsEnabled)",
+                titleLayoutResults.isNotEmpty(),
+            )
+            val renderedTitleColor = titleLayoutResults.first().layoutInput.style.color
+            assertTrue(
+                "Expected explicit titlebar text color in high contrast (glass=$effectsEnabled)",
+                renderedTitleColor != Color.Unspecified,
+            )
+            val envelope = ColorContrast.macAquaPinstripeCompositeEnvelope(
+                base = capturedHeaderBase,
+                stripeColor = capturedHeaderStripe,
+            )
+            for (bg in envelope) {
+                val ratio = ColorContrast.contrastRatio(renderedTitleColor, bg)
+                assertTrue(
+                    "Expected Mac Aqua login titlebar contrast >= $capturedTextFloor (got $ratio, glass=$effectsEnabled)",
+                    ratio >= capturedTextFloor,
+                )
+            }
+
+            val _ = composeRule.onNodeWithTag("login_scroll_container").assertExists()
+            val _ = composeRule.onNodeWithTag("login_name_input").assertExists()
+            val _ = composeRule.onNodeWithTag("login_password_input").assertExists()
+        }
+    }
+
+    @Test
+    fun loginCardShellPreservesMacAquaWindowLayoutWithoutPorcelainOrGlassInHighContrast() {
+        val palette = aquaPinstripePalette()
+        var glassEnabled by mutableStateOf(true)
+        var includeHeader by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.MAC_AQUA,
+                highContrastOverride = true,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    LoginCardShell(
+                        layout = LayoutPacks.MAC_AQUA,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                        modifier = Modifier
+                            .width(320.dp)
+                            .testTag("login_card_shell_hc_test"),
+                        headerContent = if (includeHeader) {
+                            {
+                                Text(
+                                    text = "Aqua Titlebar",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("login_card_shell_hc_header"),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    ) {
+                        Text(
+                            text = "Body Field",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("login_card_shell_hc_body"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            for (withHeader in listOf(true, false)) {
+                composeRule.runOnUiThread {
+                    glassEnabled = effectsEnabled
+                    includeHeader = withHeader
+                }
+                composeRule.waitForIdle()
+
+                val shellNode = composeRule.onNodeWithTag("login_card_shell_hc_test")
+                val _ = shellNode.assertExists()
+                val modifiers = collectModifierNames(shellNode.fetchSemanticsNode())
+                assertFalse(
+                    "Expected high-contrast MAC_AQUA LoginCardShell not to apply macAquaPorcelainSurface (glass=$effectsEnabled, header=$withHeader), got $modifiers",
+                    "ThemedMacAquaPorcelainSurfaceElement" in modifiers,
+                )
+                assertFalse(
+                    "Expected high-contrast MAC_AQUA LoginCardShell not to apply themedLiquidGlass (glass=$effectsEnabled, header=$withHeader), got $modifiers",
+                    "ThemedLiquidGlassElement" in modifiers,
+                )
+
+                val shellBounds = shellNode.getUnclippedBoundsInRoot()
+                if (withHeader) {
+                    val headerNode = composeRule.onNodeWithTag("login_card_shell_hc_header")
+                    val _ = headerNode.assertExists().assertIsDisplayed()
+                    val headerBounds = headerNode.getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Expected full-bleed header left (${headerBounds.left}) to match shell left (${shellBounds.left}) in high contrast",
+                        abs(headerBounds.left.value - shellBounds.left.value) <= 1f,
+                    )
+                    assertTrue(
+                        "Expected full-bleed header top (${headerBounds.top}) to match shell top (${shellBounds.top}) in high contrast",
+                        abs(headerBounds.top.value - shellBounds.top.value) <= 1f,
+                    )
+                    assertTrue(
+                        "Expected full-bleed header right (${headerBounds.right}) to match shell right (${shellBounds.right}) in high contrast",
+                        abs(headerBounds.right.value - shellBounds.right.value) <= 1f,
+                    )
+                } else {
+                    composeRule.onNodeWithTag("login_card_shell_hc_header").assertDoesNotExist()
+                    val bodyBounds = composeRule.onNodeWithTag("login_card_shell_hc_body").getUnclippedBoundsInRoot()
+                    assertEquals(
+                        "Expected body top inset of 22.dp with no stray header divider when headerContent is null in high contrast",
+                        22f,
+                        (bodyBounds.top - shellBounds.top).value,
+                        1.5f,
+                    )
+                }
             }
         }
     }
