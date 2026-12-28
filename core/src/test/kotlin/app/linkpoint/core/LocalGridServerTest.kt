@@ -5400,16 +5400,15 @@ class LocalGridServerTest {
                 val sitOffset = Vec3(0.4f, -0.2f, 1.0f)
                 sitAndAwaitParent(seatId, sitOffset, expectedParentId = 80L)
 
-                fun awaitChatAndFootPlane(
+                fun awaitChatAndSeatedUpdate(
                     chatTag: String,
-                    expectedSupport: Float,
                 ): FloatArray {
                     var footPlaneHeight: Float? = null
                     var chatPos: FloatArray? = null
                     sendMsg(Messages.chatFromViewer(aid, sid, chatTag, 1, 0))
                     val deadline = System.currentTimeMillis() + 3_000
                     while (System.currentTimeMillis() < deadline &&
-                        (chatPos == null || footPlaneHeight == null || abs(footPlaneHeight - expectedSupport) > 0.01f)
+                        (chatPos == null || footPlaneHeight == null)
                     ) {
                         val dp = DatagramPacket(buf, buf.size)
                         try {
@@ -5433,41 +5432,50 @@ class LocalGridServerTest {
                         }
                     }
                     assertEquals(
-                        "Expected updated avatar footplane for $chatTag",
-                        expectedSupport,
+                        "Expected zeroed avatar collision plane while seated for $chatTag",
+                        0f,
                         requireNotNull(footPlaneHeight) { "Expected avatar ObjectUpdate for $chatTag" },
                         0.01f,
+                    )
+                    assertEquals(
+                        "Expected Vec4.ZERO collisionPlane while seated for $chatTag",
+                        app.linkpoint.core.scene.Vec4.ZERO,
+                        scene.findByFullId(aid)?.collisionPlane,
                     )
                     return requireNotNull(chatPos) { "Expected ChatFromSimulator for $chatTag" }
                 }
 
-                // 2. Move seatPrim -> avatar stays seated, footplane and ChatFromSimulator update.
+                // 2. Move seatPrim -> avatar stays seated, zero collisionPlane and updated ChatFromSimulator.
                 val movedSeat = seatPrim.copy(x = 152f, y = 160f, z = LocalGridServer.TERRAIN_HEIGHT + 2.5f)
                 server.replaceSceneObjects(listOf(movedSeat, linkRoot, linkChild))
-                val movedChat = awaitChatAndFootPlane("moved-seat", expectedSupport = LocalGridServer.TERRAIN_HEIGHT + 3.0f)
+                val movedChat = awaitChatAndSeatedUpdate("moved-seat")
                 assertEquals(80L, scene.findByFullId(aid)?.parentId)
                 assertEquals(152.4f, movedChat[0], 0.01f)
                 assertEquals(159.8f, movedChat[1], 0.01f)
                 assertEquals(LocalGridServer.TERRAIN_HEIGHT + 3.5f, movedChat[2], 0.01f)
 
-                // 3. Rotate and scale seatPrim -> avatar stays seated, world chat origin and footplane update.
+                // 3. Rotate and scale seatPrim -> avatar stays seated, world chat origin updates and plane stays zero.
                 val rot90 = Quat.aroundZ((Math.PI / 2.0).toFloat())
                 val rotatedScaledSeat = movedSeat.copy(sz = 3f, rotation = rot90)
                 server.replaceSceneObjects(listOf(rotatedScaledSeat, linkRoot, linkChild))
                 val expectedRotPos = Vec3(rotatedScaledSeat.x, rotatedScaledSeat.y, rotatedScaledSeat.z) + rot90.rotate(sitOffset)
-                val rotScaleChat = awaitChatAndFootPlane("rot-scale-seat", expectedSupport = LocalGridServer.TERRAIN_HEIGHT + 4.0f)
+                val rotScaleChat = awaitChatAndSeatedUpdate("rot-scale-seat")
                 assertEquals(80L, scene.findByFullId(aid)?.parentId)
                 assertEquals(expectedRotPos.x, rotScaleChat[0], 0.01f)
                 assertEquals(expectedRotPos.y, rotScaleChat[1], 0.01f)
                 assertEquals(expectedRotPos.z, rotScaleChat[2], 0.01f)
 
-                // 4. Stand up -> lands on top of the moved/rotated/scaled seat, not at spawn.
+                // 4. Stand up -> lands on top of the moved/rotated/scaled seat with restored supportHeight plane.
                 standUpAndAwait(cameraX = 152f, cameraY = 160f, cameraZ = 25f)
                 val stoodAvatar = requireNotNull(scene.findByFullId(aid))
                 assertEquals(0L, stoodAvatar.parentId)
                 assertEquals(expectedRotPos.x, stoodAvatar.position.x, 0.05f)
                 assertEquals(expectedRotPos.y, stoodAvatar.position.y, 0.05f)
                 assertEquals(LocalGridServer.TERRAIN_HEIGHT + 4.0f + LocalSimPhysics.STANDING_HALF_HEIGHT, stoodAvatar.position.z, 0.05f)
+                assertEquals(
+                    app.linkpoint.core.scene.Vec4(0f, 0f, 1f, -(LocalGridServer.TERRAIN_HEIGHT + 4.0f)),
+                    stoodAvatar.collisionPlane,
+                )
 
                 // 5. Sit on linkset child prim, move & rotate the linkset root, then verify chat origin and stand-up.
                 sitAndAwaitParent(childId, Vec3(0f, 0f, 0f), expectedParentId = 91L)
@@ -5475,7 +5483,7 @@ class LocalGridServerTest {
                 val movedLinkRoot = linkRoot.copy(x = 170f, y = 180f, z = LocalGridServer.TERRAIN_HEIGHT + 4.5f, rotation = rot90)
                 server.replaceSceneObjects(listOf(rotatedScaledSeat, movedLinkRoot, linkChild))
                 // Child local offset (2, 0, 0) rotated 90 deg around Z -> (0, 2, 0), so child world center = (170, 182, terrain + 4.5).
-                val linkChat = awaitChatAndFootPlane("moved-linkset", expectedSupport = LocalGridServer.TERRAIN_HEIGHT + 5.0f)
+                val linkChat = awaitChatAndSeatedUpdate("moved-linkset")
                 assertEquals(91L, scene.findByFullId(aid)?.parentId)
                 assertEquals(170f, linkChat[0], 0.01f)
                 assertEquals(182f, linkChat[1], 0.01f)
@@ -5487,6 +5495,10 @@ class LocalGridServerTest {
                 assertEquals(170f, stoodFromLinkset.position.x, 0.05f)
                 assertEquals(182f, stoodFromLinkset.position.y, 0.05f)
                 assertEquals(LocalGridServer.TERRAIN_HEIGHT + 5.0f + LocalSimPhysics.STANDING_HALF_HEIGHT, stoodFromLinkset.position.z, 0.05f)
+                assertEquals(
+                    app.linkpoint.core.scene.Vec4(0f, 0f, 1f, -(LocalGridServer.TERRAIN_HEIGHT + 5.0f)),
+                    stoodFromLinkset.collisionPlane,
+                )
             }
         } finally {
             server.close()
@@ -8769,6 +8781,346 @@ class LocalGridServerTest {
                 assertTrue("Sub Of A must still contain Grandchild Of A", subOfAFinal.folders.any { it.id == grandChildOfA })
             }
         } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun avatarUpdateZeroesCollisionPlaneWhenAirborneOrSeatedAndRestoresWhenGrounded(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-collision-plane").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            val result = LoginClient.login(http, LoginRequest(grid, "Plane Resident", "local", deviceId = "plane-test"))
+            val target = InetAddress.getByName(result.simIp)
+            val sid = UUID.fromString(result.sessionId)
+            val aid = UUID.fromString(result.agentId)
+
+            val zeroPlaneBytes = WireWriter().f32(0f).f32(0f).f32(0f).f32(0f).toByteArray()
+            val terrainPlaneBytes = WireWriter().f32(0f).f32(0f).f32(1f).f32(-LocalGridServer.TERRAIN_HEIGHT).toByteArray()
+            val terrainPlane = app.linkpoint.core.scene.Vec4(0f, 0f, 1f, -LocalGridServer.TERRAIN_HEIGHT)
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 150
+                var seq = 1
+                fun sendMsg(message: Outgoing) {
+                    val flags = if (message.reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(seq++, flags, message.id, message.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, target, result.simPort))
+                }
+
+                fun extractAvatarPlaneAndObject(body: ByteArray): Pair<ByteArray, app.linkpoint.core.scene.SimObject>? {
+                    val r = WireReader(body)
+                    r.u64()
+                    r.u16()
+                    val count = r.u8()
+                    repeat(count) {
+                        r.u32()
+                        r.u8()
+                        val fullId = r.uuid()
+                        r.u32()
+                        r.u8()
+                        r.u8()
+                        r.u8()
+                        r.vec3()
+                        val motion = r.bin1()
+                        if (fullId == aid && motion.size == 76) {
+                            val rawPlane = motion.copyOfRange(0, 16)
+                            val obj = ObjectDecoder.decode(Msg.ObjectUpdate, body)
+                                .filterIsInstance<ObjectChange.Full>()
+                                .map { it.obj }
+                                .firstOrNull { it.fullId == aid }
+                            if (obj != null) return rawPlane to obj
+                        }
+                        return null
+                    }
+                    return null
+                }
+
+                val buf = ByteArray(65_507)
+                fun awaitAvatarUpdate(
+                    what: String,
+                    timeoutMs: Long = 3_000L,
+                    predicate: (ByteArray, app.linkpoint.core.scene.SimObject) -> Boolean,
+                ): Pair<ByteArray, app.linkpoint.core.scene.SimObject> {
+                    val deadline = System.currentTimeMillis() + timeoutMs
+                    var last: Pair<ByteArray, app.linkpoint.core.scene.SimObject>? = null
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            socket.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.ObjectUpdate) {
+                                val extracted = extractAvatarPlaneAndObject(p.body)
+                                if (extracted != null) {
+                                    last = extracted
+                                    if (predicate(extracted.first, extracted.second)) return extracted
+                                }
+                            }
+                        } catch (_: java.net.SocketTimeoutException) { }
+                    }
+                    throw AssertionError("Timed out waiting for $what (last=${last?.second?.let { "pos=${it.position} parent=${it.parentId} plane=${it.collisionPlane}" }})")
+                }
+
+                sendMsg(Messages.useCircuitCode(result.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, result.circuitCode))
+
+                // 1. Grounded standing encodes (0, 0, 1, -TERRAIN_HEIGHT).
+                val (standingPlaneBytes, standingObj) = awaitAvatarUpdate("grounded standing update") { _, _ -> true }
+                assertTrue("Grounded standing must encode upward terrain plane bytes", standingPlaneBytes.contentEquals(terrainPlaneBytes))
+                assertEquals(terrainPlane, standingObj.collisionPlane)
+                assertEquals(
+                    app.linkpoint.core.scene.PhysicsLocomotionResolver.GroundContact.GROUNDED,
+                    app.linkpoint.core.scene.PhysicsLocomotionResolver.evaluateGroundContact(standingObj.collisionPlane, standingObj.position),
+                )
+
+                // 2. Low-altitude flying (< 3m above ground) encodes zero plane (0, 0, 0, 0).
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = app.linkpoint.core.net.AgentControl.FLY or app.linkpoint.core.net.AgentControl.UP_POS,
+                        bodyYaw = 0f,
+                    ),
+                )
+                val (flyingPlaneBytes, flyingObj) = awaitAvatarUpdate("low-altitude flying update") { _, obj ->
+                    obj.position.z > LocalGridServer.SPAWN_Z + 0.3f
+                }
+                assertTrue(
+                    "Test expects low-altitude flight below 3m above terrain (z=${flyingObj.position.z})",
+                    flyingObj.position.z < LocalGridServer.TERRAIN_HEIGHT + 3.0f,
+                )
+                assertTrue("Low-altitude flying must encode 16 zero bytes for collisionPlane", flyingPlaneBytes.contentEquals(zeroPlaneBytes))
+                assertEquals(app.linkpoint.core.scene.Vec4.ZERO, flyingObj.collisionPlane)
+                assertEquals(
+                    app.linkpoint.core.scene.PhysicsLocomotionResolver.GroundContact.AIRBORNE,
+                    app.linkpoint.core.scene.PhysicsLocomotionResolver.evaluateGroundContact(flyingObj.collisionPlane, flyingObj.position),
+                )
+
+                // Land back on terrain and verify grounded plane is restored.
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = flyingObj.position.z,
+                        controlFlags = 0L,
+                        bodyYaw = 0f,
+                    ),
+                )
+                val (landedPlaneBytes, landedObj) = awaitAvatarUpdate("landed after flight") { rawPlane, obj ->
+                    obj.position.z <= LocalGridServer.SPAWN_Z + 0.05f && rawPlane.contentEquals(terrainPlaneBytes)
+                }
+                assertTrue("Landing must restore terrain collision plane bytes", landedPlaneBytes.contentEquals(terrainPlaneBytes))
+                assertEquals(terrainPlane, landedObj.collisionPlane)
+
+                // 3. Jumping (airborne, not flying) encodes zero plane until touchdown.
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = app.linkpoint.core.net.AgentControl.UP_POS,
+                        bodyYaw = 0f,
+                    ),
+                )
+                val (jumpPlaneBytes, jumpObj) = awaitAvatarUpdate("airborne jump update") { _, obj ->
+                    obj.position.z > LocalGridServer.SPAWN_Z + 0.1f
+                }
+                assertTrue("Jumping must encode 16 zero bytes for collisionPlane", jumpPlaneBytes.contentEquals(zeroPlaneBytes))
+                assertEquals(app.linkpoint.core.scene.Vec4.ZERO, jumpObj.collisionPlane)
+                assertEquals(
+                    app.linkpoint.core.scene.PhysicsLocomotionResolver.GroundContact.AIRBORNE,
+                    app.linkpoint.core.scene.PhysicsLocomotionResolver.evaluateGroundContact(jumpObj.collisionPlane, jumpObj.position),
+                )
+
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = 0L,
+                        bodyYaw = 0f,
+                    ),
+                )
+                val (afterJumpPlaneBytes, _) = awaitAvatarUpdate("grounded after jump") { rawPlane, obj ->
+                    obj.position.z <= LocalGridServer.SPAWN_Z + 0.05f && rawPlane.contentEquals(terrainPlaneBytes)
+                }
+                assertTrue("Touchdown after jump must restore terrain collision plane bytes", afterJumpPlaneBytes.contentEquals(terrainPlaneBytes))
+
+                // 4. Prim-seated encodes zero plane.
+                val prim2Id = UUID(0x1234, 2L)
+                sendMsg(Messages.agentRequestSit(aid, sid, prim2Id))
+                sendMsg(Messages.agentSit(aid, sid))
+                val (primSitPlaneBytes, primSitObj) = awaitAvatarUpdate("prim-seated update") { _, obj ->
+                    obj.parentId == 2L
+                }
+                assertTrue("Prim-seated avatar must encode 16 zero bytes for collisionPlane", primSitPlaneBytes.contentEquals(zeroPlaneBytes))
+                assertEquals(app.linkpoint.core.scene.Vec4.ZERO, primSitObj.collisionPlane)
+
+                // Stand up from prim and verify prim supportHeight plane (27.0f) is restored.
+                val prim2SupportHeight = 27.0f
+                val prim2PlaneBytes = WireWriter().f32(0f).f32(0f).f32(1f).f32(-prim2SupportHeight).toByteArray()
+                val prim2StandZ = prim2SupportHeight + LocalSimPhysics.STANDING_HALF_HEIGHT
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = app.linkpoint.core.net.AgentControl.STAND_UP,
+                        bodyYaw = 0f,
+                    ),
+                )
+                val (afterPrimStandPlaneBytes, afterPrimStandObj) = awaitAvatarUpdate("grounded after prim stand") { rawPlane, obj ->
+                    obj.parentId == 0L && rawPlane.contentEquals(prim2PlaneBytes)
+                }
+                assertTrue("Standing from prim must restore prim support collision plane bytes", afterPrimStandPlaneBytes.contentEquals(prim2PlaneBytes))
+                assertEquals(app.linkpoint.core.scene.Vec4(0f, 0f, 1f, -prim2SupportHeight), afterPrimStandObj.collisionPlane)
+
+                // 5. Ground-seated encodes zero plane.
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 134f,
+                        cameraY = 128f,
+                        cameraZ = prim2StandZ,
+                        controlFlags = app.linkpoint.core.net.AgentControl.SIT_ON_GROUND,
+                        bodyYaw = 0f,
+                    ),
+                )
+                val (groundSitPlaneBytes, groundSitObj) = awaitAvatarUpdate("ground-seated update") { _, obj ->
+                    obj.parentId == 0L && obj.position.z < prim2StandZ - 0.1f
+                }
+                assertTrue("Ground-seated avatar must encode 16 zero bytes for collisionPlane", groundSitPlaneBytes.contentEquals(zeroPlaneBytes))
+                assertEquals(app.linkpoint.core.scene.Vec4.ZERO, groundSitObj.collisionPlane)
+
+                // Stand up from ground sit and verify support plane is restored.
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 134f,
+                        cameraY = 128f,
+                        cameraZ = prim2StandZ,
+                        controlFlags = app.linkpoint.core.net.AgentControl.STAND_UP,
+                        bodyYaw = 0f,
+                    ),
+                )
+                val (afterGroundStandPlaneBytes, _) = awaitAvatarUpdate("grounded after ground sit stand") { rawPlane, obj ->
+                    obj.position.z >= prim2StandZ - 0.05f && rawPlane.contentEquals(prim2PlaneBytes)
+                }
+                assertTrue("Standing from ground sit must restore support collision plane bytes", afterGroundStandPlaneBytes.contentEquals(prim2PlaneBytes))
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun lowAltitudeLocalGridFlightWithOverriddenAnimationsRemainsFlying(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-low-alt-ao-fly").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val clockOffsetMs = java.util.concurrent.atomic.AtomicLong(0L)
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            monotonicClock = { (System.nanoTime() / 1_000_000L) + clockOffsetMs.get() },
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "LowFly Resident", "local", deviceId = "low-fly-ao"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            suspend fun awaitCondition(what: String, predicate: () -> Boolean) {
+                if (predicate()) return
+                val deadline = System.currentTimeMillis() + 4_000L
+                while (System.currentTimeMillis() < deadline) {
+                    if (predicate()) return
+                    delay(20)
+                }
+                throw AssertionError("Timed out waiting for $what")
+            }
+
+            // Wait for initial grounded spawn update.
+            awaitCondition("initial grounded avatar in scene") {
+                val self = session.scene.findByFullId(agentId)
+                self != null && self.collisionPlane == app.linkpoint.core.scene.Vec4(0f, 0f, 1f, -LocalGridServer.TERRAIN_HEIGHT)
+            }
+
+            // Start flying and ascend slightly, staying below 3m above terrain.
+            session.setMovement(forward = 0, strafe = 0, up = 1, yaw = 0f, fly = true)
+            awaitCondition("low-altitude flight with zero collision plane") {
+                val self = session.scene.findByFullId(agentId)
+                self != null &&
+                    self.position.z > LocalGridServer.SPAWN_Z + 0.35f &&
+                    self.position.z < LocalGridServer.TERRAIN_HEIGHT + 3.0f &&
+                    self.collisionPlane == app.linkpoint.core.scene.Vec4.ZERO
+            }
+
+            // Hover at low altitude (< 3m above terrain).
+            session.setMovement(forward = 0, strafe = 0, up = 0, yaw = 0f, fly = true)
+            delay(100)
+
+            val selfFlying = session.scene.findByFullId(agentId)!!
+            assertTrue(
+                "Avatar must remain below 3.0m above terrain (z=${selfFlying.position.z})",
+                selfFlying.position.z < LocalGridServer.TERRAIN_HEIGHT + 3.0f,
+            )
+            assertEquals(app.linkpoint.core.scene.Vec4.ZERO, selfFlying.collisionPlane)
+            assertEquals(
+                app.linkpoint.core.scene.PhysicsLocomotionResolver.GroundContact.AIRBORNE,
+                app.linkpoint.core.scene.PhysicsLocomotionResolver.evaluateGroundContact(selfFlying.collisionPlane, selfFlying.position),
+            )
+
+            // Override built-in animations with a custom AO animation (no built-in FLY/HOVER UUID)
+            // and advance past both airborne confirmation and ground-contact debounce windows.
+            val customAoFly = UUID.randomUUID()
+            session._selfActiveAnimations.value = setOf(customAoFly)
+            session.reconcileOwnAvatarAnimations(listOf(customAoFly))
+            session.followOwnAvatar()
+
+            clockOffsetMs.addAndGet(app.linkpoint.core.scene.PhysicsLocomotionResolver.AIRBORNE_CONFIRM_DEBOUNCE_MS + 50L)
+            session.reconcileOwnAvatarAnimations(listOf(customAoFly))
+            session.followOwnAvatar()
+
+            clockOffsetMs.addAndGet(app.linkpoint.core.scene.PhysicsLocomotionResolver.GROUND_CONTACT_DEBOUNCE_MS + 100L)
+            session.reconcileOwnAvatarAnimations(listOf(customAoFly))
+            session.followOwnAvatar()
+
+            assertTrue("Low-altitude flight with custom AO must remain flying", session.isFlying.value)
+            assertTrue("Locomotion state must remain flying", session.locomotion.value.isFlying)
+
+            // Turn off flight and verify touchdown restores grounded collision plane and clears flight.
+            session.setMovement(forward = 0, strafe = 0, up = 0, yaw = 0f, fly = false)
+            awaitCondition("touchdown restores terrain collision plane and clears flight") {
+                val self = session.scene.findByFullId(agentId)
+                self != null &&
+                    self.position.z <= LocalGridServer.SPAWN_Z + 0.05f &&
+                    self.collisionPlane == app.linkpoint.core.scene.Vec4(0f, 0f, 1f, -LocalGridServer.TERRAIN_HEIGHT) &&
+                    !session.isFlying.value
+            }
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
             server.close()
             val _ = dir.deleteRecursively()
         }

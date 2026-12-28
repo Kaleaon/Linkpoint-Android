@@ -351,12 +351,17 @@
     <string name="inventory_filter_date_hours">時間</string>
     <string name="inventory_filter_date_newer_than">これより新しい</string>
     <string name="inventory_filter_date_older_than">これより古い</string>
+    <string name="inventory_filter_empty_folders_always_show">常に表示</string>
+    <string name="inventory_filter_empty_folders_hide_empty">空を非表示</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">空のシステムフォルダーを表示</string>
+    <string name="inventory_filter_empty_folders_summary">閲覧中やフィルター適用時の空フォルダーの表示方法を選択します。</string>
     <string name="inventory_filter_links_hide">リンクを非表示</string>
     <string name="inventory_filter_links_only">リンクのみ</string>
     <string name="inventory_filter_links_show">リンクを表示</string>
     <string name="inventory_filter_more_types_helper">追加の種類を選択するとカテゴリフィルターが解除されます。</string>
     <string name="inventory_filter_section_category">カテゴリ（単一選択）</string>
     <string name="inventory_filter_section_date">日付</string>
+    <string name="inventory_filter_section_empty_folders">空のフォルダー</string>
     <string name="inventory_filter_section_folder_sorting">フォルダーの並べ替え</string>
     <string name="inventory_filter_section_links">リンク</string>
     <string name="inventory_filter_section_more_types">その他の種類（複数選択）</string>

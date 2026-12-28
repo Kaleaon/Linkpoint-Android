@@ -3,6 +3,8 @@ package app.linkpoint.viewer.data
 import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -175,5 +177,79 @@ class ChatDisplayPrefsAndBackupTest {
         assertEquals(ChatFontSize.MEDIUM, targetPrefs.chatFontSize)
         assertTrue(targetPrefs.showChatTimestamps)
         assertFalse(targetPrefs.showChatTimestampSeconds)
+    }
+
+    @Test
+    fun perSourceChatTextColorsPersistSanitizeAndReset() {
+        val backing = ChatDisplayInMemoryPrefs()
+        val prefs = Prefs(backing)
+
+        assertTrue(prefs.chatTextColors.isEmpty())
+        for (source in ChatColorSource.entries) {
+            assertNull(prefs.chatTextColor(source))
+        }
+
+        prefs.setChatTextColor(ChatColorSource.FRIENDS, 0xFF34D399L)
+        prefs.setChatTextColor(ChatColorSource.OWNER_SAY, 0x00FBBF24L) // alpha stripped -> forced opaque
+        assertEquals(0xFF34D399L, prefs.chatTextColor(ChatColorSource.FRIENDS))
+        assertEquals(0xFFFBBF24L, prefs.chatTextColor(ChatColorSource.OWNER_SAY))
+        assertEquals(
+            mapOf(
+                ChatColorSource.FRIENDS to 0xFF34D399L,
+                ChatColorSource.OWNER_SAY to 0xFFFBBF24L,
+            ),
+            Prefs(backing).chatTextColors,
+        )
+
+        // Non-positive or null clears back to theme default
+        prefs.setChatTextColor(ChatColorSource.FRIENDS, null)
+        assertNull(prefs.chatTextColor(ChatColorSource.FRIENDS))
+        assertFalse(backing.data.containsKey(ChatColorSource.FRIENDS.prefKey))
+
+        prefs.setChatTextColor(ChatColorSource.SYSTEM, 0L)
+        assertNull(prefs.chatTextColor(ChatColorSource.SYSTEM))
+
+        // Corrupted non-Long entry fails closed to null
+        backing.data[ChatColorSource.GROUP.prefKey] = "corrupted"
+        assertNull(prefs.chatTextColor(ChatColorSource.GROUP))
+
+        prefs.resetChatTextColors()
+        assertTrue(prefs.chatTextColors.isEmpty())
+    }
+
+    @Test
+    fun perSourceChatTextColorKeysAreRegisteredAndSurviveBackupImportAndReset() {
+        for (source in ChatColorSource.entries) {
+            val spec = PrefsKeyRegistry.resolve(source.prefKey)
+            assertNotNull("Expected ${source.prefKey} in PrefsKeyRegistry", spec)
+            assertEquals(SettingsCategory.APPEARANCE_UI, spec!!.category)
+            assertEquals(PrefValueType.LONG, spec.valueType)
+        }
+
+        val sourceBacking = ChatDisplayInMemoryPrefs()
+        val sourcePrefs = Prefs(sourceBacking)
+        sourcePrefs.setChatTextColor(ChatColorSource.OWN, 0xFF38BDF8L)
+        sourcePrefs.setChatTextColor(ChatColorSource.OWNER_SAY, 0xFFFBBF24L)
+        sourcePrefs.setChatTextColor(ChatColorSource.GROUP, 0xFF5EEAD4L)
+
+        val document = sourcePrefs.exportSettingsBackup(
+            appVersion = "test",
+            categories = setOf(SettingsCategory.APPEARANCE_UI),
+        )
+        val decoded = (SettingsBackupCodec.decode(SettingsBackupCodec.encode(document)) as SettingsBackupParseResult.Success).document
+
+        val targetBacking = ChatDisplayInMemoryPrefs()
+        val targetPrefs = Prefs(targetBacking)
+        val importResult = targetPrefs.importSettingsBackup(
+            document = decoded,
+            selectedCategories = setOf(SettingsCategory.APPEARANCE_UI),
+        )
+        assertTrue(importResult.appliedEntryCount >= 3)
+        assertEquals(0xFF38BDF8L, targetPrefs.chatTextColor(ChatColorSource.OWN))
+        assertEquals(0xFFFBBF24L, targetPrefs.chatTextColor(ChatColorSource.OWNER_SAY))
+        assertEquals(0xFF5EEAD4L, targetPrefs.chatTextColor(ChatColorSource.GROUP))
+
+        val _ = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.APPEARANCE_UI))
+        assertTrue(targetPrefs.chatTextColors.isEmpty())
     }
 }
