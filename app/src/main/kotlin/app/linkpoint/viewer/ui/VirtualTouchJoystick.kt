@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -43,7 +44,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -54,13 +54,16 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -69,112 +72,20 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawMacAquaGelOrb
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.hypot
-
-/** Resolved analog & digital movement state produced by [VirtualTouchJoystick]. */
-data class TouchJoystickState(
-    val forwardDir: Int = 0,
-    val strafeDir: Int = 0,
-    val turnRate: Float = 0f,
-    val runDetent: Boolean = false,
-    val active: Boolean = false,
-) {
-    companion object {
-        val NEUTRAL = TouchJoystickState()
-    }
-}
-
-/** Pure, JVM-testable radial math translating touch displacement into movement & steering axes. */
-object VirtualJoystickMath {
-    const val DEFAULT_DEADZONE: Float = 0.18f
-    const val DEFAULT_RUN_THRESHOLD: Float = 0.82f
-
-    /** Visual run-detent guide ring radius matching the physical run-detent trigger threshold. */
-    fun runRingRadiusPx(
-        maxRadiusPx: Float,
-        runThreshold: Float = DEFAULT_RUN_THRESHOLD,
-    ): Float = maxRadiusPx * runThreshold
-
-    fun resolve(
-        dxPx: Float,
-        dyPx: Float,
-        maxRadiusPx: Float,
-        horizontalMode: JoystickHorizontalMode,
-        deadzone: Float = DEFAULT_DEADZONE,
-        runThreshold: Float = DEFAULT_RUN_THRESHOLD,
-    ): Pair<TouchJoystickState, Pair<Float, Float>> {
-        if (maxRadiusPx <= 0.001f) return TouchJoystickState.NEUTRAL to (0f to 0f)
-        val dist = hypot(dxPx.toDouble(), dyPx.toDouble()).toFloat()
-        val clampedDist = dist.coerceAtMost(maxRadiusPx)
-        val scale = if (dist > 0.001f) clampedDist / dist else 0f
-        val cx = dxPx * scale
-        val cy = dyPx * scale
-        val normX = (cx / maxRadiusPx).coerceIn(-1f, 1f)
-        // Screen Y increases downward, so up = positive forward.
-        val normY = (-cy / maxRadiusPx).coerceIn(-1f, 1f)
-        val mag = (clampedDist / maxRadiusPx).coerceIn(0f, 1f)
-
-        if (mag < deadzone) {
-            return TouchJoystickState.NEUTRAL.copy(active = true) to (normX to normY)
-        }
-
-        val forwardDir = when {
-            normY >= deadzone -> 1
-            normY <= -deadzone -> -1
-            else -> 0
-        }
-        val horizStrength = if (abs(normX) >= deadzone) {
-            val shaped = ((abs(normX) - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-            if (normX > 0f) -shaped else shaped // positive turn = left (CCW), negative = right (CW)
-        } else {
-            0f
-        }
-
-        val strafeDir = if (horizontalMode == JoystickHorizontalMode.STRAFE) {
-            when {
-                normX <= -deadzone -> 1
-
-                // strafe left
-                normX >= deadzone -> -1
-
-                // strafe right
-                else -> 0
-            }
-        } else {
-            0
-        }
-        val turnRate = if (horizontalMode == JoystickHorizontalMode.TURN) horizStrength else 0f
-        val runDetent = mag >= runThreshold && (forwardDir != 0 || strafeDir != 0)
-
-        return TouchJoystickState(
-            forwardDir = forwardDir,
-            strafeDir = strafeDir,
-            turnRate = turnRate,
-            runDetent = runDetent,
-            active = true,
-        ) to (normX to normY)
-    }
-}
-
-/** Discrete movement directions supported by [VirtualTouchJoystick] keyboard and TalkBack actions. */
-enum class JoystickDirection {
-    FORWARD,
-    BACKWARD,
-    LEFT,
-    RIGHT,
-}
 
 /** Localized TalkBack custom-action labels for [VirtualTouchJoystick]. */
 data class VirtualJoystickActionLabels(
@@ -289,44 +200,45 @@ object VirtualJoystickAccessibility {
         labels: VirtualJoystickActionLabels,
         onStepDirection: (JoystickDirection) -> Unit,
         onSwitchToDpad: (() -> Unit)? = null,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         this.contentDescription = contentDescription
         this.stateDescription = stateDescription
         customActions = buildList {
             add(
-                CustomAccessibilityAction(labels.moveForward) {
+                audioCustomAccessibilityAction(labels.moveForward, performUiAudio) {
                     onStepDirection(JoystickDirection.FORWARD)
                     true
                 },
             )
             add(
-                CustomAccessibilityAction(labels.moveBackward) {
+                audioCustomAccessibilityAction(labels.moveBackward, performUiAudio) {
                     onStepDirection(JoystickDirection.BACKWARD)
                     true
                 },
             )
             if (horizontalMode == JoystickHorizontalMode.TURN) {
                 add(
-                    CustomAccessibilityAction(labels.turnLeft) {
+                    audioCustomAccessibilityAction(labels.turnLeft, performUiAudio) {
                         onStepDirection(JoystickDirection.LEFT)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.turnRight) {
+                    audioCustomAccessibilityAction(labels.turnRight, performUiAudio) {
                         onStepDirection(JoystickDirection.RIGHT)
                         true
                     },
                 )
             } else {
                 add(
-                    CustomAccessibilityAction(labels.strafeLeft) {
+                    audioCustomAccessibilityAction(labels.strafeLeft, performUiAudio) {
                         onStepDirection(JoystickDirection.LEFT)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.strafeRight) {
+                    audioCustomAccessibilityAction(labels.strafeRight, performUiAudio) {
                         onStepDirection(JoystickDirection.RIGHT)
                         true
                     },
@@ -334,7 +246,7 @@ object VirtualJoystickAccessibility {
             }
             if (onSwitchToDpad != null) {
                 add(
-                    CustomAccessibilityAction(labels.switchToDpad) {
+                    audioCustomAccessibilityAction(labels.switchToDpad, performUiAudio) {
                         onSwitchToDpad()
                         true
                     },
@@ -393,12 +305,13 @@ fun VirtualTouchJoystick(
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val maxRadiusPx = with(density) { (diameter * 0.34f).toPx() }
+    val effectiveInputEnabled = inputEnabled && windowInfo.isWindowFocused
     val currentHorizontalMode by rememberUpdatedState(horizontalMode)
     val currentMaxRadiusPx by rememberUpdatedState(maxRadiusPx)
     val currentOnStateChanged by rememberUpdatedState(onStateChanged)
     val currentOnDiscreteStep by rememberUpdatedState(onDiscreteStep)
     val currentOnSwitchToDpad by rememberUpdatedState(onSwitchToDpad)
-    val currentInputEnabled by rememberUpdatedState(inputEnabled)
+    val currentInputEnabled by rememberUpdatedState(effectiveInputEnabled)
 
     var knobNormX by remember { mutableFloatStateOf(0f) }
     var knobNormY by remember { mutableFloatStateOf(0f) }
@@ -482,14 +395,8 @@ fun VirtualTouchJoystick(
         onDispose { resetToNeutral() }
     }
 
-    LaunchedEffect(windowInfo.isWindowFocused) {
-        if (!windowInfo.isWindowFocused) {
-            resetToNeutral()
-        }
-    }
-
-    LaunchedEffect(inputEnabled) {
-        if (!inputEnabled) {
+    LaunchedEffect(effectiveInputEnabled) {
+        if (!effectiveInputEnabled) {
             resetToNeutral()
         }
     }
@@ -550,7 +457,7 @@ fun VirtualTouchJoystick(
             .linkpointDpadCapture(
                 shape = captureShape,
                 enabled = inputEnabled,
-                captureEnabled = inputEnabled && windowInfo.isWindowFocused,
+                captureEnabled = effectiveInputEnabled,
                 baseStateDescription = joystickStateDesc,
                 onExitCapture = {
                     if (pressedDirections.isNotEmpty() || isPressed) {
@@ -594,10 +501,12 @@ fun VirtualTouchJoystick(
                             callback()
                         }
                     },
+                    performUiAudio = rememberUiAudioPerformer(),
                 ),
             )
             .testTag("world_touch_joystick")
-            .pointerInput(Unit) {
+            .pointerInput(effectiveInputEnabled) {
+                if (!effectiveInputEnabled) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!currentInputEnabled) return@awaitEachGesture
@@ -659,14 +568,17 @@ fun VirtualTouchJoystick(
             )
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
         val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
+        val opaqueHudSurface = look.hudOverlaySurfaceAlpha >= 1f
         val contrastColors = resolveJoystickContrastColors(
             colorScheme = cs,
             extra = lp,
             isPressed = isPressed,
             isRunDetent = isRunDetent,
-            opaqueBaseFill = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled,
+            opaqueBaseFill = opaqueHudSurface ||
+                ((look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled),
             look = look,
             recessed = recessed,
+            glassEnabled = glassEnabled,
         )
         if (useFrostedGlass) {
             val frostedDiameter = diameter * 0.92f
@@ -708,8 +620,13 @@ fun VirtualTouchJoystick(
         val pipBoyKnobHaloStroke = remember(strokePx) { Stroke(width = strokePx * 3.4f) }
         val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
         val cyberpunkOctagonPath = remember { Path() }
-        val pipBoyRunKnobFill = remember(cs) { cs.subtleContainerTint(ContainerTone.TERTIARY) }
-        val pipBoyPressedKnobFill = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
+        val highContrast = LocalHighContrastEnabled.current
+        val pipBoyRunKnobFill = remember(cs, highContrast) {
+            cs.subtleContainerTint(ContainerTone.TERTIARY, highContrast = highContrast)
+        }
+        val pipBoyPressedKnobFill = remember(cs, highContrast) {
+            cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+        }
         Canvas(modifier = Modifier.size(diameter)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerRadius = size.minDimension * 0.46f
@@ -753,73 +670,6 @@ fun VirtualTouchJoystick(
             }
 
             if (isCyberpunk) {
-                populateCyberpunkOctagonPath(
-                    center = center,
-                    radius = outerRadius,
-                    target = cyberpunkOctagonPath,
-                )
-                drawPath(
-                    path = cyberpunkOctagonPath,
-                    color = colors.baseFill,
-                )
-                drawCyberpunkOctagonWireframe(
-                    center = center,
-                    radius = outerRadius,
-                    strokeColor = colors.outerBorder,
-                    haloColor = colors.outerHalo,
-                    strokeWidthPx = outerStrokeWidth,
-                    haloPadPx = strokePx * 2.0f,
-                    cap = StrokeCap.Square,
-                )
-                drawCyberpunkOctagonWireframe(
-                    center = center,
-                    radius = runRingRadius,
-                    strokeColor = colors.runGuideRing,
-                    haloColor = colors.guideHalo,
-                    strokeWidthPx = strokePx * 1.25f,
-                    haloPadPx = strokePx * 1.4f,
-                    cap = StrokeCap.Square,
-                )
-                val tickInner = outerRadius * 0.72f
-                val tickOuter = outerRadius * 0.88f
-                val tickWidth = strokePx * 1.6f
-                val tickHaloPad = strokePx * 1.4f
-                drawCyberpunkDualHaloLine(
-                    start = Offset(center.x, center.y - tickInner),
-                    end = Offset(center.x, center.y - tickOuter),
-                    strokeColor = colors.directionTick,
-                    haloColor = colors.tickHalo,
-                    strokeWidthPx = tickWidth,
-                    haloPadPx = tickHaloPad,
-                    cap = StrokeCap.Square,
-                )
-                drawCyberpunkDualHaloLine(
-                    start = Offset(center.x, center.y + tickInner),
-                    end = Offset(center.x, center.y + tickOuter),
-                    strokeColor = colors.directionTick,
-                    haloColor = colors.tickHalo,
-                    strokeWidthPx = tickWidth,
-                    haloPadPx = tickHaloPad,
-                    cap = StrokeCap.Square,
-                )
-                drawCyberpunkDualHaloLine(
-                    start = Offset(center.x - tickInner, center.y),
-                    end = Offset(center.x - tickOuter, center.y),
-                    strokeColor = colors.directionTick,
-                    haloColor = colors.tickHalo,
-                    strokeWidthPx = tickWidth,
-                    haloPadPx = tickHaloPad,
-                    cap = StrokeCap.Square,
-                )
-                drawCyberpunkDualHaloLine(
-                    start = Offset(center.x + tickInner, center.y),
-                    end = Offset(center.x + tickOuter, center.y),
-                    strokeColor = colors.directionTick,
-                    haloColor = colors.tickHalo,
-                    strokeWidthPx = tickWidth,
-                    haloPadPx = tickHaloPad,
-                    cap = StrokeCap.Square,
-                )
                 val knobBaseColor = when {
                     isRunDetent -> cs.tertiaryContainer
                     isPressed -> cs.primaryContainer
@@ -836,28 +686,19 @@ fun VirtualTouchJoystick(
                     alternate = cs.surface,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
-                populateCyberpunkOctagonPath(
-                    center = knobCenter,
-                    radius = knobRadius,
-                    target = cyberpunkOctagonPath,
-                )
-                drawPath(
-                    path = cyberpunkOctagonPath,
-                    color = knobBaseColor,
-                )
-                drawCyberpunkOctagonWireframe(
-                    center = knobCenter,
-                    radius = knobRadius,
-                    strokeColor = knobBorderColor,
-                    haloColor = knobHaloColor,
-                    strokeWidthPx = strokePx * 1.8f,
-                    haloPadPx = strokePx * 1.6f,
-                    cap = StrokeCap.Square,
-                )
-                drawCyberpunkDiamondDot(
-                    center = knobCenter,
-                    radius = knobRadius * 0.24f,
-                    fillColor = colors.knobCenterDot,
+                drawCyberpunkJoystickReticle(
+                    center = center,
+                    outerRadius = outerRadius,
+                    runRingRadius = runRingRadius,
+                    knobCenter = knobCenter,
+                    knobRadius = knobRadius,
+                    strokePx = strokePx,
+                    outerStrokeWidth = outerStrokeWidth,
+                    colors = colors,
+                    knobBaseColor = knobBaseColor,
+                    knobBorderColor = knobBorderColor,
+                    knobHaloColor = knobHaloColor,
+                    octagonPath = cyberpunkOctagonPath,
                 )
                 return@Canvas
             }
@@ -967,9 +808,14 @@ fun VirtualTouchJoystick(
             // Thumbstick knob
             val knobBaseColor = when {
                 isRunDetent -> cs.tertiaryContainer
+
                 isPressed -> cs.primaryContainer
-                (isAeroGloss || isAquaPorcelain) && !glassEnabled -> cs.surfaceContainerHigh.copy(alpha = 1f)
-                else -> cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+
+                else -> resolveJoystickIdleKnobFillColor(
+                    colorScheme = cs,
+                    look = look,
+                    opaqueFallback = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled,
+                )
             }
             val knobBorderColor = when {
                 isRunDetent -> cs.tertiary
@@ -991,21 +837,23 @@ fun VirtualTouchJoystick(
                     drawOuterRim = true,
                 )
             } else if (isAquaPorcelain) {
+                val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
                 val aquaKnobGel = resolveMacAquaGelStyle(
                     containerColor = knobBaseColor,
                     primary = if (isRunDetent) cs.tertiary else cs.primary,
                     scrim = cs.scrim,
                     specularHighlight = lp.specularHighlight,
                     foreground = colors.knobCenterDot,
-                    minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+                    minContrastRatio = aquaPolicy.chromeFloor,
                     pressed = isPressed || isRunDetent,
+                    allowSpecular = aquaPolicy.allowGelSpecular,
                 )
                 drawMacAquaGelOrb(
                     center = knobCenter,
                     radius = knobRadius,
                     base = aquaKnobGel.base,
                     highlight = aquaKnobGel.highlight,
-                    glassEnabled = glassEnabled,
+                    glassEnabled = aquaPolicy.allowGelSpecular,
                     borderColor = knobBorderColor,
                     borderWidthPx = strokePx * 1.8f,
                     drawBase = true,
@@ -1036,14 +884,33 @@ fun VirtualTouchJoystick(
 internal const val JOYSTICK_BASE_FILL_IDLE_ALPHA: Float = 0.80f
 
 /**
- * Resolves the focus/D-pad capture ring shape for [VirtualTouchJoystick]: chamfered
- * [ResolvedLook.buttonShape] under [RadialHudStyle.CYBERPUNK_OCTAGON], and [CircleShape] for all
- * other layout packs.
+ * Resolves the focus/D-pad capture ring shape for [VirtualTouchJoystick]: [ResolvedLook.buttonShape]
+ * under [RadialHudStyle.CYBERPUNK_OCTAGON] and Brutalist chrome ([NavChrome.BRUTALIST] or
+ * [ChromeProfile.BRUTALIST]), and [CircleShape] for all other layout packs.
  */
-internal fun resolveJoystickCaptureShape(look: ResolvedLook): Shape = if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+internal fun resolveJoystickCaptureShape(look: ResolvedLook): Shape = if (
+    look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON ||
+    look.navChrome == NavChrome.BRUTALIST ||
+    look.chromeProfile == ChromeProfile.BRUTALIST
+) {
     look.buttonShape
 } else {
     CircleShape
+}
+
+/**
+ * Resolves the idle thumbstick knob fill color for [VirtualTouchJoystick], enforcing opaque `1.0f`
+ * alpha whenever [ResolvedLook.hudOverlaySurfaceAlpha] is opaque (`>= 1.0f`) or [opaqueFallback]
+ * is enabled (e.g. reduced-effects Aero/Aqua).
+ */
+internal fun resolveJoystickIdleKnobFillColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    opaqueFallback: Boolean = false,
+): Color = if (look.hudOverlaySurfaceAlpha >= 1f || opaqueFallback) {
+    colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+} else {
+    colorScheme.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
 }
 internal const val JOYSTICK_BASE_FILL_PRESSED_ALPHA: Float = 0.88f
 internal const val JOYSTICK_FROSTED_BASE_ALPHA: Float = 0.72f
@@ -1080,13 +947,14 @@ internal fun resolveJoystickContrastColors(
     opaqueBaseFill: Boolean = false,
     look: ResolvedLook? = null,
     recessed: Boolean = false,
+    glassEnabled: Boolean = true,
 ): JoystickContrastColors {
     val baseFill = if (recessed && look != null) {
-        colorScheme.hudRecessedOverlaySurface(look)
+        colorScheme.hudRecessedOverlaySurface(look, glassEnabled = glassEnabled)
     } else {
         colorScheme.surface.copy(
             alpha = when {
-                opaqueBaseFill -> 1f
+                opaqueBaseFill || (look != null && look.hudOverlaySurfaceAlpha >= 1f) -> 1f
                 isPressed -> JOYSTICK_BASE_FILL_PRESSED_ALPHA
                 else -> JOYSTICK_BASE_FILL_IDLE_ALPHA
             },
@@ -1165,10 +1033,11 @@ internal fun resolveJoystickContrastColors(
     )
     val isAquaPorcelain = !recessed && look?.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val knobCenterDot = if (isAquaPorcelain) {
+        val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = !opaqueBaseFill)
         val rawKnobBase = when {
             isRunDetent -> colorScheme.tertiaryContainer
             isPressed -> colorScheme.primaryContainer
-            opaqueBaseFill -> colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+            aquaPolicy.forceOpaqueContainer -> colorScheme.surfaceContainerHigh.copy(alpha = 1f)
             else -> colorScheme.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
         }
         val preferredDot = when {
@@ -1182,12 +1051,13 @@ internal fun resolveJoystickContrastColors(
             scrim = colorScheme.scrim,
             specularHighlight = extra.specularHighlight,
             foreground = preferredDot,
-            minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+            minContrastRatio = aquaPolicy.chromeFloor,
             pressed = isPressed || isRunDetent,
+            allowSpecular = aquaPolicy.allowGelSpecular,
         )
         val knobBackgrounds = buildList {
             add(aquaKnobGel.base.copy(alpha = 1f))
-            if (!opaqueBaseFill) {
+            if (aquaPolicy.allowGelSpecular) {
                 add(aquaKnobGel.specularPeakSurface)
                 if (aquaKnobGel.base.alpha < 1f) {
                     add(ColorContrast.compositeOver(aquaKnobGel.base, ColorContrast.BLACK))
@@ -1198,7 +1068,7 @@ internal fun resolveJoystickContrastColors(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = preferredDot,
             backgrounds = knobBackgrounds,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = aquaPolicy.chromeFloor,
         )
     } else {
         when {
@@ -1239,5 +1109,110 @@ internal fun resolveJoystickContrastColors(
         directionTick = directionTick,
         tickHalo = tickHalo,
         knobCenterDot = knobCenterDot,
+    )
+}
+
+internal fun DrawScope.drawCyberpunkJoystickReticle(
+    center: Offset,
+    outerRadius: Float,
+    runRingRadius: Float,
+    knobCenter: Offset,
+    knobRadius: Float,
+    strokePx: Float,
+    outerStrokeWidth: Float,
+    colors: JoystickContrastColors,
+    knobBaseColor: Color,
+    knobBorderColor: Color,
+    knobHaloColor: Color,
+    octagonPath: Path,
+) {
+    populateCyberpunkOctagonPath(
+        center = center,
+        radius = outerRadius,
+        target = octagonPath,
+    )
+    drawPath(
+        path = octagonPath,
+        color = colors.baseFill,
+    )
+    drawCyberpunkOctagonWireframe(
+        center = center,
+        radius = outerRadius,
+        strokeColor = colors.outerBorder,
+        haloColor = colors.outerHalo,
+        strokeWidthPx = outerStrokeWidth,
+        haloPadPx = strokePx * 2.0f,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkCircularRunDetentGuide(
+        center = center,
+        radius = runRingRadius,
+        strokeColor = colors.runGuideRing,
+        haloColor = colors.guideHalo,
+        strokeWidthPx = strokePx * 1.25f,
+        haloPadPx = strokePx * 1.4f,
+    )
+    val tickInner = outerRadius * 0.72f
+    val tickOuter = outerRadius * 0.88f
+    val tickWidth = strokePx * 1.6f
+    val tickHaloPad = strokePx * 1.4f
+    drawCyberpunkDualHaloLine(
+        start = Offset(center.x, center.y - tickInner),
+        end = Offset(center.x, center.y - tickOuter),
+        strokeColor = colors.directionTick,
+        haloColor = colors.tickHalo,
+        strokeWidthPx = tickWidth,
+        haloPadPx = tickHaloPad,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkDualHaloLine(
+        start = Offset(center.x, center.y + tickInner),
+        end = Offset(center.x, center.y + tickOuter),
+        strokeColor = colors.directionTick,
+        haloColor = colors.tickHalo,
+        strokeWidthPx = tickWidth,
+        haloPadPx = tickHaloPad,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkDualHaloLine(
+        start = Offset(center.x - tickInner, center.y),
+        end = Offset(center.x - tickOuter, center.y),
+        strokeColor = colors.directionTick,
+        haloColor = colors.tickHalo,
+        strokeWidthPx = tickWidth,
+        haloPadPx = tickHaloPad,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkDualHaloLine(
+        start = Offset(center.x + tickInner, center.y),
+        end = Offset(center.x + tickOuter, center.y),
+        strokeColor = colors.directionTick,
+        haloColor = colors.tickHalo,
+        strokeWidthPx = tickWidth,
+        haloPadPx = tickHaloPad,
+        cap = StrokeCap.Square,
+    )
+    populateCyberpunkOctagonPath(
+        center = knobCenter,
+        radius = knobRadius,
+        target = octagonPath,
+    )
+    drawPath(
+        path = octagonPath,
+        color = knobBaseColor,
+    )
+    drawCyberpunkOctagonWireframe(
+        center = knobCenter,
+        radius = knobRadius,
+        strokeColor = knobBorderColor,
+        haloColor = knobHaloColor,
+        strokeWidthPx = strokePx * 1.8f,
+        haloPadPx = strokePx * 1.6f,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkDiamondDot(
+        center = knobCenter,
+        radius = knobRadius * 0.24f,
+        fillColor = colors.knobCenterDot,
     )
 }

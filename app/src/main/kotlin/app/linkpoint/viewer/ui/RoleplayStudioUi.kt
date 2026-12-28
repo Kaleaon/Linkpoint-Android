@@ -75,12 +75,12 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
@@ -470,13 +470,9 @@ internal fun PersonaStudioSheet(
 
     val outfitFolders = remember(inventory) {
         val myOutfitsId = host.session.myOutfitsFolderId()
-        if (myOutfitsId == null) {
-            emptyList()
-        } else {
-            inventory.folders.values
-                .filter { it.parentId == myOutfitsId }
-                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
-        }
+        inventory.collectPersonalOutfitsTree(myOutfitsId)
+            .wearableOutfitFolders
+            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     }
 
     var editingPersona by remember { mutableStateOf<RoleplayPersona?>(null) }
@@ -1036,7 +1032,7 @@ private fun PersonaEditorForm(
                 .testTag("persona_editor_range_group"),
         ) {
             for (option in PersonaChatRange.entries) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(option.toLocalChatRange().shortLabelRes),
                     selected = chatRange == option,
                     role = Role.RadioButton,
@@ -1058,7 +1054,7 @@ private fun PersonaEditorForm(
                 .testTag("persona_editor_ooc_style_group"),
         ) {
             for (style in OocBracketStyle.entries) {
-                ThemedHudChip(
+                ThemedChip(
                     label = style.displayLabel,
                     selected = oocStyle == style,
                     role = Role.RadioButton,
@@ -1321,6 +1317,7 @@ private fun <T : Any> PersonaOptionPickerDialog(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                accessibilityLabel = stringResource(R.string.roleplay_persona_picker_search_hint),
                 placeholder = { Text(stringResource(R.string.roleplay_persona_picker_search_hint)) },
                 leadingIcon = {
                     Icon(

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.text.TextStyle
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -133,6 +134,8 @@ import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
  */
 class UiLocalizationCoverageTest {
 
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+
     private fun resolveAppFile(relativePath: String): File {
         val candidates = listOf(
             File(relativePath),
@@ -143,6 +146,14 @@ class UiLocalizationCoverageTest {
             File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
+    }
+
+    private fun resolveViewerHostFile(relativePath: String): File {
+        val candidates = listOf(
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
+        )
+        return candidates.firstOrNull { it.exists() } ?: File("viewer-host/$relativePath")
     }
 
     private fun readUtf8(file: File): String = Files.readString(file.toPath())
@@ -727,7 +738,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("../viewer-contracts/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendContracts.kt").readText()
+        val engineSrc = loadPackage("viewer-contracts", "app.linkpoint.viewer.world")
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -736,7 +747,7 @@ class UiLocalizationCoverageTest {
             engineSrc.contains("Physically based PBR materials"),
         )
 
-        val probeSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt").readText()
+        val probeSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("RenderBackendProbe must define sealed RenderFallbackReason", probeSrc.contains("sealed interface RenderFallbackReason"))
         assertTrue("RenderFallbackReason must include GlesVersionTooLow", probeSrc.contains("data class GlesVersionTooLow("))
         assertTrue("RenderFallbackReason must include FilamentInitFailed", probeSrc.contains("data class FilamentInitFailed("))
@@ -823,15 +834,13 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun coreSurfacesUseStringResourcesAndDebugEnablesPseudoLocales() {
-        val navModelSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt").readText()
-        val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        assertTrue("NavDestination enum must expose @StringRes labelRes", navModelSrc.contains("val labelRes: Int"))
-        assertTrue("Root must resolve strings via stringResource", rootSrc.contains("stringResource("))
+        val uiPackageSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        assertTrue("NavDestination enum must expose @StringRes labelRes", uiPackageSrc.contains("val labelRes: Int"))
+        assertTrue("Root must resolve strings via stringResource", uiPackageSrc.contains("stringResource("))
 
-        val graphicsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt").readText()
-        assertTrue("GraphicsSettingsSection must resolve engine.displayNameRes", graphicsSrc.contains("stringResource(engine.displayNameRes)"))
-        assertTrue("GraphicsSettingsSection must resolve engine.subtitleRes", graphicsSrc.contains("stringResource(engine.subtitleRes)"))
-        assertTrue("GraphicsSettingsSection must format RenderFallbackReason via formatLocalized", graphicsSrc.contains("fallbackReason.formatLocalized()"))
+        assertTrue("GraphicsSettingsSection must resolve engine.displayNameRes", uiPackageSrc.contains("stringResource(engine.displayNameRes)"))
+        assertTrue("GraphicsSettingsSection must resolve engine.subtitleRes", uiPackageSrc.contains("stringResource(engine.subtitleRes)"))
+        assertTrue("GraphicsSettingsSection must format RenderFallbackReason via formatLocalized", uiPackageSrc.contains("fallbackReason.formatLocalized()"))
 
         val worldSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
@@ -848,11 +857,14 @@ class UiLocalizationCoverageTest {
         for (surfacePath in listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/AnimationExplorerPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchFilterSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchResultRow.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchDetailDialogs.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
@@ -873,7 +885,8 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
         )) {
             val file = resolveAppFile(surfacePath)
@@ -978,6 +991,7 @@ class UiLocalizationCoverageTest {
         WrapperSpec("ThemedSwitchRow", setOf("title", "summary"), setOf(0)),
         WrapperSpec("ThemedRadioRow", setOf("title", "summary"), setOf(0)),
         WrapperSpec("ThemedSectionTitle", setOf("title"), setOf(0)),
+        WrapperSpec("ThemedChip", setOf("label"), setOf(0)),
         WrapperSpec("ThemedHudChip", setOf("label"), setOf(0)),
         WrapperSpec("showSnackbar", setOf("message", "actionLabel"), setOf(0)),
         WrapperSpec("ThemedLabeledSlider", setOf("label", "summary"), setOf(0)),
@@ -1549,10 +1563,26 @@ class UiLocalizationCoverageTest {
 
     // Regexes intentionally kept 1:1 with tools/ci/check_xml_localization_guardrails.py.
     private val arabicHallucinatedAlifPrefixRegex = Regex("""^\s*\(أ\)""")
+    private val arabicDiacriticsRegex = Regex("""[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]+""")
     private val baseLetterAPrefixRegex = Regex("""^\s*\([Aa]\)""")
     private val freeSpaceOrOrbitBaseRegex = Regex("""\bfree\s+(?:orbit|storage|disk|space)\b""", RegexOption.IGNORE_CASE)
     private val headroomBaseRegex = Regex("""\bheadroom\b""", RegexOption.IGNORE_CASE)
     private val arabicEjectOrKickBaseRegex = Regex("""\b(?:eject|kick)\w*\b""", RegexOption.IGNORE_CASE)
+    private val financialBalanceBaseRegex = Regex("""\bbalances?\b""", RegexOption.IGNORE_CASE)
+    private val nonFinancialBalanceBaseExcludeRegex = Regex(
+        """\b(?:white\s+balance|to\s+balance\b|dynamically\s+balances\b|balances?\s+(?:sharpness|frame\s+latency))""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val parcelBaseRegex = Regex("""\bparcels?\b""", RegexOption.IGNORE_CASE)
+    private val parcelPackageBaseExcludeRegex = Regex("""\b(?:packets?|packages?)\b""", RegexOption.IGNORE_CASE)
+    private val bakeDomainBaseRegex = Regex("""\b(?:re-?)?bak(?:e|ed|es|ing)\b""", RegexOption.IGNORE_CASE)
+    private val saveDomainBaseRegex = Regex("""\bsav(?:e|ed|es|ing)\b""", RegexOption.IGNORE_CASE)
+    private val wearDomainBaseRegex = Regex("""\b(?:wear(?:s|ing|ables?)?|worn)\b""", RegexOption.IGNORE_CASE)
+    private val gridDomainBaseRegex = Regex("""\bgrids?\b""", RegexOption.IGNORE_CASE)
+    private val bioDomainBaseRegex = Regex("""\bbio\b""", RegexOption.IGNORE_CASE)
+    private val bloomDomainBaseRegex = Regex("""\bbloom\b""", RegexOption.IGNORE_CASE)
+    private val flyDomainBaseRegex = Regex("""\bfly\b""", RegexOption.IGNORE_CASE)
+    private val quoteDomainBaseRegex = Regex("""\bquotes?\b""", RegexOption.IGNORE_CASE)
 
     private val glossaryRules = listOf(
         // 3D & UI jargon mistranslations
@@ -1578,7 +1608,13 @@ class UiLocalizationCoverageTest {
             localeDirName = "values-ar",
             category = "glossary_jargon_mistranslation",
             basePattern = Regex("""\bbug\s+reports?\b""", RegexOption.IGNORE_CASE),
-            bannedPattern = Regex("""تقارير حشرية"""),
+            bannedPattern = Regex("""حشر"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_jargon_mistranslation",
+            basePattern = Regex("""\bjoysticks?\b""", RegexOption.IGNORE_CASE),
+            bannedPattern = Regex("""حشر"""),
         ),
         GlossaryRule(
             localeDirName = "values-ar",
@@ -1621,7 +1657,7 @@ class UiLocalizationCoverageTest {
             localeDirName = "values-ar",
             category = "glossary_free_or_headroom_mistranslation",
             basePattern = freeSpaceOrOrbitBaseRegex,
-            bannedPattern = Regex("""مجاناً|مجاني|مجانية"""),
+            bannedPattern = Regex("""مجاناً?|مجاني|مجانية"""),
         ),
         GlossaryRule(
             localeDirName = "values-de",
@@ -1726,6 +1762,311 @@ class UiLocalizationCoverageTest {
             category = "glossary_ar_domain_mistranslation",
             basePattern = Regex("""\bcach(?:e|ed|ing)\b""", RegexOption.IGNORE_CASE),
             bannedPattern = Regex("""مخبأ|المخبأ|المخبأة|مخبأة|مخبئ|المخابئ"""),
+        ),
+        // Physical equilibrium mistranslations for financial account balance
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""\bGleichgewicht\w*\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""\bEquilibrio\w*\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""(?<![A-Za-zÀ-ÖØ-öø-ÿ])[ÉEé]quilibre""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""\bEquil[íÍi]brio\w*\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""平衡"""),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""توازن"""),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        // Postal-package mistranslations for Second Life land parcels across Tier-1 locales
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""paket|päckchen""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-ko",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""소포|택배|꾸러미"""),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""小包|宅配"""),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""包裹|邮包"""),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""\b(?:colis|paquets?)\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""\b(?:paquetes?|encomiendas?)\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""\b(?:encomendas?|pacotes?)\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        // Second Life domain mistranslations: culinary bake (standard 3D terms 烘焙/запекание/굽기 remain allowed)
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""خبز|مخبوز|مخبز"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:backen|gebacken\w*)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:horne\w*|pastel\w*)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:cuisson\w*|cuite?s?|cuire)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:assar|assad[oa]s?|bolo|cozimento)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""烤制|烤箱|烘烤"""),
+        ),
+        // Second Life domain mistranslations: rescue verbs for UI Save
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_save_rescue_mistranslation",
+            basePattern = saveDomainBaseRegex,
+            bannedPattern = Regex("""انقذ|أنقذ|إنقاذ|انقاذ|ينقذ|تنقذ|منقذ"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_save_rescue_mistranslation",
+            basePattern = saveDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:rettung|gerettet|rettet|retten)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_save_rescue_mistranslation",
+            basePattern = saveDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:salvando|salvado|salvar)\b""", RegexOption.IGNORE_CASE),
+        ),
+        // Second Life domain mistranslations: physical abrasion for clothing Wear / Wearable
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:abnutzung\w*|verschleiß\w*)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""\bdesgaste\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""\busures?\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""摩耗"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""\bdesgaste\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""磨损"""),
+        ),
+        // Second Life domain mistranslations: barbecue grill for virtual world Grid
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_grid_grill_mistranslation",
+            basePattern = gridDomainBaseRegex,
+            bannedPattern = Regex("""\bparrilla\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_grid_grill_mistranslation",
+            basePattern = gridDomainBaseRegex,
+            bannedPattern = Regex("""\bgrelha\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        // Second Life domain mistranslations: biology for profile Bio
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_bio_biology_mistranslation",
+            basePattern = bioDomainBaseRegex,
+            bannedPattern = Regex("""بيولوج|الحيوي|أحياء"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_bio_biology_mistranslation",
+            basePattern = bioDomainBaseRegex,
+            bannedPattern = Regex("""\bbiologi\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ko",
+            category = "glossary_bio_biology_mistranslation",
+            basePattern = bioDomainBaseRegex,
+            bannedPattern = Regex("""생물"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_bio_biology_mistranslation",
+            basePattern = bioDomainBaseRegex,
+            bannedPattern = Regex("""生物"""),
+        ),
+        // Second Life domain mistranslations: flower blossom for post-FX Bloom
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""زهرة|أزهار|ازهار"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:blüte\w*|blume\w*)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:florecer|floración|flor)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:floraison\w*|fleur\w*)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""花|開花"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:florescer|floração|flor)\b""", RegexOption.IGNORE_CASE),
+        ),
+        // Second Life domain mistranslations: housefly insect for avatar Fly
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_fly_insect_mistranslation",
+            basePattern = flyDomainBaseRegex,
+            bannedPattern = Regex("""\bmoscas?\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_fly_insect_mistranslation",
+            basePattern = flyDomainBaseRegex,
+            bannedPattern = Regex("""\bmouches?\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_fly_insect_mistranslation",
+            basePattern = flyDomainBaseRegex,
+            bannedPattern = Regex("""\bmoscas?\b""", RegexOption.IGNORE_CASE),
+        ),
+        // Second Life domain mistranslations: literary citation for upload fee Quote
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_quote_citation_mistranslation",
+            basePattern = quoteDomainBaseRegex,
+            bannedPattern = Regex("""اقتباس|الاقتباس"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_quote_citation_mistranslation",
+            basePattern = quoteDomainBaseRegex,
+            bannedPattern = Regex("""\bzitat\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_quote_citation_mistranslation",
+            basePattern = quoteDomainBaseRegex,
+            bannedPattern = Regex("""\bcitations?\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_quote_citation_mistranslation",
+            basePattern = quoteDomainBaseRegex,
+            bannedPattern = Regex("""引用"""),
         ),
     )
 
@@ -1988,6 +2329,21 @@ class UiLocalizationCoverageTest {
         return embeddedEnglishRunRegex.find(withoutExempt) != null
     }
 
+    internal fun hasBalancedParentheses(text: String): Boolean {
+        var depth = 0
+        for (ch in text) {
+            when (ch) {
+                '(' -> depth++
+
+                ')' -> {
+                    depth--
+                    if (depth < 0) return false
+                }
+            }
+        }
+        return depth == 0
+    }
+
     private fun isValidTime12To24Conversion(baseText: String, localizedText: String): Boolean = time12HourRegex.find(baseText) != null && time24HourRegex.find(localizedText) != null
 
     private fun checkSemanticQualityForEntry(
@@ -2119,13 +2475,23 @@ class UiLocalizationCoverageTest {
         }
 
         // 13. Base-text-conditioned domain glossary and NMT jargon guardrails
+        val glossaryMatchText = if (localeDirName == "values-ar") {
+            arabicDiacriticsRegex.replace(localizedText, "")
+        } else {
+            localizedText
+        }
         for (rule in glossaryRules) {
             if (rule.localeDirName != localeDirName) continue
             if (rule.basePattern.find(baseText) == null) continue
             if (rule.baseExcludePattern?.find(baseText) != null) continue
-            if (rule.bannedPattern.find(localizedText) != null) {
+            if (rule.bannedPattern.find(glossaryMatchText) != null) {
                 violations += "$localeDirName/$fileName:$resourceLabel [${rule.category}] (\"$localizedText\")"
             }
+        }
+
+        // 14. Parenthesis balance when base English is balanced
+        if (hasBalancedParentheses(baseText) && !hasBalancedParentheses(localizedText)) {
+            violations += "$localeDirName/$fileName:$resourceLabel [unbalanced_parentheses] (\"$localizedText\")"
         }
     }
 
@@ -2909,6 +3275,113 @@ class UiLocalizationCoverageTest {
         )
         assertEquals(emptyList<String>(), arGoodViolations)
 
+        // Broadened Arabic insect-stem (حشر) guardrails for bug reports and joysticks.
+        val arInsectBad = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings_shell.xml",
+            localizedStrings = mapOf(
+                "insect_bugs_plural" to "تقرير حشرات",
+                "insect_bugs_def" to "تقارير التشخيص عن الحشرات",
+                "insect_joystick" to "حشرة فرح الحركة الافتراضية",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "insect_bugs_plural" to "Send bug report",
+                "insect_bugs_def" to "Diagnostics & bug reports",
+                "insect_joystick" to "Virtual movement joystick",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-ar/strings_shell.xml:string:insect_bugs_plural [glossary_jargon_mistranslation] ("تقرير حشرات")""",
+                """values-ar/strings_shell.xml:string:insect_bugs_def [glossary_jargon_mistranslation] ("تقارير التشخيص عن الحشرات")""",
+                """values-ar/strings_shell.xml:string:insect_joystick [glossary_jargon_mistranslation] ("حشرة فرح الحركة الافتراضية")""",
+            ),
+            arInsectBad.toSet(),
+        )
+
+        // Unbalanced or inverted parentheses must fail across strings and plurals while valid clarifications pass.
+        val parenBadAr = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings_commerce.xml",
+            localizedStrings = mapOf(
+                "inverted_parens" to "المحتويات )غير متاحة(",
+                "unclosed_parens" to "(أضف (غريد",
+            ),
+            localizedPlurals = mapOf(
+                "broken_plural" to mapOf(
+                    "zero" to "%1\$d عنصر",
+                    "one" to "عنصر واحد (%1\$d",
+                    "two" to "عنصران (%1\$d)",
+                    "few" to "%1\$d عناصر",
+                    "many" to "%1\$d عنصرًا",
+                    "other" to "%1\$d عنصر",
+                ),
+            ),
+            baseStrings = mapOf(
+                "inverted_parens" to "Contents (unavailable)",
+                "unclosed_parens" to "Add Grid",
+            ),
+            basePlurals = mapOf(
+                "broken_plural" to "%1\$d items",
+            ),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-ar/strings_commerce.xml:string:inverted_parens [unbalanced_parentheses] ("المحتويات )غير متاحة(")""",
+                """values-ar/strings_commerce.xml:string:unclosed_parens [unbalanced_parentheses] ("(أضف (غريد")""",
+                """values-ar/strings_commerce.xml:plurals:broken_plural[one] [unbalanced_parentheses] ("عنصر واحد (%1${'$'}d")""",
+            ),
+            parenBadAr.toSet(),
+        )
+
+        val parenBadEs = findSemanticQualityViolations(
+            localeDirName = "values-es",
+            fileName = "strings_world.xml",
+            localizedStrings = mapOf(
+                "size_section" to "Tamaño m)",
+                "inverted_es" to ")text(",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "size_section" to "Size (m)",
+                "inverted_es" to "Preview (draft)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-es/strings_world.xml:string:size_section [unbalanced_parentheses] ("Tamaño m)")""",
+                """values-es/strings_world.xml:string:inverted_es [unbalanced_parentheses] (")text(")""",
+            ),
+            parenBadEs.toSet(),
+        )
+
+        val parenGoodAr = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings.xml",
+            localizedStrings = mapOf(
+                "valid_lod" to "عامل تفاصيل الشبكة (LOD)",
+                "valid_pack_size" to "حزمة غير متصلة (~30 ميغابايت)",
+                "valid_joystick" to "عصا التحكم الافتراضية للحركة",
+                "valid_bug_report" to "إرسال تقرير خطأ",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "valid_lod" to "Mesh LOD Factor",
+                "valid_pack_size" to "~30 MB offline pack",
+                "valid_joystick" to "Virtual movement joystick",
+                "valid_bug_report" to "Send bug report",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), parenGoodAr)
+
         val zhBadViolations = findSemanticQualityViolations(
             localeDirName = "values-zh-rCN",
             fileName = "strings_commerce.xml",
@@ -2987,6 +3460,267 @@ class UiLocalizationCoverageTest {
             allowlist = emptyMap(),
         )
         assertTrue(frBad.any { "[glossary_free_or_headroom_mistranslation]" in it })
+    }
+
+    @Test
+    fun semanticQualityValidatorsRejectPhysicalEquilibriumInFinancialBalanceStrings() {
+        val badCases = listOf(
+            Triple("values-de", "Insufficient balance: you need %1\$s but have %2\$s.", "Unzureichendes Gleichgewicht: Sie benötigen %1\$s, haben aber %2\$s."),
+            Triple("values-es", "Insufficient balance: short by L$ %1\$s", "Equilibrio insuficiente: faltan L$ %1\$s"),
+            Triple("values-fr", "Refresh Balance", "Restaurer l'équilibre"),
+            Triple("values-pt-rBR", "Balance: %1\$s", "Equilíbrio: %1\$s"),
+            Triple("values-zh-rCN", "Live balance & session transfer log", "实时平衡会话传输日志"),
+            Triple("values-ar", "Insufficient balance: you need %1\$s but have %2\$s.", "توازن غير كاف: تحتاج إلى %1\$s ولكن لديك %2\$s."),
+        )
+        for ((localeDirName, baseText, badLocalizedText) in badCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_commerce.xml",
+                localizedStrings = mapOf("sample_balance" to badLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_balance" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Expected [glossary_financial_balance_mistranslation] for $localeDirName",
+                listOf("$localeDirName/strings_commerce.xml:string:sample_balance [glossary_financial_balance_mistranslation] (\"$badLocalizedText\")"),
+                violations,
+            )
+        }
+
+        // Non-financial balance strings (photography white balance & graphics tuning) must pass.
+        val goodNonFinancialCases = listOf(
+            Triple("values-zh-rCN", "White Balance", "白平衡"),
+            Triple("values-ar", "White Balance", "توازن اللون الأبيض"),
+            Triple(
+                "values-fr",
+                "Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory",
+                "Limite la taille décodée des textures du monde et des avatars (selon les limites du GPU) pour équilibrer netteté et mémoire",
+            ),
+            Triple(
+                "values-zh-rCN",
+                "Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory",
+                "限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用",
+            ),
+            Triple(
+                "values-fr",
+                "Dynamically balances frame latency and tearing prevention from live display refresh rate, battery/thermal state, and GPU load",
+                "Équilibre dynamiquement latence d'image et anti-déchirement selon le taux de rafraîchissement, la batterie/chaleur et la charge GPU",
+            ),
+        )
+        for ((localeDirName, baseText, goodLocalizedText) in goodNonFinancialCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_world.xml",
+                localizedStrings = mapOf("non_financial_balance" to goodLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("non_financial_balance" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Non-financial balance string should pass for $localeDirName",
+                emptyList<String>(),
+                violations,
+            )
+        }
+    }
+
+    @Test
+    fun semanticQualityValidatorsRejectPostalPackageTermsInLandParcelStrings() {
+        val badCases = listOf(
+            Triple("values-de", "Loading parcel details…", "Angaben zum Ladepaket …"),
+            Triple("values-de", "Waiting for parcel data from the region…", "Warten auf Paketdaten aus der Region…"),
+            Triple("values-ko", "Loading parcel details…", "선적 소포 세부사항…"),
+            Triple("values-ja", "Loading parcel details…", "積み荷の小包の細部…"),
+            Triple("values-zh-rCN", "Loading parcel details…", "正在装入包裹细节…"),
+            Triple("values-fr", "Loading parcel details…", "Chargement des détails du colis…"),
+            Triple("values-es", "Loading parcel details…", "Cargando detalles del paquete…"),
+            Triple("values-pt-rBR", "Loading parcel details…", "Carregando detalhes de encomendas…"),
+            Triple("values-pt-rBR", "You do not have permission to edit this parcel.", "Você não tem permissão para editar este pacote."),
+        )
+        for ((localeDirName, baseText, badLocalizedText) in badCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("sample_parcel" to badLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_parcel" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Expected [glossary_parcel_mistranslation] for $localeDirName",
+                listOf("$localeDirName/strings_settings.xml:string:sample_parcel [glossary_parcel_mistranslation] (\"$badLocalizedText\")"),
+                violations,
+            )
+        }
+
+        val goodCases = listOf(
+            Triple("values-de", "Loading parcel details…", "Parzellendetails werden geladen…"),
+            Triple("values-ko", "Loading parcel details…", "구획 세부 정보 불러오는 중…"),
+            Triple("values-ja", "Loading parcel details…", "区画の詳細を読み込み中…"),
+            Triple("values-zh-rCN", "Loading parcel details…", "正在加载地块详情…"),
+            Triple("values-fr", "Loading parcel details…", "Chargement des détails de la parcelle…"),
+            Triple("values-es", "Loading parcel details…", "Cargando detalles de la parcela…"),
+            Triple("values-pt-rBR", "Loading parcel details…", "Carregando detalhes da parcela…"),
+            // Network packet/package strings mentioning parcels must not trigger false positives.
+            Triple("values-de", "UDP packet rate for parcel updates", "UDP-Paketrate für Parzellenaktualisierungen"),
+            Triple("values-es", "UDP packet rate for parcel updates", "Tasa de paquetes UDP para actualizaciones de la parcela"),
+        )
+        for ((localeDirName, baseText, goodLocalizedText) in goodCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("valid_parcel" to goodLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("valid_parcel" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Valid parcel or packet string should pass for $localeDirName",
+                emptyList<String>(),
+                violations,
+            )
+        }
+    }
+
+    @Test
+    fun semanticQualityValidatorsEnforceSecondLifeDomainGlossaryAndArabicDiacriticStripping() {
+        data class BadDomainCase(
+            val localeDirName: String,
+            val baseText: String,
+            val badLocalizedText: String,
+            val expectedCategories: List<String>,
+        )
+
+        val badCases = listOf(
+            BadDomainCase("values-ar", "Baking appearance…", "جارٍ خَبز المظهر…", listOf("glossary_bake_culinary_mistranslation")),
+            BadDomainCase("values-de", "Baking appearance…", "Aussehen wird gebacken…", listOf("glossary_bake_culinary_mistranslation")),
+            BadDomainCase("values-es", "Baking appearance…", "Horneando apariencia…", listOf("glossary_bake_culinary_mistranslation")),
+            BadDomainCase("values-fr", "Baking appearance…", "Cuisson de l'apparence…", listOf("glossary_bake_culinary_mistranslation")),
+            BadDomainCase(
+                "values-pt-rBR",
+                "Requesting grid bake…",
+                "Solicitando grelha de bolo…",
+                listOf("glossary_bake_culinary_mistranslation", "glossary_grid_grill_mistranslation"),
+            ),
+            BadDomainCase("values-zh-rCN", "Requesting grid bake…", "正在请求网格烘烤…", listOf("glossary_bake_culinary_mistranslation")),
+            BadDomainCase("values-ar", "Save to Device", "أنقذْ الجهاز", listOf("glossary_save_rescue_mistranslation")),
+            BadDomainCase("values-ar", "Clear saved passwords?", "مسح كلمات السر المُنقذة؟", listOf("glossary_save_rescue_mistranslation")),
+            BadDomainCase("values-de", "Saving…", "Rettung…", listOf("glossary_save_rescue_mistranslation")),
+            BadDomainCase("values-es", "Saving…", "Salvando…", listOf("glossary_save_rescue_mistranslation")),
+            BadDomainCase("values-de", "Wear / Add", "Abnutzung/Zufügen", listOf("glossary_wear_abrasion_mistranslation")),
+            BadDomainCase(
+                "values-es",
+                "Saving wearable…",
+                "Salvar el desgaste…",
+                listOf("glossary_save_rescue_mistranslation", "glossary_wear_abrasion_mistranslation"),
+            ),
+            BadDomainCase("values-fr", "Outfits, wear & shape", "Combinaisons, usure et forme", listOf("glossary_wear_abrasion_mistranslation")),
+            BadDomainCase("values-ja", "Wear / Add", "摩耗/加えて下さい", listOf("glossary_wear_abrasion_mistranslation")),
+            BadDomainCase("values-pt-rBR", "New Wearable Name", "Novo nome de desgaste", listOf("glossary_wear_abrasion_mistranslation")),
+            BadDomainCase("values-zh-rCN", "No worn wearables or attachments found.", "未找到已磨损的可穿戴物或附件。", listOf("glossary_wear_abrasion_mistranslation")),
+            BadDomainCase("values-es", "Grid Access", "Acceso a la parrilla", listOf("glossary_grid_grill_mistranslation")),
+            BadDomainCase("values-pt-rBR", "Grid", "Grelha", listOf("glossary_grid_grill_mistranslation")),
+            BadDomainCase("values-ar", "About Bio (Second Life · %1\$s/511)", "بشأن البيولوجي (Second Life · %1\$s/511)", listOf("glossary_bio_biology_mistranslation")),
+            BadDomainCase("values-fr", "First Life Bio (%1\$s/254)", "Premier cycle biologique (%1\$s/254)", listOf("glossary_bio_biology_mistranslation")),
+            BadDomainCase("values-ko", "First Life Bio (%1\$s/254)", "첫번째 생활 생물 (%1\$s/254)", listOf("glossary_bio_biology_mistranslation")),
+            BadDomainCase("values-zh-rCN", "First Life Bio (%1\$s/254)", "第一生命生物(%1\$s/254)", listOf("glossary_bio_biology_mistranslation")),
+            BadDomainCase("values-ar", "Physically based PBR materials and bloom", "مواد PBR وزهرة", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-de", "Physically based PBR materials and bloom", "PBR-Materialien und Blüte", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-es", "Physically based PBR materials and bloom", "Materiales PBR y florecer", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-fr", "Bloom Strength", "Résistance à la floraison", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-ja", "Physically based PBR materials and bloom", "PBRマテリアルおよび花", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-pt-rBR", "Physically based PBR materials and bloom", "Materiais PBR e florescer", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-es", "F fly", "F mosca", listOf("glossary_fly_insect_mistranslation")),
+            BadDomainCase("values-fr", "F fly", "F mouche", listOf("glossary_fly_insect_mistranslation")),
+            BadDomainCase("values-pt-rBR", "F fly", "F mosca", listOf("glossary_fly_insect_mistranslation")),
+            BadDomainCase("values-ar", "Encoding JPEG2000 & requesting fee quote…", "ترميز JPEG2000 وطلب الاقتباس من الرسوم…", listOf("glossary_quote_citation_mistranslation")),
+            BadDomainCase("values-de", "Fee: Quote on upload", "Gebühr: Zitat zum Upload", listOf("glossary_quote_citation_mistranslation")),
+            BadDomainCase("values-fr", "Fee: Quote on upload", "Frais : Citation lors du téléversement", listOf("glossary_quote_citation_mistranslation")),
+            BadDomainCase("values-zh-rCN", "Fee: Quote on upload", "费用：上传时引用", listOf("glossary_quote_citation_mistranslation")),
+        )
+        for ((localeDirName, baseText, badLocalizedText, expectedCategories) in badCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("sample_domain" to badLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_domain" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Expected $expectedCategories for $localeDirName (\"$badLocalizedText\")",
+                expectedCategories.map { category ->
+                    "$localeDirName/strings_settings.xml:string:sample_domain [$category] (\"$badLocalizedText\")"
+                },
+                violations,
+            )
+        }
+
+        // Standard 3D graphics baking terms and accurate domain translations must pass with zero false positives.
+        val goodCases = listOf(
+            Triple("values-zh-rCN", "Baking appearance…", "正在烘焙外观…"),
+            Triple("values-ru", "Baking appearance…", "Запекание внешности…"),
+            Triple("values-ko", "Baking appearance…", "외형 굽기 중…"),
+            Triple("values-ar", "Baking appearance…", "جارٍ معالجة المظهر…"),
+            Triple("values-ar", "Save to Device", "حفظ على الجهاز"),
+            Triple("values-pt-rBR", "Requesting grid bake…", "Solicitando bake no grid…"),
+            Triple("values-de", "Wear / Add", "Anziehen / Hinzufügen"),
+            Triple("values-es", "F fly", "F volar"),
+            Triple("values-fr", "Bloom Strength", "Intensité du bloom"),
+            Triple("values-zh-rCN", "Fee: Quote on upload", "费用：上传时报价"),
+        )
+        for ((localeDirName, baseText, goodLocalizedText) in goodCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("sample_domain_ok" to goodLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_domain_ok" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Valid domain translation should pass for $localeDirName (\"$goodLocalizedText\")",
+                emptyList<String>(),
+                violations,
+            )
+        }
+    }
+
+    @Test
+    fun transactionsDestinationSubtitlePreservesFinancialBalanceAndTransferLogClauses() {
+        val resDir = resolveAppFile("src/main/res")
+        fun readShellString(localeDirName: String, key: String): String {
+            val file = resolveLocaleCatalogFile(resDir, localeDirName, "strings_shell.xml")
+            assertTrue("Missing XML catalog ${file.path}", file.isFile)
+            val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName == "string" && node.getAttribute("name") == key) {
+                    return node.textContent ?: ""
+                }
+            }
+            error("Missing string $key in $localeDirName/strings_shell.xml")
+        }
+
+        val arSubtitle = readShellString("values-ar", "dest_transactions_subtitle")
+        assertEquals("الرصيد المباشر وسجل تحويلات الجلسة", arSubtitle)
+
+        val frSubtitle = readShellString("values-fr", "dest_transactions_subtitle")
+        assertEquals("Solde en direct et journal des transferts de la session", frSubtitle)
+
+        val ptSubtitle = readShellString("values-pt-rBR", "dest_transactions_subtitle")
+        assertEquals("Saldo ao vivo e registro de transferências da sessão", ptSubtitle)
+
+        val zhSubtitle = readShellString("values-zh-rCN", "dest_transactions_subtitle")
+        assertEquals("实时余额与会话转账日志", zhSubtitle)
     }
 
     @Test
@@ -3658,6 +4392,76 @@ class UiLocalizationCoverageTest {
         )
     }
 
+    @Test
+    fun viewerUiDoesNotIntroduceLocaleRootDecimalFormattingOrRawFloatParsing() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+
+        // Strict, minimal allowlist with explicit rationale per file.
+        // Do NOT add new UI editors here — use LocaleFormatters.formatTrimmedDecimal /
+        // LocaleFormatters.parseDecimalFloat / LocaleFormatters.parseDecimalDouble instead.
+        val allowlistedFiles = mapOf(
+            "WorldChatBar.kt" to "ASCII slash-command, chat coordinate, and calculator parser/formatter",
+            "ParcelAdminScreen.kt" to "Tracked legacy parcel auto-return hours input parser",
+            "AreaSearchPanel.kt" to "Tracked legacy distance filter input parser",
+            "OfflineLinearArrayDialog.kt" to "Tracked legacy metre input parser",
+        )
+        assertNull(
+            "QuickPrefsEditMode.kt must remain migrated to LocaleFormatters and never be allowlisted",
+            allowlistedFiles["QuickPrefsEditMode.kt"],
+        )
+        assertNull(
+            "MaterialEditorDialog.kt must remain migrated to LocaleFormatters and never be allowlisted",
+            allowlistedFiles["MaterialEditorDialog.kt"],
+        )
+        allowlistedFiles.forEach { (file, rationale) ->
+            assertTrue("Allowlist entry '$file' must document a non-blank rationale", rationale.isNotBlank())
+        }
+
+        val forbiddenPatterns = listOf(
+            "locale_root_decimal_format" to Regex("""String\.format\s*\(\s*Locale\.ROOT\s*,\s*"%\."""),
+            "raw_float_or_double_parse" to Regex("""\.to(?:Float|Double)OrNull\s*\(\s*\)"""),
+        )
+        val violations = mutableListOf<String>()
+        val matchedAllowlistedFiles = mutableSetOf<String>()
+
+        for (file in uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
+            val relative = file.relativeTo(uiDir).path.replace('\\', '/')
+            val codeOnly = readKotlinSourceWithoutComments(file)
+            for ((ruleName, regex) in forbiddenPatterns) {
+                var match = regex.find(codeOnly)
+                while (match != null) {
+                    if (allowlistedFiles[relative] != null) {
+                        matchedAllowlistedFiles += relative
+                    } else {
+                        val offset = match.range.first
+                        var lineNumber = 1
+                        for (i in 0 until offset) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        val snippet = match.value.trim().replace('\n', ' ')
+                        violations += "$relative:$lineNumber [$ruleName]: $snippet"
+                    }
+                    match = match.next()
+                }
+            }
+        }
+
+        assertTrue(
+            "Found unallowlisted Locale.ROOT decimal formatting or raw .toFloatOrNull()/.toDoubleOrNull() " +
+                "in viewer/ui. Use LocaleFormatters.formatTrimmedDecimal and " +
+                "LocaleFormatters.parseDecimalFloat/parseDecimalDouble with the active Compose locale instead. " +
+                "Violations: $violations",
+            violations.isEmpty(),
+        )
+        val staleAllowlistEntries = (allowlistedFiles.keys - matchedAllowlistedFiles).sorted()
+        assertTrue(
+            "Remove stale entries from viewerUiDoesNotIntroduceLocaleRootDecimalFormattingOrRawFloatParsing " +
+                "allowlist once migrated: $staleAllowlistEntries",
+            staleAllowlistEntries.isEmpty(),
+        )
+    }
+
     private fun readKotlinSourceWithoutComments(file: File): String = stripKotlinCommentsPreservingLines(readUtf8(file))
 
     @Test
@@ -3665,15 +4469,22 @@ class UiLocalizationCoverageTest {
         val scanRoots = listOf(
             "viewer/ui" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui"),
             "viewer/data" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/data"),
+            "viewer-host/viewer" to resolveViewerHostFile("src/main/kotlin/app/linkpoint/viewer"),
         )
         val forbiddenPatterns = listOf(
             "String.CASE_INSENSITIVE_ORDER" to Regex("""\bString\.CASE_INSENSITIVE_ORDER\b"""),
             "compareCaseInsensitive" to Regex("""\bcompareCaseInsensitive\b"""),
             "lowercase_in_sorter" to Regex(
-                """\b(?:sortedBy|sortedByDescending|thenBy|thenByDescending|compareBy|compareByDescending)\b[^{;\n]*\{[^{}]{0,240}\.lowercase\s*\(""",
+                """\b(?:sortedBy|sortedByDescending|sortBy|sortByDescending|thenBy|thenByDescending|compareBy|compareByDescending)\b[^{;\n]*\{[^{}]{0,240}\.lowercase\s*\(""",
             ),
             "lowercase_before_compareTo" to Regex("""\.lowercase\s*\([^)]*\)\s*\.compareTo\s*\("""),
             "lowercase_inside_compareTo" to Regex("""\.compareTo\s*\([^)]*\.lowercase\s*\("""),
+            "lowerName_in_sorter" to Regex(
+                """\b(?:sortedBy|sortedByDescending|sortBy|sortByDescending|thenBy|thenByDescending|compareBy|compareByDescending)\b[^{;\n]*\{[^{}]{0,240}\blowerName\b""",
+            ),
+            "raw_name_orEmpty_in_sorter" to Regex(
+                """\b(?:sortedBy|sortedByDescending|sortBy|sortByDescending|thenBy|thenByDescending|compareBy|compareByDescending)\b[^{;\n]*\{[^{}]{0,240}\.name\.orEmpty\s*\(""",
+            ),
         )
         val violations = mutableListOf<String>()
 
@@ -3703,7 +4514,7 @@ class UiLocalizationCoverageTest {
         }
 
         assertTrue(
-            "Found raw UTF-16 / lowercase list sorters in viewer/ui or viewer/data. " +
+            "Found raw UTF-16 / lowercase list sorters in viewer/ui, viewer/data, or viewer-host/viewer. " +
                 "Use LocaleFormatters / LocaleCollation (Collator.SECONDARY) instead. " +
                 "Violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
@@ -4028,13 +4839,17 @@ class UiLocalizationCoverageTest {
             "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
             "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
+            "viewer/ui/MaterialEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
-            "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),
+            "viewer/ui/OutfitColorMatcherUi.kt" to setOf("locale_root"),
+            "viewer/ui/PeopleFriendsTab.kt" to setOf("locale_root"),
             "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
+            "viewer/ui/QuickPrefsEditMode.kt" to setOf("locale_root"),
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
-            "viewer/ui/WorldChatBar.kt" to setOf("locale_root"),
-            "viewer/ui/WorldScreenStateHost.kt" to setOf("locale_root"),
+            "viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
+            "viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
+            "viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
         )
 
         val scanFiles = buildList {
@@ -5141,7 +5956,7 @@ class UiLocalizationCoverageTest {
         assertTrue("QuickPrefsDrawer should use skyPresetLabelRes", "skyPresetLabelRes(preset)" in quickPrefsSrc)
         assertFalse("QuickPrefsDrawer must not render raw Text(preset)", "Text(preset)" in quickPrefsSrc)
 
-        val routinesSrc = readUtf8(File(uiDir, "RoutinesAndRulesScreen.kt"))
+        val routinesSrc = readUtf8(File(uiDir, "RoutinesAndRulesScreen.kt")) + readUtf8(File(uiDir, "RoutineBuilderUi.kt"))
         assertTrue("RoutinesAndRulesScreen should use skyPresetLabelRes", "skyPresetLabelRes(opt)" in routinesSrc)
         assertTrue(
             "RoutinesAndRulesScreen should use localizedShortLabel",
@@ -5187,7 +6002,7 @@ class UiLocalizationCoverageTest {
         assertFalse("BuildStudioSheet must not hardcode Transfer", "add(\"Transfer\")" in buildStudioSrc)
         assertFalse("BuildStudioSheet must not hardcode None", "listOf(\"None\")" in buildStudioSrc)
 
-        val appearanceSrc = readUtf8(File(uiDir, "AppearancePicker.kt"))
+        val appearanceSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "AppearancePicker should use settings_appearance_preview_chip_nearby",
             "R.string.settings_appearance_preview_chip_nearby" in appearanceSrc,
@@ -5653,7 +6468,7 @@ class UiLocalizationCoverageTest {
             "R.string.settings_estate_tools_parcel_fallback" in buyLandSrc,
         )
 
-        val parcelAdminSrc = readUtf8(File(uiDir, "ParcelAdminScreen.kt"))
+        val parcelAdminSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ParcelAdminScreenState")
         assertFalse(
             "ParcelAdminScreen.kt must not hardcode English \"Parcel #id\" fallback",
             "\"Parcel #\${liveParcel.localId}\"" in parcelAdminSrc,
@@ -6025,6 +6840,122 @@ class UiLocalizationCoverageTest {
             "viewer/ui/ must use LocalizedCoreEnums mappers instead of AttachmentPoints.nameOf or raw BomChannelSpec labels",
             emptyList<String>(),
             violations,
+        )
+    }
+
+    @Test
+    fun materialPathfindingAndRegionDebugConsoleErrorsHaveFullCatalogAndMapperCoverage() {
+        val requiredCatalogKeys = mapOf(
+            "strings_social.xml" to listOf(
+                "material_editor_save_failed",
+                "material_editor_error_unresolved_item",
+                "material_editor_error_not_a_material",
+                "material_editor_error_not_a_material_named",
+                "material_editor_error_library_read_only",
+                "material_editor_error_in_trash",
+                "material_editor_error_no_modify",
+                "material_editor_error_no_modify_named",
+                "material_editor_error_library_folder_read_only",
+                "material_editor_error_trash_folder_read_only",
+                "material_editor_error_capability_unavailable",
+                "material_editor_error_update_request_http",
+                "material_editor_error_update_request_http_status",
+                "material_editor_error_malformed_response",
+                "material_editor_error_upload_denied",
+                "material_editor_error_upload_denied_detail",
+                "material_editor_error_upload_http",
+                "material_editor_error_upload_http_status",
+                "material_editor_error_save_failed_state",
+                "material_editor_error_save_failed_state_detail",
+                "material_editor_error_invalid_asset_id",
+                "material_editor_error_create_timeout",
+                "material_editor_error_create_timeout_named",
+            ),
+            "strings_settings.xml" to listOf(
+                "settings_estate_pathfinding_error_unavailable_in_region",
+                "settings_estate_pathfinding_error_permission_denied_navmesh",
+                "settings_estate_pathfinding_error_permission_denied_terrain",
+                "settings_estate_pathfinding_error_capability_unavailable",
+                "settings_estate_pathfinding_error_invalid_linkset_use_type",
+                "settings_estate_pathfinding_error_http",
+                "settings_estate_pathfinding_error_agent_state_load_failed",
+                "settings_estate_pathfinding_error_navmesh_status_load_failed",
+                "settings_estate_pathfinding_error_refresh_failed",
+                "settings_estate_pathfinding_error_rebake_failed",
+                "settings_estate_pathfinding_error_linkset_update_failed",
+                "settings_estate_pathfinding_error_terrain_walkability_update_failed",
+                "region_debug_console_error_not_connected",
+                "region_debug_console_error_permission_denied",
+                "region_debug_console_error_capability_unavailable",
+                "region_debug_console_error_http",
+                "region_debug_console_error_request_failed",
+                "region_debug_console_error_request_failed_detail",
+                "region_debug_console_error_unknown",
+                "region_debug_console_copy_error_line",
+                "region_debug_console_copy_region_divider",
+            ),
+        )
+
+        val resDir = resolveAppFile("src/main/res")
+        val allLocaleDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        val missing = mutableListOf<String>()
+        for (dirName in allLocaleDirs) {
+            for ((xmlName, expectedKeys) in requiredCatalogKeys) {
+                val xmlFile = resolveLocaleCatalogFile(resDir, dirName, xmlName)
+                assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val children = doc.documentElement.childNodes
+                val present = mutableMapOf<String, String>()
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName == "string") {
+                        present[node.getAttribute("name")] = (node.textContent ?: "").trim()
+                    }
+                }
+                for (key in expectedKeys) {
+                    if (present[key].isNullOrBlank()) {
+                        missing += "$dirName/$xmlName missing or blank <string name=\"$key\">"
+                    }
+                }
+            }
+        }
+        assertEquals(
+            "All material, pathfinding, and region debug console error keys must exist across all 11 locales",
+            emptyList<String>(),
+            missing,
+        )
+
+        assertEquals(
+            "MaterialAuthoringError must declare all 15 enum entries",
+            15,
+            app.linkpoint.core.MaterialAuthoringError.entries.size,
+        )
+        val pathfindingVariants = app.linkpoint.core.model.PathfindingError::class.java.declaredClasses
+            .filter { app.linkpoint.core.model.PathfindingError::class.java.isAssignableFrom(it) }
+        assertEquals(
+            "PathfindingError must declare all 12 sealed subtypes",
+            12,
+            pathfindingVariants.size,
+        )
+        val consoleErrorVariants = app.linkpoint.core.model.RegionDebugConsoleError::class.java.declaredClasses
+            .filter { app.linkpoint.core.model.RegionDebugConsoleError::class.java.isAssignableFrom(it) }
+        assertEquals(
+            "RegionDebugConsoleError must declare all 6 sealed subtypes",
+            6,
+            consoleErrorVariants.size,
         )
     }
 

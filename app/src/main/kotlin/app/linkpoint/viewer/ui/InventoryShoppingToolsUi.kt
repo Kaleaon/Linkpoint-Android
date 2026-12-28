@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -40,7 +37,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -52,8 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.TextureData
-import app.linkpoint.core.image.TexturePixelFormat
-import app.linkpoint.core.image.TgaImageEncoder
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.ConnectionState
@@ -76,22 +70,29 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -358,13 +359,14 @@ internal object TexturePreviewAccessibility {
         previewDescription: String,
         zoomStateDescription: String,
         labels: PreviewSemanticsLabels,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = previewDescription
         stateDescription = zoomStateDescription
         customActions = buildList {
             if (zoom < MAX_ZOOM - 0.01f) {
                 add(
-                    CustomAccessibilityAction(labels.zoomIn) {
+                    audioCustomAccessibilityAction(labels.zoomIn, performUiAudio) {
                         onZoomIn()
                         true
                     },
@@ -372,7 +374,7 @@ internal object TexturePreviewAccessibility {
             }
             if (zoom > MIN_ZOOM + 0.01f) {
                 add(
-                    CustomAccessibilityAction(labels.zoomOut) {
+                    audioCustomAccessibilityAction(labels.zoomOut, performUiAudio) {
                         onZoomOut()
                         true
                     },
@@ -380,31 +382,31 @@ internal object TexturePreviewAccessibility {
             }
             if (zoom > 1.01f) {
                 add(
-                    CustomAccessibilityAction(labels.panLeft) {
+                    audioCustomAccessibilityAction(labels.panLeft, performUiAudio) {
                         onPan(PAN_STEP, 0f)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.panRight) {
+                    audioCustomAccessibilityAction(labels.panRight, performUiAudio) {
                         onPan(-PAN_STEP, 0f)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.panUp) {
+                    audioCustomAccessibilityAction(labels.panUp, performUiAudio) {
                         onPan(0f, PAN_STEP)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.panDown) {
+                    audioCustomAccessibilityAction(labels.panDown, performUiAudio) {
                         onPan(0f, -PAN_STEP)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.resetView) {
+                    audioCustomAccessibilityAction(labels.resetView, performUiAudio) {
                         onReset()
                         true
                     },
@@ -474,34 +476,6 @@ internal object TexturePreviewAccessibility {
 }
 
 /**
- * Converts an RGBA8 [TextureData] mip level 0 (bottom-up or [TextureData.isTopDown]) into an
- * upright Android `ARGB_8888` [Bitmap].
- */
-internal fun textureDataToAndroidBitmap(data: TextureData): Bitmap? {
-    if (data.pixelFormat != TexturePixelFormat.RGBA8) return null
-    val w = data.width
-    val h = data.height
-    val rgba = data.levels.firstOrNull() ?: return null
-    if (w <= 0 || h <= 0 || rgba.size < w * h * 4) return null
-    val pixels = IntArray(w * h)
-    for (y in 0 until h) {
-        // Standard TextureData stores row 0 at the bottom (SL v = 0); flip unless already top-down.
-        val srcRow = if (data.isTopDown) y else h - 1 - y
-        val srcBase = srcRow * w * 4
-        val dstBase = y * w
-        for (x in 0 until w) {
-            val s = srcBase + x * 4
-            val r = rgba[s].toInt() and 0xFF
-            val g = rgba[s + 1].toInt() and 0xFF
-            val b = rgba[s + 2].toInt() and 0xFF
-            val a = rgba[s + 3].toInt() and 0xFF
-            pixels[dstBase + x] = (a shl 24) or (r shl 16) or (g shl 8) or b
-        }
-    }
-    return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
-}
-
-/**
  * Inline zoomable J2K Texture Preview modal for Inventory texture items (`assetType == 0`).
  * Strictly uses `MaterialTheme.colorScheme` (including the alpha checkerboard) and supports
  * 1x / 2x / 4x presets, pinch/pan zoom, transparency toggle, UUID copy, and full-permission
@@ -512,18 +486,22 @@ fun InventoryTexturePreviewDialog(
     host: ViewerHost,
     item: InventoryItem,
     onDismiss: () -> Unit,
-    loadTexture: suspend (UUID) -> TextureData? = { id -> host.textures.awaitTexture(id) },
+    loadTexture: (suspend (UUID) -> TextureData?)? = null,
+    decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    loadPreviewTexture: (suspend (UUID, Int) -> TextureData?)? = null,
+    onPreviewBitmapAllocated: ((Bitmap) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val previewMaxDimensionPx = remember(deviceTier) { texturePreviewMaxDimensionPx(deviceTier) }
 
     var reloadNonce by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var decodedTexture by remember { mutableStateOf<TextureData?>(null) }
-    var exportBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var previewAndroidBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var texWidth by remember { mutableIntStateOf(0) }
     var texHeight by remember { mutableIntStateOf(0) }
@@ -536,6 +514,27 @@ fun InventoryTexturePreviewDialog(
     var isExporting by remember { mutableStateOf(false) }
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var exportStatusIsError by remember { mutableStateOf(false) }
+
+    fun clearAndRecyclePreviewBitmap() {
+        val previous = previewAndroidBitmap
+        previewBitmap = null
+        previewAndroidBitmap = null
+        if (previous != null && !previous.isRecycled) {
+            previous.recycle()
+        }
+    }
+
+    fun replacePreviewBitmap(next: Bitmap?) {
+        val previous = previewAndroidBitmap
+        previewBitmap = next?.takeIf { !it.isRecycled }?.asImageBitmap()
+        previewAndroidBitmap = next
+        if (next != null) {
+            onPreviewBitmapAllocated?.invoke(next)
+        }
+        if (previous != null && previous !== next && !previous.isRecycled) {
+            previous.recycle()
+        }
+    }
 
     val noAssetUuidError = stringResource(R.string.commerce_inv_texture_no_asset_uuid)
     val downloadFailedError = stringResource(R.string.commerce_inv_texture_download_failed)
@@ -555,6 +554,11 @@ fun InventoryTexturePreviewDialog(
         format: TextureExportFormat,
     ) {
         if (uri == null) return
+        val exportAssetId = assetId ?: run {
+            exportStatus = context.getString(R.string.commerce_inv_texture_no_asset_uuid)
+            exportStatusIsError = true
+            return
+        }
         scope.launch {
             val liveInv = host.session.inventory.value
             if (!InventoryTextureExportLogic.canSaveAs(liveInv, item)) {
@@ -562,37 +566,33 @@ fun InventoryTexturePreviewDialog(
                 exportStatusIsError = true
                 return@launch
             }
-            val tex = decodedTexture
-            val bmp = exportBitmap
-            if (tex == null || bmp == null) {
-                exportStatus = context.getString(R.string.commerce_inv_texture_buffer_empty)
-                exportStatusIsError = true
-                return@launch
-            }
             isExporting = true
             exportStatus = null
             exportStatusIsError = false
             try {
-                val result = withContext(Dispatchers.IO) {
-                    SafDocumentWriter.writeStream(
-                        context = context,
-                        uri = uri,
-                        openErrorMessage = context.getString(R.string.commerce_inv_texture_export_open_failed),
-                    ) { out ->
-                        when (format) {
-                            TextureExportFormat.PNG -> {
-                                val compressed = bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-                                if (!compressed) {
-                                    error(context.getString(R.string.commerce_inv_texture_export_encode_failed))
-                                }
-                            }
-
-                            TextureExportFormat.TGA -> {
-                                TgaImageEncoder.encode(tex, out)
-                            }
+                val encodeFailedMsg = context.getString(R.string.commerce_inv_texture_export_encode_failed)
+                val result = exportFullResolutionTexture(
+                    format = format,
+                    loadFullResTexture = {
+                        if (loadTexture != null) {
+                            loadTexture(exportAssetId)
+                        } else {
+                            host.textures.awaitTexture(exportAssetId)
                         }
-                    }
-                }
+                    },
+                    writeOutput = { writer ->
+                        SafDocumentWriter.writeStream(
+                            context = context,
+                            uri = uri,
+                            openErrorMessage = context.getString(R.string.commerce_inv_texture_export_open_failed),
+                            writer = writer,
+                        )
+                    },
+                    downloadFailedMessage = context.getString(R.string.commerce_inv_texture_download_failed),
+                    bufferEmptyMessage = context.getString(R.string.commerce_inv_texture_buffer_empty),
+                    encodeFailedMessage = encodeFailedMsg,
+                    decodeDispatcher = decodeDispatcher,
+                )
                 result.fold(
                     onSuccess = {
                         exportStatus = context.getString(R.string.commerce_inv_texture_export_saved, format.displayLabel)
@@ -601,16 +601,13 @@ fun InventoryTexturePreviewDialog(
                     onFailure = { err ->
                         exportStatus = context.getString(
                             R.string.commerce_inv_texture_export_failed,
-                            err.toUserFacingError(
-                                context,
-                                fallbackMessage = context.getString(
-                                    R.string.commerce_inv_texture_export_encode_failed,
-                                ),
-                            ),
+                            err.toUserFacingError(context, fallbackMessage = encodeFailedMsg),
                         )
                         exportStatusIsError = true
                     },
                 )
+            } catch (e: CancellationException) {
+                throw e
             } finally {
                 isExporting = false
             }
@@ -628,41 +625,60 @@ fun InventoryTexturePreviewDialog(
         performTextureExport(uri, TextureExportFormat.TGA)
     }
 
-    LaunchedEffect(assetId, reloadNonce) {
+    DisposableEffect(Unit) {
+        onDispose {
+            clearAndRecyclePreviewBitmap()
+        }
+    }
+
+    LaunchedEffect(host.snapshotPreviewTrimEvent) {
+        host.snapshotPreviewTrimEvent.drop(1).collect {
+            clearAndRecyclePreviewBitmap()
+        }
+    }
+
+    LaunchedEffect(assetId, reloadNonce, previewMaxDimensionPx) {
+        clearAndRecyclePreviewBitmap()
         if (assetId == null) {
             loading = false
             error = noAssetUuidError
-            decodedTexture = null
-            exportBitmap = null
-            previewBitmap = null
             exportStatus = null
             exportStatusIsError = false
             return@LaunchedEffect
         }
         loading = true
         error = null
-        decodedTexture = null
-        exportBitmap = null
-        previewBitmap = null
         exportStatus = null
         exportStatusIsError = false
         zoom = 1f
         pan = Offset.Zero
         try {
-            val decoded = loadTexture(assetId)
+            val decoded = when {
+                loadPreviewTexture != null -> loadPreviewTexture(assetId, previewMaxDimensionPx)
+                loadTexture != null -> loadTexture(assetId)
+                else -> host.textures.awaitTexture(assetId, targetMaxDimension = previewMaxDimensionPx)
+            }
             if (decoded == null) {
                 error = downloadFailedError
             } else {
-                val bmp = withContext(Dispatchers.Default) { textureDataToAndroidBitmap(decoded) }
+                val bmp = withContext(decodeDispatcher) {
+                    val candidate = decoded.toUiBitmap(maxDimensionPx = previewMaxDimensionPx)
+                    if (!currentCoroutineContext().isActive) {
+                        if (candidate != null && !candidate.isRecycled) {
+                            candidate.recycle()
+                        }
+                        null
+                    } else {
+                        candidate
+                    }
+                }
                 if (bmp == null) {
                     error = bufferEmptyError
                 } else {
                     texWidth = decoded.width
                     texHeight = decoded.height
                     hasAlpha = decoded.hasAlpha
-                    decodedTexture = decoded
-                    exportBitmap = bmp
-                    previewBitmap = bmp.asImageBitmap()
+                    replacePreviewBitmap(bmp)
                 }
             }
         } catch (e: CancellationException) {
@@ -714,7 +730,7 @@ fun InventoryTexturePreviewDialog(
                                 exportStatusIsError = true
                             }
                         },
-                        enabled = !isExporting && decodedTexture != null && exportBitmap != null,
+                        enabled = !isExporting && assetId != null,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("texture_preview_save_as"),
@@ -771,7 +787,7 @@ fun InventoryTexturePreviewDialog(
                 border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp)
+                    .heightIn(min = 260.dp, max = 300.dp)
                     .linkpointDpadCapture(
                         shape = MaterialTheme.shapes.medium,
                         baseStateDescription = zoomStateDescription,
@@ -822,6 +838,7 @@ fun InventoryTexturePreviewDialog(
                                 panDown = stringResource(R.string.commerce_inv_pan_down_cd),
                                 resetView = stringResource(R.string.commerce_inv_reset_view_cd),
                             ),
+                            performUiAudio = rememberUiAudioPerformer(),
                         ),
                     )
                     .pointerInput(previewBitmap) {
@@ -870,7 +887,7 @@ fun InventoryTexturePreviewDialog(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ErrorOutline,
+                                    imageVector = LinkpointIcons.Status.ErrorOutline,
                                     contentDescription = null,
                                     tint = cs.error,
                                 )
@@ -913,7 +930,7 @@ fun InventoryTexturePreviewDialog(
                         fillMaxWidth = false,
                     ) {
                         for (preset in listOf(1f, 2f, 4f)) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = "${preset.toInt()}x",
                                 selected = kotlin.math.abs(zoom - preset) < 0.25f,
                                 role = Role.RadioButton,
@@ -925,7 +942,7 @@ fun InventoryTexturePreviewDialog(
                             )
                         }
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.commerce_inv_alpha_chip),
                         icon = LinkpointIcons.World.GridNetwork,
                         checked = showCheckerboard,
@@ -1056,7 +1073,7 @@ fun InventoryTexturePreviewDialog(
                             fillMaxWidth = false,
                         ) {
                             for (format in TextureExportFormat.entries) {
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = format.displayLabel,
                                     selected = selectedFormat == format,
                                     role = Role.RadioButton,
@@ -1451,13 +1468,11 @@ fun NotecardEditorDialog(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(R.string.notecard_embedded_items_header, attachments.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.notecard_embedded_items_header, attachments.size),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("notecard_editor_attachments_header"),
@@ -1726,13 +1741,13 @@ fun InventoryUnpackStatusBanner(
                 )
 
                 is UnpackProgressState.Done -> Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = LinkpointIcons.Status.CheckCircle,
                     contentDescription = null,
                     tint = content,
                 )
 
                 is UnpackProgressState.Unconfirmed -> Icon(
-                    imageVector = Icons.Filled.ErrorOutline,
+                    imageVector = LinkpointIcons.Status.ErrorOutline,
                     contentDescription = null,
                     tint = content,
                 )

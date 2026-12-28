@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CinematicLookSettings
@@ -177,14 +178,13 @@ class PrefsPhototoolsPersistenceTest {
 
         val worldRendererSrc = (File(worldRoot, "world/WorldRenderer.kt")).let { f ->
             val parent = f.parentFile
-            listOf(f, File(parent, "WorldRendererPolicies.kt"), File(parent, "WorldRendererHelpers.kt"), File(parent, "WorldRendererHudDelegate.kt"), File(parent, "WorldRendererFrameLoopDelegate.kt"), File(parent, "WorldRendererSceneSyncDelegate.kt"), File(parent, "WorldRendererAvatarEffectsDelegate.kt"), File(parent, "WorldRendererMaterialTextureDelegate.kt"), File(parent, "WorldRendererEnvironmentDelegate.kt"), File(parent, "WorldRendererParticleDelegate.kt"), File(parent, "WorldRendererDiagnosticsDelegate.kt")).joinToString("\n") { it.readText() }
+            (parent?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)).joinToString("\n") { it.readText() }
         }
         assertTrue("WorldRenderer must cap frustum FOV at 165f", worldRendererSrc.contains(".coerceAtMost(165f)"))
         assertTrue("WorldRenderer must wire whiteBalance with tint", worldRendererSrc.contains(".whiteBalance(grade.temperature, grade.tint)"))
         assertTrue("WorldRenderer must wire shadowsMidtonesHighlights", worldRendererSrc.contains(".shadowsMidtonesHighlights("))
 
-        val phototoolsSrc = listOf("ui/PhototoolsDrawer.kt", "ui/PhototoolsCameraTab.kt", "ui/PhototoolsEnvironmentTab.kt")
-            .joinToString("\n") { File(appRoot, it).readText() }
+        val phototoolsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("PhototoolsDrawer must hoist sky state via host.phototoolsSkyState", phototoolsSrc.contains("host.phototoolsSkyState"))
         assertTrue("PhototoolsDrawer must include GLES notice tag", phototoolsSrc.contains("phototools_gles_notice"))
     }

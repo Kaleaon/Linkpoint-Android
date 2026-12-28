@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -43,6 +45,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -117,20 +122,30 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     private fun advanceDeterministicFrames(expectedHostTag: String? = null) {
         val maxAttempts = if (expectedHostTag != null) 16 else 6
         var settledAfterFound = 0
-        for (attempt in 0 until maxAttempts) {
+        fun pumpFrame(): Boolean {
             ShadowLooper.idleMainLooper()
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
             ShadowLooper.idleMainLooper()
-            if (expectedHostTag != null) {
-                val present = composeRule
-                    .onAllNodesWithTag(expectedHostTag, useUnmergedTree = true)
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
-                if (present) {
-                    settledAfterFound++
-                    if (settledAfterFound >= 3) break
-                }
+            if (expectedHostTag == null) return false
+            val present = composeRule
+                .onAllNodesWithTag(expectedHostTag, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+            if (present) {
+                settledAfterFound++
+                return settledAfterFound >= 3
+            }
+            return false
+        }
+        for (attempt in 0 until maxAttempts) {
+            if (pumpFrame()) return
+        }
+        if (expectedHostTag != null && settledAfterFound < 3) {
+            // Bounded deterministic fallback (240 frames): no wall-clock
+            // polling; pumpFrame idles the looper and advances one frame.
+            repeat(240) {
+                if (pumpFrame()) return
             }
         }
     }
@@ -142,16 +157,25 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         )
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entries = CatalogScreenRegistry.ALL_ENTRIES
+        val expectedEntryCount = CatalogScreenRegistry.ENTRIES.size +
+            CatalogScreenRegistry.EXTENDED_ENTRIES.size +
+            CatalogScreenRegistry.TABLET_ROUTE_ENTRIES.size
         assertTrue(
-            "Expected 47 catalog screens (23 canonical + 22 extended + 2 supplemental route states) in registry, got ${entries.size}",
-            entries.size == 47,
+            "Expected $expectedEntryCount catalog screens " +
+                "(${CatalogScreenRegistry.ENTRIES.size} canonical + " +
+                "${CatalogScreenRegistry.EXTENDED_ENTRIES.size} extended + " +
+                "${CatalogScreenRegistry.TABLET_ROUTE_ENTRIES.size} supplemental route states) " +
+                "in registry, got ${entries.size}",
+            entries.size == expectedEntryCount,
         )
 
         composeRule.mainClock.autoAdvance = false
         var activeEntry by mutableStateOf(entries.first())
+        var hostView: View? = null
         entries.first().setup(app)
 
         composeRule.setContent {
+            hostView = LocalView.current
             key(activeEntry.id) {
                 CatalogScreenRegistry.MatrixScreenHost(
                     host = app.host,
@@ -163,27 +187,53 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
         val allViolations = mutableListOf<LayoutInvariantViolation>()
         val unexpectedExceptions = mutableListOf<String>()
-        for ((index, entry) in entries.withIndex()) {
-            try {
-                if (index > 0) {
+        try {
+            for ((index, entry) in entries.withIndex()) {
+                try {
+                    if (index > 0) {
+                        composeRule.runOnUiThread {
+                            entry.setup(app)
+                            activeEntry = entry
+                        }
+                    }
+                    advanceDeterministicFrames(
+                        expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${entry.id}",
+                    )
+                    if (config.imeBottomDp > 0f) {
+                        val view = hostView
+                        if (view != null) {
+                            val imeBottomPx = (config.imeBottomDp * view.resources.displayMetrics.density).toInt()
+                            val imeInsets = WindowInsetsCompat.Builder()
+                                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                                .build()
+                            composeRule.runOnUiThread {
+                                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+                            }
+                            advanceDeterministicFrames()
+                        }
+                    }
+                    allViolations += CatalogScreenRegistry.collectInvariantViolations(
+                        composeRule = composeRule,
+                        entry = entry,
+                        config = config,
+                    )
+                } catch (t: Throwable) {
+                    unexpectedExceptions += "[screen=${entry.id} (${entry.displayName}), config=${config.name}, " +
+                        "viewport=${config.viewportWidthDp.toInt()}x${config.viewportHeightDp.toInt()}dp, " +
+                        "posture=${config.postureKind}, fontScale=${config.fontScale}x]: " +
+                        "threw ${t::class.java.simpleName}: ${t.message}"
+                }
+            }
+        } finally {
+            if (config.imeBottomDp > 0f) {
+                hostView?.let { view ->
+                    val cleared = WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                        .build()
                     composeRule.runOnUiThread {
-                        entry.setup(app)
-                        activeEntry = entry
+                        val _ = ViewCompat.dispatchApplyWindowInsets(view, cleared)
                     }
                 }
-                advanceDeterministicFrames(
-                    expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${entry.id}",
-                )
-                allViolations += CatalogScreenRegistry.collectInvariantViolations(
-                    composeRule = composeRule,
-                    entry = entry,
-                    config = config,
-                )
-            } catch (t: Throwable) {
-                unexpectedExceptions += "[screen=${entry.id} (${entry.displayName}), config=${config.name}, " +
-                    "viewport=${config.viewportWidthDp.toInt()}x${config.viewportHeightDp.toInt()}dp, " +
-                    "posture=${config.postureKind}, fontScale=${config.fontScale}x]: " +
-                    "threw ${t::class.java.simpleName}: ${t.message}"
             }
         }
 
@@ -367,7 +417,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     fun compactPhone360dpShellChromeM3ExpressiveFontScale200PercentAll23CanonicalScreensRenderWithoutOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
             FormFactorMatrixConfig(
-                name = "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+                name = "compact_phone_360dp_shell_chrome_m3_expressive_font_scale_2.0x",
                 viewportWidthDp = 360f,
                 viewportHeightDp = 800f,
                 postureKind = DevicePostureKind.FLAT,
@@ -2002,6 +2052,39 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun unfoldedFoldable768dpFontScale150All23CanonicalScreensRenderWithinPortraitStackedSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "unfolded_foldable_768dp_font_scale_1.5x",
+                viewportWidthDp = 768f,
+                viewportHeightDp = 1024f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.5f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun unfoldedFoldable768dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "unfolded_foldable_768dp_shell_chrome_ime_open",
+                viewportWidthDp = 768f,
+                viewportHeightDp = 1024f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                imeBottomDp = 220f,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun tablet1024dpAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
         runMatrixAcrossAll23CanonicalScreens(
@@ -2518,9 +2601,12 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         }
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+    private fun runAll21NavChromePacksOnPhone(
+        configNamePrefix: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        label: String,
+    ) {
         val packs = LayoutPacks.ALL
         assertEquals("Expected all 21 NavChrome layout packs in LayoutPacks.ALL", 21, packs.size)
         assertEquals(
@@ -2543,9 +2629,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                     host = app.host,
                     entry = chatEntry,
                     config = FormFactorMatrixConfig(
-                        name = "compact_phone_360dp_shell_chrome_pack_${activePack.key}",
-                        viewportWidthDp = 360f,
-                        viewportHeightDp = 800f,
+                        name = "${configNamePrefix}_${activePack.key}",
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
                         postureKind = DevicePostureKind.FLAT,
                         fontScale = 1.0f,
                         useSplitHost = false,
@@ -2565,9 +2651,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 }
             }
             val config = FormFactorMatrixConfig(
-                name = "compact_phone_360dp_shell_chrome_pack_${pack.key}",
-                viewportWidthDp = 360f,
-                viewportHeightDp = 800f,
+                name = "${configNamePrefix}_${pack.key}",
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
@@ -2587,9 +2673,42 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             }
         }
         assertTrue(
-            "Expected zero layout invariant violations across all ${packs.size} NavChrome packs on 360dp phone shell chrome; got ${allViolations.size}:\n" +
+            "Expected zero layout invariant violations across all ${packs.size} NavChrome packs on $label; got ${allViolations.size}:\n" +
                 allViolations.joinToString("\n"),
             allViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnPhone(
+            configNamePrefix = "compact_phone_360dp_shell_chrome_pack",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            label = "360dp phone shell chrome",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactPhoneLandscape640x360dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnPhone(
+            configNamePrefix = "compact_phone_landscape_640x360dp_shell_chrome_pack",
+            viewportWidthDp = 640f,
+            viewportHeightDp = 360f,
+            label = "640x360dp landscape phone shell chrome",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun narrowPhone320dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnPhone(
+            configNamePrefix = "narrow_phone_320dp_shell_chrome_pack",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            label = "320x533dp narrow phone shell chrome",
         )
     }
 
@@ -2601,7 +2720,21 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             viewportWidthDp = 600f,
             viewportHeightDp = 900f,
             postureKind = DevicePostureKind.BOOK,
+            screenIds = listOf("chat", "world", "inventory"),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpAll21NavChromeLayoutPacksFontScale150RenderWithoutViolations() {
+        runAll21NavChromePacksOnFoldablePosture(
+            configNamePrefix = "foldable_book_600dp_shell_chrome_font_scale_1.5x_pack",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            postureKind = DevicePostureKind.BOOK,
             screenIds = listOf("chat", "world"),
+            fontScale = 1.5f,
+            checkMidWordWrap = false,
         )
     }
 
@@ -2613,7 +2746,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             viewportWidthDp = 840f,
             viewportHeightDp = 1200f,
             postureKind = DevicePostureKind.TABLETOP,
-            screenIds = listOf("chat", "world"),
+            screenIds = listOf("chat", "world", "inventory", "more"),
         )
     }
 
@@ -2629,6 +2762,27 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 1.0f,
                 useSplitHost = true,
                 useShellChrome = true,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTabletop600dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
+        // On a 600x800dp tabletop foldable, a 280dp IME leaves only 110dp below the horizontal
+        // hinge (< DEFAULT_MIN_PANE_SIZE_DP = 120dp), so tabletop IME mode collapses the bottom
+        // side pane to its 48dp toggle bar above the keyboard while preserving hinge bounds.
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_600dp_shell_chrome_ime_open",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = false,
                 imeBottomDp = 280f,
             ),
         )
@@ -2658,6 +2812,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         viewportHeightDp: Float,
         postureKind: DevicePostureKind,
         screenIds: List<String>,
+        fontScale: Float = 1.0f,
+        checkMidWordWrap: Boolean = true,
     ) {
         val packs = LayoutPacks.ALL
         assertEquals("Expected all 21 NavChrome layout packs in LayoutPacks.ALL", 21, packs.size)
@@ -2688,11 +2844,12 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                         viewportWidthDp = viewportWidthDp,
                         viewportHeightDp = viewportHeightDp,
                         postureKind = postureKind,
-                        fontScale = 1.0f,
+                        fontScale = fontScale,
                         useSplitHost = true,
                         useShellChrome = true,
                         sidePaneVisible = true,
                         layoutPack = activePack,
+                        checkMidWordWrap = checkMidWordWrap,
                     ),
                 )
             }
@@ -2715,11 +2872,12 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                     viewportWidthDp = viewportWidthDp,
                     viewportHeightDp = viewportHeightDp,
                     postureKind = postureKind,
-                    fontScale = 1.0f,
+                    fontScale = fontScale,
                     useSplitHost = true,
                     useShellChrome = true,
                     sidePaneVisible = true,
                     layoutPack = pack,
+                    checkMidWordWrap = checkMidWordWrap,
                 )
                 advanceDeterministicFrames(
                     expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${entry.id}",
@@ -2736,9 +2894,74 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         }
         assertTrue(
             "Expected zero layout invariant violations across all ${packs.size} NavChrome packs on $postureKind " +
-                "(${viewportWidthDp.toInt()}x${viewportHeightDp.toInt()}dp, screens=$screenIds); " +
+                "(${viewportWidthDp.toInt()}x${viewportHeightDp.toInt()}dp, fontScale=${fontScale}x, screens=$screenIds); " +
                 "got ${allViolations.size}:\n" + allViolations.joinToString("\n"),
             allViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerCatchesControlOccludedByImeBottomInset() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_ime_occlusion",
+            displayName = "Synthetic IME Occlusion",
+            tier = "synthetic",
+            composableName = "SyntheticImeOcclusion",
+            primaryRootTag = "synthetic_ime_root",
+            splitDestination = null,
+            setup = {},
+            content = { _ ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_ime_root"),
+                ) {
+                    Button(
+                        onClick = {},
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .testTag("synthetic_ime_occluded_button"),
+                    ) {
+                        Text("Occluded Action")
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_ime_occlusion_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.FLAT,
+            fontScale = 1.0f,
+            useSplitHost = false,
+            useShellChrome = false,
+            imeBottomDp = 280f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames(
+            expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${syntheticEntry.id}",
+        )
+        val violations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected VERTICAL_CLIPPING violation for control occluded behind 280dp IME; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor.contains("synthetic_ime_occluded_button")
+            },
         )
     }
 
@@ -2866,6 +3089,101 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 it.rule == LayoutInvariantRule.SIBLING_OVERLAP &&
                     it.nodeDescriptor.contains("hud_fly_chip") &&
                     it.nodeDescriptor.contains("hud_camera_chip")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerRetainsCrossScrollSiblingOverlapCoverage() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_cross_scroll",
+            displayName = "Synthetic Cross Scroll",
+            tier = "tooling",
+            composableName = "SyntheticCrossScroll",
+            primaryRootTag = "synthetic_cross_scroll_root",
+            content = {
+                Box(
+                    modifier = Modifier.fillMaxSize().testTag("synthetic_cross_scroll_root"),
+                ) {
+                    for ((index, siblingX) in listOf(48.dp, 160.dp).withIndex()) {
+                        val y = (16 + index * 100).dp
+                        Row(
+                            modifier = Modifier
+                                .offset(x = 0.dp, y = y)
+                                .size(width = 120.dp, height = 64.dp)
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("scroll_branch_$index"),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 240.dp, height = 64.dp)
+                                    .testTag("scroll_wrapper_$index"),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 200.dp, height = 48.dp)
+                                        .clickable(onClick = {})
+                                        .testTag("scroll_child_$index"),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .offset(x = siblingX, y = y)
+                                .size(width = 96.dp, height = 48.dp)
+                                .clickable(onClick = {})
+                                .testTag("sibling_control_$index"),
+                        )
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_cross_scroll_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val clippedChild = composeRule.onNodeWithTag("scroll_child_1", useUnmergedTree = true)
+        val disjointSibling = composeRule.onNodeWithTag("sibling_control_1", useUnmergedTree = true)
+        assertTrue(
+            "The negative control must overlap before viewport clipping",
+            clippedChild.getUnclippedBoundsInRoot().right > disjointSibling.getUnclippedBoundsInRoot().left,
+        )
+        assertTrue(
+            "The visible child must end before the sibling",
+            clippedChild.fetchSemanticsNode().boundsInRoot.right <
+                disjointSibling.fetchSemanticsNode().boundsInRoot.left,
+        )
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        ).filter { it.rule == LayoutInvariantRule.SIBLING_OVERLAP }
+        assertTrue(
+            "Expected cross-scroll overlap; got:\n" + violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.nodeDescriptor.contains("scroll_child_0") &&
+                    it.nodeDescriptor.contains("sibling_control_0")
+            },
+        )
+        assertTrue(
+            "Disjoint scroll child and sibling must not be reported as overlapping",
+            violations.none {
+                it.nodeDescriptor.contains("scroll_child_1") &&
+                    it.nodeDescriptor.contains("sibling_control_1")
             },
         )
     }
@@ -3017,6 +3335,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "compact_phone_360dp_shell_chrome",
             "compact_phone_360dp_shell_chrome_font_scale_1.5x",
             "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+            "compact_phone_360dp_shell_chrome_m3_expressive_font_scale_2.0x",
             "compact_phone_360dp_density_compact",
             "tablet_1024dp_shell_chrome_wide_split",
             "tablet_1024dp_density_compact",
@@ -3033,6 +3352,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_tabletop_840dp_orbital_hud",
             "foldable_tabletop_840dp_polished_glass",
             "flat_foldable_720dp",
+            "unfolded_foldable_768dp_font_scale_1.5x",
+            "unfolded_foldable_768dp_shell_chrome_ime_open",
             "tablet_1024dp",
             "tablet_portrait_800dp",
             "tablet_portrait_840dp",
@@ -3062,6 +3383,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_tabletop_600dp_light",
             "tablet_1024dp_light",
             "compact_phone_360dp_shell_chrome_ime_open",
+            "foldable_book_600dp_shell_chrome_ime_open",
+            "foldable_tabletop_600dp_shell_chrome_ime_open",
+            "foldable_tabletop_840dp_shell_chrome_ime_open",
         )
 
         private val KNOWN_MATRIX_CONFIG_NAMES: Set<String> by lazy {

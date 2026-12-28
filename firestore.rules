@@ -1,0 +1,64 @@
+rules_version = '2';
+
+// Linkpoint account profiles. Each signed-in user owns exactly one document,
+// users/{uid}, and can read/write only their own. Everything else is denied.
+// Field limits mirror FirebaseAccountPolicy in the Android app.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidProfile(uid) {
+      let data = request.resource.data;
+      let profileFields = [
+        'uid', 'email', 'displayName', 'photoUrl', 'providerIds',
+        'createdAt', 'lastSignInAt'
+      ];
+      return data.keys().hasAll(profileFields)
+        && data.keys().hasOnly(profileFields)
+        && data.uid == uid
+        && (data.email == null
+            || (data.email is string && data.email.size() <= 254))
+        && (data.displayName == null
+            || (data.displayName is string && data.displayName.size() <= 120))
+        && (data.photoUrl == null
+            || (data.photoUrl is string && data.photoUrl.size() <= 2048))
+        // Client-declared profile metadata only: never authorize from providerIds,
+        // email, displayName or photoUrl. Trusted identity/claims come from Auth.
+        && data.providerIds is list
+        && data.providerIds.size() <= 8
+        && data.providerIds.hasOnly(['firebase', 'password', 'google.com'])
+        && data.providerIds.toSet().size() == data.providerIds.size()
+        && data.createdAt is timestamp
+        && data.lastSignInAt is timestamp
+        && data.lastSignInAt == request.time;
+    }
+
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+
+      allow create: if isOwner(uid)
+        && isValidProfile(uid)
+        && request.resource.data.createdAt == request.time;
+
+      // uid and createdAt are immutable once the profile exists.
+      allow update: if isOwner(uid)
+        && isValidProfile(uid)
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isOwner(uid);
+    }
+
+    // Default deny: no other collections are client-accessible.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

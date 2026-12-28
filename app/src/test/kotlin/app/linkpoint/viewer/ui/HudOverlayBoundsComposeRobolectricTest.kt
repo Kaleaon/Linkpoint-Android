@@ -18,12 +18,17 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
@@ -488,5 +493,102 @@ class HudOverlayBoundsComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         assertEquals(1, snapToggled)
+    }
+
+    @Test
+    fun expandedMinimapBottomChipsStayAtLeast48dpWithTopPivotAndComfortableDensityAt075xScale() {
+        assertExpandedMinimapBottomChipsPreservedAtTightBudget(navChrome = NavChrome.TOP_PIVOT)
+    }
+
+    @Test
+    fun expandedMinimapBottomChipsStayAtLeast48dpWithPipBoyAndComfortableDensityAt075xScale() {
+        assertExpandedMinimapBottomChipsPreservedAtTightBudget(navChrome = NavChrome.PIP_BOY)
+    }
+
+    private fun assertExpandedMinimapBottomChipsPreservedAtTightBudget(navChrome: NavChrome) {
+        val layoutPack = LayoutPacks.ALL
+            .first { it.navChrome == navChrome }
+            .copy(densityProfile = DensityProfile.COMFORTABLE)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = layoutPack,
+            ) {
+                val densityTokens = LocalLinkpointLook.current.densityTokens
+                val topStripHeightDp = LookResolver
+                    .toolPanelChromeFor(LocalLinkpointLayout.current.navChrome)
+                    .topStripHeight
+                val chrome = computeMinimapChromeMetrics(
+                    overlayWidthDp = 126.dp,
+                    fontScale = 1.0f,
+                    densityTokens = densityTokens,
+                    topStripHeightDp = topStripHeightDp,
+                )
+                val tightAvailableHeight = HUD_MINIMAP_MIN_CANVAS + chrome.expandedChromeWithoutHintDp
+                val budget = computeMinimapBudget(
+                    viewportWidthDp = 360.dp,
+                    availableHeightDp = tightAvailableHeight,
+                    scale = 0.75f,
+                    fontScale = 1.0f,
+                    densityTokens = densityTokens,
+                    topStripHeightDp = topStripHeightDp,
+                )
+                Box(modifier = Modifier.size(360.dp, 800.dp)) {
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true),
+                        selfPos = Vec3(128f, 128f, 25f),
+                        selfId = null,
+                        cameraYawRad = 0f,
+                        nearbyAvatars = emptyList(),
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        onTapWalk = { _, _ -> },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        onClose = {},
+                        compact = true,
+                        widthOverride = budget.widthDp,
+                        canvasSizeOverride = budget.canvasSizeDp,
+                        collapsedToPill = budget.collapsedToPill,
+                        maxHeightDp = budget.totalHeightDp,
+                        showHintLine = budget.showHintLine,
+                    )
+                }
+            }
+        }
+
+        val overlayBounds = composeRule.onNodeWithTag("world_minimap_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        for (tag in listOf("minimap_zoom_button", "minimap_rotate_button")) {
+            val node = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag width (${bounds.width}) must be >= 48.dp for $navChrome",
+                bounds.width >= 48.dp - 0.5.dp,
+            )
+            assertTrue(
+                "$tag height (${bounds.height}) must be >= 48.dp for $navChrome",
+                bounds.height >= 48.dp - 0.5.dp,
+            )
+            assertTrue(
+                "$tag left (${bounds.left}) must remain within overlay left (${overlayBounds.left}) for $navChrome",
+                bounds.left >= overlayBounds.left - 1.dp,
+            )
+            assertTrue(
+                "$tag right (${bounds.right}) must remain within overlay right (${overlayBounds.right}) for $navChrome",
+                bounds.right <= overlayBounds.right + 1.dp,
+            )
+            assertTrue(
+                "$tag bottom (${bounds.bottom}) must remain within overlay bottom (${overlayBounds.bottom}) for $navChrome",
+                bounds.bottom <= overlayBounds.bottom + 1.dp,
+            )
+        }
     }
 }

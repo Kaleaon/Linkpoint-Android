@@ -13,8 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
@@ -68,6 +67,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+
+internal fun recompileLogMaxHeight(windowHeight: Dp): Dp = if (windowHeight < 480.dp) 160.dp else 320.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -304,7 +305,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
                     target = selectedTarget,
                 )
             }
-            val maxLogHeight = if (rememberWindowHeightDp() < 480.dp) 160.dp else 320.dp
+            val maxLogHeight = recompileLogMaxHeight(rememberWindowHeightDp())
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.surfaceContainerLow,
@@ -385,7 +386,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
 }
 
 @Composable
-private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
+internal fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val targetLabel = when (row.target) {
@@ -409,6 +410,9 @@ private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
 
             BulkScriptRecompileSkipReason.LANGUAGE_MISMATCH ->
                 stringResource(R.string.world_build_studio_scripts_recompile_status_skipped_language)
+
+            BulkScriptRecompileSkipReason.EXPERIENCE_UNAUTHORIZED ->
+                stringResource(R.string.world_build_studio_scripts_recompile_status_skipped_experience_unauthorized)
 
             BulkScriptRecompileSkipReason.NO_MODIFY_PERMISSION,
             null,
@@ -444,14 +448,14 @@ private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
         ) {
             when (row.state) {
                 BulkScriptRecompileItemState.COMPILED -> Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = LinkpointIcons.Status.CheckCircle,
                     contentDescription = null,
                     tint = cs.secondary,
                     modifier = Modifier.size(20.dp),
                 )
 
                 BulkScriptRecompileItemState.FAILED -> Icon(
-                    imageVector = Icons.Filled.ErrorOutline,
+                    imageVector = LinkpointIcons.Status.ErrorOutline,
                     contentDescription = null,
                     tint = cs.error,
                     modifier = Modifier.size(20.dp),

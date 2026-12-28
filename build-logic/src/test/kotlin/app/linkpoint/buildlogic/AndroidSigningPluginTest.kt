@@ -50,6 +50,43 @@ class AndroidSigningPluginTest {
     private fun emptyStringProvider(providers: ProviderFactory): Provider<String> = providers.provider { "" }.filter { false }
 
     @Test
+    fun signingCredentialsAndContainingConfigNeverStringifySecrets() {
+        val debug = SigningCredentials(
+            File("debug-path-sentinel"),
+            "debug-store-sentinel",
+            "debug-alias-sentinel",
+            "debug-key-sentinel",
+        )
+        val release = SigningCredentials(
+            File("release-path-sentinel"),
+            "release-store-sentinel",
+            "release-alias-sentinel",
+            "release-key-sentinel",
+        )
+        val config = ResolvedAndroidSigningConfig(debug = debug, release = release)
+        val extension = LinkpointAndroidSigningExtension(config)
+        val rendered = listOf(debug, release, config, extension.debug, extension.release).joinToString()
+        val sentinels = listOf(
+            "debug-path-sentinel",
+            "debug-store-sentinel",
+            "debug-alias-sentinel",
+            "debug-key-sentinel",
+            "release-path-sentinel",
+            "release-store-sentinel",
+            "release-alias-sentinel",
+            "release-key-sentinel",
+        )
+        for (sentinel in sentinels) {
+            assertFalse("Signing diagnostic exposed a credential field", rendered.contains(sentinel))
+        }
+        assertEquals("SigningCredentials(<redacted>)", debug.toString())
+        assertEquals("SigningCredentials(<redacted>)", release.toString())
+        // AGP still receives the original values through explicit property access.
+        assertEquals("debug-store-sentinel", extension.debug?.storePassword)
+        assertEquals("release-key-sentinel", extension.release?.keyPassword)
+    }
+
+    @Test
     fun defaultUnconfiguredSigningReturnsNullDebugAndRelease() {
         val repoRoot = tempFolder.newFolder("repo")
         val resolved = resolveAndroidSigningConfig(repoRoot, fakeProviders())

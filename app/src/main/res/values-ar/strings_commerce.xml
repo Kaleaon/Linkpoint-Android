@@ -12,7 +12,7 @@
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">جارٍ تحويل هندسة Collada XML والمتجهات العمودية وإحداثيات UV والمواد إلى ملف glTF 2.0 ثنائي (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">الشبكة جاهزة (%1$s مثلث)</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">إعادة التحويل إلى glTF</string>
-    <string name="commerce_asset_upload_preview_c_save_glb">انقذوا</string>
+    <string name="commerce_asset_upload_preview_c_save_glb">حفظ .glb</string>
     <string name="commerce_balance_dialog_open_transactions">فتح المعاملات</string>
     <string name="commerce_balance_dialog_subtitle">رصيد المنطقة المباشر وتحويلات الجلسة</string>
     <string name="commerce_balance_dialog_title">رصيد &#x2066;L$&#x2069; والمدفوعات</string>
@@ -63,13 +63,20 @@
     <string name="commerce_grid_search_activated_tag">تم تفعيل اللقب لـ %1$s</string>
     <string name="commerce_grid_search_apply_filters">تطبيق الفلاتر</string>
     <string name="commerce_grid_search_badge_auction">مزاد</string>
+    <string name="commerce_grid_search_badge_auto_renew">تجديد تلقائي</string>
     <string name="commerce_grid_search_badge_for_sale">للبيع</string>
+    <string name="commerce_grid_search_badge_live_now">مباشر الآن</string>
     <string name="commerce_grid_search_badge_member">عضو</string>
     <string name="commerce_grid_search_badge_offered">تم الإرسال</string>
+    <string name="commerce_grid_search_badge_starting_soon">يبدأ قريباً</string>
+    <string name="commerce_grid_search_badge_today">اليوم</string>
+    <string name="commerce_grid_search_badge_tomorrow">غداً</string>
     <string name="commerce_grid_search_cancel">إلغاء</string>
     <string name="commerce_grid_search_category_any">أي فئة</string>
     <string name="commerce_grid_search_category_chip">الفئة: %1$s</string>
+    <string name="commerce_grid_search_classified_created">أُنشئ في %1$s</string>
     <string name="commerce_grid_search_classified_details_unavailable">تفاصيل الإعلان المبوّب غير متوفرة</string>
+    <string name="commerce_grid_search_classified_expires">ينتهي في %1$s</string>
     <string name="commerce_grid_search_clear">مسح البحث</string>
     <string name="commerce_grid_search_clear_action">مسح</string>
     <string name="commerce_grid_search_confirm_join_l">تأكيد الانضمام (&#x2066;L$%1$s&#x2069;)</string>
@@ -243,7 +250,7 @@
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">محتوى بطاقة الملاحظات</string>
     <string name="commerce_inventory_shopping_too_notecard_title">عنوان المذكرة</string>
     <string name="commerce_inventory_shopping_too_retry">إعادة المحاولة</string>
-    <string name="commerce_inventory_shopping_too_saving">إنقاذ…</string>
+    <string name="commerce_inventory_shopping_too_saving">جارٍ الحفظ…</string>
     <string name="commerce_ledger_amount">المبلغ</string>
     <string name="commerce_ledger_projected_balance">الرصيد المتوقع</string>
     <string name="commerce_ledger_projected_balance_on_sale">الرصيد المتوقع عند البيع</string>
@@ -345,7 +352,7 @@
         <item quantity="other">المحتويات (%1$d عنصر)</item>
     </plurals>
     <string name="commerce_object_buy_contents_loading">المحتويات (التحميل…)</string>
-    <string name="commerce_object_buy_contents_unavailable">المحتويات )غير متاحة(</string>
+    <string name="commerce_object_buy_contents_unavailable">المحتويات (غير متاحة)</string>
     <string name="commerce_object_buy_delivery_contents">يُسلَّم مباشرة إلى مجلد \"%1$s\"</string>
     <string name="commerce_object_buy_delivery_original">نقل الجسم الأصلي في العالم</string>
     <string name="commerce_object_buy_delivery_received_items">التسليم على الهواء مباشرة إلى الملفات المتلقاة</string>
@@ -354,7 +361,7 @@
     <string name="commerce_object_buy_err_waiting_balance">بانتظار مزامنة رصيد &#x2066;L$&#x2069; الخاص بك…</string>
     <string name="commerce_object_buy_err_waiting_contents">بانتظار تحميل محتويات الكائن…</string>
     <string name="commerce_object_buy_failed">فشل الشراء.</string>
-    <string name="commerce_object_buy_insufficient_balance">توازن غير كاف: تحتاج إلى %1$s ولكن لديك %2$s.</string>
+    <string name="commerce_object_buy_insufficient_balance">الرصيد غير كافٍ: تحتاج إلى %1$s ولكن لديك %2$s.</string>
     <string name="commerce_object_buy_insufficient_balance_short">الرصيد غير كافٍ (لديك &#x2066;L$%1$d&#x2069;، المطلوب &#x2066;L$%2$d&#x2069;).</string>
     <string name="commerce_object_buy_loading_contents">محتويات الجسم الضعيف…</string>
     <string name="commerce_object_buy_no_contained_items">لم يتضمن أي أصناف أُبلغ عنها لهذا الغرض.</string>
@@ -378,7 +385,7 @@
     <string name="commerce_texture_rgb_opaque">RGB معتم</string>
     <string name="commerce_texture_rgba_alpha">RGBA (شفافية)</string>
     <string name="commerce_texture_uuid_clip_label">UUID الملمس</string>
-    <string name="commerce_upload_animation_priority_range">أولوية التقدير )٠-٦(</string>
+    <string name="commerce_upload_animation_priority_range">أولوية الحركة (0–6)</string>
     <string name="commerce_upload_audio_bit_depth_value">%1$d بت</string>
     <string name="commerce_upload_audio_channels_mono">أحادي (1)</string>
     <string name="commerce_upload_audio_channels_stereo">ستيريو (2)</string>

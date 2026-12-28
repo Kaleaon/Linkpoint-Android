@@ -1034,6 +1034,7 @@ class PlanetRenderer(
                 surfaceFrameRateApplier.reset()
                 attachedHolder = null
                 swapChainCoordinator.onSurfaceDestroyed()
+                trimDispatcher.onStopped()
             },
             onAttachSurface = { nextSurfaceView ->
                 attachedSurface = nextSurfaceView
@@ -1057,8 +1058,15 @@ class PlanetRenderer(
         attachedHolder = holder
         started = true
         displayPowerMonitor.start(attachedSurface?.display)
-        swapChainCoordinator.onSurfaceCreated {
-            engine.createSwapChain(holder.surface)
+        val _ = swapChainCoordinator.onSurfaceCreated {
+            createSwapChainGuarded(
+                isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                isSurfaceValid = holder.surface.isValid,
+                create = { engine.createSwapChain(holder.surface) },
+                onFailure = { t ->
+                    Log.w(TAG, "Failed to create Filament SwapChain in PlanetRenderer", t)
+                },
+            )
         }
         surfaceFrameRateApplier.reset()
         vsyncDirty = true

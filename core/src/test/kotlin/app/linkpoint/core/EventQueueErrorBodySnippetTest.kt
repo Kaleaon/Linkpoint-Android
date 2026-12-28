@@ -26,17 +26,17 @@ import java.util.concurrent.atomic.AtomicLong
 class EventQueueErrorBodySnippetTest {
     @Test
     fun consumedSeedWithEventQueueCapGetsOneWatchdogRestart() {
-        assertEquals(1, ViewerSession.effectiveEventQueueWatchdogRecoveries(2, seedConsumed = true, hasEventQueueCap = true))
+        assertEquals(1, effectiveEventQueueWatchdogRecoveries(2, seedConsumed = true, hasEventQueueCap = true))
         // A configured budget below 1 is never raised.
-        assertEquals(0, ViewerSession.effectiveEventQueueWatchdogRecoveries(0, seedConsumed = true, hasEventQueueCap = true))
+        assertEquals(0, effectiveEventQueueWatchdogRecoveries(0, seedConsumed = true, hasEventQueueCap = true))
     }
 
     @Test
     fun seedNotConsumedKeepsFullWatchdogBudget() {
-        assertEquals(2, ViewerSession.effectiveEventQueueWatchdogRecoveries(2, seedConsumed = false, hasEventQueueCap = true))
-        assertEquals(2, ViewerSession.effectiveEventQueueWatchdogRecoveries(2, seedConsumed = false, hasEventQueueCap = false))
+        assertEquals(2, effectiveEventQueueWatchdogRecoveries(2, seedConsumed = false, hasEventQueueCap = true))
+        assertEquals(2, effectiveEventQueueWatchdogRecoveries(2, seedConsumed = false, hasEventQueueCap = false))
         // Consumed seed but no EventQueueGet cap: initial-seed path keeps the budget.
-        assertEquals(2, ViewerSession.effectiveEventQueueWatchdogRecoveries(2, seedConsumed = true, hasEventQueueCap = false))
+        assertEquals(2, effectiveEventQueueWatchdogRecoveries(2, seedConsumed = true, hasEventQueueCap = false))
     }
 
     @Test

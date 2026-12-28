@@ -1,5 +1,7 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.scene.AssetStreamingTier
+import app.linkpoint.core.scene.LocalMeshBudgetExceededException
 import app.linkpoint.core.scene.LocalMeshEntry
 import app.linkpoint.core.scene.LocalMeshObjectRestore
 import app.linkpoint.core.scene.LocalMeshRegistry
@@ -61,10 +63,21 @@ fun ViewerSession.reloadLocalMesh(
     sourceBytes: ByteArray? = null,
     customLodModels: Map<MeshLodTier, Pair<String, MeshUploadEncoder.ParsedModel>>? = null,
     lastModifiedMs: Long? = null,
+    sourceFileName: String? = null,
+    sourceUri: String? = null,
+    expectedContentVersion: Long? = null,
 ): Pair<LocalMeshEntry, List<UUID>>? {
     val existing = localMeshes.get(localMeshId) ?: return null
+    if (expectedContentVersion != null && existing.contentVersion != expectedContentVersion) return null
+    require(sourceFileName == null || sourceBytes != null) { "A new source identity requires source bytes" }
+    val replacementFileName = sourceFileName ?: customLodModels?.get(MeshLodTier.HIGH)?.first?.takeIf { sourceBytes != null }
     val effectiveBytes = sourceBytes ?: existing.sourceBytes
-    val parsed = MeshUploadEncoder.parseModel(effectiveBytes, existing.sourceFileName)
+    val effectiveFileName = replacementFileName ?: existing.sourceFileName
+    val activeMaxBytes = localMeshes.maxTotalBytes
+    if (effectiveBytes.size.toLong() > activeMaxBytes) {
+        throw LocalMeshBudgetExceededException(activeMaxBytes, "Local mesh source exceeds resident mesh budget")
+    }
+    val parsed = MeshUploadEncoder.parseModel(effectiveBytes, effectiveFileName)
     MeshUploadEncoder.validateModelGeometry(parsed, label = existing.displayName)
     var options = existing.uploadOptions.copy(
         includeSkinWeights = parsed.isRigged,
@@ -85,8 +98,24 @@ fun ViewerSession.reloadLocalMesh(
             customNames[tier] = lodFileName
         }
     }
+    if (MeshLodTier.HIGH in customNames && sourceBytes != null) {
+        options = options.withLodOption(
+            MeshLodTier.HIGH,
+            MeshLodLevelOption(
+                mode = MeshLodSourceMode.LOAD_FROM_FILE,
+                customModel = parsed,
+                customFileName = effectiveFileName,
+            ),
+        )
+        customNames[MeshLodTier.HIGH] = effectiveFileName
+    }
     val pkg = MeshUploadEncoder.encodeMultiLodPackage(parsed, options)
-    val decodedLods = MeshUploadEncoder.decodeAllLods(pkg.llMeshBytes)
+    val maxInflatedBytes = AssetStreamingTier.fromDeviceTier(deviceTier).meshMaxInflatedBytes
+    val decodedLods = MeshUploadEncoder.decodeAllLods(
+        llMeshBytes = pkg.llMeshBytes,
+        maxInflatedBytes = maxInflatedBytes,
+        maxTotalDecodedBytes = activeMaxBytes,
+    )
     val lodTriangles = mapOf(
         MeshLodTier.HIGH to pkg.highTriangles,
         MeshLodTier.MEDIUM to pkg.mediumTriangles,
@@ -105,10 +134,23 @@ fun ViewerSession.reloadLocalMesh(
         unknownJointCount = parsed.skin?.unknownJoints?.size ?: 0,
         boundsSize = pkg.boundsSize,
         lastModifiedMs = lastModifiedMs,
+        sourceFileName = replacementFileName,
+        sourceUri = sourceUri,
+        expectedContentVersion = existing.contentVersion,
     ) ?: return null
+    val oldPlaceholderScale = localMeshPlaceholderScale(existing.boundsSize)
+    val newPlaceholderScale = localMeshPlaceholderScale(updatedPair.first.boundsSize)
     for (binding in localMeshes.bindingsForMesh(localMeshId)) {
         scene.updateObjectLocal(binding.localId) {
-            it.copy(sculpt = SculptInfo(localMeshId, LocalMeshRegistry.SCULPT_TYPE_MESH))
+            // A natural-size local placeholder follows the reloaded mesh bounds.
+            // Keep deliberate local resizing and live prim/attachment scales unchanged.
+            val followsNaturalSize = binding.isPlaceholder &&
+                LocalMeshRegistry.isPlaceholderLocalId(it.localId) &&
+                it.sculpt?.assetId == localMeshId && it.scale == oldPlaceholderScale
+            it.copy(
+                sculpt = SculptInfo(localMeshId, LocalMeshRegistry.SCULPT_TYPE_MESH),
+                scale = if (followsNaturalSize) newPlaceholderScale else it.scale,
+            )
         }
     }
     return updatedPair
@@ -128,16 +170,13 @@ fun ViewerSession.rezLocalMeshPlaceholder(localMeshId: UUID): Long? {
     val dx = kotlin.math.cos(bodyYaw) * 2.0f
     val dy = kotlin.math.sin(bodyYaw) * 2.0f
     val targetPos = Vec3(ox + dx, oy + dy, oz)
-    val sx = entry.boundsSize.getOrElse(0) { 1f }.coerceIn(0.05f, 10f)
-    val sy = entry.boundsSize.getOrElse(1) { 1f }.coerceIn(0.05f, 10f)
-    val sz = entry.boundsSize.getOrElse(2) { 1f }.coerceIn(0.05f, 10f)
     val placeholderId = localMeshes.nextPlaceholderLocalId()
     val placeholderObj = SimObject(
         localId = placeholderId,
         fullId = localMeshId,
         pcode = PCode.PRIM,
         position = targetPos,
-        scale = Vec3(sx, sy, sz),
+        scale = localMeshPlaceholderScale(entry.boundsSize),
         sculpt = SculptInfo(localMeshId, LocalMeshRegistry.SCULPT_TYPE_MESH),
     )
     scene.putObjectLocal(placeholderObj)
@@ -154,6 +193,13 @@ fun ViewerSession.rezLocalMeshPlaceholder(localMeshId: UUID): Long? {
     }
     return placeholderId
 }
+
+/** Apply the same local-only placeholder size limits at creation and reload. */
+private fun localMeshPlaceholderScale(boundsSize: FloatArray): Vec3 = Vec3(
+    boundsSize.getOrElse(0) { 1f }.coerceIn(0.05f, 10f),
+    boundsSize.getOrElse(1) { 1f }.coerceIn(0.05f, 10f),
+    boundsSize.getOrElse(2) { 1f }.coerceIn(0.05f, 10f),
+)
 
 /** Remove a registered Local Mesh and restore/remove all bound live objects locally. */
 fun ViewerSession.removeLocalMesh(localMeshId: UUID): List<LocalMeshObjectRestore> {
@@ -184,6 +230,21 @@ fun ViewerSession.clearLocalMeshBindings(): Set<UUID> {
     val restores = localMeshes.clearObjectBindings()
     restoreLocalMeshObjects(restores)
     return activeIds
+}
+
+/**
+ * Release session-scoped Local Mesh memory under OS memory pressure and return evicted synthetic
+ * mesh UUIDs so callers can evict GPU buffers and release unreferenced SAF URI grants.
+ */
+fun ViewerSession.trimLocalMeshes(aggressive: Boolean): List<UUID> = localMeshes.trimMemory(aggressive = aggressive).evictedMeshIds
+
+/** Synchronize [ViewerSession.localMeshes] budget with [newTier]. */
+internal fun ViewerSession.syncLocalMeshBudgetForTier(newTier: DeviceTier) {
+    val budget = LocalMeshRegistry.budgetForTier(newTier)
+    val _ = localMeshes.updateBudget(
+        maxEntries = budget.maxEntries,
+        maxTotalBytes = budget.maxTotalBytes,
+    )
 }
 
 /** Clear all session-scoped Local Meshes and bindings (e.g. on logout or grid switch). */

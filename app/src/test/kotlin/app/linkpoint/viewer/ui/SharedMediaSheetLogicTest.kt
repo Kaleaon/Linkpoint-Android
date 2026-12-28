@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.media3.common.PlaybackException
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MediaEntry
@@ -20,49 +21,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.UUID
 
 class SharedMediaSheetLogicTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldRendererPickEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun resolveMediaFacePrefersPickedFaceAndFallsBackToFirstMediaFace() {
@@ -432,9 +397,9 @@ class SharedMediaSheetLogicTest {
 
     @Test
     fun sharedMediaUiWiringAndGuardrailsArePresent() {
-        val worldScreenSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
-        val actionSheetSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
-        val mediaSheetSrc = readAppSource("app/linkpoint/viewer/ui/SharedMediaSheet.kt")
+        val worldScreenSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val actionSheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val mediaSheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("WorldScreen must check firstClickShouldInteract via SharedMediaLogic", worldScreenSrc.contains("SharedMediaLogic.shouldOpenSharedMediaOnFirstClick"))
         assertTrue("WorldScreen must host SharedMediaSheet", worldScreenSrc.contains("SharedMediaSheet("))
@@ -483,8 +448,8 @@ class SharedMediaSheetLogicTest {
 
     @Test
     fun sharedMediaSheetMountsOutsideBottomCenterContainerAndGatesOnZenMode() {
-        val worldScreenSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
-        val dockedBandSrc = readAppSource("app/linkpoint/viewer/ui/WorldDockedOverlayBand.kt")
+        val worldScreenSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val dockedBandSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val bottomCenterGate = "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive))"
 
         val (bottomCenterBlock, _) = extractBracedBlock(dockedBandSrc, bottomCenterGate)

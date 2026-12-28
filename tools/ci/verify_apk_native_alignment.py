@@ -32,6 +32,11 @@ DISALLOWED_NATIVE_LIB_REASONS: dict[str, str] = {
     "libfilamat-jni.so": "build-time matc precompiles all .filamat shaders; filamat-android must not be bundled",
     "libmlkit_google_ocr_pipeline.so": "OCR uses unbundled play-services-mlkit-text-recognition; bundled text-recognition must not be packaged",
     "liblanguage_id_l2c_jni.so": "Language ID uses unbundled play-services-mlkit-language-id; bundled language-id must not be packaged",
+    "libxeno_native.so": "Pose capture uses MediaPipe Tasks Vision (tasks-vision); ML Kit pose-detection / mediapipe-internal must not be packaged",
+    "libcrashlytics.so": "firebase-crashlytics-ndk is omitted until informed user opt-in and CI native symbol upload are enabled",
+    "libcrashlytics-common.so": "firebase-crashlytics-ndk is omitted until informed user opt-in and CI native symbol upload are enabled",
+    "libcrashlytics-handler.so": "firebase-crashlytics-ndk is omitted until informed user opt-in and CI native symbol upload are enabled",
+    "libcrashlytics-trampoline.so": "firebase-crashlytics-ndk is omitted until informed user opt-in and CI native symbol upload are enabled",
 }
 DISALLOWED_NATIVE_LIBS: frozenset[str] = frozenset(DISALLOWED_NATIVE_LIB_REASONS)
 DEFAULT_MIN_PAGE_SIZE = 16384  # 0x4000 (16 KB)

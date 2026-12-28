@@ -248,6 +248,70 @@ class PhysicsLocomotionResolverTest {
     }
 
     @Test
+    fun flightAndPostureDebouncesRemainIndependentAcrossInterleavedTicks() {
+        val hysteresis = PhysicsLocomotionResolver.LocalLocomotionHysteresis()
+        val pos = Vec3(128f, 128f, 40f)
+        val velocity = Vec3(0f, 0f, -2.5f)
+        val acceleration = Vec3(0f, 0f, -5f)
+
+        fun flight(nowMs: Long, flying: Boolean) = PhysicsLocomotionResolver.resolveLocalFlight(
+            activeAnimations = listOf(customAoUuid),
+            collisionPlane = Vec4.ZERO,
+            avatarWorldPos = pos,
+            velocity = velocity,
+            acceleration = acceleration,
+            parentId = 0L,
+            parcelAllowsFly = !flying,
+            currentlyFlying = flying,
+            pendingFlyState = null,
+            pendingFlyExpired = false,
+            nowMs = nowMs,
+            hysteresis = hysteresis,
+        )
+
+        fun posture(nowMs: Long, flying: Boolean) = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid),
+            customTypingAnimationId = null,
+            collisionPlane = Vec4.ZERO,
+            avatarWorldPos = pos,
+            velocity = velocity,
+            acceleration = acceleration,
+            parentId = 0L,
+            isFlying = flying,
+            isSeated = false,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = 0,
+            nowMs = nowMs,
+            hysteresis = hysteresis,
+        )
+
+        // followOwnAvatar reconciles flight before posture every tick. Moderate
+        // falling requires debounce and must not be reset by the non-flying path.
+        val start = 1_000L
+        val debounce = PhysicsLocomotionResolver.FALL_DEBOUNCE_MS
+        assertNull(flight(start, flying = false))
+        assertFalse(posture(start, flying = false)!!.isFalling)
+        assertNull(flight(start + debounce - 1L, flying = false))
+        assertFalse(posture(start + debounce - 1L, flying = false)!!.isFalling)
+        assertNull(flight(start + debounce, flying = false))
+        assertTrue(posture(start + debounce, flying = false)!!.isFalling)
+
+        // Conversely a suppressed flying posture must not reset the flight-drop
+        // debounce when the simulator drops flight in a no-fly parcel.
+        hysteresis.reset()
+        val next = 2_000L
+        assertNull(flight(next, flying = true))
+        assertFalse(posture(next, flying = true)!!.isFalling)
+        assertNull(flight(next + debounce - 1L, flying = true))
+        assertFalse(posture(next + debounce - 1L, flying = true)!!.isFalling)
+        val resolution = flight(next + debounce, flying = true)
+        assertNotNull(resolution)
+        assertFalse(resolution!!.simFlying)
+    }
+
+    @Test
     fun resolveLocalPostureDerivesFallJumpAndCrouchAndClearsStaleFlags() {
         val hysteresis = PhysicsLocomotionResolver.LocalLocomotionHysteresis()
         val pos = Vec3(128f, 128f, 21.0f)
@@ -351,6 +415,210 @@ class PhysicsLocomotionResolverTest {
             hysteresis = hysteresis,
         )
         assertEquals(AvatarAnimations.InferredPostureState(), cleared)
+    }
+
+    @Test
+    fun resolveLocalPosturePreservesPhysicsPostureAndHysteresisWhileTypingWithCustomAo() {
+        val hysteresis = PhysicsLocomotionResolver.LocalLocomotionHysteresis()
+        val customTypingUuid = UUID.randomUUID()
+        val pos = Vec3(128f, 128f, 21.0f)
+        val airbornePos = Vec3(128f, 128f, 40.0f)
+        val debounce = PhysicsLocomotionResolver.FALL_DEBOUNCE_MS
+
+        // Moderate falling starts before typing; typing mid-debounce must not reset postureFallSinceMs.
+        val fallStart = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid),
+            customTypingAnimationId = null,
+            collisionPlane = Vec4.ZERO,
+            avatarWorldPos = airbornePos,
+            velocity = Vec3(0f, 0f, -2.0f),
+            acceleration = Vec3(0f, 0f, -9.8f),
+            parentId = 0L,
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = 0,
+            nowMs = 1_000L,
+            hysteresis = hysteresis,
+        )
+        assertEquals(AvatarAnimations.InferredPostureState(isFalling = false, isTyping = false), fallStart)
+
+        val fallMidDebounceTyping = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid, AvatarAnimations.TYPE_ANIM_ID),
+            customTypingAnimationId = null,
+            collisionPlane = Vec4.ZERO,
+            avatarWorldPos = airbornePos,
+            velocity = Vec3(0f, 0f, -2.0f),
+            acceleration = Vec3(0f, 0f, -9.8f),
+            parentId = 0L,
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = 0,
+            nowMs = 1_000L + debounce - 1L,
+            hysteresis = hysteresis,
+        )
+        assertEquals(AvatarAnimations.InferredPostureState(isFalling = false, isTyping = true), fallMidDebounceTyping)
+
+        val fallConfirmedTyping = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid, AvatarAnimations.TYPE_ANIM_ID),
+            customTypingAnimationId = null,
+            collisionPlane = Vec4.ZERO,
+            avatarWorldPos = airbornePos,
+            velocity = Vec3(0f, 0f, -2.0f),
+            acceleration = Vec3(0f, 0f, -9.8f),
+            parentId = 0L,
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = 0,
+            nowMs = 1_000L + debounce,
+            hysteresis = hysteresis,
+        )
+        assertEquals(AvatarAnimations.InferredPostureState(isFalling = true, isTyping = true), fallConfirmedTyping)
+
+        // Custom typing override UUID also preserves falling state and sets isTyping = true.
+        val fallCustomTyping = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid, customTypingUuid),
+            customTypingAnimationId = customTypingUuid,
+            collisionPlane = Vec4.ZERO,
+            avatarWorldPos = airbornePos,
+            velocity = Vec3(0f, 0f, -4.5f),
+            acceleration = Vec3(0f, 0f, -9.8f),
+            parentId = 0L,
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = 0,
+            nowMs = 2_000L,
+            hysteresis = hysteresis,
+        )
+        assertEquals(AvatarAnimations.InferredPostureState(isFalling = true, isTyping = true), fallCustomTyping)
+
+        // Jumping while typing with custom AO.
+        val jumpTyping = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid, AvatarAnimations.TYPE_ANIM_ID),
+            customTypingAnimationId = null,
+            collisionPlane = Vec4.ZERO,
+            avatarWorldPos = Vec3(128f, 128f, 22.5f),
+            velocity = Vec3(0f, 0f, 3.0f),
+            acceleration = Vec3.ZERO,
+            parentId = 0L,
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = 1,
+            nowMs = 2_200L,
+            hysteresis = hysteresis,
+        )
+        assertEquals(AvatarAnimations.InferredPostureState(isJumping = true, isTyping = true), jumpTyping)
+
+        // Crouching and crouch-walking while typing with custom AO.
+        val crouchTyping = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid, AvatarAnimations.TYPE_ANIM_ID),
+            customTypingAnimationId = null,
+            collisionPlane = flatGroundPlane(20.0f),
+            avatarWorldPos = pos,
+            velocity = Vec3.ZERO,
+            acceleration = Vec3.ZERO,
+            parentId = 0L,
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = -1,
+            nowMs = 2_400L,
+            hysteresis = hysteresis,
+        )
+        assertEquals(AvatarAnimations.InferredPostureState(isCrouching = true, isTyping = true), crouchTyping)
+
+        val crouchWalkCustomTyping = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid, customTypingUuid),
+            customTypingAnimationId = customTypingUuid,
+            collisionPlane = flatGroundPlane(20.0f),
+            avatarWorldPos = pos,
+            velocity = Vec3(1.2f, 0f, 0f),
+            acceleration = Vec3.ZERO,
+            parentId = 0L,
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            forwardInput = 1,
+            strafeInput = 0,
+            upInput = -1,
+            nowMs = 2_500L,
+            hysteresis = hysteresis,
+        )
+        assertEquals(AvatarAnimations.InferredPostureState(isCrouchWalking = true, isTyping = true), crouchWalkCustomTyping)
+
+        // Seated and flying branches preserve isTyping when active and clear it when typing stops.
+        val flyingTyping = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid, AvatarAnimations.TYPE_ANIM_ID),
+            customTypingAnimationId = null,
+            collisionPlane = Vec4.ZERO,
+            avatarWorldPos = airbornePos,
+            velocity = Vec3.ZERO,
+            acceleration = Vec3.ZERO,
+            parentId = 0L,
+            isFlying = true,
+            isSeated = false,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = 0,
+            nowMs = 2_600L,
+            hysteresis = hysteresis,
+        )
+        assertEquals(AvatarAnimations.InferredPostureState(isTyping = true), flyingTyping)
+
+        val seatedTyping = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid, customTypingUuid),
+            customTypingAnimationId = customTypingUuid,
+            collisionPlane = flatGroundPlane(20.0f),
+            avatarWorldPos = pos,
+            velocity = Vec3.ZERO,
+            acceleration = Vec3.ZERO,
+            parentId = 77L,
+            isFlying = false,
+            isSeated = true,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = 0,
+            nowMs = 2_700L,
+            hysteresis = hysteresis,
+        )
+        assertEquals(AvatarAnimations.InferredPostureState(isTyping = true), seatedTyping)
+
+        val seatedTypingStopped = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid),
+            customTypingAnimationId = customTypingUuid,
+            collisionPlane = flatGroundPlane(20.0f),
+            avatarWorldPos = pos,
+            velocity = Vec3.ZERO,
+            acceleration = Vec3.ZERO,
+            parentId = 77L,
+            isFlying = false,
+            isSeated = true,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = 0,
+            nowMs = 2_800L,
+            hysteresis = hysteresis,
+        )
+        assertEquals(AvatarAnimations.InferredPostureState(isTyping = false), seatedTypingStopped)
     }
 
     @Test

@@ -228,6 +228,7 @@
         <item quantity="other">%1$s friends</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">No friends available</string>
+    <string name="event_ready_kit_friends_empty_title">No friends to invite</string>
     <string name="event_ready_kit_friends_label">Friends to Invite</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selected</string>
     <string name="event_ready_kit_friends_picker_title">Select Friends to Invite</string>
@@ -317,7 +318,7 @@
     <string name="experiences_refresh_cd">Refresh Experiences list</string>
     <string name="experiences_retry">Retry</string>
     <string name="experiences_search_label">Search by name, owner, or UUID</string>
-    <string name="experiences_unsupported_body">This grid does not advertise GetExperiences or ExperiencePreferences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
+    <string name="experiences_unsupported_body">This grid does not advertise Experience management capabilities. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
     <string name="experiences_view_allowed">Show allowed</string>
     <string name="experiences_view_blocked">Show blocked</string>
@@ -903,6 +904,8 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parcel prim usage</string>
     <string name="parcel_shared_media_title">Shared Media</string>
+    <string name="parcel_traffic_label">Traffic: %1$s</string>
+    <string name="parcel_traffic_loading">Traffic: Loading…</string>
     <string name="persistent_map_mini_footer">North-up · draw %1$dm</string>
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
     <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
@@ -1092,6 +1095,7 @@
     <string name="shell_bug_report_clear_all">Clear All</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Clear Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Clear selected snapshot image</string>
+    <string name="shell_bug_report_clear_staging_failed">Could not safely clear reports. Recoverable diagnostic files were retained.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Cleared %1$d cached mobile .filamat file. It will recompile on next 3D view load.</item>
         <item quantity="other">Cleared %1$d cached mobile .filamat files. They will recompile on next 3D view load.</item>
@@ -1224,6 +1228,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Replace Snapshot</string>
     <string name="shell_bug_report_reporting">Reporting: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Re-Scan 3D Assets</string>
+    <string name="shell_bug_report_restore_staging_failed">Undo could not restore every file. Existing and staged diagnostic files were retained.</string>
     <string name="shell_bug_report_save">Save</string>
     <string name="shell_bug_report_save_all">Save All</string>
     <string name="shell_bug_report_save_all_downloads_cd">Save all captured bug reports to Downloads folder</string>
@@ -1484,6 +1489,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_preferences">Preferences</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
     <string name="shell_desktop_shortcut_search">Search</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Toggle Show Friends Only</string>
     <string name="shell_desktop_shortcut_sit_stand">Sit / Stand</string>
     <string name="shell_desktop_shortcut_take_snapshot">Take Snapshot</string>
     <string name="shell_desktop_shortcut_teleport">Teleport</string>
@@ -1622,6 +1628,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_live_grid_status_title">Live Grid Status</string>
     <string name="shell_help_no_region">No region</string>
     <string name="shell_help_no_support_links">This grid does not publish external support links.</string>
+    <string name="shell_help_no_support_links_title">No support links</string>
     <string name="shell_help_open_diagnostics">Open Diagnostics &amp; Bug Reports</string>
     <string name="shell_help_support_links_title">Support &amp; Grid Links</string>
     <string name="shell_help_system_info_copied">System info copied to clipboard.</string>
@@ -1734,6 +1741,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_not_saved_disclosure">Passwords are sent only to the grid\'s login service and are not saved on this device.</string>
     <string name="shell_login_password_optional">Password (optional)</string>
     <string name="shell_login_password_saved_disclosure">Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.</string>
+    <string name="shell_login_proxy">Proxy</string>
     <string name="shell_login_qr_destination_set">Destination set: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Sign in to open the scanned group invite.</string>
     <string name="shell_login_qr_mcp_hint">MCP QR codes are scanned by your external AI client.</string>
@@ -1925,10 +1933,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Unavailable</string>
     <string name="shell_rail_scroll_down">Scroll navigation rail down</string>
     <string name="shell_rail_scroll_up">Scroll navigation rail up</string>
+    <string name="shell_reader_typography_large">Aa LARGE</string>
+    <string name="shell_reader_typography_normal">Aa NORMAL</string>
+    <string name="shell_reader_typography_state_large">Large text</string>
+    <string name="shell_reader_typography_state_normal">Normal text</string>
+    <string name="shell_reader_typography_toggle_cd">Reader text size</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
-    <string name="shell_root_47_ok">47-OK</string>
+    <string name="shell_root_47_ok" translatable="false">47-OK</string>
     <string name="shell_root_account_menu">Account menu (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.</string>
     <string name="shell_root_auto_reply">Auto-Reply</string>
@@ -1952,7 +1965,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Invite only</string>
     <string name="shell_root_group_open_enrollment">Open enrollment</string>
     <string name="shell_root_ignore">Ignore</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
+    <string name="shell_root_lcars_47" translatable="false">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Location Hidden</string>
     <string name="shell_root_log_out">Log Out</string>
@@ -2099,6 +2112,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Undo</string>
     <string name="shell_update_available_body">You\'re on v%1$s. The new build downloads from the project\'s GitHub releases and installs over this one — your settings are kept.</string>
     <string name="shell_update_available_title">Update available</string>
+    <string name="shell_update_cancel_download">Cancel download</string>
     <string name="shell_update_check_for_updates">Check for updates</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_dismiss">Dismiss</string>
@@ -2137,7 +2151,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Open Settings</string>
     <string name="shell_update_permission_body">The update is downloaded, but Android needs your OK before Linkpoint can install it. Open Settings, turn on \"Allow from this source\" for Linkpoint, then come back here and tap Install.</string>
     <string name="shell_update_permission_title">Allow Linkpoint to install updates</string>
-    <string name="shell_update_please_wait">Please wait</string>
     <string name="shell_update_ready_body">The update has finished downloading and passed verification. Tap Install to open the Android installer.</string>
     <string name="shell_update_ready_title">Update ready</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s is ready to install.</string>
@@ -2193,7 +2206,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sitting on \"%1$s\"</string>
     <string name="split_detail_object_sit_failed">Could not sit on \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Could not take \"%1$s\"</string>
-    <string name="split_detail_object_taken_notice">Took \"%1$s\" into inventory</string>
+    <string name="split_detail_object_take_requested_notice">Requested to take \"%1$s\" into inventory</string>
+    <string name="split_detail_object_task_inventory_empty">No contents in this object.</string>
+    <string name="split_detail_object_task_inventory_loading">Loading object contents…</string>
+    <string name="split_detail_object_task_inventory_refresh">Refresh</string>
+    <string name="split_detail_object_task_inventory_title">Task Inventory</string>
     <string name="split_detail_object_touch_failed">Could not touch \"%1$s\"</string>
     <string name="split_detail_object_touched_notice">Touched \"%1$s\"</string>
     <string name="split_detail_object_unmute_failed">Could not unmute \"%1$s\"</string>
@@ -2216,6 +2233,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Friends</string>
+    <string name="tab_groups">Groups</string>
     <string name="tab_inventory">Inventory</string>
     <string name="tab_inventory_rail">Inv</string>
     <string name="tab_map">Map</string>

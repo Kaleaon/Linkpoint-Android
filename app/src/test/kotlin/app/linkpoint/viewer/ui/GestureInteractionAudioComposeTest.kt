@@ -12,12 +12,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -169,9 +173,10 @@ class GestureInteractionAudioComposeTest {
     }
 
     @Test
-    fun worldMapTileTapEmitsButtonTapAudioExactlyOnceWithoutDoubleFiring() {
+    fun worldMapTileTouchKeyboardAndSemanticsEachActivateOnceWithoutDoubleFiring() {
         val played = mutableListOf<UiInteractionSound>()
         val selectedTiles = mutableListOf<MapTapResult>()
+        val online = mutableStateOf(true)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalUiAudioFeedback provides { played += it }) {
@@ -185,7 +190,7 @@ class GestureInteractionAudioComposeTest {
                                 topLeftY = 0,
                                 isCurrent = true,
                                 block = null,
-                                isOnline = true,
+                                isOnline = online.value,
                                 tileUrl = null,
                                 tileRegionName = "Ahern",
                                 resolvedAccess = 13,
@@ -206,15 +211,42 @@ class GestureInteractionAudioComposeTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("map_tile_1000_1000").performTouchInput { click(center) }
+        val tile = composeRule.onNodeWithTag("map_tile_1000_1000")
+        val _ = tile.performTouchInput { click(Offset(width * 0.25f, height * 0.25f)) }
         composeRule.waitForIdle()
 
         assertEquals(1, selectedTiles.size)
+        val pointerTarget = selectedTiles.single() as MapTapResult.OnlineRegion
+        assertEquals(64f, pointerTarget.localX, 1f)
+        assertEquals(192f, pointerTarget.localY, 1f)
         assertEquals(
             "Tile pointer tap must emit BUTTON_TAP exactly once without double-firing",
             listOf(UiInteractionSound.BUTTON_TAP),
             played,
         )
+
+        val _ = tile.requestFocus().assertIsFocused()
+        for (key in listOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar)) {
+            played.clear()
+            selectedTiles.clear()
+            val _ = tile.performKeyInput { pressKey(key) }
+            composeRule.waitForIdle()
+            assertEquals("Keyboard activation $key selects exactly once", 1, selectedTiles.size)
+            val selected = selectedTiles.single() as MapTapResult.OnlineRegion
+            assertEquals(128f, selected.localX, 0f)
+            assertEquals(128f, selected.localY, 0f)
+            assertEquals(listOf(UiInteractionSound.BUTTON_TAP), played)
+        }
+
+        played.clear()
+        selectedTiles.clear()
+        val _ = tile.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, selectedTiles.size)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), played)
+
+        composeRule.runOnIdle { online.value = false }
+        val _ = tile.assertIsNotEnabled().assertHasNoClickAction()
     }
 
     @Test

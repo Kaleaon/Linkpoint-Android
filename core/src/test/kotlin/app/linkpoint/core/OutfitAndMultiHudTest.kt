@@ -60,7 +60,8 @@ class OutfitAndMultiHudTest {
                 name = "Bom Tattoo Link",
                 description = "Layer 1",
             )
-        assertEquals(Msg.LinkInventoryItem, linkOut.id)
+        // Second Life message_template.msg (cf58687) assigns LinkInventoryItem Low 426.
+        assertEquals(0xFFFF01AAL.toInt(), linkOut.id)
         val r = WireReader(linkOut.body)
         assertEquals(agentId, r.uuid())
         assertEquals(sessionId, r.uuid())

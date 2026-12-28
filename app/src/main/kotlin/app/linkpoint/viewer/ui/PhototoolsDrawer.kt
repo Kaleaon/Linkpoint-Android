@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -18,14 +19,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -88,7 +84,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -100,7 +96,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -446,7 +441,7 @@ fun PhototoolsDrawer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("phototools_pinned_capture_bar"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (captureMode != PhototoolsCaptureMode.VIDEO) {
                     PhototoolsFreezeFrameAndHideHudRow(
@@ -457,7 +452,7 @@ fun PhototoolsDrawer(
                         onHideHud = onHideHud,
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label =
                     if (stagedAvatarCount > 0) {
                         stringResource(
@@ -482,19 +477,19 @@ fun PhototoolsDrawer(
                             horizontalSpacing = 6.dp,
                             verticalSpacing = 6.dp,
                         ) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label =
                                 stringResource(
                                     if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
                                 ),
-                                icon = Icons.Filled.CameraAlt,
+                                icon = LinkpointIcons.Media.CameraSnapshot,
                                 active = true,
                                 onClick = { if (!capturing) onCapture2d() },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("phototools_capture_2d"),
                             )
-                            ThemedHudChip(
+                            ThemedChip(
                                 label =
                                 stringResource(
                                     if (capturing) {
@@ -511,7 +506,7 @@ fun PhototoolsDrawer(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("phototools_capture_360"),
                             )
-                            ThemedHudChip(
+                            ThemedChip(
                                 label =
                                 stringResource(
                                     if (capturing) {
@@ -520,7 +515,7 @@ fun PhototoolsDrawer(
                                         R.string.phototools_action_upload_sl
                                     },
                                 ),
-                                icon = Icons.Filled.CloudUpload,
+                                icon = LinkpointIcons.System.CloudUpload,
                                 onClick = { if (!capturing) onUploadSnapshotToSl() },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -530,7 +525,7 @@ fun PhototoolsDrawer(
                     }
 
                     PhototoolsCaptureMode.LENS -> {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.phototools_lens_capture),
                             icon = Icons.Filled.DocumentScanner,
                             active = true,
@@ -739,11 +734,13 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
         videoRecordingStateFlow = videoRecordingStateFlow,
         includeReplayArmed = false,
     )
-    Row(
+    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(
                 if (freezeFrameEnabled) {
                     R.string.phototools_action_freeze_frame_on
@@ -757,16 +754,14 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
             enabled = !recordingOrBusy,
             onClick = { onToggleFreezeFrame(!freezeFrameEnabled) },
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_freeze_frame"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.phototools_action_hide_hud),
             icon = LinkpointIcons.Action.VisibilityOff,
             onClick = onHideHud,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_hide_hud"),
         )
@@ -792,7 +787,7 @@ private fun PhototoolsVideoCaptureBarRow(
         verticalSpacing = 6.dp,
     ) {
         if (activeVideoState.isReplayArmed) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.phototools_video_replay_armed),
                 icon = LinkpointIcons.Nav.History,
                 checked = true,
@@ -803,7 +798,7 @@ private fun PhototoolsVideoCaptureBarRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_video_replay_toggle"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(
                     if (activeVideoState.isSavingReplay) {
                         R.string.phototools_video_replay_saving
@@ -825,9 +820,9 @@ private fun PhototoolsVideoCaptureBarRow(
                 activeVideoState.isRecording -> stringResource(R.string.phototools_video_stop)
                 else -> stringResource(R.string.phototools_video_record)
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = recordLabel,
-                icon = if (activeVideoState.isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+                icon = if (activeVideoState.isRecording) LinkpointIcons.Media.Stop else Icons.Filled.FiberManualRecord,
                 checked = activeVideoState.isRecording,
                 enabled = videoRecordingSupported && !activeVideoState.isBusy,
                 accent = if (activeVideoState.isRecording) cs.error else cs.primary,
@@ -846,7 +841,7 @@ private fun PhototoolsVideoCaptureBarRow(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
                 containerColor = if (activeVideoState.isRecording) {
-                    cs.subtleContainerTint(ContainerTone.ERROR)
+                    cs.themedSubtleContainerTint(ContainerTone.ERROR)
                 } else {
                     cs.surfaceVariant.copy(alpha = 0.65f)
                 },
@@ -866,7 +861,7 @@ private fun PhototoolsVideoCaptureBarRow(
                         .testTag("phototools_video_timer"),
                 )
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.phototools_video_replay_arm),
                 icon = LinkpointIcons.Nav.History,
                 checked = false,
@@ -1008,7 +1003,7 @@ private fun PhototoolsVideoSettingsSection(
     }
     val savedClip = activeVideoState.lastSavedClip
     if (savedClip != null && !activeVideoState.isRecording && !activeVideoState.isBusy) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.phototools_video_share_clip),
             icon = LinkpointIcons.Action.Share,
             onClick = { onShareVideoClip(savedClip) },
@@ -1228,9 +1223,9 @@ internal fun PhototoolsCameraRailSection(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (railPlaybackState.isPlaying) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.phototools_camera_rail_stop),
-                    icon = Icons.Filled.Stop,
+                    icon = LinkpointIcons.Media.Stop,
                     checked = true,
                     accent = cs.error,
                     onClick = onStopRail,
@@ -1240,7 +1235,7 @@ internal fun PhototoolsCameraRailSection(
                         .testTag("phototools_rail_stop"),
                 )
             } else {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.phototools_camera_rail_preview),
                     icon = LinkpointIcons.Media.Play,
                     enabled = canRunDraft,
@@ -1250,7 +1245,7 @@ internal fun PhototoolsCameraRailSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("phototools_rail_preview"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.phototools_camera_rail_record),
                     icon = LinkpointIcons.Media.Video,
                     enabled = canRunDraft && videoRecordingSupported && !videoRecordingBusy,
@@ -1267,7 +1262,7 @@ internal fun PhototoolsCameraRailSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.phototools_camera_rail_save),
                 icon = LinkpointIcons.Action.Save,
                 enabled = canRunDraft,
@@ -1281,9 +1276,9 @@ internal fun PhototoolsCameraRailSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_rail_save"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.phototools_camera_rail_clear),
-                icon = Icons.Filled.RestartAlt,
+                icon = LinkpointIcons.Action.Restart,
                 enabled = selectedPreset != null || selectedIds.isNotEmpty(),
                 onClick = {
                     selectedPreset = null
@@ -1302,7 +1297,7 @@ internal fun PhototoolsCameraRailSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = rail.name,
                         icon = LinkpointIcons.Media.Play,
                         onClick = { onPreviewRail(rail) },
@@ -1782,7 +1777,7 @@ internal fun PhototoolsDofControls(
                     .testTag("phototools_dof_lock_toggle"),
             ) {
                 Icon(
-                    imageVector = if (isLocked) Icons.Filled.LockOpen else LinkpointIcons.System.Locked,
+                    imageVector = if (isLocked) LinkpointIcons.System.Unlocked else LinkpointIcons.System.Locked,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -2078,7 +2073,7 @@ internal fun CustomSnapshotDimensionsRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = if (clamped.lockAspectRatio) {
-                    cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
+                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
                 } else {
                     cs.surfaceContainerLow
                 },
@@ -2096,7 +2091,7 @@ internal fun CustomSnapshotDimensionsRow(
                         .testTag("${testTagPrefix}_custom_lock_aspect"),
                 ) {
                     Icon(
-                        imageVector = if (clamped.lockAspectRatio) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
+                        imageVector = if (clamped.lockAspectRatio) LinkpointIcons.System.Locked else LinkpointIcons.System.Unlocked,
                         contentDescription = lockCd,
                         tint = if (clamped.lockAspectRatio) cs.primary else cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),

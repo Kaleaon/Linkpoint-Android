@@ -18,6 +18,7 @@ import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.registerWearCompanionSnapshotProviders
 import com.google.android.gms.wearable.MessageEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -56,8 +57,23 @@ class WearCompanionPrivacyRobolectricTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionFlow(session: Any, fieldName: String, value: T) {
-        val field = session.javaClass.getDeclaredField(fieldName).apply { isAccessible = true }
-        val flow = field.get(session) as MutableStateFlow<T>
+        val (owner, field) = try {
+            session to session.javaClass.getDeclaredField(fieldName)
+        } catch (_: NoSuchFieldException) {
+            // Decomposed session state lives on *State delegates.
+            session.javaClass.declaredFields.filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session) ?: return@firstNotNullOf null
+                    try {
+                        delegate to delegate.javaClass.getDeclaredField(fieldName)
+                    } catch (_: NoSuchFieldException) {
+                        null
+                    }
+                }
+        }
+        field.isAccessible = true
+        val flow = field.get(owner) as MutableStateFlow<T>
         flow.value = value
     }
 
@@ -338,5 +354,125 @@ class WearCompanionPrivacyRobolectricTest {
         assertTrue(publishedOffers.last().connected)
         assertTrue(publishedOffers.last().offers.isEmpty())
         assertEquals(0, publishedOffers.last().totalCount)
+    }
+
+    @Test
+    fun disconnectedWatchSkipsCompanionPublishingAndReconnectProbeAndRequestSyncDeliverFreshPrivacyCompliantPayloads() {
+        val host = app.host
+        val publishedIms = MutableStateFlow<List<WearImUnreadSnapshot>>(emptyList())
+        val publishedRadar = MutableStateFlow<List<WearRadarSnapshot>>(emptyList())
+        var now = 1_200_000L
+        var pendingProbeCallback: ((Boolean) -> Unit)? = null
+
+        WearCompanionPublisher.resetForTesting()
+        WearPresencePublisher.resetForTesting()
+        host.registerWearCompanionSnapshotProviders()
+        WearPresencePublisher.clockMs = {
+            now += 60_000L
+            now
+        }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            pendingProbeCallback = onResult
+        }
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, _ ->
+            val rawJson = map.getString(WearCompanionKeys.PAYLOAD_JSON)
+            when (path) {
+                WearDataLayerPaths.IM_UNREAD_DATA_PATH -> {
+                    publishedIms.value = publishedIms.value + WearImUnreadSnapshot.fromJsonString(rawJson)
+                }
+
+                WearDataLayerPaths.RADAR_NEARBY_DATA_PATH -> {
+                    publishedRadar.value = publishedRadar.value + WearRadarSnapshot.fromJsonString(rawJson)
+                }
+            }
+        }
+
+        val peerId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val sessionId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val objectId = UUID.fromString("99999999-8888-7777-6666-555555555555")
+
+        // While watchConnected is false, session chat and nearby updates must not publish companion snapshots.
+        assertFalse(WearPresencePublisher.watchConnected.value)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 10L,
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = "Alice",
+                    text = "Secret message",
+                    sessionId = sessionId,
+                    outgoing = false,
+                    timestampMs = 5_000L,
+                    peerName = "Alice",
+                ),
+            ),
+        )
+        setSessionFlow(host.session, "_unreadImCounts", mapOf(sessionId to 1))
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(NearbyAvatar(peerId, "Alice", 10, 10, 20, 4.0)),
+        )
+        // Enable RLVa @shownames=n while watch is still disconnected.
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(objectId, "Test Relay", "@shownames=n")
+        setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+
+        runBlocking {
+            kotlinx.coroutines.delay(100L)
+        }
+        assertTrue("No IM snapshots should publish while watch is disconnected", publishedIms.value.isEmpty())
+        assertTrue("No radar snapshots should publish while watch is disconnected", publishedRadar.value.isEmpty())
+
+        // Positive node probe marks watch connected and immediately pushes fresh RLVa-redacted snapshots.
+        val probeCallback = pendingProbeCallback
+        if (probeCallback != null) {
+            probeCallback.invoke(true)
+        } else {
+            WearPresencePublisher.markWatchConnected(app, forceSync = true)
+        }
+        assertTrue(WearPresencePublisher.watchConnected.value)
+        assertTrue(publishedIms.value.isNotEmpty())
+        assertTrue(publishedRadar.value.isNotEmpty())
+        assertEquals(
+            WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL,
+            publishedIms.value.last().threads.single().peerName,
+        )
+        assertEquals(
+            WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL,
+            publishedRadar.value.last().avatars.single().displayName,
+        )
+
+        // Disconnect watch, toggle Privacy Shield ON while disconnected, then send RequestSync:
+        // watch must immediately receive empty (Privacy Shield redacted) snapshots.
+        WearPresencePublisher.markWatchDisconnected()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+        host.setPrivacyShieldManualEnabled(true)
+
+        val imsBeforeSync = publishedIms.value.size
+        val radarBeforeSync = publishedRadar.value.size
+        val result = WearCommandCoordinator.execute(
+            context = app,
+            command = WearCommand.RequestSync,
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { false },
+        )
+        assertTrue(result.executed)
+        assertTrue(WearPresencePublisher.watchConnected.value)
+        assertTrue(publishedIms.value.size > imsBeforeSync)
+        assertTrue(publishedRadar.value.size > radarBeforeSync)
+        assertTrue(publishedIms.value.last().connected && publishedIms.value.last().threads.isEmpty())
+        assertTrue(publishedRadar.value.last().connected && publishedRadar.value.last().avatars.isEmpty())
     }
 }

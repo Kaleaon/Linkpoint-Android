@@ -23,10 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -85,10 +82,10 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -210,7 +207,7 @@ internal fun ContactSetFilterBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = "all") {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_contact_sets_all),
                 checked = selectedSetId == null,
                 onClick = { onSelectSet(null) },
@@ -270,7 +267,7 @@ internal fun ContactSetFilterBar(
             }
         }
         item(key = "manage") {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_contact_sets_manage),
                 icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenManager,
@@ -349,7 +346,7 @@ internal fun ContactSetBatchActionBar(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_contact_sets_conference),
                         icon = LinkpointIcons.Avatar.NearbyGroup,
                         active = true,
@@ -357,9 +354,9 @@ internal fun ContactSetBatchActionBar(
                         onClick = onStartConference,
                         modifier = Modifier.testTag("contact_set_batch_conference_btn"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_contact_sets_teleport_set),
-                        icon = Icons.Filled.Place,
+                        icon = LinkpointIcons.World.LocationPlace,
                         enabled = isConnected && onlineRecipients.isNotEmpty(),
                         onClick = onRequestBatchTeleport,
                         modifier = Modifier.testTag("contact_set_batch_teleport_btn"),
@@ -1153,7 +1150,7 @@ internal fun ContactSetsManagerContent(
                             SafeListItem(
                                 leadingContent = {
                                     Icon(
-                                        imageVector = if (isMember) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                        imageVector = if (isMember) LinkpointIcons.Status.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                                         contentDescription = null,
                                         tint = if (isMember) Color(targetSet.colorArgb) else cs.onSurfaceVariant,
                                     )
@@ -1287,7 +1284,7 @@ internal fun FriendAliasAndSetsSection(
         ) {
             for (set in allSets) {
                 val isMember = set.id in memberSetIds
-                ThemedHudChip(
+                ThemedChip(
                     label = set.name,
                     accent = Color(set.colorArgb),
                     checked = isMember,
@@ -1295,7 +1292,7 @@ internal fun FriendAliasAndSetsSection(
                     modifier = Modifier.testTag("friend_set_chip_${set.id}"),
                 )
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_contact_sets_manage),
                 icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenSetsManager,
@@ -1414,7 +1411,7 @@ internal fun AvatarMarkColorPickerStrip(
                 }
             }
             val clearLabel = stringResource(R.string.world_minimap_mark_clear)
-            ThemedHudChip(
+            ThemedChip(
                 label = clearLabel,
                 onClick = onClearColor,
                 enabled = selectedColor != null,
@@ -1554,7 +1551,7 @@ internal fun TeleportRallyStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Place,
+                    imageVector = LinkpointIcons.World.LocationPlace,
                     contentDescription = null,
                     tint = cs.primary,
                 )
@@ -1638,20 +1635,20 @@ internal fun TeleportRallyStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_rally_action_details),
-                    icon = Icons.Filled.ExpandMore,
+                    icon = LinkpointIcons.Nav.ExpandMore,
                     onClick = onExpandDetails,
                     modifier = Modifier.testTag("teleport_rally_details_btn"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_rally_action_resend),
                     icon = LinkpointIcons.Action.Refresh,
                     enabled = isConnected && pendingIds.isNotEmpty(),
                     onClick = onResendPending,
                     modifier = Modifier.testTag("teleport_rally_resend_btn"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_rally_action_conference),
                     icon = LinkpointIcons.Avatar.NearbyGroup,
                     enabled = canConference,
@@ -1799,21 +1796,21 @@ internal fun TeleportRallyDetailContent(
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_rally_action_resend),
                         icon = LinkpointIcons.Action.Refresh,
                         enabled = isConnected && pendingIds.isNotEmpty(),
                         onClick = onResendPending,
                         modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_rally_action_conference),
                         icon = LinkpointIcons.Avatar.NearbyGroup,
                         enabled = canConference,
                         onClick = onStartConference,
                         modifier = Modifier.testTag("teleport_rally_sheet_conference_btn"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_rally_action_dismiss),
                         icon = LinkpointIcons.Action.Close,
                         onClick = onDismissRally,
@@ -1909,11 +1906,15 @@ internal fun ConferenceSelectionActionBar(
     barTestTag: String,
     buttonTestTag: String,
     modifier: Modifier = Modifier,
+    isConnected: Boolean = true,
+    feedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
+    onDismissFeedback: () -> Unit = {},
+    feedbackTestTag: String? = null,
     onTeleport: (() -> Unit)? = null,
     teleportEnabled: Boolean = false,
     teleportButtonTestTag: String? = null,
 ) {
-    val canStart = selectedCount >= 2
+    val canStart = isConnected && selectedCount >= 2
     val startLabel = if (selectedCount > 0) {
         stringResource(R.string.social_conference_start_count, selectedCount)
     } else {
@@ -1935,6 +1936,15 @@ internal fun ConferenceSelectionActionBar(
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag(barTestTag),
     ) {
+        LinkpointInlineStatusBanner(
+            feedback = feedback,
+            onDismiss = onDismissFeedback,
+            testTag = feedbackTestTag,
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.compactSpacing,
+            ),
+        )
         ThemedFlowActionRow(
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalSpacing = 8.dp,
@@ -1959,7 +1969,7 @@ internal fun ConferenceSelectionActionBar(
                     },
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Place,
+                        imageVector = LinkpointIcons.World.LocationPlace,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

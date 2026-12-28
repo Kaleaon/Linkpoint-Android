@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -29,10 +32,17 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -200,6 +210,9 @@ class GesturesScreenComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gestures_bulk_activate").assertIsNotEnabled()
 
+        // Inventory row is below the fold in the LazyColumn once the bulk bar shows.
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_inv_select_checkbox_$clapId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gestures_bulk_activate")
@@ -339,6 +352,8 @@ class GesturesScreenComposeRobolectricTest {
 
         // Tapping active or inventory rows outside selection mode plays the gesture and emits BUTTON_TAP.
         val _ = composeRule.onNodeWithTag("gesture_active_row_$waveId").performClick()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").performClick()
         composeRule.waitForIdle()
         assertEquals(
@@ -354,13 +369,39 @@ class GesturesScreenComposeRobolectricTest {
 
         // Tapping another active row and an inventory row in selection mode each emit SELECTION_TICK.
         captured.clear()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$spinId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_active_row_$spinId").performClick()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").performClick()
         composeRule.waitForIdle()
         assertEquals(
             listOf(UiInteractionSound.SELECTION_TICK, UiInteractionSound.SELECTION_TICK),
             captured,
         )
+    }
+
+    @Test
+    fun createUnavailableBannerShowsWhenCanCreateGestureFalse() {
+        val (active, inv) = sampleData()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GesturesScreenContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    canCreateGesture = false,
+                    filterDispatcher = filterDispatcher,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gestures_create_capability_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            "New gestures cannot be created yet — your gestures folder is not available.",
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -415,16 +456,24 @@ class GesturesScreenComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // While muted, both active and inventory Play buttons are disabled while Edit stays enabled
+        // While muted, both active and inventory Play buttons are disabled while Edit stays enabled.
+        // The muted banner pushes the inventory row below the LazyColumn fold, so
+        // scroll it into composition before asserting on its controls.
         val _ = composeRule.onNodeWithTag("gesture_play_$waveId").assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("gesture_inv_play_$clapId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("gesture_edit_$waveId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_inv_play_$clapId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("gesture_inv_edit_$clapId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("gestures_controls")
+        composeRule.waitForIdle()
 
         // Enter selection mode while muted: checkboxes and Edit stay enabled, Play stays disabled
         val _ = composeRule.onNodeWithTag("gestures_select_toggle_button").performClick()
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$waveId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_select_checkbox_$waveId").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("gesture_edit_$waveId").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("gesture_play_$waveId").assertIsNotEnabled()
@@ -537,6 +586,66 @@ class GesturesScreenComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun bulkActionBarClearsFloatingBottomDockInPolishedGlassShell() {
+        val (active, inv) = sampleData()
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val polishedPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = ShellChromeState(
+                            title = "Gestures",
+                            subtitle = "Resident · 128,128",
+                            balance = "L$1,250",
+                            isWide = false,
+                            viewportWidthDp = viewportWidth,
+                            snack = snack,
+                            host = host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.MORE,
+                            onSelectDestination = {},
+                            layout = LocalLinkpointLayout.current,
+                            look = LocalLinkpointLook.current,
+                            packGeometry = LpLayoutModel.geometryFor(polishedPack.key),
+                        ),
+                    ) {
+                        GesturesScreenContent(
+                            activeGestures = active,
+                            inventoryGestures = inv,
+                            filterDispatcher = filterDispatcher,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gestures_select_toggle_button").performClick()
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bulkBarBounds = composeRule.onNodeWithTag("gestures_bulk_action_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Gestures bulk action bar bottom (${bulkBarBounds.bottom}) must stay at or above floating dock top (${dockBounds.top})",
+            bulkBarBounds.bottom <= dockBounds.top,
+        )
     }
 
     private fun rectsOverlap(a: DpRect, b: DpRect): Boolean {
