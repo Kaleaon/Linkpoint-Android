@@ -33,6 +33,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -177,7 +178,8 @@ class WinampVisualSnapshotTest {
         LinkpointTheme(palette = palette, layout = winampPack) {
             val layout = LocalLinkpointLayout.current
             val look = LocalLinkpointLook.current
-            WinampClassicShell(
+            LinkpointNavChromeShell(
+                navChrome = NavChrome.WINAMP_CLASSIC,
                 state = ShellChromeState(
                     title = title,
                     subtitle = subtitle,
