@@ -30,11 +30,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.inventory.InventoryFolder
+import app.linkpoint.core.inventory.InventoryState
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.session.ViewerSession
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests verifying `world-hud-drawer` parity:
@@ -286,5 +292,229 @@ class WorldHudDrawerParityComposeRobolectricTest {
             "QuickPrefsDrawer header must not clip past host bottom",
             composeRule.onNodeWithTag("quick_prefs_collapse_toggle").getUnclippedBoundsInRoot().bottom > hostBounds.bottom,
         )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionInventory(session: ViewerSession, state: InventoryState) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        val flow = field.get(session) as MutableStateFlow<InventoryState>
+        flow.value = state
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setConnectionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        val flow = field.get(session) as MutableStateFlow<ConnectionState>
+        flow.value = state
+    }
+
+    private fun sampleOutfitsInventory(outfitIds: List<UUID>): InventoryState {
+        val rootId = UUID.fromString("10000000-0000-0000-0000-000000000101")
+        val myOutfitsId = UUID.fromString("10000000-0000-0000-0000-000000000102")
+        val cofId = UUID.fromString("10000000-0000-0000-0000-000000000103")
+        val root = InventoryFolder(id = rootId, parentId = UUID(0L, 0L), name = "My Inventory", typeDefault = 8, version = 1)
+        val myOutfits = InventoryFolder(id = myOutfitsId, parentId = rootId, name = "My Outfits", typeDefault = 48, version = 1)
+        val cof = InventoryFolder(id = cofId, parentId = rootId, name = "Current Outfit", typeDefault = 46, version = 1)
+        val outfitFolders = outfitIds.mapIndexed { idx, id ->
+            InventoryFolder(id = id, parentId = myOutfitsId, name = "Studio Look ${idx + 1}", typeDefault = 47, version = 1)
+        }
+        val allFolders = buildMap {
+            put(rootId, root)
+            put(myOutfitsId, myOutfits)
+            put(cofId, cof)
+            for (folder in outfitFolders) {
+                put(folder.id, folder)
+            }
+        }
+        val childFolders = mapOf(
+            rootId to listOf(myOutfitsId, cofId),
+            myOutfitsId to outfitIds,
+        )
+        return InventoryState(
+            rootFolderId = rootId,
+            folders = allFolders,
+            childFolders = childFolders,
+            loadedFolders = setOf(rootId, myOutfitsId, cofId),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun mediumTabletCreativeStudioRendersTwoColumnOutfitLookbookGrid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val outfitIds = listOf(
+            UUID.fromString("21000000-0000-0000-0000-000000000001"),
+            UUID.fromString("21000000-0000-0000-0000-000000000002"),
+            UUID.fromString("21000000-0000-0000-0000-000000000003"),
+            UUID.fromString("21000000-0000-0000-0000-000000000004"),
+        )
+        setSessionInventory(host.session, sampleOutfitsInventory(outfitIds))
+        setConnectionState(host.session, ConnectionState.CONNECTED)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BoxWithConstraints(modifier = Modifier.size(700.dp, 800.dp)) {
+                        val layout = computeDockedToolHostLayout(
+                            viewportWidthDp = maxWidth,
+                            viewportHeightDp = maxHeight,
+                            hudTopClearance = 66.dp,
+                            widthTier = ActiveWorldTool.OUTFITS.dockedWidthTier,
+                        )
+                        assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, layout.placement)
+                        assertTrue("700.dp creative studio host must exceed 340.dp", layout.widthDp > HUD_DOCKED_SIDE_DRAWER_WIDTH)
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(
+                                    top = layout.topClearanceDp,
+                                    end = HUD_DOCKED_SIDE_DRAWER_MARGIN,
+                                    bottom = HUD_DOCKED_SIDE_DRAWER_MARGIN,
+                                )
+                                .width(layout.widthDp)
+                                .heightIn(max = layout.maxHeightDp),
+                        ) {
+                            ThemedDockedSheetSurface(
+                                showDragHandle = false,
+                                applyNavigationBarsPadding = false,
+                                applyImePadding = false,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = layout.maxHeightDp)
+                                    .testTag("world_docked_tool_host"),
+                            ) {
+                                OutfitLookbookSheet(
+                                    host = host,
+                                    onClose = {},
+                                    embeddedInSheet = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val gridBounds = composeRule.onNodeWithTag("outfit_lookbook_grid").getUnclippedBoundsInRoot()
+            assertTrue(
+                "OutfitLookbookSheet grid inner width (${gridBounds.width}) must be >= 320.dp on 700.dp tablet",
+                gridBounds.width >= 320.dp,
+            )
+            val card0 = composeRule.onNodeWithTag("lookbook_outfit_card_${outfitIds[0]}").getUnclippedBoundsInRoot()
+            val card1 = composeRule.onNodeWithTag("lookbook_outfit_card_${outfitIds[1]}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "OutfitLookbookSheet must render at least 2 columns on 700.dp tablet (card0=$card0, card1=$card1)",
+                card1.left > card0.left,
+            )
+        } finally {
+            setConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun wideTabletCreativeStudioScalesToStudioTierWithThreePlusOutfitColumnsAndClearLiveViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val outfitIds = listOf(
+            UUID.fromString("22000000-0000-0000-0000-000000000001"),
+            UUID.fromString("22000000-0000-0000-0000-000000000002"),
+            UUID.fromString("22000000-0000-0000-0000-000000000003"),
+            UUID.fromString("22000000-0000-0000-0000-000000000004"),
+        )
+        setSessionInventory(host.session, sampleOutfitsInventory(outfitIds))
+        setConnectionState(host.session, ConnectionState.CONNECTED)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BoxWithConstraints(modifier = Modifier.size(1280.dp, 800.dp)) {
+                        val layout = computeDockedToolHostLayout(
+                            viewportWidthDp = maxWidth,
+                            viewportHeightDp = maxHeight,
+                            hudTopClearance = 66.dp,
+                            widthTier = ActiveWorldTool.OUTFITS.dockedWidthTier,
+                        )
+                        assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, layout.placement)
+
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(start = 12.dp, end = layout.trailingReservedWidthDp, bottom = 12.dp)
+                                .widthIn(max = 480.dp)
+                                .fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            ThemedButton(
+                                onClick = {},
+                                modifier = Modifier.testTag("world_stand_up_button"),
+                            ) {
+                                Text("Stand")
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(
+                                    top = layout.topClearanceDp,
+                                    end = HUD_DOCKED_SIDE_DRAWER_MARGIN,
+                                    bottom = HUD_DOCKED_SIDE_DRAWER_MARGIN,
+                                )
+                                .width(layout.widthDp)
+                                .heightIn(max = layout.maxHeightDp),
+                        ) {
+                            ThemedDockedSheetSurface(
+                                showDragHandle = false,
+                                applyNavigationBarsPadding = false,
+                                applyImePadding = false,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = layout.maxHeightDp)
+                                    .testTag("world_docked_tool_host"),
+                            ) {
+                                OutfitLookbookSheet(
+                                    host = host,
+                                    onClose = {},
+                                    embeddedInSheet = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val hostBounds = composeRule.onNodeWithTag("world_docked_tool_host").getUnclippedBoundsInRoot()
+            assertTrue(
+                "1280.dp creative studio host width (${hostBounds.width}) must be in 640.dp..720.dp",
+                hostBounds.width in 640.dp..720.dp,
+            )
+            assertTrue(
+                "1280.dp creative studio host left (${hostBounds.left}) must leave >= 500.dp unobstructed live viewport",
+                hostBounds.left >= 500.dp,
+            )
+            val standBounds = composeRule.onNodeWithTag("world_stand_up_button").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Stand button right (${standBounds.right}) must clear creative studio panel left (${hostBounds.left})",
+                standBounds.right <= hostBounds.left,
+            )
+
+            val card0 = composeRule.onNodeWithTag("lookbook_outfit_card_${outfitIds[0]}").getUnclippedBoundsInRoot()
+            val card1 = composeRule.onNodeWithTag("lookbook_outfit_card_${outfitIds[1]}").getUnclippedBoundsInRoot()
+            val card2 = composeRule.onNodeWithTag("lookbook_outfit_card_${outfitIds[2]}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "OutfitLookbookSheet must render >= 3 columns on 1280.dp tablet (card0=$card0, card1=$card1, card2=$card2)",
+                card1.left > card0.left && card2.left > card1.left,
+            )
+        } finally {
+            setConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
     }
 }

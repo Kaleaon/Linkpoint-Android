@@ -219,14 +219,16 @@ internal fun resolveSkinCadenceNs(
     camDistSq: Float,
     batterySaverEnabled: Boolean,
     governorTier: AdaptiveFrameGovernor.BudgetTier,
+    secondaryPassOnly: Boolean = false,
 ): Long {
     if (isSelf) return baseCadenceNs
     val tierMultiplier = nonSelfCadenceMultiplier(batterySaverEnabled, governorTier)
+    val secondaryMultiplier = if (secondaryPassOnly) SharedAvatarPoseCoordinator.SECONDARY_PASS_CADENCE_MULTIPLIER else 1L
     return when {
-        isJellyDolled -> SharedAvatarPoseCoordinator.JELLYDOLL_SKIN_INTERVAL_NS * tierMultiplier
-        camDistSq > SharedAvatarPoseCoordinator.FAR_CADENCE_DISTANCE_SQ -> baseCadenceNs * 3L * tierMultiplier
-        camDistSq > SharedAvatarPoseCoordinator.MID_CADENCE_DISTANCE_SQ -> baseCadenceNs * 2L * tierMultiplier
-        else -> baseCadenceNs * tierMultiplier
+        isJellyDolled -> SharedAvatarPoseCoordinator.JELLYDOLL_SKIN_INTERVAL_NS * tierMultiplier * secondaryMultiplier
+        camDistSq > SharedAvatarPoseCoordinator.FAR_CADENCE_DISTANCE_SQ -> baseCadenceNs * 3L * tierMultiplier * secondaryMultiplier
+        camDistSq > SharedAvatarPoseCoordinator.MID_CADENCE_DISTANCE_SQ -> baseCadenceNs * 2L * tierMultiplier * secondaryMultiplier
+        else -> baseCadenceNs * tierMultiplier * secondaryMultiplier
     }
 }
 
