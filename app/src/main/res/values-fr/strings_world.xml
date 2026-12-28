@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_action_next_zone">Zone corporelle suivante</string>
+    <string name="alpha_body_map_action_previous_zone">Zone corporelle précédente</string>
+    <string name="alpha_body_map_action_toggle_zone">Basculer %1$s</string>
     <string name="alpha_body_map_canvas_cd">Carte 2D interactive des zones corporelles de l\'avatar</string>
     <string name="alpha_body_map_channel_eyes">Alpha yeux</string>
     <string name="alpha_body_map_channel_hair">Alpha cheveux</string>
@@ -41,6 +44,28 @@
     <string name="alpha_body_map_view_back">Dos</string>
     <string name="alpha_body_map_view_front">Face</string>
     <string name="alpha_body_map_wearable_name_label">Nom du masque alpha</string>
+    <string name="alpha_body_map_zone_abdomen">Ventre</string>
+    <string name="alpha_body_map_zone_back">Dos</string>
+    <string name="alpha_body_map_zone_calf_left">Mollet gauche</string>
+    <string name="alpha_body_map_zone_calf_right">Mollet droit</string>
+    <string name="alpha_body_map_zone_chest">Torse</string>
+    <string name="alpha_body_map_zone_foot_left">Pied gauche</string>
+    <string name="alpha_body_map_zone_foot_right">Pied droit</string>
+    <string name="alpha_body_map_zone_forearm_left">Avant-bras gauche</string>
+    <string name="alpha_body_map_zone_forearm_right">Avant-bras droit</string>
+    <string name="alpha_body_map_zone_hand_left">Main gauche</string>
+    <string name="alpha_body_map_zone_hand_right">Main droite</string>
+    <string name="alpha_body_map_zone_head">Tête</string>
+    <string name="alpha_body_map_zone_neck">Cou</string>
+    <string name="alpha_body_map_zone_pelvis">Bassin</string>
+    <string name="alpha_body_map_zone_shoulder_left">Épaule gauche</string>
+    <string name="alpha_body_map_zone_shoulder_right">Épaule droite</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, masquée</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, affichée</string>
+    <string name="alpha_body_map_zone_thigh_left">Cuisse gauche</string>
+    <string name="alpha_body_map_zone_thigh_right">Cuisse droite</string>
+    <string name="alpha_body_map_zone_upper_arm_left">Bras supérieur gauche</string>
+    <string name="alpha_body_map_zone_upper_arm_right">Bras supérieur droit</string>
     <string name="automation_add_step_button">Ajouter l’étape à la routine</string>
     <string name="automation_add_step_section_title">Ajouter une étape</string>
     <string name="automation_back_cd">Retour</string>
