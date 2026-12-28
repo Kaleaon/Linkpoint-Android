@@ -5738,10 +5738,6 @@
     <string name="world_tools_snapshot">Снимок</string>
     <string name="world_tools_stats">Статистика</string>
     <string name="world_tools_stats_on">Статистика · ВКЛ</string>
-    <string name="world_tools_teleport_history_back">Назад</string>
-    <string name="world_tools_teleport_history_open_full">Открыть полную историю</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Телепорт недоступен офлайн или ограничен RLVa</string>
-    <string name="world_tools_teleport_history_title">История телепортов</string>
     <string name="world_tools_teleports">Телепорты</string>
     <string name="world_tools_terrain_sculpt">Скульптурирование рельефа</string>
     <string name="world_tools_visual_comfort">Зрительный комфорт</string>
