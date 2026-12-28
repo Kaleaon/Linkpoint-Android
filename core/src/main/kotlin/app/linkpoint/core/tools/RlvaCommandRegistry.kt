@@ -284,6 +284,7 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "setsphere_valuemax",
     "setsphere_tint",
     "setsphere_mode",
+    "setsphere_origin",
     -> RlvaCommandCategory.CAMERA_AND_VISION
 
     "permissive",
@@ -319,6 +320,7 @@ internal val RLVA_SPHERE_PARAM_BEHAVIOURS: Set<String> = setOf(
     "setsphere_valuemax",
     "setsphere_tint",
     "setsphere_mode",
+    "setsphere_origin",
     "camdrawmin",
     "camdrawmax",
     "camdrawalphamin",

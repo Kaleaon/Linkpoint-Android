@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -461,6 +462,7 @@ fun AreaSearchPanel(
     onClose: (() -> Unit)? = null,
     onEditObjects: ((List<Long>) -> Unit)? = null,
     actionCallbacks: AreaSearchActionCallbacks? = null,
+    embeddedInFloater: Boolean = LocalEmbeddedInFloater.current,
 ) {
     val session = host.session
     val resolvedActions = remember(host, actionCallbacks) {
@@ -817,6 +819,7 @@ fun AreaSearchPanel(
         subtitle = panelSubtitle,
         accentColor = cs.primary,
         onClose = onClose,
+        embeddedInFloater = embeddedInFloater,
         fillHeight = true,
         widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
         modifier = modifier.testTag("area_search_panel"),

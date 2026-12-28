@@ -16,7 +16,10 @@
         "core/src/main/kotlin/app/linkpoint/core/voice/",
         "core/src/main/kotlin/app/linkpoint/core/inventory/",
         "core/src/main/kotlin/app/linkpoint/core/appearance/",
-        "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt"
+        "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
+        "core/src/main/kotlin/app/linkpoint/core/tools/Rlva*.kt",
+        "core/src/main/kotlin/app/linkpoint/core/*Rlva*.kt",
+        "core/src/main/kotlin/app/linkpoint/core/scene/CameraRlvaFovLimits.kt"
       ]
     },
     "filament_rendering": {
@@ -110,7 +113,8 @@
         "core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt",
         "core/src/main/kotlin/app/linkpoint/core/mcp/",
         "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/",
-        "**/Mcp*.kt"
+        "**/Mcp*.kt",
+        "**/*Rlva*.kt"
       ]
     }
   }
