@@ -21,7 +21,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -78,12 +77,8 @@ class RlvaMaterialAndCommerceGateTest {
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun injectMaterialCapabilities(session: ViewerSession) {
-        val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
-        capsField.isAccessible = true
-        val flow = capsField.get(session) as MutableStateFlow<Map<String, String>>
-        flow.value = flow.value + mapOf(
+        session._capabilities.value = session._capabilities.value + mapOf(
             "ModifyMaterialParams" to "http://127.0.0.1:9999/cap/ModifyMaterialParams",
             "RenderMaterials" to "http://127.0.0.1:9999/cap/RenderMaterials",
         )
