@@ -1234,13 +1234,14 @@ fun VoiceControlsSheet(
         VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)
 
         if (!failure.isNullOrBlank()) {
-            Text(
-                text = failure.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("voice_failure_message"),
+            // Mirror c1194 (Apple s2136 parity): voice failure -> ThemedInline
+            // ERROR/assertive, bodySmall + voice_failure_message tag kept.
+            ThemedInlineStatusBanner(
+                message = failure.orEmpty(),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("voice_failure_message"),
             )
         }
 
