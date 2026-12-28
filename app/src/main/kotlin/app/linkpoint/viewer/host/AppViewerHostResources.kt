@@ -72,6 +72,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_INVALID_AMOUNT -> R.string.commerce_linden_payment_error_invalid_amount
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_OBJECT_NOT_PAYABLE -> R.string.commerce_linden_payment_error_object_not_payable
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_SELF_TRANSFER -> R.string.commerce_linden_payment_error_self_transfer
+        ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED -> R.string.core_notice_rlva_edit_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED -> R.string.core_notice_rlva_rez_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED -> R.string.core_notice_rlva_share_restricted
         ViewerHostStringKey.DEST_GRID_CONSOLE_TITLE -> R.string.dest_grid_console_title
