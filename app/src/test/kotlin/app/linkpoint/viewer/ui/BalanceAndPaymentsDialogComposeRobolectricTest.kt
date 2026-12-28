@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -199,8 +200,10 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("balance_dialog_buy_l_button")
             .assertIsDisplayed()
+            .assertIsEnabled()
         val _ = composeRule.onNodeWithTag("balance_dialog_history_button")
             .assertIsDisplayed()
+            .assertIsEnabled()
         val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
             .performScrollToKey("balance_open_transactions_button")
         composeRule.waitForIdle()
