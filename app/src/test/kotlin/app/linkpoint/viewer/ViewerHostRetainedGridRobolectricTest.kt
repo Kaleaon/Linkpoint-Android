@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
@@ -10,8 +11,6 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.addCustomGrid
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -80,7 +79,7 @@ class ViewerHostRetainedGridRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val _ = scope.launch {
                 host.awaitGridCacheIdle()
