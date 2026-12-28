@@ -19,8 +19,8 @@ import app.linkpoint.core.tools.GestureAuthoringIoException
 import app.linkpoint.core.tools.GestureAuthoringValidationException
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -35,7 +35,9 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -81,7 +83,7 @@ class GestureAuthoringSessionTest {
     @Test
     fun createGestureAsyncSendsCreateInventoryItemUploadsAndActivatesWithImmediateTriggerRefresh() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val cacheDir = File.createTempFile("gesture-cache", "").apply {
             val _ = delete()
             val _ = mkdirs()
@@ -94,6 +96,9 @@ class GestureAuthoringSessionTest {
         val uploadedItemIds = mutableListOf<UUID>()
         val uploadedPayloads = mutableListOf<ByteArray>()
         val nextAssetRef = AtomicReference(uploadedAssetId)
+        val blockedAssetId = UUID.randomUUID()
+        val blockedFetchStarted = CompletableDeferred<Unit>()
+        val releaseBlockedFetch = CompletableDeferred<Unit>()
 
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
@@ -168,6 +173,12 @@ class GestureAuthoringSessionTest {
                         200,
                         Llsd.toXml(mapOf("uploader" to "https://sim.test/upload-gesture")).toByteArray(),
                     )
+                }
+
+                "https://sim.test/asset?gesture_id=$blockedAssetId" -> {
+                    blockedFetchStarted.complete(Unit)
+                    releaseBlockedFetch.await()
+                    HttpResponse(200, GestureEngine.serializeAsset(GestureAsset(trigger = "/stale")))
                 }
 
                 "https://sim.test/upload-gesture" -> {
@@ -293,6 +304,25 @@ class GestureAuthoringSessionTest {
             assertEquals(GestureEngine.KEY_F5, hydrated.key)
             assertEquals(GestureEngine.MASK_SHIFT, hydrated.mask)
 
+            // Keep an older asset request in flight while replacing the same active item.
+            // The new asset must hydrate without waiting for the old request to finish.
+            session.deactivateGesture(createdItemId)
+            session.activateGesture(savedItem.copy(assetId = blockedAssetId))
+            try {
+                withTimeout(3_000L) { blockedFetchStarted.await() }
+                session.deactivateGesture(createdItemId)
+                session.activateGesture(savedItem.copy(assetId = updatedAssetId))
+                val _ = session.activeGestures.awaitState(
+                    timeoutMs = 3_000L,
+                    what = "edited gesture while older asset fetch is blocked",
+                ) { list -> list.any { it.itemId == createdItemId && it.assetId == updatedAssetId && it.loaded } }
+                val current = session.activeGestures.value.single { it.itemId == createdItemId }
+                assertEquals("/hey", current.trigger)
+                assertEquals(edited.steps, current.steps)
+            } finally {
+                releaseBlockedFetch.complete(Unit)
+            }
+
             // Verify matchChatTrigger matches the new trigger right away
             val match = GestureEngine.matchChatTrigger("/hey friend", session.activeGestures.value)
             assertNotNull(match)
@@ -309,7 +339,7 @@ class GestureAuthoringSessionTest {
     @Test
     fun saveGestureAssetBlocksLibraryAndNoModifyGestures() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
@@ -409,7 +439,7 @@ class GestureAuthoringSessionTest {
     @Test
     fun createGestureAsyncHonorsInjectableUdpTimeoutAndPollOverrides() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val fetchCount = AtomicInteger(0)
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
@@ -592,6 +622,126 @@ class GestureAuthoringSessionTest {
             assertEquals(originalAssetId, active.assetId)
             assertEquals("/old", active.trigger)
         } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+            dispatcher.close()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun reactivateWithNewerAssetWhileOlderFetchInFlightStillHydrates() = runBlocking {
+        val sim = FakeSim()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val cacheDir = File.createTempFile("gesture-cache", "").apply {
+            val _ = delete()
+            val _ = mkdirs()
+        }
+        val diskCache = DiskByteCache(cacheDir, 1024L * 1024L)
+        val itemId = UUID.randomUUID()
+        val oldAssetId = UUID.randomUUID()
+        val newAssetId = UUID.randomUUID()
+        val oldFetchStarted = CountDownLatch(1)
+        val releaseOldFetch = CountDownLatch(1)
+        diskCache.put(
+            "gesture_$newAssetId",
+            GestureEngine.serializeAsset(
+                GestureAsset(
+                    trigger = "/new",
+                    replaceWith = "new wave",
+                    steps = listOf(GestureStep.Chat("New!")),
+                ),
+            ),
+        )
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ViewerAsset" to "https://sim.test/asset")).toByteArray(),
+                )
+
+                url == "https://sim.test/asset?gesture_id=$oldAssetId" -> {
+                    oldFetchStarted.countDown()
+                    val _ = releaseOldFetch.await(10, TimeUnit.SECONDS)
+                    HttpResponse(404, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http = http, scope = scope, assetDiskCache = diskCache)
+        try {
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "ViewerAsset cap") {
+                "ViewerAsset" in it
+            }
+            val item = InventoryItem(
+                id = itemId,
+                parentId = gesturesFolderId,
+                name = "Wave Hello",
+                assetType = 21,
+                invType = 20,
+                description = "",
+                assetId = oldAssetId,
+                ownerMask = InventoryPermissions.PERM_ALL,
+            )
+            session.updateInventoryState { st, _ ->
+                st.copy(items = st.items + (gesturesFolderId to listOf(item)))
+            }
+
+            // First activation's fetch blocks in flight holding the claim.
+            session.activateGesture(item)
+            assertTrue(oldFetchStarted.await(10, TimeUnit.SECONDS))
+
+            // Edit lands a newer asset; deactivate + reactivate while the
+            // older fetch still holds the per-item claim, so activation
+            // itself cannot launch the hydration load.
+            val updatedItem = item.copy(assetId = newAssetId)
+            session.updateInventoryState { st, _ ->
+                st.copy(items = st.items + (gesturesFolderId to listOf(updatedItem)))
+            }
+            session.deactivateGesture(itemId)
+            session.activateGesture(updatedItem)
+            val pending = session.activeGestures.value.single { it.itemId == itemId }
+            assertEquals(newAssetId, pending.assetId)
+            assertTrue(!pending.loaded)
+
+            // Older fetch finishing must re-drive hydration of the newer
+            // asset instead of leaving the entry unloaded forever.
+            releaseOldFetch.countDown()
+            val _ =
+                session.activeGestures.awaitState(
+                    timeoutMs = 10_000L,
+                    what = "hydrated reactivated gesture",
+                ) { list ->
+                    list.any { it.itemId == itemId && it.assetId == newAssetId && it.loaded }
+                }
+            val hydrated = session.activeGestures.value.single { it.itemId == itemId }
+            assertEquals("/new", hydrated.trigger)
+            assertEquals("new wave", hydrated.replaceWith)
+        } finally {
+            releaseOldFetch.countDown()
             session.logout()
             sim.close()
             scope.cancel()

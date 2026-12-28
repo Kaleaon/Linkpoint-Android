@@ -38,9 +38,9 @@ class BeatHapticsUiSyncComposeRobolectricTest {
     fun parcelAudioBarQuickToggleSynchronizesWithHostAndPersistsDefaultOff() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.setHapticFeedbackEnabled(true)
-        host.setMusicBeatHapticsEnabled(false)
-        host.setMusicBeatHapticsIntensity(0.7f)
+        host.haptics.setHapticFeedbackEnabled(true)
+        host.haptics.setMusicBeatHapticsEnabled(false)
+        host.haptics.setMusicBeatHapticsIntensity(0.7f)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -71,10 +71,10 @@ class BeatHapticsUiSyncComposeRobolectricTest {
     fun soundScreenAndSettingsScreenStaySynchronizedOnBeatHapticsToggleAndIntensity() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.setHapticFeedbackEnabled(true)
-        host.setWorldHapticsQuietMode(false)
-        host.setMusicBeatHapticsEnabled(false)
-        host.setMusicBeatHapticsIntensity(0.7f)
+        host.haptics.setHapticFeedbackEnabled(true)
+        host.haptics.setWorldHapticsQuietMode(false)
+        host.haptics.setMusicBeatHapticsEnabled(false)
+        host.haptics.setMusicBeatHapticsIntensity(0.7f)
 
         // 1. Mount SoundScreen and toggle beat haptics ON.
         composeRule.setContent {
@@ -105,7 +105,7 @@ class BeatHapticsUiSyncComposeRobolectricTest {
 
         // Update intensity through host (as slider callback does) and verify persistence.
         composeRule.runOnUiThread {
-            host.setMusicBeatHapticsIntensity(0.45f)
+            host.haptics.setMusicBeatHapticsIntensity(0.45f)
         }
         composeRule.waitForIdle()
         assertEquals(0.45f, host.musicBeatHapticsIntensity.value, 0.001f)
@@ -115,10 +115,10 @@ class BeatHapticsUiSyncComposeRobolectricTest {
     fun settingsScreenReflectsAndMutatesBeatHapticsStateSynchronizedWithHost() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.setHapticFeedbackEnabled(true)
-        host.setWorldHapticsQuietMode(false)
-        host.setMusicBeatHapticsEnabled(true)
-        host.setMusicBeatHapticsIntensity(0.55f)
+        host.haptics.setHapticFeedbackEnabled(true)
+        host.haptics.setWorldHapticsQuietMode(false)
+        host.haptics.setMusicBeatHapticsEnabled(true)
+        host.haptics.setMusicBeatHapticsIntensity(0.55f)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
