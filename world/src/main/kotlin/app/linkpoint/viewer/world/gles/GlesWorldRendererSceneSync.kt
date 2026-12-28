@@ -333,9 +333,12 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         )
     }
     val dynamicIblFlag = dynamicSkyIbl
+    val thermalThrottling = isThermalThrottling ||
+        displayPowerMonitor.telemetry.value.powerState.thermalThrottling
     val allowDynamicIblRebuild = shouldAllowGlesDynamicSkyIblRebuild(
         dynamicSkyIbl = dynamicIblFlag,
         batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = thermalThrottling,
         budgetAllowsDynamicIblRebuilds = currentBudget.allowDynamicIblRebuilds,
         isGpuOverloaded = framePacing.isGpuOverloaded,
     )
