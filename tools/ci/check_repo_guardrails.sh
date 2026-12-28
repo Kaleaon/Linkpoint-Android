@@ -2284,6 +2284,7 @@ else
   end
 
   heavy_android_jobs = %w[
+    android-spotless
     app-compile-debug
     app-checks
     app-unit-tests
@@ -2347,15 +2348,56 @@ else
     unless app_compile_if.include?("needs.detect-changes.outputs.app == 'true'")
       errors << "reusable-verify.yml (job app-compile-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{app_compile_if.inspect})"
     end
+    strip_gradle_comments = lambda do |source|
+      source.gsub(%r{"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*}m) do |match|
+        match.start_with?('"') ? match : (match.include?("\n") ? "\n" * match.count("\n") : " ")
+      end
+    end
+    android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-library|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
+    discovered_android_library_modules = []
+    settings_path = File.join(repo_root, "settings.gradle.kts")
+    if File.file?(settings_path)
+      settings_text = strip_gradle_comments.call(File.read(settings_path, encoding: "UTF-8"))
+      settings_text.scan(/\binclude\s*\(([^)]*)\)/m).each do |args_match|
+        args_match[0].scan(/"(:[A-Za-z0-9_-]+)"/).each do |mod_match|
+          mod = mod_match[0]
+          next if discovered_android_library_modules.include?(mod)
+
+          mod_dir = mod.delete_prefix(":")
+          next if mod_dir == "build-logic"
+
+          build_file = File.join(repo_root, mod_dir, "build.gradle.kts")
+          next unless File.file?(build_file)
+
+          build_text = strip_gradle_comments.call(File.read(build_file, encoding: "UTF-8"))
+          if build_text.match?(android_library_plugin_re)
+            discovered_android_library_modules << mod
+          end
+        end
+      end
+    end
+    required_app_compile_tasks = discovered_android_library_modules.map { |mod| "#{mod}:compileDebugKotlin" } + %w[
+      :app:compileDebugKotlin
+      :app:compileDebugUnitTestKotlin
+    ]
     app_compile_steps = app_compile_debug_job["steps"].is_a?(Array) ? app_compile_debug_job["steps"] : []
     app_compile_step = app_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-compile-debug" }
     if app_compile_step.nil?
       errors << "reusable-verify.yml (job app-compile-debug): must define an app-compile-debug step"
     else
       app_compile_run = app_compile_step["run"].to_s
-      %w[:viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugUnitTestKotlin].each do |task|
+      required_app_compile_tasks.each do |task|
         unless app_compile_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-compile-debug): must run #{task}"
+        end
+      end
+    end
+    app_compile_config_step = app_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
+    if app_compile_config_step.is_a?(Hash) && app_compile_config_step["with"].is_a?(Hash)
+      app_compile_task_sig = app_compile_config_step["with"]["task-signature"].to_s
+      required_app_compile_tasks.each do |task|
+        unless app_compile_task_sig.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include #{task}"
         end
       end
     end
@@ -2523,6 +2565,7 @@ else
 
   fast_wave_jobs = %w[
     ci-helper-tests
+    android-spotless
     app-compile-debug
     app-checks
     app-unit-tests
@@ -3357,7 +3400,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -4652,9 +4695,9 @@ ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes:
 ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
 ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
 ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
-expected_ci_cancel = "${{ github.event_name == 'pull_request' }}"
+expected_ci_cancel = "${{ github.event_name != 'workflow_dispatch' }}"
 unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
-  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so only superseded pull requests cancel active verification (got #{ci_cancel.inspect})"
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded main/PR/merge-group runs cancel active verification and only manual dispatch finishes (got #{ci_cancel.inspect})"
 end
 ci_perms = ci_wf.is_a?(Hash) ? ci_wf["permissions"] : nil
 unless ci_perms == { "contents" => "read" }
@@ -5282,7 +5325,7 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Verify wear/build.gradle.kts, world/build.gradle.kts, viewer-contracts/build.gradle.kts, viewer-data/build.gradle.kts, and media-audio/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
+# Verify :wear and all dynamically discovered Android library modules align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
 python3 -c 'import re, sys
 from pathlib import Path
 
@@ -5290,70 +5333,33 @@ repo_root = Path(sys.argv[1])
 sys.path.insert(0, str(repo_root / "tools" / "ci"))
 from kotlin_lexing_helpers import strip_kotlin_comments as strip_gradle_comments
 
-module_specs = (
-    (
-        ":wear",
-        "wear/build.gradle.kts",
-        "linkpoint.wearTestMaxHeapSize",
-        (
-            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
-            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-            ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
-            ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
-        ),
-    ),
-    (
-        ":world",
-        "world/build.gradle.kts",
-        "linkpoint.worldTestMaxHeapSize",
-        (
-            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
-            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-            ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
-            ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
-        ),
-    ),
-    (
-        ":viewer-contracts",
-        "viewer-contracts/build.gradle.kts",
-        "linkpoint.viewerContractsTestMaxHeapSize",
-        (
-            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
-            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-            ("linkpoint.viewerContractsTestMaxParallelForks", "-Plinkpoint.viewerContractsTestMaxParallelForks support"),
-            ("linkpoint.viewerContractsTestMaxHeapSize", "-Plinkpoint.viewerContractsTestMaxHeapSize support"),
-        ),
-    ),
-    (
-        ":viewer-data",
-        "viewer-data/build.gradle.kts",
-        "linkpoint.viewerDataTestMaxHeapSize",
-        (
-            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
-            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-            ("linkpoint.viewerDataTestMaxParallelForks", "-Plinkpoint.viewerDataTestMaxParallelForks support"),
-            ("linkpoint.viewerDataTestMaxHeapSize", "-Plinkpoint.viewerDataTestMaxHeapSize support"),
-        ),
-    ),
-    (
-        ":media-audio",
-        "media-audio/build.gradle.kts",
-        "linkpoint.mediaAudioTestMaxHeapSize",
-        (
-            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
-            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-            ("linkpoint.mediaAudioTestMaxParallelForks", "-Plinkpoint.mediaAudioTestMaxParallelForks support"),
-            ("linkpoint.mediaAudioTestMaxHeapSize", "-Plinkpoint.mediaAudioTestMaxHeapSize support"),
-        ),
-    ),
-)
-
 SINGLE_QUOTE = chr(39)
+
+
+def to_camel_case(module_name: str) -> str:
+    parts = [part for part in re.split(r"[-_]", module_name) if part]
+    if not parts:
+        return ""
+    first = parts[0][0].lower() + parts[0][1:]
+    rest = [part[0].upper() + part[1:] for part in parts[1:]]
+    return first + "".join(rest)
+
+
+def build_module_spec(dir_name: str) -> tuple[str, str, str, tuple[tuple[str, str], ...]]:
+    module_name = f":{dir_name}"
+    rel_path = f"{dir_name}/build.gradle.kts"
+    camel_name = to_camel_case(dir_name)
+    heap_prop = f"linkpoint.{camel_name}TestMaxHeapSize"
+    forks_prop = f"linkpoint.{camel_name}TestMaxParallelForks"
+    required_tokens = (
+        ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+        ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
+        ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+        (forks_prop, f"-P{forks_prop} support"),
+        (heap_prop, f"-P{heap_prop} support"),
+    )
+    return (module_name, rel_path, heap_prop, required_tokens)
+
 
 
 def find_block_spans(source: str, pattern: str, openers: tuple[str, ...]) -> list[tuple[int, int]]:
@@ -5405,6 +5411,37 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
         ("{",),
     )
 
+
+android_library_plugin_re = re.compile(
+    r"\b(?:id\s*\(\s*\"(?:linkpoint\.android-library|com\.android\.library)\"\s*\)"
+    r"|alias\s*\(\s*libs\.plugins\.android\.library\s*\))"
+)
+non_android_library_modules = {
+    "app",
+    "build-logic",
+    "core",
+    "macrobenchmark",
+    "mockgrid",
+    "wear",
+    "wear-contract",
+}
+module_specs: list[tuple[str, str, str, tuple[tuple[str, str], ...]]] = [build_module_spec("wear")]
+seen_module_dirs: set[str] = {"wear"}
+settings_file = repo_root / "settings.gradle.kts"
+if settings_file.is_file():
+    settings_stripped = strip_gradle_comments(settings_file.read_text(encoding="utf-8"))
+    for include_match in re.finditer(r"\binclude\s*\(([^)]*)\)", settings_stripped):
+        for dir_name in re.findall(r"\":([A-Za-z0-9_-]+)\"", include_match.group(1)):
+            if dir_name in seen_module_dirs or dir_name in non_android_library_modules:
+                continue
+            seen_module_dirs.add(dir_name)
+            build_file = repo_root / dir_name / "build.gradle.kts"
+            if not build_file.is_file():
+                module_specs.append(build_module_spec(dir_name))
+                continue
+            build_stripped = strip_gradle_comments(build_file.read_text(encoding="utf-8"))
+            if android_library_plugin_re.search(build_stripped):
+                module_specs.append(build_module_spec(dir_name))
 
 convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
 convention_plugin_checked = False

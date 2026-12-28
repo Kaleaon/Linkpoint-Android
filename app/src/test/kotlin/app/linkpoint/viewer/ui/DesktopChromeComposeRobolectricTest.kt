@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,6 +18,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -92,6 +94,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
@@ -1681,6 +1684,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopShellBreakpoint_gatesDesktopWorkspaceShellTo1440dpFlatAndPreservesWideRailBelow1440dp() {
         var viewportWidth by mutableStateOf(720.dp)
         var viewportHeight by mutableStateOf(900.dp)
@@ -1690,23 +1694,23 @@ class DesktopChromeComposeRobolectricTest {
                 palette = Palettes.ALL.first(),
                 layout = LayoutPacks.DEFAULT,
             ) {
-                val windowClass = classifyLinkpointWindowClass(
-                    widthDp = viewportWidth.value,
-                    heightDp = viewportHeight.value,
-                    posture = WindowPostureState.FLAT,
-                    desktopFloatersEnabled = true,
-                )
-                val splitMode = resolveSplitCockpitMode(
-                    windowClass = windowClass,
-                    desktopFloatersEnabled = true,
-                )
-                val desktopEnabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS
-                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                BoxWithConstraints(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    val windowClass = classifyLinkpointWindowClass(
+                        widthDp = maxWidth.value,
+                        heightDp = maxHeight.value,
+                        posture = WindowPostureState.FLAT,
+                        desktopFloatersEnabled = true,
+                    )
+                    val splitMode = resolveSplitCockpitMode(
+                        windowClass = windowClass,
+                        desktopFloatersEnabled = true,
+                    )
+                    val desktopEnabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     LinkpointNavChromeShell(
                         navChrome = NavChrome.BOTTOM_DOCK,
                         state = makeDesktopState(
                             isWide = windowClass.useWideRail,
-                            isCompactHeight = viewportHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+                            isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT,
                             desktopChrome = DesktopChromeState(enabled = desktopEnabled, clockText = "14:25"),
                             splitMode = splitMode,
                         ),
@@ -1744,8 +1748,14 @@ class DesktopChromeComposeRobolectricTest {
             viewportHeight = 520.dp
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val compactMenuBarBounds = composeRule.onNodeWithTag("desktop_menu_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val compactTaskbarBounds = composeRule.onNodeWithTag("desktop_taskbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(1440f, compactMenuBarBounds.width.value, 1f)
+        assertEquals(1440f, compactTaskbarBounds.width.value, 1f)
 
         // At 1440dp flat with height >= 480dp, DesktopWorkspaceShell mounts.
         composeRule.runOnIdle {
@@ -1753,11 +1763,18 @@ class DesktopChromeComposeRobolectricTest {
             viewportHeight = 900.dp
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val fullMenuBarBounds = composeRule.onNodeWithTag("desktop_menu_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fullTaskbarBounds = composeRule.onNodeWithTag("desktop_taskbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(1440f, fullMenuBarBounds.width.value, 1f)
+        assertEquals(1440f, fullTaskbarBounds.width.value, 1f)
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun compactHeightDesktopWindowBand_keepsDesktopBarsAndSuppressesRailsAcrossAllDesktopShells() {
         var activeShell by mutableStateOf(NavChrome.BOTTOM_DOCK)
 
@@ -1767,24 +1784,24 @@ class DesktopChromeComposeRobolectricTest {
                 NavChrome.WIN95_CLASSIC -> Palettes.byKey("win95_classic") to LayoutPacks.WIN95
                 else -> Palettes.ALL.first() to LayoutPacks.DEFAULT
             }
-            val windowClass = classifyLinkpointWindowClass(
-                widthDp = 1440f,
-                heightDp = 520f,
-                posture = WindowPostureState.FLAT,
-                desktopFloatersEnabled = true,
-            )
-            val splitMode = resolveSplitCockpitMode(
-                windowClass = windowClass,
-                desktopFloatersEnabled = true,
-            )
-            assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
             LinkpointTheme(palette = palette, layout = layout) {
-                Box(Modifier.size(width = 1440.dp, height = 520.dp)) {
+                BoxWithConstraints(Modifier.size(width = 1440.dp, height = 520.dp)) {
+                    val windowClass = classifyLinkpointWindowClass(
+                        widthDp = maxWidth.value,
+                        heightDp = maxHeight.value,
+                        posture = WindowPostureState.FLAT,
+                        desktopFloatersEnabled = true,
+                    )
+                    val splitMode = resolveSplitCockpitMode(
+                        windowClass = windowClass,
+                        desktopFloatersEnabled = true,
+                    )
+                    assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
                     LinkpointNavChromeShell(
                         navChrome = activeShell,
                         state = makeDesktopState(
                             isWide = windowClass.useWideRail,
-                            isCompactHeight = 520.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+                            isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT,
                             desktopChrome = DesktopChromeState(
                                 enabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
                                 clockText = "14:25",
@@ -1820,6 +1837,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopTaskbar_reservesVisibleFloaterPillsWidthAcross720dpTo1440dpAt1x15x2xFontScales() {
         val openIds = setOf("chat", "inventory", "friends", "radar", "map", "search")
         val floaters = defaultDesktopFloaters().map { floater ->
@@ -1871,6 +1889,12 @@ class DesktopChromeComposeRobolectricTest {
                     val camBounds = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
                     val dockBtnBounds = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
 
+                    assertEquals(
+                        "Taskbar width must match viewport width $width for ${pack.key} at ${scale}x",
+                        width.value,
+                        taskbarBounds.width.value,
+                        1f,
+                    )
                     assertTrue(
                         "Floater pills strip must never starve for ${pack.key} at $width / ${scale}x (was ${pillsBounds.width})",
                         pillsBounds.width >= 100.dp,
@@ -6418,6 +6442,122 @@ class DesktopChromeComposeRobolectricTest {
         )
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuBar_sharpBevelDropdownsAttachHardOffsetDesktopShadowAndSuppressWhenFlat() {
+        var activePack by mutableStateOf(LayoutPacks.WIN95)
+        var flatOverlayChrome by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                val baseLook = LocalLinkpointLook.current
+                val effectiveLook = if (flatOverlayChrome) {
+                    baseLook.copy(flatOverlayChrome = true)
+                } else {
+                    baseLook
+                }
+                CompositionLocalProvider(LocalLinkpointLook provides effectiveLook) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeDesktopState(),
+                        ) {
+                            Text("3D World Viewport")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            val expectedChrome = LookResolver.resolveDesktopMenuBarChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(pack),
+                flatOverlayChrome = false,
+                isChamfer = pack.look.card == CardStyle.CHAMFER,
+            )
+            assertTrue(
+                "${pack.key} dropdownShadow must be enabled with 2.dp hard-offset and 0.dp blur",
+                expectedChrome.dropdownShadow.enabled &&
+                    expectedChrome.dropdownShadow.offsetX == 2.dp &&
+                    expectedChrome.dropdownShadow.offsetY == 2.dp &&
+                    expectedChrome.dropdownShadow.blurRadius == 0.dp &&
+                    expectedChrome.dropdownShadow.color.alpha > 0f,
+            )
+            assertEquals(
+                "${pack.key} LookResolver dropdownShadowElevation must remain 0.dp for sharp-bevel",
+                0.dp,
+                expectedChrome.dropdownShadowElevation,
+            )
+            val flatChrome = LookResolver.resolveDesktopMenuBarChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(pack),
+                flatOverlayChrome = true,
+                isChamfer = pack.look.card == CardStyle.CHAMFER,
+            )
+            assertEquals(
+                "${pack.key} dropdownShadow must resolve to NONE when flatOverlayChrome is true",
+                DesktopShadowSpec.NONE,
+                flatChrome.dropdownShadow,
+            )
+
+            composeRule.runOnIdle {
+                activePack = pack
+                flatOverlayChrome = false
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+            composeRule.waitForIdle()
+            val normalItemNode = composeRule.onNodeWithTag("desktop_menu_item_file_upload")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            val normalAncestors = generateSequence(normalItemNode.layoutInfo) { it.parentInfo }.toList()
+            val normalShadowElevations = normalAncestors
+                .flatMap { layoutInfo -> extractModifierShadowElevations(layoutInfo.getModifierInfo().map { it.modifier }) }
+            assertTrue(
+                "${pack.key} dropdown menu must keep Material shadowElevation at 0.dp, got $normalShadowElevations",
+                normalShadowElevations.none { it > 0f },
+            )
+            val normalDrawWithCacheCount = normalAncestors
+                .flatMap { layoutInfo -> layoutInfo.getModifierInfo().map { it.modifier } }
+                .count { it.javaClass.name.contains("DrawWithCache") }
+
+            composeRule.runOnIdle { flatOverlayChrome = true }
+            composeRule.waitForIdle()
+            val flatItemNode = composeRule.onNodeWithTag("desktop_menu_item_file_upload")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            val flatAncestors = generateSequence(flatItemNode.layoutInfo) { it.parentInfo }.toList()
+            val flatShadowElevations = flatAncestors
+                .flatMap { layoutInfo -> extractModifierShadowElevations(layoutInfo.getModifierInfo().map { it.modifier }) }
+            assertTrue(
+                "${pack.key} flat dropdown menu must keep Material shadowElevation at 0.dp, got $flatShadowElevations",
+                flatShadowElevations.none { it > 0f },
+            )
+            val flatDrawWithCacheCount = flatAncestors
+                .flatMap { layoutInfo -> layoutInfo.getModifierInfo().map { it.modifier } }
+                .count { it.javaClass.name.contains("DrawWithCache") }
+
+            assertEquals(
+                "${pack.key} dropdown menu must attach Modifier.desktopShadow (DrawWithCache) unless flatOverlayChrome is true",
+                flatDrawWithCacheCount + 1,
+                normalDrawWithCacheCount,
+            )
+
+            // Close dropdown before switching to the next layout pack
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_file_upload").performKeyInput {
+                pressKey(Key.Escape)
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
     @Test
     fun macAquaTaskbar_fitsAllEightDockButtonsWithoutClippingAt1024DpAndShowsOverflowCuesWhenConstrained() {
         var containerWidth by mutableStateOf(1024.dp)
@@ -7496,7 +7636,6 @@ class DesktopChromeComposeRobolectricTest {
         val previousLayout = host.layoutState.value
         val previousFloatersEnabled = host.desktopFloatersEnabled.value
         host.worldInput.worldActive = true
-        host.worldInput.viewportFocused = true
         host.worldInput.overlayOpen = false
         host.setDesktopFloatersEnabled(true)
         host.layoutPackController.updateState { current ->
@@ -7509,6 +7648,9 @@ class DesktopChromeComposeRobolectricTest {
 
         val _ = host.requestAppNavigation(tab = "WORLD")
         var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
+        var observedViewportFocusReturnNonce by mutableIntStateOf(0)
+        var surfaceHasViewFocus by mutableStateOf(false)
+        var surfaceViewRef: View? = null
         try {
             composeRule.setContent {
                 inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
@@ -7523,8 +7665,44 @@ class DesktopChromeComposeRobolectricTest {
                         Main(
                             host = host,
                             state = ConnectionState.CONNECTED,
-                            worldViewportOverride = { _, _, _, _ ->
-                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            onViewportFocusReturnNonceChanged = { nonce ->
+                                observedViewportFocusReturnNonce = nonce
+                            },
+                            worldViewportOverride = { isWorldVisible, _, _, _ ->
+                                val viewportHoldsFocus = resolveViewportHoldsFocus(
+                                    theaterCockpitActive = false,
+                                    theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                                    composeHudFocused = false,
+                                    surfaceHasViewFocus = surfaceHasViewFocus,
+                                    anyOverlayOpen = host.worldInput.overlayOpen,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                    imeVisible = false,
+                                )
+                                LaunchedEffect(isWorldVisible, viewportHoldsFocus) {
+                                    host.worldInput.viewportFocused = isWorldVisible && viewportHoldsFocus
+                                }
+                                LaunchedEffect(observedViewportFocusReturnNonce) {
+                                    if (observedViewportFocusReturnNonce > 0 &&
+                                        isWorldVisible &&
+                                        !host.worldInput.overlayOpen &&
+                                        !host.worldInput.textInputFocused
+                                    ) {
+                                        val _ = surfaceViewRef?.requestFocus()
+                                    }
+                                }
+                                AndroidView(
+                                    factory = { ctx ->
+                                        View(ctx).apply {
+                                            isFocusable = true
+                                            isFocusableInTouchMode = true
+                                            setOnFocusChangeListener { _, hasFocus ->
+                                                surfaceHasViewFocus = hasFocus
+                                            }
+                                            surfaceViewRef = this
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize().testTag("stub_world_viewport"),
+                                )
                             },
                         )
                     }
@@ -7533,15 +7711,19 @@ class DesktopChromeComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.runOnUiThread {
                 val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+                val _ = surfaceViewRef?.requestFocus()
             }
             composeRule.waitForIdle()
+            assertTrue("Viewport surface must start with real view focus", surfaceHasViewFocus)
+            assertTrue("WorldInput.viewportFocused must derive from WorldViewportFocus", host.worldInput.viewportFocused)
 
-            // Focus DesktopInlineChatInput -> textInputFocused is true, movement & Ctrl+I suppressed.
+            // Focus DesktopInlineChatInput -> surface loses view focus, textInputFocused is true, movement & Ctrl+I suppressed.
             val chatInput = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
             val _ = chatInput.performSemanticsAction(SemanticsActions.RequestFocus)
             composeRule.waitForIdle()
             val _ = chatInput.assertIsFocused()
             assertTrue(host.worldInput.textInputFocused)
+            assertFalse("Viewport must lose view focus while chat input is focused", host.worldInput.viewportFocused)
             assertFalse(host.worldInput.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
 
             val _ = chatInput.performKeyInput {
@@ -7553,11 +7735,19 @@ class DesktopChromeComposeRobolectricTest {
                 host.layoutState.value.panels["inventory"]?.open == true,
             )
 
-            // Press Escape -> clears focus, clears textInputFocused, restores WASD and Ctrl+I.
+            // Press Escape -> clears focus, increments viewportFocusReturnNonce, restores real viewport focus, WASD, and Ctrl+I.
+            val nonceBeforeEscape = observedViewportFocusReturnNonce
             val _ = chatInput.performKeyInput { pressKey(Key.Escape) }
             composeRule.waitForIdle()
             val _ = chatInput.assertIsNotFocused()
             assertFalse(host.worldInput.textInputFocused)
+            assertEquals(
+                "Escape in DesktopInlineChatInput must increment viewportFocusReturnNonce",
+                nonceBeforeEscape + 1,
+                observedViewportFocusReturnNonce,
+            )
+            assertTrue("Viewport surface must regain Android View focus after Escape", surfaceHasViewFocus)
+            assertTrue("WorldInput.viewportFocused must become true via WorldViewportFocus", host.worldInput.viewportFocused)
             assertTrue(host.worldInput.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
             host.worldInput.clearHeld()
 
@@ -7585,6 +7775,378 @@ class DesktopChromeComposeRobolectricTest {
                 "Ctrl+I must resume after Escape releases DesktopInlineChatInput focus",
                 host.layoutState.value.panels["inventory"]?.open == true,
             )
+        } finally {
+            host.worldInput.clearHeld()
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuBar_openingFloaterGivesFocusToFloaterInStandardTheme() {
+        verifyMenuBarOpeningFloaterGivesFocusToFloater(LayoutPacks.DEFAULT)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuBar_openingFloaterGivesFocusToFloaterInFrostedCapsuleTheme() {
+        verifyMenuBarOpeningFloaterGivesFocusToFloater(LayoutPacks.LIQUID_GLASS)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun verifyMenuBarOpeningFloaterGivesFocusToFloater(layoutPack: app.linkpoint.viewer.theme.LayoutPack) {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        host.worldInput.worldActive = true
+        host.worldInput.overlayOpen = false
+        host.setDesktopFloatersEnabled(true)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
+        var observedNonce = 0
+        try {
+            composeRule.setContent {
+                inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = layoutPack,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            onViewportFocusReturnNonceChanged = { observedNonce = it },
+                            worldViewportOverride = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            }
+            composeRule.waitForIdle()
+
+            // 1. Open View menu and click Inventory item
+            val viewHeader = composeRule.onNodeWithTag("desktop_menu_header_view")
+            val _ = viewHeader.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "${layoutPack.key}: Inventory floater must open",
+                host.layoutState.value.panels["inventory"]?.open == true,
+            )
+            val _ = viewHeader.assertIsNotFocused()
+            val _ = composeRule.onNodeWithTag("desktop_floater_inventory").assertIsFocused()
+            assertEquals(
+                "${layoutPack.key}: Opening a floater must not force viewportFocusReturnNonce",
+                0,
+                observedNonce,
+            )
+
+            // 2. Open View menu via keyboard and press Enter on the first interactive item (radar)
+            val _ = viewHeader.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = viewHeader.performKeyInput { pressKey(Key.DirectionDown) }
+            composeRule.waitForIdle()
+            val viewDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_view").assertIsDisplayed()
+            val _ = viewDropdown.performKeyInput { pressKey(Key.Enter) }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${layoutPack.key}: Radar floater must open on Enter",
+                host.layoutState.value.panels["radar"]?.open == true,
+            )
+            val _ = viewHeader.assertIsNotFocused()
+            val _ = composeRule.onNodeWithTag("desktop_floater_radar").assertIsFocused()
+            assertEquals(
+                "${layoutPack.key}: Opening a floater via Enter must not force viewportFocusReturnNonce",
+                0,
+                observedNonce,
+            )
+        } finally {
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuBar_worldCommandAndOutsideDismissalReturnRealViewportFocus() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        host.worldInput.worldActive = true
+        host.worldInput.overlayOpen = false
+        host.setDesktopFloatersEnabled(true)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
+        var observedViewportFocusReturnNonce by mutableIntStateOf(0)
+        var surfaceHasViewFocus by mutableStateOf(false)
+        var surfaceViewRef: View? = null
+        try {
+            composeRule.setContent {
+                inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            onViewportFocusReturnNonceChanged = { observedViewportFocusReturnNonce = it },
+                            worldViewportOverride = { isWorldVisible, _, _, _ ->
+                                val viewportHoldsFocus = resolveViewportHoldsFocus(
+                                    theaterCockpitActive = false,
+                                    theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                                    composeHudFocused = false,
+                                    surfaceHasViewFocus = surfaceHasViewFocus,
+                                    anyOverlayOpen = host.worldInput.overlayOpen,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                    imeVisible = false,
+                                )
+                                LaunchedEffect(isWorldVisible, viewportHoldsFocus) {
+                                    host.worldInput.viewportFocused = isWorldVisible && viewportHoldsFocus
+                                }
+                                LaunchedEffect(observedViewportFocusReturnNonce) {
+                                    if (observedViewportFocusReturnNonce > 0 &&
+                                        isWorldVisible &&
+                                        !host.worldInput.overlayOpen &&
+                                        !host.worldInput.textInputFocused
+                                    ) {
+                                        val _ = surfaceViewRef?.requestFocus()
+                                    }
+                                }
+                                AndroidView(
+                                    factory = { ctx ->
+                                        View(ctx).apply {
+                                            isFocusable = true
+                                            isFocusableInTouchMode = true
+                                            setOnFocusChangeListener { _, hasFocus ->
+                                                surfaceHasViewFocus = hasFocus
+                                            }
+                                            surfaceViewRef = this
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize().testTag("stub_world_viewport"),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+                val _ = surfaceViewRef?.requestFocus()
+            }
+            composeRule.waitForIdle()
+            assertTrue(host.worldInput.viewportFocused)
+
+            // 1. World command via menu item click (World -> Fly) releases menu focus and restores viewport focus
+            val worldHeader = composeRule.onNodeWithTag("desktop_menu_header_world")
+            val _ = worldHeader.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            assertFalse(host.worldInput.viewportFocused)
+
+            val _ = worldHeader.performClick()
+            composeRule.waitForIdle()
+            val nonceBeforeWorldAction = observedViewportFocusReturnNonce
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_world_fly").performClick()
+            composeRule.waitForIdle()
+
+            val _ = worldHeader.assertIsNotFocused()
+            assertEquals(nonceBeforeWorldAction + 1, observedViewportFocusReturnNonce)
+            assertTrue(surfaceHasViewFocus)
+            assertTrue(host.worldInput.viewportFocused)
+            assertTrue(host.worldInput.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
+            host.worldInput.clearHeld()
+
+            // 2. Escape inside open dropdown focuses header; second Escape releases focus to viewport
+            val _ = worldHeader.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = worldHeader.performKeyInput { pressKey(Key.DirectionDown) }
+            composeRule.waitForIdle()
+            val worldDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_world").assertIsDisplayed()
+            val nonceBeforeDropdownEscape = observedViewportFocusReturnNonce
+            val _ = worldDropdown.performKeyInput { pressKey(Key.Escape) }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_dropdown_world").assertDoesNotExist()
+            val _ = worldHeader.assertIsFocused()
+            assertEquals(nonceBeforeDropdownEscape, observedViewportFocusReturnNonce)
+
+            val _ = worldHeader.performKeyInput { pressKey(Key.Escape) }
+            composeRule.waitForIdle()
+            val _ = worldHeader.assertIsNotFocused()
+            assertEquals(nonceBeforeDropdownEscape + 1, observedViewportFocusReturnNonce)
+            assertTrue(surfaceHasViewFocus)
+            assertTrue(host.worldInput.viewportFocused)
+
+            // 3. Outside / back dismissal of open dropdown (onDismissRequest) closes without restoring header focus and returns viewport focus
+            val _ = worldHeader.performClick()
+            composeRule.waitForIdle()
+            val dismissedDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_world").assertIsDisplayed()
+            val nonceBeforeDismiss = observedViewportFocusReturnNonce
+            val _ = dismissedDropdown.performKeyInput { pressKey(Key.Back) }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_dropdown_world").assertDoesNotExist()
+            val _ = worldHeader.assertIsNotFocused()
+            assertEquals(nonceBeforeDismiss + 1, observedViewportFocusReturnNonce)
+            assertTrue(surfaceHasViewFocus)
+            assertTrue(host.worldInput.viewportFocused)
+            assertTrue(host.worldInput.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
+            host.worldInput.clearHeld()
+        } finally {
+            host.worldInput.clearHeld()
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopTaskbar_escapeFromControlsClearsFocusAndReturnsRealViewportFocus() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        host.worldInput.worldActive = true
+        host.worldInput.overlayOpen = false
+        host.setDesktopFloatersEnabled(true)
+        // Keep one minimized floater so a taskbar floater pill is rendered without an open visible floater
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    when (id) {
+                        "world_3d" -> panel
+                        "inventory" -> panel.copy(open = true, minimised = true)
+                        else -> panel.copy(open = false, minimised = false)
+                    }
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
+        var observedViewportFocusReturnNonce by mutableIntStateOf(0)
+        var surfaceHasViewFocus by mutableStateOf(false)
+        var surfaceViewRef: View? = null
+        try {
+            composeRule.setContent {
+                inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.WIN95,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            onViewportFocusReturnNonceChanged = { observedViewportFocusReturnNonce = it },
+                            worldViewportOverride = { isWorldVisible, _, _, _ ->
+                                val viewportHoldsFocus = resolveViewportHoldsFocus(
+                                    theaterCockpitActive = false,
+                                    theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                                    composeHudFocused = false,
+                                    surfaceHasViewFocus = surfaceHasViewFocus,
+                                    anyOverlayOpen = host.worldInput.overlayOpen,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                    imeVisible = false,
+                                )
+                                LaunchedEffect(isWorldVisible, viewportHoldsFocus) {
+                                    host.worldInput.viewportFocused = isWorldVisible && viewportHoldsFocus
+                                }
+                                LaunchedEffect(observedViewportFocusReturnNonce) {
+                                    if (observedViewportFocusReturnNonce > 0 &&
+                                        isWorldVisible &&
+                                        !host.worldInput.overlayOpen &&
+                                        !host.worldInput.textInputFocused
+                                    ) {
+                                        val _ = surfaceViewRef?.requestFocus()
+                                    }
+                                }
+                                AndroidView(
+                                    factory = { ctx ->
+                                        View(ctx).apply {
+                                            isFocusable = true
+                                            isFocusableInTouchMode = true
+                                            setOnFocusChangeListener { _, hasFocus ->
+                                                surfaceHasViewFocus = hasFocus
+                                            }
+                                            surfaceViewRef = this
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize().testTag("stub_world_viewport"),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+                val _ = surfaceViewRef?.requestFocus()
+            }
+            composeRule.waitForIdle()
+            assertTrue(host.worldInput.viewportFocused)
+
+            val taskbarControlTags = listOf(
+                "win95_start_button",
+                "desktop_floater_pill_inventory_minimized",
+                "desktop_taskbar_cam_hud_toggle",
+                "desktop_dock_btn_fly",
+            )
+            for (tag in taskbarControlTags) {
+                val control = composeRule.onNodeWithTag(tag)
+                val _ = control.performSemanticsAction(SemanticsActions.RequestFocus)
+                composeRule.waitForIdle()
+                val _ = control.assertIsFocused()
+                assertFalse("Viewport must lose focus while $tag is focused", host.worldInput.viewportFocused)
+
+                val nonceBefore = observedViewportFocusReturnNonce
+                val _ = control.performKeyInput { pressKey(Key.Escape) }
+                composeRule.waitForIdle()
+                val _ = control.assertIsNotFocused()
+                assertEquals(
+                    "Escape on $tag must increment viewportFocusReturnNonce",
+                    nonceBefore + 1,
+                    observedViewportFocusReturnNonce,
+                )
+                assertTrue("Viewport surface must regain focus after Escape on $tag", surfaceHasViewFocus)
+                assertTrue("WorldInput.viewportFocused must restore after Escape on $tag", host.worldInput.viewportFocused)
+                assertTrue(
+                    "WASD movement must work after Escape on $tag",
+                    host.worldInput.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true),
+                )
+                host.worldInput.clearHeld()
+            }
         } finally {
             host.worldInput.clearHeld()
             host.setDesktopFloatersEnabled(previousFloatersEnabled)

@@ -664,11 +664,7 @@ internal suspend fun ViewerSession.teardown(
                 addAll(drainedSessionJobs)
                 addAll(drainedCircuitJobs)
             }
-            for (job in jobsToJoin) {
-                if (job !== currentJob) {
-                    job.join()
-                }
-            }
+            jobsToJoin.filter { it !== currentJob }.forEach { it.join() }
             switchLock.withLock {
                 resetSessionState()
             }
@@ -693,6 +689,7 @@ internal suspend fun ViewerSession.teardown(
         _isFlying.value = false
         _alwaysRun.value = false
         _parcelAllowsFly.value = true
+        resetCombatStateInternal(clearLog = true)
         _locomotion.value = AoLocomotionState()
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
@@ -839,7 +836,7 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
     clearPendingNoCopyRezzes()
     cancelMapLandmarkResolutionJobs()
     cancelInFlightLandmarkFetches()
-    cancelGestureFetchJobs()
+    cancelGestureFetchAndPlaybackJobs()
     serverDmFetched.set(false)
     _marketplaceListings.value = MarketplaceListingsState()
     cancelAndClearServerDmHistory()

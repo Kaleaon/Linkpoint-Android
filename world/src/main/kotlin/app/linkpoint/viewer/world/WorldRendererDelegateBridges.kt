@@ -207,7 +207,8 @@ internal fun WorldRenderer.syncLights(
     dt: Float,
     shouldSyncNow: Boolean,
     regionHandle: Long = session.region.value?.handle ?: 0L,
-) = avatarEffectsDelegate.syncLights(dt, shouldSyncNow, regionHandle)
+    nowNanos: Long = session.scene.currentTimeNanos(),
+) = avatarEffectsDelegate.syncLights(dt, shouldSyncNow, regionHandle, nowNanos)
 
 internal fun WorldRenderer.clearLightSyncScratch() = avatarEffectsDelegate.clearLightSyncScratch()
 

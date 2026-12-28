@@ -111,6 +111,7 @@ internal fun ResidentPickerDialog(
     shareBlockedMessage: String? = null,
     canSelectRecipient: ((UUID) -> Boolean)? = null,
     recipientBlockedLabel: String? = null,
+    mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
 ) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
@@ -212,13 +213,14 @@ internal fun ResidentPickerDialog(
             candidate?.takeIf { it != host.session.selfId }
         }
 
-    val canConfirmRecipient = !isVerifyingShare && shareBlockedMessage == null
+    val canConfirmRecipient = mutationGate.canMutate && !isVerifyingShare && shareBlockedMessage == null
 
     fun isRecipientSelectable(recipientId: UUID): Boolean = canConfirmRecipient && (canSelectRecipient?.invoke(recipientId) != false)
 
-    LaunchedEffect(canConfirmRecipient, canSelectRecipient) {
+    val shareBlockedOrVerifying = isVerifyingShare || shareBlockedMessage != null
+    LaunchedEffect(shareBlockedOrVerifying, canSelectRecipient) {
         val pending = pendingNoCopyRecipient
-        if (!canConfirmRecipient || (pending != null && !isRecipientSelectable(pending.id))) {
+        if (shareBlockedOrVerifying || (pending != null && canSelectRecipient?.invoke(pending.id) == false)) {
             pendingNoCopyRecipient = null
         }
     }
@@ -241,16 +243,17 @@ internal fun ResidentPickerDialog(
         }
 
     pendingNoCopyRecipient?.let { recipient ->
+        val confirmNoCopyEnabled = isRecipientSelectable(recipient.id)
         ThemedDialog(
             title = stringResource(R.string.inventory_share_nocopy_title),
             onDismissRequest = { pendingNoCopyRecipient = null },
             confirmButton = {
                 ThemedButton(
+                    enabled = confirmNoCopyEnabled,
                     onClick = {
+                        if (!confirmNoCopyEnabled) return@ThemedButton
                         pendingNoCopyRecipient = null
-                        if (isRecipientSelectable(recipient.id)) {
-                            onConfirmShare(recipient.id, recipient.displayName)
-                        }
+                        onConfirmShare(recipient.id, recipient.displayName)
                     },
                     modifier =
                     Modifier
@@ -270,13 +273,16 @@ internal fun ResidentPickerDialog(
                 }
             },
         ) {
-            Text(
-                stringResource(
-                    R.string.inventory_share_nocopy_body,
-                    noCopyNameOverride ?: target?.name.orEmpty(),
-                    recipient.displayName,
-                ),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                Text(
+                    stringResource(
+                        R.string.inventory_share_nocopy_body,
+                        noCopyNameOverride ?: target?.name.orEmpty(),
+                        recipient.displayName,
+                    ),
+                )
+                InventoryMutationGateNotice(gateState = mutationGate)
+            }
         }
         return
     }
@@ -354,6 +360,7 @@ internal fun ResidentPickerDialog(
                         .linkpointPoliteStatus(),
                 )
             }
+            InventoryMutationGateNotice(gateState = mutationGate)
             val shareTabs = listOf(
                 SubViewEntry("friends", stringResource(R.string.commerce_inv_share_tab_friends)),
                 SubViewEntry("nearby", stringResource(R.string.commerce_inv_share_tab_nearby)),
@@ -691,6 +698,7 @@ internal fun InventoryPropertiesSheet(
     onSave: (InventoryItemPropertiesUpdate) -> Unit,
     onCopiedUuid: (String) -> Unit = {},
     readOnly: Boolean = false,
+    mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
 ) {
     val activeLocale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
@@ -1065,6 +1073,10 @@ internal fun InventoryPropertiesSheet(
                 testTag = "inventory_properties_feedback_banner",
             )
 
+            if (!effectiveReadOnly && !mutationGate.canMutate) {
+                InventoryMutationGateNotice(gateState = mutationGate)
+            }
+
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -1082,8 +1094,10 @@ internal fun InventoryPropertiesSheet(
                     )
                 }
                 if (!effectiveReadOnly) {
+                    val saveEnabled = !saving && mutationGate.canMutate
                     ThemedButton(
                         onClick = {
+                            if (!saveEnabled) return@ThemedButton
                             val parsedPrice =
                                 if (saleType == InventorySaleType.NOT_FOR_SALE) {
                                     0
@@ -1101,7 +1115,7 @@ internal fun InventoryPropertiesSheet(
                                 ),
                             )
                         },
-                        enabled = !saving,
+                        enabled = saveEnabled,
                         modifier =
                         Modifier
                             .defaultMinSize(minHeight = 48.dp)

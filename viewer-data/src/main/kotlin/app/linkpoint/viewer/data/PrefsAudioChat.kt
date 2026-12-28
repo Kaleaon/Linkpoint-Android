@@ -53,6 +53,12 @@ var Prefs.uiSoundsInventoryAndCommerceOn: Boolean
 var Prefs.uiSoundsWorldEventsOn: Boolean
     get() = sp.getBoolean("ui_sounds_world_events_on", true)
     set(v) = editPrefs { putBoolean("ui_sounds_world_events_on", v) }
+var Prefs.damageAlertSoundOn: Boolean
+    get() = sp.getBoolean("damage_alert_sound_on", true)
+    set(v) = editPrefs { putBoolean("damage_alert_sound_on", v) }
+var Prefs.healthReductionThreshold: Float
+    get() = sp.getFloat("health_reduction_threshold", 10f).coerceIn(1f, 100f)
+    set(v) = editPrefs { putFloat("health_reduction_threshold", v.coerceIn(1f, 100f)) }
 var Prefs.uiSoundsCameraAndUiOn: Boolean
     get() = sp.getBoolean("ui_sounds_camera_ui_on", true)
     set(v) = editPrefs { putBoolean("ui_sounds_camera_ui_on", v) }

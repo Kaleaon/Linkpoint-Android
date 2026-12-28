@@ -219,6 +219,7 @@ internal class StreamPlayer(
      * stopping local speaker output cleanly without clearing [requestedUrl].
      */
     fun suspendForRemoteCast() {
+        wantPlaying = false
         stopInternal(clearUrl = false)
     }
 
