@@ -272,14 +272,14 @@ class NavigationLayoutProjectionMapperTest {
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
+                NavDestination.RADAR,
                 NavDestination.MAP,
-                NavDestination.INVENTORY,
                 NavDestination.WORLD,
             ),
             projection.pivotItems,
         )
         assertFalse(NavDestination.MORE in projection.pivotItems)
-        assertTrue(NavDestination.RADAR in projection.overflowItems)
+        assertTrue(NavDestination.INVENTORY in projection.overflowItems)
         assertTrue(NavDestination.MORE in projection.overflowItems)
         assertEquals(projection.wideItems.filterNot { it in projection.pivotItems }, projection.overflowItems)
     }
