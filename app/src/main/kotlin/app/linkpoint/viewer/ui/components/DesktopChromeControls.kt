@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui.components
 
 import android.graphics.BlurMaskFilter
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +30,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -473,7 +473,7 @@ internal fun DesktopMenuBarTrigger(
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
@@ -555,7 +555,7 @@ internal fun DesktopDropdownMenuItemRow(
         Modifier.audioToggleable(
             value = checked,
             interactionSource = interactionSource,
-            indication = LocalIndication.current,
+            indication = ripple(),
             enabled = enabled,
             role = Role.Checkbox,
             sound = toggleSound,
@@ -564,7 +564,7 @@ internal fun DesktopDropdownMenuItemRow(
     } else {
         Modifier.audioClickable(
             interactionSource = interactionSource,
-            indication = LocalIndication.current,
+            indication = ripple(),
             enabled = enabled,
             role = Role.Button,
             sound = sound,
@@ -674,7 +674,7 @@ internal fun DesktopStatusActionButton(
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
@@ -959,7 +959,7 @@ internal fun DesktopInlineChatInput(
                     .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
                         interactionSource = sayInteractionSource,
-                        indication = LocalIndication.current,
+                        indication = ripple(),
                         role = Role.Button,
                         sound = submitSound,
                         onClick = onSubmit,
@@ -1406,7 +1406,7 @@ internal fun DesktopTaskbarWindowPill(
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
@@ -1629,7 +1629,7 @@ internal fun DesktopTaskbarToggleButton(
             .audioToggleable(
                 value = active,
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 enabled = enabled,
                 role = Role.Button,
                 sound = sound,
