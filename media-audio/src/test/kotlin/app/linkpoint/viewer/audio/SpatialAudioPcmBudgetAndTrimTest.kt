@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import android.media.AudioTrack
 import app.linkpoint.core.audio.ChannelSpatialState
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.net.Http
@@ -1262,5 +1263,184 @@ class SpatialAudioPcmBudgetAndTrimTest {
             maxPcmCacheBytes = maxPcmCacheBytes,
         )
         return MinimalBackendHarness(backend, dir, scope, ioExecutor)
+    }
+
+    @Test
+    fun `AndroidSpatialAudioEngine drains voices notifies onVoiceFinished and recovers maxVoices slots after negative write`() {
+        val tempDir = Files.createTempDirectory("spatial-write-error-test").toFile()
+        val allowWriteFailure = CountDownLatch(1)
+        val firstTrackWriteStarted = CountDownLatch(1)
+        val firstTrackReleased = CountDownLatch(1)
+        val secondTrackWritten = CountDownLatch(1)
+        try {
+            val clip = ShortArray(4_800) { 1_000 }
+            val trackCalls = AtomicInteger(0)
+            val failingTrack = object : SpatialAudioTrackHandle {
+                override fun play() = Unit
+
+                override fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int {
+                    firstTrackWriteStarted.countDown()
+                    val _ = allowWriteFailure.await(5, TimeUnit.SECONDS)
+                    return AudioTrack.ERROR_DEAD_OBJECT
+                }
+
+                override fun stopAndRelease() {
+                    firstTrackReleased.countDown()
+                }
+            }
+            val healthyTrack = object : SpatialAudioTrackHandle {
+                override fun play() = Unit
+
+                override fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int {
+                    secondTrackWritten.countDown()
+                    Thread.yield()
+                    return count
+                }
+
+                override fun stopAndRelease() = Unit
+            }
+
+            val engine = AndroidSpatialAudioEngine(
+                maxVoices = 2,
+                maxPcmCacheBytes = 64L * 1024L,
+                decodeOgg = { clip },
+                enableRenderThread = true,
+                trackFactory = {
+                    if (trackCalls.incrementAndGet() == 1) failingTrack else healthyTrack
+                },
+            )
+            val finishedChannels = CopyOnWriteArrayList<Int>()
+            val finishedLatch = CountDownLatch(2)
+            val activeCountDuringCallback = CopyOnWriteArrayList<Int>()
+            engine.setOnVoiceFinished { ch ->
+                // Calling activeVoiceCount inside onVoiceFinished also confirms the callback runs outside lock.
+                activeCountDuringCallback += engine.activeVoiceCount
+                finishedChannels += ch
+                finishedLatch.countDown()
+            }
+
+            try {
+                val id1 = UUID.randomUUID()
+                val id2 = UUID.randomUUID()
+                val id3 = UUID.randomUUID()
+                val ogg1 = File(tempDir, "$id1.ogg").apply { writeBytes(byteArrayOf(1)) }
+                val ogg2 = File(tempDir, "$id2.ogg").apply { writeBytes(byteArrayOf(2)) }
+                val ogg3 = File(tempDir, "$id3.ogg").apply { writeBytes(byteArrayOf(3)) }
+
+                assertTrue(engine.startVoice(channel = 1, soundId = id1, oggFile = ogg1, loop = true, initialSpatial = DEFAULT_SPATIAL))
+                assertTrue(engine.startVoice(channel = 2, soundId = id2, oggFile = ogg2, loop = true, initialSpatial = DEFAULT_SPATIAL))
+                assertFalse(
+                    "Third voice must be rejected while maxVoices=2 slots are occupied",
+                    engine.startVoice(channel = 3, soundId = id3, oggFile = ogg3, loop = true, initialSpatial = DEFAULT_SPATIAL),
+                )
+
+                assertTrue("Expected render thread to enter write()", firstTrackWriteStarted.await(3, TimeUnit.SECONDS))
+                allowWriteFailure.countDown()
+
+                assertTrue("Expected failing track to be released", firstTrackReleased.await(3, TimeUnit.SECONDS))
+                assertTrue("Expected onVoiceFinished for both orphaned voices", finishedLatch.await(3, TimeUnit.SECONDS))
+                assertEquals(setOf(1, 2), finishedChannels.toSet())
+                assertEquals("Voices must be cleared before onVoiceFinished fires", listOf(0, 0), activeCountDuringCallback.toList())
+                assertEquals("Engine must have 0 active voices after write failure", 0, engine.activeVoiceCount)
+
+                // Verify maxVoices slots are recovered and a fresh AudioTrack starts for new voices.
+                assertTrue(
+                    "Channel 3 must succeed after failed voices are cleared",
+                    engine.startVoice(channel = 3, soundId = id3, oggFile = ogg3, loop = true, initialSpatial = DEFAULT_SPATIAL),
+                )
+                assertTrue(
+                    "Channel 4 must fill the second recovered slot",
+                    engine.startVoice(channel = 4, soundId = id1, oggFile = ogg1, loop = true, initialSpatial = DEFAULT_SPATIAL),
+                )
+                assertTrue("Expected recovered render thread to write to healthy track", secondTrackWritten.await(3, TimeUnit.SECONDS))
+                assertEquals(2, trackCalls.get())
+                assertEquals(2, engine.activeVoiceCount)
+            } finally {
+                allowWriteFailure.countDown()
+                engine.release()
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AndroidSpatialAudioEngine drains voices notifies onVoiceFinished and recovers maxVoices slots when write throws`() {
+        val tempDir = Files.createTempDirectory("spatial-write-throw-test").toFile()
+        val allowWriteThrow = CountDownLatch(1)
+        val firstTrackWriteStarted = CountDownLatch(1)
+        val firstTrackReleased = CountDownLatch(1)
+        val secondTrackWritten = CountDownLatch(1)
+        try {
+            val clip = ShortArray(4_800) { 1_000 }
+            val trackCalls = AtomicInteger(0)
+            val throwingTrack = object : SpatialAudioTrackHandle {
+                override fun play() = Unit
+
+                override fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int {
+                    firstTrackWriteStarted.countDown()
+                    val _ = allowWriteThrow.await(5, TimeUnit.SECONDS)
+                    error("simulated AudioTrack write exception")
+                }
+
+                override fun stopAndRelease() {
+                    firstTrackReleased.countDown()
+                }
+            }
+            val healthyTrack = object : SpatialAudioTrackHandle {
+                override fun play() = Unit
+
+                override fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int {
+                    secondTrackWritten.countDown()
+                    Thread.yield()
+                    return count
+                }
+
+                override fun stopAndRelease() = Unit
+            }
+
+            val engine = AndroidSpatialAudioEngine(
+                maxVoices = 2,
+                maxPcmCacheBytes = 64L * 1024L,
+                decodeOgg = { clip },
+                enableRenderThread = true,
+                trackFactory = {
+                    if (trackCalls.incrementAndGet() == 1) throwingTrack else healthyTrack
+                },
+            )
+            val finishedChannels = CopyOnWriteArrayList<Int>()
+            val finishedLatch = CountDownLatch(2)
+            engine.setOnVoiceFinished { ch ->
+                finishedChannels += ch
+                finishedLatch.countDown()
+            }
+
+            try {
+                val id1 = UUID.randomUUID()
+                val id2 = UUID.randomUUID()
+                val ogg1 = File(tempDir, "$id1.ogg").apply { writeBytes(byteArrayOf(1)) }
+                val ogg2 = File(tempDir, "$id2.ogg").apply { writeBytes(byteArrayOf(2)) }
+
+                assertTrue(engine.startVoice(channel = 10, soundId = id1, oggFile = ogg1, loop = true, initialSpatial = DEFAULT_SPATIAL))
+                assertTrue(engine.startVoice(channel = 11, soundId = id2, oggFile = ogg2, loop = true, initialSpatial = DEFAULT_SPATIAL))
+
+                assertTrue("Expected render thread to enter write()", firstTrackWriteStarted.await(3, TimeUnit.SECONDS))
+                allowWriteThrow.countDown()
+
+                assertTrue("Expected throwing track to be released", firstTrackReleased.await(3, TimeUnit.SECONDS))
+                assertTrue("Expected onVoiceFinished for both voices after write exception", finishedLatch.await(3, TimeUnit.SECONDS))
+                assertEquals(setOf(10, 11), finishedChannels.toSet())
+                assertEquals(0, engine.activeVoiceCount)
+
+                assertTrue(engine.startVoice(channel = 12, soundId = id1, oggFile = ogg1, loop = true, initialSpatial = DEFAULT_SPATIAL))
+                assertTrue("Expected healthy replacement track to write", secondTrackWritten.await(3, TimeUnit.SECONDS))
+                assertEquals(2, trackCalls.get())
+            } finally {
+                allowWriteThrow.countDown()
+                engine.release()
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
     }
 }

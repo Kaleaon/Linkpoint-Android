@@ -1,5 +1,6 @@
 package app.linkpoint.core.audio
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.Http
@@ -244,7 +245,11 @@ class SoundFetcher(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun evict(keep: UUID?) {
-        val limit = _maxCacheBytes
+        evictToLimitLocked(limit = _maxCacheBytes, keep = keep)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun evictToLimitLocked(limit: Long, keep: UUID?) {
         val it = entries.entries.iterator()
         while (cachedBytes > limit && it.hasNext()) {
             val (id, e) = it.next()
@@ -258,16 +263,32 @@ class SoundFetcher(
     }
 
     /** Drop completed cached sounds from RAM under OS memory pressure (disk cache retains Ogg bytes). */
+    fun trimMemory() = trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+    /**
+     * Tier-aware sound RAM trim (in-flight downloads, failure cooldowns, and disk cache payloads
+     * are preserved).
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun trimMemory() = synchronized(lock) {
-        val it = entries.entries.iterator()
-        while (it.hasNext()) {
-            val (_, e) = it.next()
-            if (!e.result.isCompleted || e.result.isCancelled) continue
-            val s = e.result.getCompleted().getOrNull()
-            if (s != null) {
-                cachedBytes = (cachedBytes - s.bytes.size).coerceAtLeast(0L)
-                it.remove()
+    fun trimMemory(tier: MemoryTrimTier) {
+        when (tier) {
+            MemoryTrimTier.MODERATE -> return
+
+            MemoryTrimTier.NORMAL -> synchronized(lock) {
+                evictToLimitLocked(limit = _maxCacheBytes / 2L, keep = null)
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> synchronized(lock) {
+                val it = entries.entries.iterator()
+                while (it.hasNext()) {
+                    val (_, e) = it.next()
+                    if (!e.result.isCompleted || e.result.isCancelled) continue
+                    val s = e.result.getCompleted().getOrNull()
+                    if (s != null) {
+                        cachedBytes = (cachedBytes - s.bytes.size).coerceAtLeast(0L)
+                        it.remove()
+                    }
+                }
             }
         }
     }

@@ -966,6 +966,19 @@ private fun RadarPlotCanvas(
             null
         }
     }
+    val orbitalDualRingColors = remember(navChrome, primary, secondary, lp.reticleHalo, radarSurfaceColor, highContrast) {
+        if (navChrome == NavChrome.ORBITAL_HUD) {
+            resolveOrbitalDualRingColors(
+                primary = primary,
+                secondary = secondary,
+                reticleHalo = lp.reticleHalo,
+                radarSurfaceColor = radarSurfaceColor,
+                highContrast = highContrast,
+            )
+        } else {
+            null
+        }
+    }
     val pipBoyRadarRingColors = remember(navChrome, primary, okColor, tertiary, radarSurfaceColor, highContrast) {
         if (LookResolver.radarChromeProfileFor(navChrome).ringStyle == RadarRingStyle.PIP_BOY) {
             resolvePipBoyRadarRingColors(
@@ -1214,6 +1227,7 @@ private fun RadarPlotCanvas(
             cyberpunkRadarColors = cyberpunkRadarColors,
             pipBoyTokens = pipBoyTokens,
             artDecoRadarColors = artDecoRadarColors,
+            orbitalDualRingColors = orbitalDualRingColors,
         )
 
         // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m

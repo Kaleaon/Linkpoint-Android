@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.viewer.world.shared.FilamentVertexLayout
 import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.GpuTimingMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -11,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sun.misc.Unsafe
 
 class FilamentPacingAndVramAccountingTest {
     @Test
@@ -400,5 +402,137 @@ class FilamentPacingAndVramAccountingTest {
         assertFalse(swFrame.deadlineMissed)
         assertEquals(0L, swFrame.adpfGpuDurationNanos)
         assertEquals(8_000_000L, swFrame.effectiveFrameDurationNanos)
+    }
+
+    @Test
+    fun `GpuMemoryBreakdown populate includes physicsOverlayGeometryBytes and clamps negative values`() {
+        val breakdown = GpuMemoryBreakdown()
+        val returned = GpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 0L,
+            mediaTextureBytes = 0L,
+            sharedGeometryCacheBytes = 1_000L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 0L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 500L,
+            physicsOverlayGeometryBytes = 2_400L,
+            hudGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+        )
+
+        assertSame(breakdown, returned)
+        assertEquals(3_900L, breakdown.geometryBytes)
+        assertEquals(3_900L, breakdown.totalBytes)
+
+        val _ = GpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 0L,
+            mediaTextureBytes = 0L,
+            sharedGeometryCacheBytes = 1_000L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 0L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            physicsOverlayGeometryBytes = -500L,
+            hudGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+        )
+
+        assertEquals(1_000L, breakdown.geometryBytes)
+        assertEquals(1_000L, breakdown.totalBytes)
+    }
+
+    @Test
+    fun `GpuFace estimatedGpuBytes includes USHORT and UINT wireframe index buffers`() {
+        val baseBytes = 24L * FilamentVertexLayout.FLOAT.strideBytes.toLong() + 36L * 2L
+        assertEquals(
+            baseBytes,
+            GpuFace.estimatedGpuBytes(
+                vertexCount = 24,
+                indexCount = 36,
+                isGpuSkinned = false,
+                useUintIndices = false,
+            ),
+        )
+        assertEquals(
+            baseBytes + 48L * 2L,
+            GpuFace.estimatedGpuBytes(
+                vertexCount = 24,
+                indexCount = 36,
+                isGpuSkinned = false,
+                useUintIndices = false,
+                wireframeIndexCount = 48,
+                wireframeUseUintIndices = false,
+            ),
+        )
+        assertEquals(
+            baseBytes + 48L * 4L,
+            GpuFace.estimatedGpuBytes(
+                vertexCount = 24,
+                indexCount = 36,
+                isGpuSkinned = false,
+                useUintIndices = false,
+                wireframeIndexCount = 48,
+                wireframeUseUintIndices = true,
+            ),
+        )
+        assertEquals(
+            baseBytes,
+            GpuFace.estimatedGpuBytes(
+                vertexCount = 24,
+                indexCount = 36,
+                isGpuSkinned = false,
+                useUintIndices = false,
+                wireframeIndexCount = -10,
+                wireframeUseUintIndices = true,
+            ),
+        )
+
+        val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe")
+        unsafeField.isAccessible = true
+        val unsafe = unsafeField.get(null) as Unsafe
+        fun setFaceField(face: GpuFace, name: String, value: Any?) {
+            val field = GpuFace::class.java.getDeclaredField(name)
+            field.isAccessible = true
+            field.set(face, value)
+        }
+
+        // USHORT wireframe index buffer when base + vertexCount <= 65535.
+        val ushortFace = unsafe.allocateInstance(GpuFace::class.java) as GpuFace
+        setFaceField(ushortFace, "vertexCount", 24)
+        setFaceField(ushortFace, "indexCount", 36)
+        setFaceField(ushortFace, "isGpuSkinned", false)
+        setFaceField(ushortFace, "useUintIndices", false)
+        setFaceField(ushortFace, "vertexLayout", FilamentVertexLayout.FLOAT)
+        setFaceField(ushortFace, "wireframeBaseVertex", 0)
+        setFaceField(ushortFace, "wireframeIndexCount", 48)
+        assertEquals(24L * 28L + 36L * 2L + 48L * 2L, ushortFace.estimatedGpuBytes())
+
+        // Consolidated face with USHORT main indices but UINT wireframe indices due to wireframeBaseVertex + vertexCount > 65535.
+        val consolidatedUintWireFace = unsafe.allocateInstance(GpuFace::class.java) as GpuFace
+        setFaceField(consolidatedUintWireFace, "vertexCount", 100)
+        setFaceField(consolidatedUintWireFace, "indexCount", 150)
+        setFaceField(consolidatedUintWireFace, "isGpuSkinned", false)
+        setFaceField(consolidatedUintWireFace, "useUintIndices", false)
+        setFaceField(consolidatedUintWireFace, "vertexLayout", FilamentVertexLayout.FLOAT)
+        setFaceField(consolidatedUintWireFace, "wireframeBaseVertex", 65_500)
+        setFaceField(consolidatedUintWireFace, "wireframeIndexCount", 200)
+        assertEquals(100L * 28L + 150L * 2L + 200L * 4L, consolidatedUintWireFace.estimatedGpuBytes())
+
+        // Explicit UINT indices also use UINT stride for wireframe indices.
+        val uintFace = unsafe.allocateInstance(GpuFace::class.java) as GpuFace
+        setFaceField(uintFace, "vertexCount", 100)
+        setFaceField(uintFace, "indexCount", 150)
+        setFaceField(uintFace, "isGpuSkinned", false)
+        setFaceField(uintFace, "useUintIndices", true)
+        setFaceField(uintFace, "vertexLayout", FilamentVertexLayout.FLOAT)
+        setFaceField(uintFace, "wireframeBaseVertex", 0)
+        setFaceField(uintFace, "wireframeIndexCount", 200)
+        assertEquals(100L * 28L + 150L * 4L + 200L * 4L, uintFace.estimatedGpuBytes())
     }
 }
