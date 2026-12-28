@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -127,6 +126,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -793,6 +793,9 @@ internal fun resolveSharedMediaVideoOverlayColors(
     timestampColor = extra.onOverlayScrim,
 )
 
+internal const val SHARED_MEDIA_COMPACT_HEIGHT_FRACTION = 0.50f
+internal val SHARED_MEDIA_COMPACT_MIN_HEIGHT = 140.dp
+
 /** Fraction of the sheet width the 16:9 shared-media canvas uses. */
 internal fun sharedMediaCanvasWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
 
@@ -1297,8 +1300,12 @@ fun SharedMediaSheet(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .fillMaxWidth(sharedMediaCanvasWidthFraction(adaptiveSpec.twoColumn))
-                .aspectRatio(16f / 9f)
+                .viewportBoundedAspectRatio(
+                    ratio = 16f / 9f,
+                    compactHeightFraction = SHARED_MEDIA_COMPACT_HEIGHT_FRACTION,
+                    minHeight = SHARED_MEDIA_COMPACT_MIN_HEIGHT,
+                    widthFraction = sharedMediaCanvasWidthFraction(adaptiveSpec.twoColumn),
+                )
                 .clip(MaterialTheme.shapes.medium)
                 .background(cs.surfaceContainerLowest)
                 .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium)

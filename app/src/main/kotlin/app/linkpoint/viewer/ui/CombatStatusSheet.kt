@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -313,9 +314,10 @@ internal fun CombatStatusSheetContent(
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // 3. Audio Alerts Row
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        FlowRow(
+            itemVerticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(listSpacing),
+            verticalArrangement = Arrangement.spacedBy(compactSpacing),
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp),
@@ -324,7 +326,6 @@ internal fun CombatStatusSheetContent(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                modifier = Modifier.weight(1f),
             ) {
                 ThemedSwitch(
                     checked = damageAlertSoundOn,

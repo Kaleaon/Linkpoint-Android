@@ -27,6 +27,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
@@ -1204,6 +1206,52 @@ class SharedMediaSheetAccessibilityComposeTest {
         val _ = composeRule.onNodeWithTag("shared_media_banner_dismiss")
             .assertExists()
             .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640x360BoundsMediaCanvasTo16By9InsideViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val entry = MediaEntry(
+            homeUrl = "about:blank",
+            currentUrl = "about:blank",
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+        )
+        val hit = buildHit(listOf(entry))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SharedMediaSheet(
+                    host = app.host,
+                    hit = hit,
+                    initialFaceIndex = 0,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasBounds = composeRule.onNodeWithTag("shared_media_canvas").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected shared_media_canvas height < 220dp on 640x360dp landscape, got ${canvasBounds.height}",
+            canvasBounds.height < 220.dp,
+        )
+        assertTrue(
+            "Expected shared_media_canvas to fit within 360dp viewport height, got ${canvasBounds.height}",
+            canvasBounds.height < 360.dp,
+        )
+        assertEquals(
+            "Expected shared_media_canvas to preserve 16:9 aspect ratio (width=${canvasBounds.width}, height=${canvasBounds.height})",
+            16f / 9f,
+            canvasBounds.width.value / canvasBounds.height.value,
+            0.05f,
+        )
+        val _ = composeRule.onNodeWithTag("shared_media_address_bar").assertExists()
+        val _ = composeRule.onNodeWithTag("shared_media_reload")
+            .assertExists()
             .assertHeightIsAtLeast(48.dp)
     }
 }

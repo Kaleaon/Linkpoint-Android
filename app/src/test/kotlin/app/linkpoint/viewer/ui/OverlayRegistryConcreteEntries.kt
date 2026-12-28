@@ -3072,11 +3072,25 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "CombatStatusSheet.kt",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "combat_status_sheet",
+            rendersAsDialog = true,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
             content = { host ->
-                CombatStatusSheet(
-                    host = host,
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    title = "Combat Status",
+                    sheetState = sheetState,
                     onClose = {},
-                )
+                    closeTestTag = "combat_status_close_button",
+                    scrollableBody = false,
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                    modifier = Modifier.testTag("combat_status_sheet_host"),
+                ) {
+                    CombatStatusSheet(
+                        host = host,
+                        onClose = {},
+                    )
+                }
             },
         ),
         // 134. HudToolbarToyboxSheet.kt

@@ -518,6 +518,7 @@ internal fun ArSpatialInspectorContent(
         modifier = modifier
             .fillMaxSize()
             .background(cs.scrim)
+            .imePadding()
             .testTag("ar_spatial_inspector_sheet"),
     ) {
         // Full-bleed AR / 3D Studio Filament viewport

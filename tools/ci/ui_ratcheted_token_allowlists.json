@@ -160,7 +160,6 @@
     "widgets/PresenceGlanceWidget.kt": 1
   },
   "legacy_literal_content_padding_allowlist": {
-    "AutomationRuleCard.kt": 2,
     "AutoReplaceSettingsScreen.kt": 2,
     "BodyShapeStudio.kt": 7,
     "ChatAutoReplaceUi.kt": 1,
@@ -191,7 +190,6 @@
     "QuickPrefsCatalog.kt": 1,
     "QuickPrefsEditMode.kt": 4,
     "QuickRoutinesSection.kt": 11,
-    "RoutineManageCard.kt": 5,
     "RoutinesAndRulesScreen.kt": 5,
     "ScriptDebugConsoleSheet.kt": 1,
     "TryOnSandboxUi.kt": 4,

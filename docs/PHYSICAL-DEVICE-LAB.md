@@ -111,7 +111,15 @@ gcloud iam workload-identity-pools providers describe "${WIF_PROVIDER_ID}" \
 
 In GitHub (**Settings → Environments → `physical-device-lab`**):
 
-1. Restrict deployment branches to **`main`** only.
+1. Restrict deployment branches to **`main`** only (`custom_branch_policies: true`, `protected_branches: false`, allowed branch: `main`). You can apply and verify this environment policy locally with repository administrator credentials without touching branch protection rulesets:
+
+   ```bash
+   ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --environments-only --environment physical-device-lab
+   ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --environments-only --environment physical-device-lab --verify
+   ```
+
+   Scheduled and manual read-only drift checks run via `.github/workflows/environment-policy-drift-check.yml`.
+
 2. Configure the four required settings:
 
 | Name | Type | Required | Description |

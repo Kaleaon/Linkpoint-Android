@@ -15,6 +15,42 @@ data class WorldSideToolbarDockRailBounds(
 )
 
 /**
+ * Pure, JVM-testable visibility guard for `WorldSideToolbarDockRails`.
+ *
+ * Suppresses side toolbar dock rails whenever Zen mode, an active object pick, one-handed HUD
+ * mode, 2D HUD layout editing, AR camera passthrough, any modal/blocking overlay, or a docked
+ * viewport tool/camera host is active so scrollable side rails never cover overlays or intercept
+ * edge drags.
+ */
+fun shouldShowWorldSideToolbarDockRails(
+    zenMode: Boolean,
+    hasSelectedPick: Boolean,
+    isOneHandedActive: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    showArPassthroughHud: Boolean,
+    anyOverlayOpen: Boolean,
+    dockedViewportHostActive: Boolean,
+): Boolean = !zenMode &&
+    !hasSelectedPick &&
+    !isOneHandedActive &&
+    !hud2dEditLayoutMode &&
+    !showArPassthroughHud &&
+    !anyOverlayOpen &&
+    !dockedViewportHostActive
+
+/**
+ * Pure, JVM-testable resolver combining standard HUD bottom clearance, extra HUD bottom inset, and
+ * any unconsumed IME bottom inset so side toolbar rails stay above the soft keyboard on flat and
+ * book postures.
+ */
+fun computeWorldSideToolbarDockRailBottomClearanceDp(
+    hudBottomClearanceDp: Dp,
+    extraHudPadBottomDp: Dp,
+    unconsumedHudImeBottomInsetDp: Dp,
+): Dp = maxOf(hudBottomClearanceDp.coerceAtLeast(0.dp), extraHudPadBottomDp.coerceAtLeast(0.dp)) +
+    unconsumedHudImeBottomInsetDp.coerceAtLeast(0.dp)
+
+/**
  * Pure, JVM-testable resolver computing side toolbar rail bounds from active pane metrics across
  * `FLAT`, `BOOK`, and `TABLETOP` postures.
  *
