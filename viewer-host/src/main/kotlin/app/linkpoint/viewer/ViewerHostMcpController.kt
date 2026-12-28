@@ -489,9 +489,9 @@ class ViewerHostMcpController(
             arguments = arguments,
             clientName = app.linkpoint.core.mcp.CommandPaletteRegistry.CLIENT_NAME,
         )
-        if (!result.isError && preSnapshot != null) {
+        if (!result.isError && undoable) {
             lastManualUndoSnapshot = preSnapshot
-            host.canUndoQuickRoutineStateFlow.value = true
+            host.canUndoQuickRoutineStateFlow.value = preSnapshot != null
         }
         return result
     }
@@ -533,13 +533,13 @@ class ViewerHostMcpController(
             routine = routine,
             scope = host.scope,
             onBeforeStart = {
-                if (!host.mcpPolicy.killSwitchEngaged.value) {
-                    val snapshot = captureUndoSnapshotSafely("startQuickRoutine:${routine.id}")
-                    if (snapshot != null) {
-                        lastManualUndoSnapshot = snapshot
-                        host.canUndoQuickRoutineStateFlow.value = true
-                    }
+                val snapshot = if (!host.mcpPolicy.killSwitchEngaged.value) {
+                    captureUndoSnapshotSafely("startQuickRoutine:${routine.id}")
+                } else {
+                    null
                 }
+                lastManualUndoSnapshot = snapshot
+                host.canUndoQuickRoutineStateFlow.value = snapshot != null
             },
         )
         if (!started) {

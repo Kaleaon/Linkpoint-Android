@@ -157,7 +157,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
             )
     }
 
-    private val peerIpInterceptor = Interceptor { chain ->
+    private fun peerIpInterceptor(allowTrustedGridPrivateProxy: Boolean) = Interceptor { chain ->
         val route = chain.connection()?.route()
             ?: throw EndpointBlockedException("Missing route for ${chain.request().url.host}")
         val peerAddress = route.socketAddress.address
@@ -168,7 +168,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         endpointPolicy.validateAddress(
             peerAddress,
             targetHost,
-            allowTrustedGridPrivateProxy = chain.request().url.isHttps,
+            allowTrustedGridPrivateProxy = allowTrustedGridPrivateProxy && chain.request().url.isHttps,
             isConfiguredProxyHop = isConfiguredProxy,
         )
         chain.proceed(chain.request())
@@ -186,7 +186,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         .proxySelector(proxySelector)
         .proxyAuthenticator(proxyAuthenticator)
         .dns(policyDns)
-        .addNetworkInterceptor(peerIpInterceptor)
+        .addNetworkInterceptor(peerIpInterceptor(allowTrustedGridPrivateProxy = true))
         .build()
 
     val httpsPolicyClient: OkHttpClient = policyClient.newBuilder()
@@ -207,6 +207,11 @@ class OkHttpViewerHttp @JvmOverloads constructor(
             init(null, arrayOf<TrustManager>(trustAll), SecureRandom())
         }
         httpsPolicyClient.newBuilder()
+            // The trusted-grid private-proxy exception relies on authenticated TLS.
+            // Keep the strict DNS and peer checks on this client even if the dynamic
+            // grid policy changes between client selection and the network check.
+            .dns(policyDns)
+            .addNetworkInterceptor(peerIpInterceptor(allowTrustedGridPrivateProxy = false))
             .sslSocketFactory(sslContext.socketFactory, trustAll)
             .hostnameVerifier { _, _ -> true }
             .build()
