@@ -1531,9 +1531,17 @@ object PrimToColladaExporter {
                 "</color></specular>\n",
         )
         out.write("            <shininess><float sid=\"shininess\">${fmt(shininessVal)}</float></shininess>\n")
+        out.write("            <transparent opaque=\"A_ONE\"><color>0 0 0 1</color></transparent>\n")
         out.write("            <transparency><float sid=\"transparency\">${fmt(a)}</float></transparency>\n")
         out.write("          </phong>\n")
         out.write("        </technique>\n")
+        if (samplerSid != null) {
+            out.write("        <extra>\n")
+            out.write("          <technique profile=\"LINKPOINT\">\n")
+            out.write("            <diffuse_tint><color sid=\"diffuse_tint\">${fmt(r)} ${fmt(g)} ${fmt(b)} ${fmt(a)}</color></diffuse_tint>\n")
+            out.write("          </technique>\n")
+            out.write("        </extra>\n")
+        }
         out.write("      </profile_COMMON>\n")
         out.write("    </effect>\n")
     }
