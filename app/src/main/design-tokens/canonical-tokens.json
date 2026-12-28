@@ -2,7 +2,7 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v6.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 6,
-  "sourceCommit": "1b4ff9e057df41d81470364ff3a5c37db5ad67bf",
+  "sourceCommit": "325b2e363d778aad14dff34cf98421174078455b",
   "contentHash": "sha256:26addf65e392ff2736e967d3a51223d5af70fe4f8b793da65beb64f2874b57a4",
   "desktopAdaptation": {
     "windowChrome": {

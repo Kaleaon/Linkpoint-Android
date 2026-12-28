@@ -160,11 +160,16 @@ internal fun BuildStudioBulkScriptRecompileSheet(
                 }
                 throw ce
             } catch (err: Exception) {
-                val msg = if (err is IllegalStateException) {
-                    disconnectedMsg
-                } else {
-                    err.message?.takeIf(String::isNotBlank)
-                        ?: context.getString(R.string.world_build_studio_scripts_recompile_status_failed_fallback)
+                val msg = when {
+                    err is IllegalStateException && !session.rlva.canViewScript() ->
+                        context.getString(R.string.core_notice_rlva_viewscript_restricted)
+
+                    err is IllegalStateException ->
+                        disconnectedMsg
+
+                    else ->
+                        err.message?.takeIf(String::isNotBlank)
+                            ?: context.getString(R.string.world_build_studio_scripts_recompile_status_failed_fallback)
                 }
                 onStatus(msg, true)
             } finally {

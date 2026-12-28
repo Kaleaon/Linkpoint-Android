@@ -87,6 +87,8 @@ internal fun BuildStudioContentsTab(
     scriptStatusMap: Map<Pair<UUID, UUID>, ScriptRunStatus>,
     isConnected: Boolean = backend.canMutate,
     rlvaAllowsEdit: Boolean = true,
+    rlvaAllowsViewNote: Boolean = true,
+    rlvaAllowsViewScript: Boolean = true,
     host: ViewerHost? = null,
     copyingContents: Boolean = false,
     copyWearFeedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
@@ -266,6 +268,22 @@ internal fun BuildStudioContentsTab(
             Text(stringResource(R.string.world_build_studio_add_item))
         }
     }
+    if (!rlvaAllowsViewNote) {
+        Text(
+            text = stringResource(R.string.core_notice_rlva_viewnote_restricted),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.error,
+            modifier = Modifier.fillMaxWidth().testTag("contents_rlva_viewnote_restricted_banner"),
+        )
+    }
+    if (!rlvaAllowsViewScript) {
+        Text(
+            text = stringResource(R.string.core_notice_rlva_viewscript_restricted),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.error,
+            modifier = Modifier.fillMaxWidth().testTag("contents_rlva_viewscript_restricted_banner"),
+        )
+    }
     if (scriptItems.isNotEmpty() && objId != null) {
         val runAllStatusMsg = pluralStringResource(
             R.plurals.world_build_studio_scripts_run_all_status,
@@ -373,9 +391,11 @@ internal fun BuildStudioContentsTab(
                         Text(stringResource(R.string.world_build_studio_scripts_stop_all))
                     }
                     ThemedButton(
-                        enabled = canControlLiveScripts && host != null,
+                        enabled = canControlLiveScripts && rlvaAllowsViewScript && host != null,
                         onClick = {
-                            if (!canModify) {
+                            if (!rlvaAllowsViewScript) {
+                                onStatus(resources.getString(R.string.core_notice_rlva_viewscript_restricted), true)
+                            } else if (!canModify) {
                                 onStatus(readOnlyMsg, true)
                             } else if (!canMutate) {
                                 onStatus(disconnectedMsg, true)
@@ -870,7 +890,7 @@ internal fun BuildStudioContentsTab(
                                     )
                                 }
                                 ThemedButton(
-                                    enabled = backend.isLiveSession,
+                                    enabled = backend.isLiveSession && rlvaAllowsViewScript,
                                     onClick = { onEditScript(item) },
                                     modifier =
                                     Modifier
@@ -891,7 +911,7 @@ internal fun BuildStudioContentsTab(
                                 }
                             } else if (item.isNotecard) {
                                 ThemedButton(
-                                    enabled = backend.isLiveSession,
+                                    enabled = backend.isLiveSession && rlvaAllowsViewNote,
                                     onClick = { onViewNotecard(item) },
                                     modifier =
                                     Modifier
