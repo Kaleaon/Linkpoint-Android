@@ -2213,9 +2213,27 @@ internal fun ViewerSession.trashObjectImpl(localId: Long): Boolean = deRezObject
 
 /** Edit an object's world position, rotation, and/or scale (MultipleObjectUpdate Medium 2). */
 internal fun ViewerSession.editObjectTransformImpl(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null) {
+    val _ = editObjectTransformResultImpl(localId, position, rotationXyz, scale)
+}
+
+/** Edit an object's transform and return its typed [SessionActionResult]. */
+internal fun ViewerSession.editObjectTransformResultImpl(
+    localId: Long,
+    position: Vec3? = null,
+    rotationXyz: Vec3? = null,
+    scale: Vec3? = null,
+): SessionActionResult {
     requireConnected()
-    if (position == null && rotationXyz == null && scale == null) return
-    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
+    if (position == null && rotationXyz == null && scale == null) {
+        return SessionActionResult.Skipped("No transform fields specified")
+    }
+    val decision = worldInteractionRlvaGate.requireRlvaEditAllowedDecision(localId = localId)
+    if (decision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return SessionActionResult.BlockedByRlva(
+            reason = decision.reason,
+            typedReason = decision.typedReason,
+        )
+    }
     circuit!!.send(Messages.multipleObjectUpdate(agentId, sessionId, localId, position, rotationXyz, scale))
     scene.updateObjectLocal(localId) { obj ->
         obj.copy(
@@ -2224,6 +2242,7 @@ internal fun ViewerSession.editObjectTransformImpl(localId: Long, position: Vec3
             scale = scale ?: obj.scale,
         )
     }
+    return SessionActionResult.Executed
 }
 
 /**
