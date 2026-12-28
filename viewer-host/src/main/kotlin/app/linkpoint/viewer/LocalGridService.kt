@@ -348,9 +348,16 @@ object LocalGridRuntime {
         assets: Map<UUID, PfsBundledAsset>,
         textureStore: LocalTextureStore?,
     ): PrimforgeProject {
-        val mergedPbrMaterials = LinkedHashMap<UUID, GltfMaterial>(retainedPbrMaterials.size + pbrMaterials.size)
-        mergedPbrMaterials.putAll(retainedPbrMaterials)
-        mergedPbrMaterials.putAll(pbrMaterials)
+        val candidatePbrMaterials = LinkedHashMap<UUID, GltfMaterial>(retainedPbrMaterials.size + pbrMaterials.size)
+        candidatePbrMaterials.putAll(retainedPbrMaterials)
+        candidatePbrMaterials.putAll(pbrMaterials)
+
+        val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
+            prims = prims,
+            pbrMaterials = candidatePbrMaterials,
+        )
+        val mergedPbrMaterials = liveRefs.pbrMaterials
+        val liveAssetIds = liveRefs.referencedAssetIds
 
         val localTextureAssets = if (textureStore != null) {
             LocalScenePrimMapper.collectReferencedLocalTextureAssets(
@@ -364,8 +371,16 @@ object LocalGridRuntime {
         val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
             retainedAssets.size + assets.size + localTextureAssets.size,
         )
-        mergedAssets.putAll(retainedAssets)
-        mergedAssets.putAll(assets)
+        for ((id, asset) in retainedAssets) {
+            if (id in liveAssetIds) {
+                mergedAssets[id] = asset
+            }
+        }
+        for ((id, asset) in assets) {
+            if (id in liveAssetIds) {
+                mergedAssets[id] = asset
+            }
+        }
         mergedAssets.putAll(localTextureAssets)
 
         return PrimforgeProject(

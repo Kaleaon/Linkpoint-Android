@@ -163,7 +163,7 @@ class ViewerHostSessionGridKeyIsolationRobolectricTest {
         assertEquals(Grid.ADITI.key, payload!!.gridKey)
 
         // Importing spatial pins while disconnected pairs Grid B's accountScope and gridKey.
-        host.pendingSpatialPinImport.value = PendingSpatialPinImport(
+        val pendingImport = PendingSpatialPinImport(
             pins = listOf(
                 SharedSpatialPinEntry(
                     regionName = "Morris",
@@ -173,8 +173,11 @@ class ViewerHostSessionGridKeyIsolationRobolectricTest {
                     title = "Aditi Pin",
                 ),
             ),
+            accountScope = expectedAditiScope,
+            gridScope = expectedAditiCacheKey,
         )
-        val importedCount = host.confirmSpatialPinImport()
+        host.pendingSpatialPinImport.value = pendingImport
+        val importedCount = host.confirmSpatialPinImport(pendingImport)
         assertEquals(1, importedCount)
         val aditiPins = host.spatialPinStore.loadPins(expectedAditiScope)
         assertEquals(1, aditiPins.size)

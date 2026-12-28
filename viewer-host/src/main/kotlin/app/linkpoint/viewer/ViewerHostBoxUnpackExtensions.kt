@@ -15,18 +15,16 @@ internal fun ViewerHost.dismissUnpackProgressImpl() {
     boxUnpackCoordinator.dismiss()
 }
 
-internal fun ViewerHost.takeUnpackedBoxImpl(localId: Long) {
-    if (session.state.value == ConnectionState.CONNECTED) {
+internal fun ViewerHost.takeUnpackedBoxImpl(expected: UnpackProgressState.Unconfirmed) {
+    boxUnpackCoordinator.recoverUnconfirmed(expected) { localId ->
         val _ = runCatching { session.takeObject(localId) }
     }
-    boxUnpackCoordinator.dismiss()
 }
 
-internal fun ViewerHost.deleteUnpackedBoxImpl(localId: Long) {
-    if (session.state.value == ConnectionState.CONNECTED) {
+internal fun ViewerHost.deleteUnpackedBoxImpl(expected: UnpackProgressState.Unconfirmed) {
+    boxUnpackCoordinator.recoverUnconfirmed(expected) { localId ->
         val _ = runCatching { session.deleteObject(localId) }
     }
-    boxUnpackCoordinator.dismiss()
 }
 
 internal fun ViewerHost.unpackBoxItemImpl(

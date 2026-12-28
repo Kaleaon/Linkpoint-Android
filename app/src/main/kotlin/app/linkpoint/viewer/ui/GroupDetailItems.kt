@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -130,7 +129,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                         val label = roleTitle.title.ifBlank { "—" }
                         ThemedChip(
                             label = label,
-                            icon = Icons.Filled.Badge,
+                            icon = LinkpointIcons.Avatar.Badge,
                             selected = roleTitle.selected,
                             onClick = {
                                 runGroupInlineSessionAction(titleUpdateFailedMsg) {

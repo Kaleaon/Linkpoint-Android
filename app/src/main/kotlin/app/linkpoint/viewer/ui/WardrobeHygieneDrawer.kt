@@ -80,6 +80,7 @@ internal fun WardrobeHygieneDrawer(
     modifier: Modifier = Modifier,
     isCrawling: Boolean = false,
     onScanRemainingFolders: (() -> Unit)? = null,
+    onOpenFullInventoryHygiene: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -450,6 +451,18 @@ internal fun WardrobeHygieneDrawer(
                     )
                 } else {
                     Text(stringResource(R.string.outfits_hygiene_review_clean))
+                }
+            }
+            if (onOpenFullInventoryHygiene != null) {
+                ThemedButton(
+                    onClick = onOpenFullInventoryHygiene,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("wardrobe_hygiene_open_full_inventory_btn"),
+                ) {
+                    Text(stringResource(R.string.inventory_hygiene_open_full_inventory_action))
                 }
             }
         }

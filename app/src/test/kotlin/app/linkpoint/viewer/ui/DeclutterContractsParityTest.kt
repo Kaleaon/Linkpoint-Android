@@ -1,0 +1,362 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Cross-repo parity contract test verifying Android viewer declutter defaults match
+ * `app/src/test/resources/navigation/declutter-contracts.v1.json` (mirrored from
+ * `Kaleaon/linkpoint-design/docs/declutter-contracts.v1.json`).
+ */
+class DeclutterContractsParityTest {
+
+    private companion object {
+        private const val CONTRACT_RESOURCE = "navigation/declutter-contracts.v1.json"
+
+        private val MORE_CATEGORY_TO_SECTION: Map<String, MoreSection> = linkedMapOf(
+            "World and Assets" to MoreSection.WORLD_AND_ASSETS,
+            "Social and Grid" to MoreSection.SOCIAL_AND_GRID,
+            "System and Account" to MoreSection.SYSTEM_AND_ACCOUNT,
+        )
+
+        private val VOICE_STATE_BY_CONTRACT_NAME: Map<String, VoiceSessionState> = mapOf(
+            "idle" to VoiceSessionState.IDLE,
+            "connecting" to VoiceSessionState.CONNECTING,
+            "connected" to VoiceSessionState.CONNECTED,
+            "closing" to VoiceSessionState.CLOSING,
+            "closed" to VoiceSessionState.CLOSED,
+            "failed" to VoiceSessionState.FAILED,
+        )
+
+        private val SETTINGS_PANEL_ID_TO_KEY: Map<String, String> = mapOf(
+            "brand_header" to SETTINGS_BRAND_HEADER_KEY,
+            "appearance" to SETTINGS_APPEARANCE_PANEL_KEY,
+        )
+    }
+
+    private fun loadContract(): JsonObject {
+        val stream = requireNotNull(
+            javaClass.classLoader?.getResourceAsStream(CONTRACT_RESOURCE),
+        ) {
+            "Missing bundled declutter contract resource: $CONTRACT_RESOURCE"
+        }
+        val text = stream.bufferedReader().use { it.readText() }
+        return Json.parseToJsonElement(text).jsonObject
+    }
+
+    @Test
+    fun contractMetadataMatchesVersionOneSchema() {
+        val contract = loadContract()
+        assertEquals(1, contract.getValue("schemaVersion").jsonPrimitive.int)
+        assertEquals("linkpoint-declutter-contracts-v1", contract.getValue("id").jsonPrimitive.content)
+    }
+
+    @Test
+    fun parcelAudioBarParityMatchesContract() {
+        val cfg = loadContract().getValue("parcelAudioBar").jsonObject
+        val defaultVisibleWhenIdle = cfg.getValue("defaultVisibleWhenIdle").jsonPrimitive.boolean
+        val hideOnConstrainedIme = cfg.getValue("hideOnConstrainedIme").jsonPrimitive.boolean
+        val imeMinHeightDp = cfg.getValue("imeVisibleMinHeightDp").jsonPrimitive.int
+
+        assertEquals(imeMinHeightDp.dp, ParcelAudioBarLogic.IME_VISIBLE_MIN_HEIGHT)
+
+        val idleState = ParcelAudioState()
+        assertEquals(
+            "Idle parcel audio bar visibility must match declutter-contracts.v1.json",
+            defaultVisibleWhenIdle,
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = idleState,
+            ),
+        )
+
+        val configuredState = ParcelAudioState(musicUrl = "https://radio.baycity.example/jazz.mp3")
+        assertTrue(
+            "Configured parcel audio stream must show when viewport is unconstrained",
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = configuredState,
+            ),
+        )
+        assertEquals(
+            "Constrained IME visibility must match hideOnConstrainedIme",
+            !hideOnConstrainedIme,
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = true,
+                availableHeightDp = (imeMinHeightDp - 1).dp,
+                audioState = configuredState,
+            ),
+        )
+        assertTrue(
+            "Parcel audio bar must stay visible when IME viewport meets imeVisibleMinHeightDp",
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = true,
+                availableHeightDp = imeMinHeightDp.dp,
+                audioState = configuredState,
+            ),
+        )
+        assertTrue(
+            "Metered-paused stream must show parcel audio bar",
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = ParcelAudioState(meteredPaused = true),
+            ),
+        )
+        assertTrue(
+            "Error stream must show parcel audio bar",
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = ParcelAudioState(music = StreamStatus.ERROR),
+            ),
+        )
+    }
+
+    @Test
+    fun voiceBarParityMatchesContract() {
+        val cfg = loadContract().getValue("voiceBar").jsonObject
+        val visibleStates = cfg.getValue("visibleSessionStates").jsonArray.map { it.jsonPrimitive.content }
+        val hiddenStates = cfg.getValue("hiddenSessionStates").jsonArray.map { it.jsonPrimitive.content }
+        val visibleWhenPttActive = cfg.getValue("visibleWhenPttActive").jsonPrimitive.boolean
+
+        assertEquals(
+            "Contract must partition all Android VoiceSessionState entries",
+            VoiceSessionState.entries.size,
+            visibleStates.size + hiddenStates.size,
+        )
+
+        visibleStates.forEach { stateName ->
+            val enumState = assertNotNull("Unknown visible voice state: $stateName", VOICE_STATE_BY_CONTRACT_NAME[stateName])
+                .let { VOICE_STATE_BY_CONTRACT_NAME.getValue(stateName) }
+            assertTrue(
+                "Expected shouldShowChatVoiceBar($enumState) to be true per contract",
+                shouldShowChatVoiceBar(voiceState = enumState, pttActive = false),
+            )
+        }
+        hiddenStates.forEach { stateName ->
+            val enumState = VOICE_STATE_BY_CONTRACT_NAME.getValue(stateName)
+            assertFalse(
+                "Expected shouldShowChatVoiceBar($enumState) to be false per contract",
+                shouldShowChatVoiceBar(voiceState = enumState, pttActive = false),
+            )
+            assertEquals(
+                "Expected shouldShowChatVoiceBar($enumState, pttActive = true) to match visibleWhenPttActive",
+                visibleWhenPttActive,
+                shouldShowChatVoiceBar(voiceState = enumState, pttActive = true),
+            )
+        }
+    }
+
+    @Test
+    fun splitPaneDefaultVisibilityParityMatchesContract() {
+        val cfg = loadContract().getValue("splitPane").jsonObject
+        val defaultVisible = cfg.getValue("defaultVisible").jsonPrimitive.boolean
+        assertFalse("Canonical contract expects splitPane.defaultVisible == false", defaultVisible)
+        assertEquals(
+            "Root.kt DEFAULT_SIDE_PANE_VISIBLE must match declutter-contracts.v1.json",
+            defaultVisible,
+            DEFAULT_SIDE_PANE_VISIBLE,
+        )
+    }
+
+    @Test
+    fun moreHubDefaultSectionDisclosureParityMatchesContract() {
+        val cfg = loadContract().getValue("moreHub").jsonObject
+        val expandedCategories = cfg.getValue("defaultExpandedCategories").jsonArray.map { it.jsonPrimitive.content }
+        val collapsedCategories = cfg.getValue("defaultCollapsedCategories").jsonArray.map { it.jsonPrimitive.content }
+
+        assertEquals(
+            "Contract must partition all canonical MoreSection entries",
+            MoreSection.entries.size,
+            expandedCategories.size + collapsedCategories.size,
+        )
+
+        expandedCategories.forEach { category ->
+            val section = MORE_CATEGORY_TO_SECTION.getValue(category)
+            assertTrue(
+                "Expected $section ($category) to start expanded by default per contract",
+                defaultMoreSectionExpanded(section),
+            )
+        }
+        collapsedCategories.forEach { category ->
+            val section = MORE_CATEGORY_TO_SECTION.getValue(category)
+            assertFalse(
+                "Expected $section ($category) to start collapsed by default per contract",
+                defaultMoreSectionExpanded(section),
+            )
+        }
+    }
+
+    @Test
+    fun settingsPanelsDefaultDisclosureAndFilterAutoExpandParityMatchesContract() {
+        val cfg = loadContract().getValue("settingsPanels").jsonObject
+        val nonCollapsibleKeys = cfg.getValue("nonCollapsiblePanelIds").jsonArray
+            .map { SETTINGS_PANEL_ID_TO_KEY.getValue(it.jsonPrimitive.content) }
+            .toSet()
+        val defaultExpandedKeys = cfg.getValue("defaultExpandedPanelIds").jsonArray
+            .map { SETTINGS_PANEL_ID_TO_KEY.getValue(it.jsonPrimitive.content) }
+            .toSet()
+        val defaultCollapsedOthers = cfg.getValue("defaultCollapsedOtherPanels").jsonPrimitive.boolean
+        val autoExpandCategory = cfg.getValue("autoExpandOnCategoryFilter").jsonPrimitive.boolean
+        val autoExpandSearch = cfg.getValue("autoExpandOnSearchQuery").jsonPrimitive.boolean
+        val manualOverridesAuto = cfg.getValue("manualToggleOverridesFilterAutoExpand").jsonPrimitive.boolean
+
+        assertEquals(
+            "Non-collapsible Settings panels must match contract",
+            nonCollapsibleKeys,
+            SETTINGS_PANEL_DESCRIPTORS.filterNot { it.collapsible }.map { it.key }.toSet(),
+        )
+        assertEquals(
+            "Default-expanded Settings panels must match contract",
+            defaultExpandedKeys,
+            SETTINGS_PANEL_DESCRIPTORS.filter { it.defaultExpanded }.map { it.key }.toSet(),
+        )
+
+        val collapsedPanel = SETTINGS_PANEL_DESCRIPTORS.first { it.key !in defaultExpandedKeys }
+        assertEquals(
+            "Non-default panel must start collapsed when defaultCollapsedOtherPanels is true",
+            !defaultCollapsedOthers,
+            isSettingsPanelExpanded(
+                descriptor = collapsedPanel,
+                selectedCategory = null,
+                searchQuery = "",
+                manualOverrides = emptyMap(),
+            ),
+        )
+        assertEquals(
+            "Category filter must auto-expand collapsed Settings panels per contract",
+            autoExpandCategory,
+            isSettingsPanelExpanded(
+                descriptor = collapsedPanel,
+                selectedCategory = collapsedPanel.category,
+                searchQuery = "",
+                manualOverrides = emptyMap(),
+            ),
+        )
+        assertEquals(
+            "Search query must auto-expand collapsed Settings panels per contract",
+            autoExpandSearch,
+            isSettingsPanelExpanded(
+                descriptor = collapsedPanel,
+                selectedCategory = null,
+                searchQuery = "draw",
+                manualOverrides = emptyMap(),
+            ),
+        )
+        if (manualOverridesAuto) {
+            assertFalse(
+                "Manual collapse override must take precedence over filter auto-expand",
+                isSettingsPanelExpanded(
+                    descriptor = collapsedPanel,
+                    selectedCategory = collapsedPanel.category,
+                    searchQuery = "draw",
+                    manualOverrides = mapOf(collapsedPanel.key to false),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun chatChromeOverflowAndAssistStripParityMatchesContract() {
+        val cfg = loadContract().getValue("chatChrome").jsonObject
+        val assistCollapsedWhenIdle = cfg.getValue("assistStripCollapsedWhenIdle").jsonPrimitive.boolean
+        val triggers = cfg.getValue("assistStripShowTriggers").jsonArray.map { it.jsonPrimitive.content }.toSet()
+
+        assertTrue("Contract expects assistStripCollapsedWhenIdle == true", assistCollapsedWhenIdle)
+        assertEquals(
+            "Idle ChatComposerAssistStrip visibility must match !assistStripCollapsedWhenIdle",
+            !assistCollapsedWhenIdle,
+            shouldShowChatComposerAssistStrip(
+                showMentions = false,
+                showEmojis = false,
+                showGestureTriggers = false,
+                showHistory = false,
+            ),
+        )
+        assertEquals(
+            "mentionSuggestions trigger must match contract",
+            "mentionSuggestions" in triggers,
+            shouldShowChatComposerAssistStrip(
+                showMentions = true,
+                showEmojis = false,
+                showGestureTriggers = false,
+                showHistory = false,
+            ),
+        )
+        assertEquals(
+            "emojiSuggestions trigger must match contract",
+            "emojiSuggestions" in triggers,
+            shouldShowChatComposerAssistStrip(
+                showMentions = false,
+                showEmojis = true,
+                showGestureTriggers = false,
+                showHistory = false,
+            ),
+        )
+        assertEquals(
+            "gestureTriggerSuggestions trigger must match contract",
+            "gestureTriggerSuggestions" in triggers,
+            shouldShowChatComposerAssistStrip(
+                showMentions = false,
+                showEmojis = false,
+                showGestureTriggers = true,
+                showHistory = false,
+            ),
+        )
+        assertEquals(
+            "historyRecall trigger must match contract",
+            "historyRecall" in triggers,
+            shouldShowChatComposerAssistStrip(
+                showMentions = false,
+                showEmojis = false,
+                showGestureTriggers = false,
+                showHistory = true,
+            ),
+        )
+    }
+
+    @Test
+    fun worldHudProgressiveDisclosureParityMatchesContract() {
+        val cfg = loadContract().getValue("worldHud").jsonObject
+        val expectedCompact = cfg.getValue("defaultTopEssentialsCompact").jsonArray.map { it.jsonPrimitive.content }
+        val expectedTablet = cfg.getValue("defaultTopEssentialsTablet").jsonArray.map { it.jsonPrimitive.content }
+        val transientDefaults = cfg.getValue("transientOverlayDefaults").jsonObject
+
+        assertEquals(
+            "Compact World HUD top essentials chips must match contract",
+            expectedCompact,
+            defaultTopEssentialsChips(isTabletViewport = false).map { it.name },
+        )
+        assertEquals(
+            "Tablet World HUD top essentials chips must match contract",
+            expectedTablet,
+            defaultTopEssentialsChips(isTabletViewport = true).map { it.name },
+        )
+
+        val defaultOverlay = WorldHudOverlayState()
+        assertEquals(transientDefaults.getValue("activeTool").jsonPrimitive.content, defaultOverlay.activeTool.name)
+        assertEquals(transientDefaults.getValue("camControlsExpanded").jsonPrimitive.boolean, defaultOverlay.camControlsExpanded)
+        assertEquals(transientDefaults.getValue("showHoverPopover").jsonPrimitive.boolean, defaultOverlay.showHoverPopover)
+        assertEquals(transientDefaults.getValue("hudMenuOpen").jsonPrimitive.boolean, defaultOverlay.hudMenuOpen)
+        assertEquals(transientDefaults.getValue("chatMiniFeedExpanded").jsonPrimitive.boolean, defaultOverlay.chatMiniFeedExpanded)
+        assertFalse("Default WorldHudOverlayState must have no transient overlays open", defaultOverlay.anyTransientOverlayOpen)
+    }
+}

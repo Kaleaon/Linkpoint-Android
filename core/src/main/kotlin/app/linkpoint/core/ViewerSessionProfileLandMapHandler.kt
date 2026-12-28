@@ -2014,6 +2014,13 @@ internal fun ViewerSession.sendInstantMessageResultImpl(
     val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
         ?: names[toId]?.takeIf { it.isNotBlank() }
         ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
+    val hasActiveThread = _chat.value.any { it.kind == ChatKind.IM && it.fromId == toId }
+    if (!hasActiveThread && !RlvaImGate.checkStartImOrNotice(this, toId, resolvedPeer)) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Instant messages are restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaImRestricted,
+        )
+    }
     if (!RlvaImGate.checkSendImOrNotice(this, toId, resolvedPeer)) {
         return SessionActionResult.BlockedByRlva(
             reason = "Instant messages are restricted by RLVa",
@@ -2101,6 +2108,7 @@ internal fun ViewerSession.setImTypingImpl(toId: UUID, typing: Boolean) {
 internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
     requireConnected()
     if (groupId == UUID(0, 0)) return
+    if (!RlvaImGate.checkStartGroupSessionOrNotice(this, groupId)) return
     var evicted: UUID? = null
     synchronized(groupSessionOrder) {
         groupSessionOrder.remove(groupId)

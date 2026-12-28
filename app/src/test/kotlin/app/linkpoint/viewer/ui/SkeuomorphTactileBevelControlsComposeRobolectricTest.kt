@@ -757,136 +757,105 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
                 }
                 composeRule.waitForIdle()
 
-                val muteTag = composeRule.onNodeWithTag("topbar_master_mute_button")
-                val voiceTag = composeRule.onNodeWithTag("topbar_voice_status_button")
+                val soundTag = composeRule.onNodeWithTag("topbar_sound_button")
 
-                val muteBounds = muteTag.getUnclippedBoundsInRoot()
-                assertTrue("Master mute width ${muteBounds.width} must be >= 48.dp (light=$light)", muteBounds.width >= 47.5.dp)
-                assertTrue("Master mute height ${muteBounds.height} must be >= 48.dp (light=$light)", muteBounds.height >= 47.5.dp)
+                val soundBounds = soundTag.getUnclippedBoundsInRoot()
+                assertTrue("Sound button width ${soundBounds.width} must be >= 48.dp (light=$light)", soundBounds.width >= 47.5.dp)
+                assertTrue("Sound button height ${soundBounds.height} must be >= 48.dp (light=$light)", soundBounds.height >= 47.5.dp)
 
-                val voiceBounds = voiceTag.getUnclippedBoundsInRoot()
-                assertTrue("Voice button width ${voiceBounds.width} must be >= 48.dp (light=$light)", voiceBounds.width >= 47.5.dp)
-                assertTrue("Voice button height ${voiceBounds.height} must be >= 48.dp (light=$light)", voiceBounds.height >= 47.5.dp)
-
-                // Idle unmuted master audio button: 1 RoundedTactileBevelElement (raised=true, drawRim=true), 0 Bevel3DFrameElement, 0 Border.
-                val idleMuteModifiers = composeRule
-                    .onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true)
+                // Idle unified sound button: 1 RoundedTactileBevelElement (raised=true, drawRim=true), 0 Bevel3DFrameElement, 0 Border.
+                val idleSoundModifiers = composeRule
+                    .onNodeWithTag("topbar_sound_button", useUnmergedTree = true)
                     .fetchSemanticsNode()
                     .layoutInfo
                     .getModifierInfo()
                     .map { it.modifier }
-                val idleMuteBevels = idleMuteModifiers.filterIsInstance<RoundedTactileBevelElement>()
-                assertEquals("Skeuomorph topbar_master_mute_button must attach one RoundedTactileBevelElement (light=$light)", 1, idleMuteBevels.size)
-                assertTrue("Skeuomorph topbar_master_mute_button must install zero Bevel3DFrameElements (light=$light)", idleMuteModifiers.none { it is Bevel3DFrameElement })
-                assertTrue("Skeuomorph topbar_master_mute_button must not attach a flat Border modifier (light=$light)", idleMuteModifiers.none { it.javaClass.simpleName.contains("Border") })
-                assertTrue("Idle unmuted topbar_master_mute_button must be raised (light=$light)", idleMuteBevels.single().raised)
-                assertTrue("Skeuomorph topbar_master_mute_button must enable drawRim (light=$light)", idleMuteBevels.single().drawRim)
-                assertNotNull("Skeuomorph topbar_master_mute_button must pass explicit rimColor (light=$light)", idleMuteBevels.single().rimColor)
+                val idleSoundBevels = idleSoundModifiers.filterIsInstance<RoundedTactileBevelElement>()
+                assertEquals("Skeuomorph topbar_sound_button must attach one RoundedTactileBevelElement (light=$light)", 1, idleSoundBevels.size)
+                assertTrue("Skeuomorph topbar_sound_button must install zero Bevel3DFrameElements (light=$light)", idleSoundModifiers.none { it is Bevel3DFrameElement })
+                assertTrue("Skeuomorph topbar_sound_button must not attach a flat Border modifier (light=$light)", idleSoundModifiers.none { it.javaClass.simpleName.contains("Border") })
+                assertTrue("Idle topbar_sound_button must be raised (light=$light)", idleSoundBevels.single().raised)
+                assertTrue("Skeuomorph topbar_sound_button must enable drawRim (light=$light)", idleSoundBevels.single().drawRim)
+                assertNotNull("Skeuomorph topbar_sound_button must pass explicit rimColor (light=$light)", idleSoundBevels.single().rimColor)
 
-                // Pressing master mute depresses bevel; releasing toggles muted=true and keeps bevel sunken.
-                val _ = muteTag.performTouchInput { down(center) }
+                // Pressing idle sound button depresses bevel, cancelling restores raised.
+                val _ = soundTag.performTouchInput { down(center) }
                 composeRule.waitForIdle()
-                val pressedMuteBevel = composeRule
-                    .onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true)
+                val pressedSoundBevel = composeRule
+                    .onNodeWithTag("topbar_sound_button", useUnmergedTree = true)
                     .fetchSemanticsNode()
                     .layoutInfo
                     .getModifierInfo()
                     .map { it.modifier }
                     .filterIsInstance<RoundedTactileBevelElement>()
                     .single()
-                assertFalse("Pressed topbar_master_mute_button must depress (light=$light)", pressedMuteBevel.raised)
+                assertFalse("Pressed topbar_sound_button must depress (light=$light)", pressedSoundBevel.raised)
 
-                val _ = muteTag.performTouchInput { up() }
+                val _ = soundTag.performTouchInput { cancel() }
                 composeRule.waitForIdle()
-                assertTrue("Releasing topbar_master_mute_button must toggle masterMuted=true (light=$light)", host.audioSettings.value.masterMuted)
+                val releasedSoundBevel = composeRule
+                    .onNodeWithTag("topbar_sound_button", useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .layoutInfo
+                    .getModifierInfo()
+                    .map { it.modifier }
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertTrue("Released idle topbar_sound_button must return to raised (light=$light)", releasedSoundBevel.raised)
+
+                // Master mute renders sunken.
+                composeRule.runOnUiThread { host.toggleMasterMute() }
+                composeRule.waitForIdle()
                 val mutedBevel = composeRule
-                    .onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true)
+                    .onNodeWithTag("topbar_sound_button", useUnmergedTree = true)
                     .fetchSemanticsNode()
                     .layoutInfo
                     .getModifierInfo()
                     .map { it.modifier }
                     .filterIsInstance<RoundedTactileBevelElement>()
                     .single()
-                assertFalse("Muted topbar_master_mute_button must remain sunken (light=$light)", mutedBevel.raised)
-
-                // Idle voice status button: 1 RoundedTactileBevelElement (raised=true, drawRim=true), 0 Bevel3DFrameElement, 0 Border.
-                val idleVoiceModifiers = composeRule
-                    .onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true)
-                    .fetchSemanticsNode()
-                    .layoutInfo
-                    .getModifierInfo()
-                    .map { it.modifier }
-                val idleVoiceBevels = idleVoiceModifiers.filterIsInstance<RoundedTactileBevelElement>()
-                assertEquals("Skeuomorph topbar_voice_status_button must attach one RoundedTactileBevelElement (light=$light)", 1, idleVoiceBevels.size)
-                assertTrue("Skeuomorph topbar_voice_status_button must install zero Bevel3DFrameElements (light=$light)", idleVoiceModifiers.none { it is Bevel3DFrameElement })
-                assertTrue("Skeuomorph topbar_voice_status_button must not attach a flat Border modifier (light=$light)", idleVoiceModifiers.none { it.javaClass.simpleName.contains("Border") })
-                assertTrue("Idle topbar_voice_status_button must be raised (light=$light)", idleVoiceBevels.single().raised)
-                assertTrue("Skeuomorph topbar_voice_status_button must enable drawRim (light=$light)", idleVoiceBevels.single().drawRim)
-                assertNotNull("Skeuomorph topbar_voice_status_button must pass explicit rimColor (light=$light)", idleVoiceBevels.single().rimColor)
-
-                // Pressing idle voice button depresses bevel, cancelling restores raised.
-                val _ = voiceTag.performTouchInput { down(center) }
+                assertFalse("Muted topbar_sound_button must remain sunken (light=$light)", mutedBevel.raised)
+                composeRule.runOnUiThread { host.toggleMasterMute() }
                 composeRule.waitForIdle()
-                val pressedVoiceBevel = composeRule
-                    .onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true)
-                    .fetchSemanticsNode()
-                    .layoutInfo
-                    .getModifierInfo()
-                    .map { it.modifier }
-                    .filterIsInstance<RoundedTactileBevelElement>()
-                    .single()
-                assertFalse("Pressed topbar_voice_status_button must depress (light=$light)", pressedVoiceBevel.raised)
-
-                val _ = voiceTag.performTouchInput { cancel() }
-                composeRule.waitForIdle()
-                val releasedVoiceBevel = composeRule
-                    .onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true)
-                    .fetchSemanticsNode()
-                    .layoutInfo
-                    .getModifierInfo()
-                    .map { it.modifier }
-                    .filterIsInstance<RoundedTactileBevelElement>()
-                    .single()
-                assertTrue("Released idle topbar_voice_status_button must return to raised (light=$light)", releasedVoiceBevel.raised)
 
                 // Live voice (CONNECTED) renders sunken.
                 composeRule.runOnUiThread { setVoiceStateForTest(host.session.voice, VoiceSessionState.CONNECTED) }
                 composeRule.waitForIdle()
                 val liveVoiceBevel = composeRule
-                    .onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true)
+                    .onNodeWithTag("topbar_sound_button", useUnmergedTree = true)
                     .fetchSemanticsNode()
                     .layoutInfo
                     .getModifierInfo()
                     .map { it.modifier }
                     .filterIsInstance<RoundedTactileBevelElement>()
                     .single()
-                assertFalse("Live CONNECTED topbar_voice_status_button must render sunken (light=$light)", liveVoiceBevel.raised)
+                assertFalse("Live CONNECTED topbar_sound_button must render sunken (light=$light)", liveVoiceBevel.raised)
 
                 // VoiceSessionState.FAILED stays raised unless pressed.
                 composeRule.runOnUiThread { setVoiceStateForTest(host.session.voice, VoiceSessionState.FAILED) }
                 composeRule.waitForIdle()
                 val failedVoiceBevel = composeRule
-                    .onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true)
+                    .onNodeWithTag("topbar_sound_button", useUnmergedTree = true)
                     .fetchSemanticsNode()
                     .layoutInfo
                     .getModifierInfo()
                     .map { it.modifier }
                     .filterIsInstance<RoundedTactileBevelElement>()
                     .single()
-                assertTrue("FAILED topbar_voice_status_button must stay raised when idle (light=$light)", failedVoiceBevel.raised)
+                assertTrue("FAILED topbar_sound_button must stay raised when idle (light=$light)", failedVoiceBevel.raised)
 
-                val _ = voiceTag.performTouchInput { down(center) }
+                val _ = soundTag.performTouchInput { down(center) }
                 composeRule.waitForIdle()
                 val pressedFailedVoiceBevel = composeRule
-                    .onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true)
+                    .onNodeWithTag("topbar_sound_button", useUnmergedTree = true)
                     .fetchSemanticsNode()
                     .layoutInfo
                     .getModifierInfo()
                     .map { it.modifier }
                     .filterIsInstance<RoundedTactileBevelElement>()
                     .single()
-                assertFalse("Pressed FAILED topbar_voice_status_button must depress (light=$light)", pressedFailedVoiceBevel.raised)
-                val _ = voiceTag.performTouchInput { cancel() }
+                assertFalse("Pressed FAILED topbar_sound_button must depress (light=$light)", pressedFailedVoiceBevel.raised)
+                val _ = soundTag.performTouchInput { cancel() }
                 composeRule.waitForIdle()
             }
 
@@ -897,21 +866,17 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
                 setVoiceStateForTest(host.session.voice, VoiceSessionState.IDLE)
             }
             composeRule.waitForIdle()
-            for (tag in listOf("topbar_master_mute_button", "topbar_voice_status_button")) {
-                val mods = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier }
-                assertEquals("WIN95 $tag must attach one Bevel3DFrameElement", 1, mods.filterIsInstance<Bevel3DFrameElement>().size)
-                assertTrue("WIN95 $tag must install zero RoundedTactileBevelElements", mods.none { it is RoundedTactileBevelElement })
-            }
+            val win95Mods = composeRule.onNodeWithTag("topbar_sound_button", useUnmergedTree = true).fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier }
+            assertEquals("WIN95 topbar_sound_button must attach one Bevel3DFrameElement", 1, win95Mods.filterIsInstance<Bevel3DFrameElement>().size)
+            assertTrue("WIN95 topbar_sound_button must install zero RoundedTactileBevelElements", win95Mods.none { it is RoundedTactileBevelElement })
 
             // Flat pack (DEFAULT) preserves flat border and installs zero bevel elements.
             composeRule.runOnUiThread { pack = LayoutPacks.DEFAULT }
             composeRule.waitForIdle()
-            for (tag in listOf("topbar_master_mute_button", "topbar_voice_status_button")) {
-                val mods = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier }
-                assertTrue("DEFAULT $tag must install zero RoundedTactileBevelElements", mods.none { it is RoundedTactileBevelElement })
-                assertTrue("DEFAULT $tag must install zero Bevel3DFrameElements", mods.none { it is Bevel3DFrameElement })
-                assertTrue("DEFAULT $tag must keep a flat Border modifier", mods.any { it.javaClass.simpleName.contains("Border") })
-            }
+            val defaultMods = composeRule.onNodeWithTag("topbar_sound_button", useUnmergedTree = true).fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier }
+            assertTrue("DEFAULT topbar_sound_button must install zero RoundedTactileBevelElements", defaultMods.none { it is RoundedTactileBevelElement })
+            assertTrue("DEFAULT topbar_sound_button must install zero Bevel3DFrameElements", defaultMods.none { it is Bevel3DFrameElement })
+            assertTrue("DEFAULT topbar_sound_button must keep a flat Border modifier", defaultMods.any { it.javaClass.simpleName.contains("Border") })
         } finally {
             setVoiceStateForTest(host.session.voice, initialVoiceState)
             if (host.audioSettings.value.masterMuted != initialMuted) {
