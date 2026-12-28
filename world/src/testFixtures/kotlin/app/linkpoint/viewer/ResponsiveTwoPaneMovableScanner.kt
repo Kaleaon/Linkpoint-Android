@@ -56,7 +56,7 @@ object ResponsiveTwoPaneMovableScanner {
 
     /**
      * Responsive split flag assignment or direct condition using `canUseInternalTwoPaneSplit*`,
-     * `adaptiveSpec.twoColumn`, `shouldStackPersistentBothHorizontally`, `isCompactHeight`, or
+     * `<spec>.twoColumn`, `shouldStackPersistentBothHorizontally`, `isCompactHeight`, or
      * posture-driven (`DevicePostureKind.BOOK` / `TABLETOP`) split expressions.
      */
     private val SPLIT_FLAG_DECL_RE = Regex(
