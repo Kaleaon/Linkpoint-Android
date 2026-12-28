@@ -92,6 +92,57 @@ class MoreHubNavigationComposeRobolectricTest {
     }
 
     @Test
+    fun systemAndAccountSectionStartsCollapsedByDefaultAndExpandsOnToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val sysToggle = "more_section_toggle_system_and_account"
+
+        // World and Assets starts expanded; System and Account starts collapsed.
+        val _ = composeRule
+            .onNodeWithTag("more_section_toggle_world_and_assets")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
+        val _ = composeRule
+            .onNodeWithTag(sysToggle)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
+        composeRule.onNodeWithTag("more_item_settings").assertDoesNotExist()
+        composeRule.onNodeWithTag("more_item_mcp_agent").assertDoesNotExist()
+
+        // Tapping System and Account header expands its items.
+        val _ = composeRule.onNodeWithTag(sysToggle).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag(sysToggle)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
+        val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        // Tapping again collapses System and Account.
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
+        val _ = composeRule.onNodeWithTag(sysToggle).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag(sysToggle)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
+        composeRule.onNodeWithTag("more_item_settings").assertDoesNotExist()
+    }
+
+    @Test
     fun moreHubRendersCanonicalOpenSectionsCountBadgesAndAllExposedRoutesWithTouchTargets() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

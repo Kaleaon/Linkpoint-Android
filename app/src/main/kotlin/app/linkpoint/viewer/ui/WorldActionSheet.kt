@@ -832,6 +832,18 @@ fun WorldActionSheet(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_buy"),
                             )
                         }
+                        add {
+                            WorldActionPinWishlistChip(
+                                host,
+                                displayName,
+                                ownerName.takeUnless { it == "—" }.orEmpty(),
+                                buyProps.salePrice,
+                                hit.worldPoint.x,
+                                hit.worldPoint.y,
+                                hit.worldPoint.z,
+                                targetId?.toString(),
+                            ) { statusMsg = it }
+                        }
                     }
                     if (targetId != null) {
                         add {

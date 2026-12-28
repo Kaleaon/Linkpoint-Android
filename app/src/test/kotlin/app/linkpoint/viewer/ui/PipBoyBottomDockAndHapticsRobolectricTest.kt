@@ -733,6 +733,8 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
         } finally {
             RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
         }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionFlow(
         session: ViewerSession,

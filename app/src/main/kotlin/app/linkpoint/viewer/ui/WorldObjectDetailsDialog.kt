@@ -629,6 +629,16 @@ fun ObjectDetailsDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_action_buy_linden, buyProps.salePrice)) }
+                    WorldActionPinWishlistDialogButton(
+                        host,
+                        displayName,
+                        creatorName.takeUnless { it == "—" } ?: ownerName.takeUnless { it == "—" }.orEmpty(),
+                        buyProps.salePrice,
+                        hit.worldPoint.x,
+                        hit.worldPoint.y,
+                        hit.worldPoint.z,
+                        targetId?.toString(),
+                    ) { feedback = it }
                 }
 
                 if (targetId != null) {
