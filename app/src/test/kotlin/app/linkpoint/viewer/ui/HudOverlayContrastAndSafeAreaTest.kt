@@ -1095,6 +1095,89 @@ class HudOverlayContrastAndSafeAreaTest {
     }
 
     @Test
+    fun pipBoyJoystickHalosAndOverhangingCrosshairMaintainHighContrastOverBlackAndWhiteScenes() {
+        val pipBoyKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        for (key in pipBoyKeys) {
+            val palette = requireNotNull(Palettes.byKey(key)) { "Missing canonical palette $key" }
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, extra, highContrast = highContrast)
+                val minRatio = ColorContrast.chromeFloor(highContrast)
+                for ((pressed, runDetent) in listOf(false to false, true to false, true to true)) {
+                    val style = resolveJoystickContrastColors(
+                        colorScheme = cs,
+                        extra = extra,
+                        isPressed = pressed,
+                        isRunDetent = runDetent,
+                        look = look,
+                        highContrast = highContrast,
+                    )
+                    assertDualLayerSceneContrast(
+                        "$key Pip-Boy outer (hc=$highContrast, pressed=$pressed, run=$runDetent)",
+                        style.outerBorder,
+                        style.outerHalo,
+                        minRatio = minRatio,
+                    )
+                    assertDualLayerSceneContrast(
+                        "$key Pip-Boy runGuide (hc=$highContrast, pressed=$pressed, run=$runDetent)",
+                        style.runGuideRing,
+                        style.guideHalo,
+                        baseFill = style.baseFill,
+                        minRatio = minRatio,
+                    )
+                    assertDualLayerSceneContrast(
+                        "$key Pip-Boy ticks (hc=$highContrast, pressed=$pressed, run=$runDetent)",
+                        style.directionTick,
+                        style.tickHalo,
+                        baseFill = style.baseFill,
+                        minRatio = minRatio,
+                    )
+                    val knobAccent = when {
+                        runDetent -> cs.tertiary
+                        pressed -> cs.primary
+                        else -> style.directionTick
+                    }
+                    val knobHalo = resolvePipBoyJoystickKnobHaloColor(
+                        knobAccentColor = knobAccent,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    // Overhanging crosshair arms and center pip over raw #000000 and #FFFFFF 3D scene pixels
+                    assertDualLayerSceneContrast(
+                        "$key Pip-Boy overhanging crosshair/pip (hc=$highContrast, pressed=$pressed, run=$runDetent)",
+                        knobAccent,
+                        knobHalo,
+                        minRatio = minRatio,
+                    )
+                    val knobFill = resolvePipBoyJoystickKnobFillColor(
+                        colorScheme = cs,
+                        look = look,
+                        isPressed = pressed,
+                        isRunDetent = runDetent,
+                        highContrast = highContrast,
+                    )
+                    if (highContrast) {
+                        assertEquals(
+                            "$key Pip-Boy HC knobFill must be opaque",
+                            1f,
+                            knobFill.alpha,
+                            1e-4f,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun stylusReticleHaloMaintainsChromeContrastOverBlackAndWhiteBackdrops() {
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette)

@@ -309,4 +309,91 @@ class VirtualTouchJoystickContractTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun pipBoyJoystickKnobFillsAndHalosRespectStandardAndHighContrastAcrossCanonicalPalettes() {
+        val pipBoyKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        val failures = mutableListOf<String>()
+
+        for (key in pipBoyKeys) {
+            val palette = requireNotNull(Palettes.byKey(key)) { "Missing canonical palette $key" }
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, extra, highContrast = highContrast)
+                val floor = ColorContrast.chromeFloor(highContrast)
+
+                for ((stateName, isPressed, isRunDetent) in listOf(
+                    Triple("idle", false, false),
+                    Triple("pressed", true, false),
+                    Triple("runDetent", true, true),
+                )) {
+                    val tag = "$key/$stateName(hc=$highContrast)"
+                    val colors = resolveJoystickContrastColors(
+                        colorScheme = cs,
+                        extra = extra,
+                        isPressed = isPressed,
+                        isRunDetent = isRunDetent,
+                        look = look,
+                        highContrast = highContrast,
+                    )
+                    val outerRatio = ColorContrast.contrastRatio(colors.outerBorder, colors.outerHalo)
+                    if (outerRatio < floor) {
+                        failures += "$tag: outerBorder/outerHalo=$outerRatio < $floor"
+                    }
+                    val guideRatio = ColorContrast.contrastRatio(colors.runGuideRing, colors.guideHalo)
+                    if (guideRatio < floor) {
+                        failures += "$tag: runGuideRing/guideHalo=$guideRatio < $floor"
+                    }
+                    val tickRatio = ColorContrast.contrastRatio(colors.directionTick, colors.tickHalo)
+                    if (tickRatio < floor) {
+                        failures += "$tag: directionTick/tickHalo=$tickRatio < $floor"
+                    }
+
+                    val knobFill = resolvePipBoyJoystickKnobFillColor(
+                        colorScheme = cs,
+                        look = look,
+                        isPressed = isPressed,
+                        isRunDetent = isRunDetent,
+                        highContrast = highContrast,
+                    )
+                    if (highContrast || look.hudOverlaySurfaceAlpha >= 1f) {
+                        if (knobFill.alpha != 1f) {
+                            failures += "$tag: expected opaque knobFill alpha 1.0f, got ${knobFill.alpha}"
+                        }
+                    } else if (kotlin.math.abs(knobFill.alpha - PIP_BOY_JOYSTICK_IDLE_KNOB_FILL_ALPHA) > 0.01f) {
+                        failures += "$tag: expected standard knobFill alpha $PIP_BOY_JOYSTICK_IDLE_KNOB_FILL_ALPHA, got ${knobFill.alpha}"
+                    }
+
+                    val knobAccent = when {
+                        isRunDetent -> cs.tertiary
+                        isPressed -> cs.primary
+                        else -> colors.directionTick
+                    }
+                    val knobHalo = resolvePipBoyJoystickKnobHaloColor(
+                        knobAccentColor = knobAccent,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    val knobHaloRatio = ColorContrast.contrastRatio(knobAccent, knobHalo)
+                    if (knobHaloRatio < floor) {
+                        failures += "$tag: knobAccent/knobHalo=$knobHaloRatio < $floor"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Pip-Boy joystick contrast contract failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }
