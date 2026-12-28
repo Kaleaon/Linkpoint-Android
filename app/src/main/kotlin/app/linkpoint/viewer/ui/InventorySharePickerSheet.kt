@@ -1272,12 +1272,14 @@ internal fun InventoryPickerBrowserContent(
             }
             when (val feedback = inlineFeedback) {
                 is AsyncActionFeedback.Idle -> Unit
+
                 is AsyncActionFeedback.Running ->
                     LinkpointInlineStatusBanner(
                         feedback = feedback,
                         onDismiss = onDismissInlineFeedback,
                         testTag = "${testTagPrefix}_feedback_banner",
                     )
+
                 is AsyncActionFeedback.Error ->
                     ThemedInlineStatusBanner(
                         message = feedback.message,
@@ -1289,6 +1291,7 @@ internal fun InventoryPickerBrowserContent(
                         ),
                         trailingAction = dismissFeedbackAction,
                     )
+
                 is AsyncActionFeedback.Success ->
                     ThemedInlineStatusBanner(
                         message = feedback.message,
