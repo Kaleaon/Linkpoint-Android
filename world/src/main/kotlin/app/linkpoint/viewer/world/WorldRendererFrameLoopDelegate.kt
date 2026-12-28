@@ -15,7 +15,6 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SOFTWARE_GL_MAX_SURFACE_DIMENSION
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
-import app.linkpoint.viewer.world.shared.GpuTimingMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.WorldFrameTrace
 import com.google.android.filament.*
@@ -500,7 +499,7 @@ internal class WorldRendererFrameLoopDelegate(
                     telemetryGpuExecutionNanos = externalFreshGpuNanos,
                     freshGpuExecutionNanos = externalFreshGpuNanos,
                     isSoftwareGlRenderer = isSoftwareGlRenderer,
-                    gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+                    gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
                 )
                 recordRenderedFrameTelemetry(
                     frameResult = frameResult,
@@ -2368,7 +2367,7 @@ internal class WorldRendererFrameLoopDelegate(
                     telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
                     freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
                     isSoftwareGlRenderer = isSoftwareGlRenderer,
-                    gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+                    gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
                 )
                 recordRenderedFrameTelemetry(
                     frameResult = frameResult,
