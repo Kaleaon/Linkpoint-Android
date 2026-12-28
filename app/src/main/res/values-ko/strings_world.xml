@@ -965,6 +965,7 @@
     <string name="teleport_transfer_failed">이동을 완료할 수 없습니다</string>
     <string name="teleport_within_region">%1$s 내에서 순간이동 중</string>
     <string name="texture_console_action_copied">복사됨</string>
+    <string name="texture_console_action_copied_cd">텍스처 UUID %1$s 복사됨</string>
     <string name="texture_console_action_copy">복사</string>
     <string name="texture_console_action_copy_cd">텍스처 UUID %1$s 복사</string>
     <string name="texture_console_action_evict">제거</string>

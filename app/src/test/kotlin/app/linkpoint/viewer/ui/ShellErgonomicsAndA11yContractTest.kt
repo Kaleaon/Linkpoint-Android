@@ -599,6 +599,7 @@ class ShellErgonomicsAndA11yContractTest {
         val rootSrc = uiFile("Root.kt")
         val rootNavSrc = uiFile("RootNavChromeShells.kt")
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
+        val rootLcarsSectionsSrc = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
         val designPackSrc = uiFile("DesignPackShells.kt")
@@ -655,7 +656,14 @@ class ShellErgonomicsAndA11yContractTest {
 
         val allShellBodies =
             buildList {
-                rootShellEntries.forEach { (src, sig) -> add(sig to sliceFunction(src, sig)) }
+                rootShellEntries.forEach { (src, sig) ->
+                    val body = if (sig == "internal fun LcarsSplitFrameShell(") {
+                        sliceFunction(src, sig) + "\n" + rootLcarsSectionsSrc
+                    } else {
+                        sliceFunction(src, sig)
+                    }
+                    add(sig to body)
+                }
                 canonicalPackShellNames.forEach { add(it to sliceFunction(canonicalPackSrc, it)) }
                 designPackShellNames.forEach { add(it to sliceFunction(designPackSrc, it)) }
                 classicShellNames.forEach { add(it to sliceFunction(classicSrc, it)) }
@@ -1359,7 +1367,11 @@ class ShellErgonomicsAndA11yContractTest {
             var match = shellDeclRegex.find(src)
             while (match != null) {
                 val shellName = match.groupValues[1]
-                val body = sliceFunction(src, match.value)
+                val body = if (fileName == "RootLcarsShell.kt" && shellName == "LcarsSplitFrameShell") {
+                    sliceFunction(src, match.value) + "\n" + uiFile("LcarsSplitFrameSections.kt")
+                } else {
+                    sliceFunction(src, match.value)
+                }
                 if ("ShellCompactRailHeaderSection(" in body) {
                     auditedShells += "$fileName:$shellName"
                     val hasBaseHeader = "baseHeaderHeight =" in body

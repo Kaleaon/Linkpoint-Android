@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.exp
 
@@ -133,6 +134,19 @@ class SceneStore(
 
     @Volatile var lightVersion: Long = 0
         internal set
+
+    private val _animationEpoch = AtomicLong(0L)
+
+    /**
+     * Monotonic simulator animation epoch incremented on scene clears and simulator handoffs
+     * so retained [AnimationPlayer] instances rebase incoming `AnimSequenceID` values.
+     */
+    val animationEpoch: Long get() = _animationEpoch.get()
+
+    /** Advance [animationEpoch] so retained [AnimationPlayer] instances rebase sequence IDs. */
+    fun advanceAnimationEpoch() {
+        val _ = _animationEpoch.incrementAndGet()
+    }
 
     private val _structuralRevision = MutableStateFlow(0L)
 
@@ -704,6 +718,7 @@ class SceneStore(
         localPreviewAnimations.clear()
         recentAvatarAnimations.clear()
         objectAnimations.clear()
+        advanceAnimationEpoch()
         _appearanceRevision.update { it + 1L }
         lightVersion++
         bumpStructuralVersion()
