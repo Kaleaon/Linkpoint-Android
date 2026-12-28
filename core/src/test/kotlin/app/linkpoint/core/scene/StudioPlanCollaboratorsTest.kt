@@ -15,6 +15,10 @@ import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -253,9 +257,14 @@ class StudioPlanCollaboratorsTest {
                 )
             }
         }
-        val uploader = StudioPlanAssetUploader(session)
+        val uploader = StudioPlanAssetUploader(session, assetBatchConcurrency = 1)
         val texId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
         val matId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val localTexture = StudioPlanLocalTexture(
+            localTextureId = texId,
+            name = "Tex",
+            imageBytes = byteArrayOf(1, 2, 3, 4),
+        )
         val project = PrimforgeProject(
             manifest = PfsManifest(projectId = "uploader-guard", projectName = "Uploader Guard"),
             prims = listOf(LocalScenePrim(localId = 1L, name = "Box", x = 0f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f)),
@@ -304,7 +313,7 @@ class StudioPlanCollaboratorsTest {
         // L$0 free quote passes without explicit paid fee approval.
         assertNull(
             uploader.validateUploadQuotesAndFeeApproval(
-                textureUploadQueue = listOf(texId),
+                textureUploadQueue = listOf(localTexture),
                 materialUploadQueue = emptyList(),
                 prequotedTextureUploads = mapOf(texId to freeTexQuote),
                 prequotedMaterialUploads = emptyMap(),
@@ -316,7 +325,7 @@ class StudioPlanCollaboratorsTest {
         try {
             uploader.uploadTextures(
                 project = project,
-                textureUploadQueue = listOf(texId),
+                textureUploadQueue = listOf(localTexture),
                 prequotedTextureUploads = emptyMap(),
                 approvedUploadFeeLinden = 100,
                 onBeforeUpload = {},
@@ -332,7 +341,7 @@ class StudioPlanCollaboratorsTest {
         try {
             uploader.uploadTextures(
                 project = project,
-                textureUploadQueue = listOf(texId),
+                textureUploadQueue = listOf(localTexture),
                 prequotedTextureUploads = mapOf(texId to paidTexQuote),
                 approvedUploadFeeLinden = 5,
                 onBeforeUpload = {},

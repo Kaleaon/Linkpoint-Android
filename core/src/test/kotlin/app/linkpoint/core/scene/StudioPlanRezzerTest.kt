@@ -5689,10 +5689,13 @@ class StudioPlanRezzerTest {
         session.onUploadMaterial = { _, _ -> uploadMaterialCalls += 1 }
 
         val coordinator = StudioPlanRezCoordinator(session = session)
+        val quote = coordinator.quoteAssetUploads(project)
         val outcome = coordinator.rezOrReconcileTrustedProject(
             project = project,
             uploadBundledAssets = true,
             anchorOverride = Vec3(128f, 128f, 25f),
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
         )
         assertTrue("Expected Failed outcome for malformed raw glTF, got $outcome", outcome is StudioPlanRezOutcome.Failed)
         assertEquals(0, uploadMaterialCalls)
