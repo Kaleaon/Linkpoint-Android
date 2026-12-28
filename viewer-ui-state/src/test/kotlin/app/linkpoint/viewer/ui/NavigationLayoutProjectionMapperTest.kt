@@ -33,7 +33,7 @@ class NavigationLayoutProjectionMapperTest {
             if (preset == NavigationLayoutPreset.DEFAULT) {
                 assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
             } else {
-                assertEquals(13, projection.wideItems.size)
+                assertEquals(12, projection.wideItems.size)
                 assertEquals(NavDestination.ALL_ITEMS.toSet(), projection.wideItems.toSet())
             }
             assertTrue(NavDestination.WORLD in projection.compactItems)
@@ -49,9 +49,9 @@ class NavigationLayoutProjectionMapperTest {
             listOf(
                 NavDestination.WORLD,
                 NavDestination.MAP,
-                NavDestination.RADAR,
                 NavDestination.CHAT,
                 NavDestination.INVENTORY,
+                NavDestination.FRIENDS,
                 NavDestination.MORE,
             ),
             explorerProjection.compactItems,
