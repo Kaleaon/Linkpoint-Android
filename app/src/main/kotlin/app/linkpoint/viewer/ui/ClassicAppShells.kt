@@ -508,7 +508,6 @@ private fun WinampTransportTabButton(
             labelFontWeight = FontWeight.Bold,
             labelMaxLines = if (useRailLabel) 2 else 1,
             labelSoftWrap = useRailLabel || !isScrollable,
-            badgedIconStartOffset = 0.dp,
         )
     }
 }
