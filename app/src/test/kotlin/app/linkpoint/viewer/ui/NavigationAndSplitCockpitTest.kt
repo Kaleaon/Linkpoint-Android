@@ -394,7 +394,7 @@ class NavigationAndSplitCockpitTest {
 
     @Test
     fun dedicatedDestinationScreensAndDeveloperRoutesAreWired() {
-        val destSrc = uiSource("DestinationScreens.kt")
+        val destSrc = uiSource("DestinationScreens.kt") + uiSource("OfflineGridScreen.kt")
         assertTrue(destSrc.contains("fun TransactionsScreen("))
         assertTrue(destSrc.contains("fun OfflineGridScreen("))
         assertTrue(destSrc.contains("fun GridConsoleScreen("))
