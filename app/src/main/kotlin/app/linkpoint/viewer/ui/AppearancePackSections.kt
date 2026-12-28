@@ -316,9 +316,20 @@ internal fun AppearanceLayoutPackSection(
         }
         val activeLayout = LayoutPacks.byKey(currentLayoutKey)
         val gridPad = (activeLayout.spacingUnit * 0.65f).coerceIn(6.dp, 12.dp)
+        val pickerContainerColor = resolveLayoutPackPickerContainerColor(
+            activeLayout = activeLayout,
+            colorScheme = MaterialTheme.colorScheme,
+        )
+        val pickerContainerBorder = resolveLayoutPackPickerContainerBorder(
+            activeLayout = activeLayout,
+            look = LocalLinkpointLook.current,
+            colorScheme = MaterialTheme.colorScheme,
+            containerColor = pickerContainerColor,
+        )
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = MaterialTheme.colorScheme.surfaceDim.copy(alpha = 0.45f),
+            containerColor = pickerContainerColor,
+            border = pickerContainerBorder,
             useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
@@ -639,6 +650,30 @@ internal fun resolveLayoutPackTileTypography(
         fontFamily = pack.bodyFontFamily,
     ),
 )
+
+internal fun resolveLayoutPackPickerContainerColor(
+    activeLayout: LayoutPack,
+    colorScheme: ColorScheme,
+): Color = if (activeLayout.navChrome == NavChrome.BRUTALIST) {
+    colorScheme.surfaceContainer
+} else {
+    colorScheme.surfaceDim.copy(alpha = 0.45f)
+}
+
+internal fun resolveLayoutPackPickerContainerBorder(
+    activeLayout: LayoutPack,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    containerColor: Color = resolveLayoutPackPickerContainerColor(activeLayout, colorScheme),
+): BorderStroke? = if (activeLayout.navChrome == NavChrome.BRUTALIST) {
+    look.borderStroke(
+        color = colorScheme.outlineVariant,
+        width = activeLayout.borderWidth,
+        containerColor = containerColor,
+    )
+} else {
+    null
+}
 
 internal fun layoutPackTileBorderWidth(
     activeLayout: LayoutPack,

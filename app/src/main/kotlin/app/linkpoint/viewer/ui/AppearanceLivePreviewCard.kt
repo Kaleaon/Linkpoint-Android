@@ -166,16 +166,28 @@ internal fun previewCardUsesHairlineInnerFrame(
 internal fun previewCardInnerContainerColor(
     useEditorialInkRules: Boolean,
     colorScheme: ColorScheme,
-): Color = if (useEditorialInkRules) Color.Transparent else colorScheme.surfaceBright.copy(alpha = 0.85f)
+    previewCardChrome: PreviewCardChrome = PreviewCardChrome.STANDARD,
+): Color = when {
+    useEditorialInkRules -> Color.Transparent
+    previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> colorScheme.surfaceContainer
+    else -> colorScheme.surfaceBright.copy(alpha = 0.85f)
+}
 
 internal fun previewCardInnerBorder(
     useEditorialInkRules: Boolean,
     previewLook: ResolvedLook,
     colorScheme: ColorScheme,
-): BorderStroke? = if (useEditorialInkRules) {
-    null
-} else {
-    previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)
+): BorderStroke? = when {
+    useEditorialInkRules -> null
+
+    previewLook.previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke(
+        color = colorScheme.outlineVariant,
+        width = previewLook.controlBorderWidth,
+        containerColor = colorScheme.surfaceContainer,
+        enforceMinWidth = true,
+    )
+
+    else -> previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)
 }
 
 internal fun previewCardTitleStyle(
@@ -447,7 +459,11 @@ internal fun LiveDesignPreviewCard(
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.CARD,
                                     shape = previewLook.cardShape,
-                                    containerColor = previewCardInnerContainerColor(useHairlineInnerFrame, cs),
+                                    containerColor = previewCardInnerContainerColor(
+                                        useEditorialInkRules = useHairlineInnerFrame,
+                                        colorScheme = cs,
+                                        previewCardChrome = previewLook.previewCardChrome,
+                                    ),
                                     contentColor = if (isFrostedPreview) previewLook.liquidGlassForeground else null,
                                     border = previewCardInnerBorder(useHairlineInnerFrame, previewLook, cs),
                                     useDefaultBorder = false,
@@ -455,12 +471,15 @@ internal fun LiveDesignPreviewCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .then(
-                                            if (useEditorialInkRules) {
-                                                Modifier.testTag("appearance_live_preview_editorial_frame")
-                                            } else if (useHairlineInnerFrame) {
-                                                Modifier.testTag("appearance_live_preview_swiss_frame")
-                                            } else {
-                                                Modifier
+                                            when {
+                                                useEditorialInkRules -> Modifier.testTag("appearance_live_preview_editorial_frame")
+
+                                                useHairlineInnerFrame -> Modifier.testTag("appearance_live_preview_swiss_frame")
+
+                                                previewLook.previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME ->
+                                                    Modifier.testTag("appearance_live_preview_brutalist_frame")
+
+                                                else -> Modifier
                                             },
                                         ),
                                 ) {
