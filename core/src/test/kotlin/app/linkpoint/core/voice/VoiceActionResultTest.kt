@@ -2,13 +2,11 @@ package app.linkpoint.core.voice
 
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.createTestViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -205,7 +203,7 @@ class VoiceActionResultTest {
                 else -> HttpResponse(200, ByteArray(0))
             }
         }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         try {
             val session = createTestViewerSession(http = http, scope = sc)
             val callId = UUID.fromString("33333333-3333-3333-3333-333333333333")

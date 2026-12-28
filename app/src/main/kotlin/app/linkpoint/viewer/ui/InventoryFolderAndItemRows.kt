@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -26,7 +27,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -52,6 +53,7 @@ internal fun FolderRow(
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
     onEnterMultiSelect: () -> Unit = {},
+    onFocused: (() -> Unit)? = null,
 ) {
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val cs = MaterialTheme.colorScheme
@@ -63,7 +65,12 @@ internal fun FolderRow(
     val isUserProtected = inv.isUserProtectedFolder(folder.id)
     val showSuitcaseBadge = isOpenSimGrid && folder.isSuitcase
     val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
-    val rowInteractionModifier = (
+    val focusModifier = if (isPipBoy && !isMultiSelectMode && !busy && onFocused != null) {
+        Modifier.onFocusChanged { state -> if (state.isFocused) onFocused() }
+    } else {
+        Modifier
+    }
+    val rowInteractionModifier = focusModifier.then(
         if (isMultiSelectMode) {
             Modifier.audioToggleable(
                 value = isSelected,
@@ -85,8 +92,8 @@ internal fun FolderRow(
                 onClick = onOpen,
                 onLongClick = onEnterMultiSelect,
             )
-        }
-        ).then(highlightTagModifier)
+        },
+    ).then(highlightTagModifier)
         .then(if (isPipBoyInverted) Modifier.testTag("inventory_pipboy_inverted_row") else Modifier)
 
     if (isPipBoy) {
@@ -214,8 +221,8 @@ internal fun FolderRow(
             }
         },
         containerColor = when {
-            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
-            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+            isHighlighted -> MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
         modifier = rowInteractionModifier,
@@ -425,7 +432,7 @@ internal fun ItemRow(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
+                            containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
                             borderColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {
@@ -448,8 +455,8 @@ internal fun ItemRow(
             }
         },
         containerColor = when {
-            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
-            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+            isHighlighted -> MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
         modifier = itemRowModifier,

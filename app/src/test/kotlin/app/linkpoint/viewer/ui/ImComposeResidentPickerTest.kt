@@ -2,8 +2,11 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.GridSearchState
+import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.ui.components.AsyncLoadState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -138,6 +141,86 @@ class ImComposeResidentPickerTest {
             ImComposeFriendActionState.ADD,
             resolveImComposeFriendActionState(PeopleSearchRelationship.NONE, isSending = false),
         )
+    }
+
+    @Test
+    fun resolveImComposeSearchLoadStateNeverClaimsUnsearchedQuery() {
+        val staleRow = ImComposeResidentItem(UUID.randomUUID(), "Cara Stale")
+        val staleTimeout = GridSearchState(
+            tab = GridSearchTab.PEOPLE,
+            query = "Cara",
+            searching = false,
+            hasSearched = true,
+            timedOut = true,
+        )
+        // Edited query: previous timeout/rows must not render for the new text.
+        // Connected, the debounced search is pending, so this is loading.
+        assertTrue(
+            resolveImComposeSearchLoadState(
+                staleTimeout,
+                listOf(staleRow),
+                query = "Carla",
+                isConnected = true,
+            ) is AsyncLoadState.Loading,
+        )
+        // Offline, no search will fire: unavailable, never a false no-results.
+        val offline = resolveImComposeSearchLoadState(
+            staleTimeout,
+            listOf(staleRow),
+            query = "Carla",
+            isConnected = false,
+            unavailableMessage = "Reconnecting",
+        )
+        assertTrue(offline is AsyncLoadState.Empty)
+        assertEquals("Reconnecting", (offline as AsyncLoadState.Empty).message)
+        // A completed search on another tab says nothing about this query.
+        assertTrue(
+            resolveImComposeSearchLoadState(
+                GridSearchState(
+                    tab = GridSearchTab.PLACES,
+                    query = "Carla",
+                    searching = false,
+                    hasSearched = true,
+                ),
+                emptyList(),
+                query = "Carla",
+                isConnected = true,
+            ) is AsyncLoadState.Loading,
+        )
+        // The matching query keeps its real states, so retry retries that query.
+        assertTrue(
+            resolveImComposeSearchLoadState(
+                staleTimeout,
+                emptyList(),
+                query = " Cara ",
+                isConnected = true,
+            ) is AsyncLoadState.TimedOut,
+        )
+        val empty = resolveImComposeSearchLoadState(
+            GridSearchState(
+                tab = GridSearchTab.PEOPLE,
+                query = "Cara",
+                searching = false,
+                hasSearched = true,
+            ),
+            emptyList(),
+            query = "Cara",
+            isConnected = true,
+        )
+        assertTrue(empty is AsyncLoadState.Empty)
+        assertNull((empty as AsyncLoadState.Empty).message)
+        val loaded = resolveImComposeSearchLoadState(
+            GridSearchState(
+                tab = GridSearchTab.PEOPLE,
+                query = "Cara",
+                searching = false,
+                hasSearched = true,
+            ),
+            listOf(staleRow),
+            query = "Cara",
+            isConnected = true,
+        )
+        assertEquals(listOf(staleRow), (loaded as AsyncLoadState.Loaded).data)
     }
 
     @Test

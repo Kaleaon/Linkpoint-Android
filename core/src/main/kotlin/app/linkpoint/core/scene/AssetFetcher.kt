@@ -10,9 +10,10 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.AssetTelemetryCounters
 import app.linkpoint.core.net.BoundedFailureCache
 import app.linkpoint.core.net.CapabilityAssetCache
-import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.FailureTombstone
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.PriorityConcurrencyGate
+import app.linkpoint.core.net.PriorityToken
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
 import kotlinx.coroutines.CancellationException
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -46,6 +48,8 @@ class MeshFetcher(
     maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
     maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
     maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
+    maxPhysicsEntries: Int = DEFAULT_MAX_PHYSICS_MESH_ENTRIES,
+    maxPhysicsCacheBytes: Long = DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES,
     maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
     maxDecodeConcurrent: Int = DEFAULT_MAX_DECODE_CONCURRENT,
     maxPriorityDecodeConcurrent: Int = DEFAULT_MAX_PRIORITY_DECODE_CONCURRENT,
@@ -55,9 +59,14 @@ class MeshFetcher(
     maxMetadataEntries: Int = DEFAULT_MAX_METADATA_ENTRIES,
     retryAfterMs: Long = 30_000L,
     clock: () -> Long = System::currentTimeMillis,
+    private val localMeshResolver: (UUID, String) -> LlMesh.Decoded? = { _, _ -> null },
 ) {
-    private val decodeGate = DynamicConcurrencyGate(maxDecodeConcurrent)
-    private val priorityDecodeGate = DynamicConcurrencyGate(maxPriorityDecodeConcurrent)
+    private val decodeGate = PriorityConcurrencyGate<MeshRequestPriority>(
+        initialLimit = maxDecodeConcurrent.coerceAtLeast(1),
+        initialReservedHighPriorityPermits = maxPriorityDecodeConcurrent.coerceAtLeast(1),
+        isHighPriority = { it.isHighPriority },
+        clockMs = clock,
+    )
 
     @Volatile
     private var _maxInflatedBytes: Int = maxInflatedBytes.coerceAtLeast(1)
@@ -68,6 +77,14 @@ class MeshFetcher(
 
     @Volatile
     var maxDecodedCacheBytes: Long = maxDecodedCacheBytes.coerceAtLeast(0L)
+        private set
+
+    @Volatile
+    var maxPhysicsEntries: Int = maxPhysicsEntries.coerceAtLeast(1)
+        private set
+
+    @Volatile
+    var maxPhysicsCacheBytes: Long = maxPhysicsCacheBytes.coerceAtLeast(0L)
         private set
 
     private val defaultMeshDecoder: (ByteArray, String?, Int) -> LlMesh.Decoded = LlMesh::decode
@@ -100,7 +117,11 @@ class MeshFetcher(
         get() = decodeGate.maxPermits
 
     val maxPriorityDecodeConcurrent: Int
-        get() = priorityDecodeGate.maxPermits
+        get() = decodeGate.reservedHighPriorityPermits
+
+    /** Decodes currently queued on the decode gate, for event-driven tests/diagnostics. */
+    internal val decodeGateWaitingCount: StateFlow<Int>
+        get() = decodeGate.waitingCountFlow
 
     val maxResponseBytes: Int
         get() = downloads.maxResponseBytes
@@ -128,6 +149,25 @@ class MeshFetcher(
 
     /** Decoded physics shapes keyed by `(meshUuid, sliceName)` while Physics Shapes overlay is active. */
     private val decodedPhysics = ConcurrentHashMap<Pair<UUID, String>, Deferred<Result<List<MeshFace>>>>()
+    private val physicsDecodeFailures = BoundedFailureCache<Pair<UUID, String>>(
+        maxEntries = maxFailureEntries,
+        clock = clock,
+        retryAfterMs = retryAfterMs,
+    )
+    private val decodedPhysicsLruLock = Any()
+
+    private data class TrackedPhysicsDecode(
+        val owner: Deferred<Result<List<MeshFace>>>,
+        val bytes: Long,
+    )
+
+    private val decodedPhysicsLru = LinkedHashMap<Pair<UUID, String>, TrackedPhysicsDecode>(32, 0.75f, true)
+    private var decodedPhysicsLruBytes: Long = 0L
+
+    internal val decodedPhysicsCacheBytes: Long get() = synchronized(decodedPhysicsLruLock) { decodedPhysicsLruBytes }
+    internal val decodedPhysicsCacheEntryCount: Int get() = synchronized(decodedPhysicsLruLock) { decodedPhysicsLru.size }
+    internal val decodedPhysicsMapEntryCount: Int get() = decodedPhysics.size
+    internal val physicsDecodeFailureEntryCount: Int get() = physicsDecodeFailures.size
 
     /**
      * Non-blocking lookup of already-decoded physics geometry for [id].
@@ -146,7 +186,13 @@ class MeshFetcher(
             val _ = decodedPhysics.remove(key, existing)
             return null
         }
-        return existing.completedValueOrNull()
+        val value = existing.completedValueOrNull()
+        if (value != null) {
+            synchronized(decodedPhysicsLruLock) { val _ = decodedPhysicsLru[key] }
+        } else if (existing.completedFailureOrNull() != null) {
+            val _ = decodedPhysics.remove(key, existing)
+        }
+        return value
     }
 
     /**
@@ -165,10 +211,21 @@ class MeshFetcher(
         }
         val key = id to sliceName
         decodedPhysics[key]?.let { existing ->
-            if (!existing.isCancelled) {
+            if (existing.isCancelled) {
+                val _ = decodedPhysics.remove(key, existing)
+            } else if (existing.completedValueOrNull() != null) {
+                existing.start()
+                synchronized(decodedPhysicsLruLock) { val _ = decodedPhysicsLru[key] }
                 return existing
+            } else if (existing.completedFailureOrNull() == null) {
+                existing.start()
+                return existing
+            } else {
+                val _ = decodedPhysics.remove(key, existing)
             }
-            val _ = decodedPhysics.remove(key, existing)
+        }
+        physicsDecodeFailures.get(key)?.let { err ->
+            return CompletableDeferred(Result.failure(err))
         }
         val reqGen = generation.get()
         val downloadGen = downloads.currentGeneration()
@@ -184,29 +241,52 @@ class MeshFetcher(
             )
             val payload = sliceResult.getOrElse { err ->
                 if (err is CancellationException) throw err
+                recordPhysicsDecodeFailure(key, err, reqGen)
+                val _ = decodedPhysics.remove(key, job)
                 return@async Result.failure(err)
             }
             if (generation.get() != reqGen || !downloads.physicsOverlayEnabled) {
                 throw CancellationException("Physics geometry request cancelled")
             }
-            val decodedResult = runCatching {
-                if (sliceName == MeshSliceDownloader.PHYSICS_MESH_SLICE_NAME) {
-                    LlMesh.decodePhysicsMeshSlice(payload.bytes, maxInflatedBytes)
-                } else {
-                    LlMesh.decodePhysicsConvexSlice(payload.bytes, maxInflatedBytes)
+            val decodedResult = decodeGate.withPermit(PriorityToken(MeshRequestPriority.WORLD_DISTANT_DEFAULT)) {
+                if (generation.get() != reqGen || !downloads.physicsOverlayEnabled) {
+                    throw CancellationException("Physics geometry request cancelled")
+                }
+                runCatching {
+                    if (sliceName == MeshSliceDownloader.PHYSICS_MESH_SLICE_NAME) {
+                        LlMesh.decodePhysicsMeshSlice(payload.bytes, maxInflatedBytes)
+                    } else {
+                        LlMesh.decodePhysicsConvexSlice(payload.bytes, maxInflatedBytes)
+                    }
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
                 }
             }
-            decodedResult.onSuccess {
+            if (generation.get() != reqGen || !downloads.physicsOverlayEnabled) {
+                throw CancellationException("Physics geometry request cancelled")
+            }
+            val faces = decodedResult.getOrNull()
+            if (faces != null) {
                 downloads.persistValidatedPhysicsSlice(id, payload)
-            }.onFailure { err ->
-                if (err is CancellationException) throw err
-                downloads.evictCorruptedPhysicsSlice(id, sliceName, payload.expectedDirGen)
+                if (generation.get() != reqGen || !downloads.physicsOverlayEnabled) {
+                    throw CancellationException("Physics geometry request cancelled")
+                }
+                if (!trackPhysicsDecodedKey(key, job, faces, reqGen)) {
+                    throw CancellationException("Physics geometry request cancelled")
+                }
+            } else {
+                decodedResult.exceptionOrNull()?.let { err ->
+                    downloads.evictCorruptedPhysicsSlice(id, sliceName, payload.expectedDirGen)
+                    recordPhysicsDecodeFailure(key, err, reqGen)
+                }
+                val _ = decodedPhysics.remove(key, job)
             }
             decodedResult
         }
         val prior = decodedPhysics.putIfAbsent(key, job)
         if (prior != null) {
             job.cancel()
+            prior.start()
             return prior
         }
         if (generation.get() != reqGen || !downloads.physicsOverlayEnabled) {
@@ -214,16 +294,85 @@ class MeshFetcher(
             job.cancel()
             return null
         }
+        job.invokeOnCompletion { cause ->
+            if (cause != null) {
+                synchronized(decodedPhysicsLruLock) {
+                    val _ = decodedPhysics.remove(key, job)
+                    val tracked = decodedPhysicsLru[key]
+                    if (tracked?.owner === job) {
+                        val _ = decodedPhysicsLru.remove(key)
+                        decodedPhysicsLruBytes = (decodedPhysicsLruBytes - tracked.bytes).coerceAtLeast(0L)
+                    }
+                }
+            }
+        }
         job.start()
         return job
     }
 
     /** Cancels in-flight physics geometry decodes and evicts all decoded physics meshes from RAM. */
     fun clearPhysicsGeometryCache() {
-        val jobs = ArrayList(decodedPhysics.values)
-        decodedPhysics.clear()
+        val jobs: List<Deferred<Result<List<MeshFace>>>>
+        synchronized(decodedPhysicsLruLock) {
+            jobs = ArrayList(decodedPhysics.values)
+            decodedPhysics.clear()
+            decodedPhysicsLru.clear()
+            decodedPhysicsLruBytes = 0L
+            physicsDecodeFailures.clear()
+        }
         for (d in jobs) {
             if (!d.isCompleted) d.cancel()
+        }
+    }
+
+    private fun trackPhysicsDecodedKey(
+        key: Pair<UUID, String>,
+        owner: Deferred<Result<List<MeshFace>>>,
+        faces: List<MeshFace>,
+        reqGen: Long,
+    ): Boolean {
+        if (maxPhysicsEntries <= 0 && maxPhysicsCacheBytes <= 0L) {
+            return generation.get() == reqGen && downloads.physicsOverlayEnabled
+        }
+        val estimatedBytes = estimateMeshFacesBytes(faces)
+        synchronized(decodedPhysicsLruLock) {
+            if (generation.get() != reqGen || !downloads.physicsOverlayEnabled) return false
+            if (decodedPhysics[key] !== owner) return true
+            decodedPhysicsLru.remove(key)?.let { previous ->
+                decodedPhysicsLruBytes = (decodedPhysicsLruBytes - previous.bytes).coerceAtLeast(0L)
+            }
+            decodedPhysicsLru[key] = TrackedPhysicsDecode(owner, estimatedBytes)
+            decodedPhysicsLruBytes += estimatedBytes
+            evictPhysicsToLimitsLocked(protectedKey = key)
+        }
+        return generation.get() == reqGen && downloads.physicsOverlayEnabled
+    }
+
+    private fun evictPhysicsToLimitsLocked(protectedKey: Pair<UUID, String>? = null) {
+        val it = decodedPhysicsLru.entries.iterator()
+        while (it.hasNext() && (
+                (maxPhysicsEntries > 0 && decodedPhysicsLru.size > maxPhysicsEntries) ||
+                    (maxPhysicsCacheBytes > 0L && decodedPhysicsLru.size > 1 && decodedPhysicsLruBytes > maxPhysicsCacheBytes)
+                )
+        ) {
+            val entry = it.next()
+            if (entry.key == protectedKey) continue
+            decodedPhysicsLruBytes = (decodedPhysicsLruBytes - entry.value.bytes).coerceAtLeast(0L)
+            val _ = decodedPhysics.remove(entry.key, entry.value.owner)
+            it.remove()
+        }
+    }
+
+    private fun recordPhysicsDecodeFailure(
+        key: Pair<UUID, String>,
+        err: Throwable,
+        reqGen: Long,
+    ) {
+        if (!FailureTombstone.isCacheable(err)) return
+        synchronized(decodedPhysicsLruLock) {
+            if (generation.get() == reqGen && downloads.physicsOverlayEnabled) {
+                val _ = physicsDecodeFailures.record(key, err)
+            }
         }
     }
 
@@ -244,12 +393,47 @@ class MeshFetcher(
         val faceCount: Int,
         val isHeadRigged: Boolean,
         val isRigged: Boolean,
+        val occluderProxyBox: MeshOccluderProxyBox?,
     )
 
     private val metadataCeiling: Int = maxMetadataEntries.coerceAtLeast(1)
 
+    private class InFlightDecode(
+        val deferred: Deferred<Result<LlMesh.Decoded>>,
+        val priorityToken: PriorityToken<MeshRequestPriority>,
+    ) {
+        val activeExecutionCount = AtomicInteger(0)
+        private val demandLock = Any()
+        private val ownerIds = HashSet<Long>(2)
+        private var anonymousCallers = 0
+
+        val isInActiveExecution: Boolean
+            get() = activeExecutionCount.get() > 0
+
+        fun recordDemand(ownerId: Long?) {
+            synchronized(demandLock) {
+                if (ownerId != null) {
+                    val _ = ownerIds.add(ownerId)
+                } else {
+                    anonymousCallers++
+                }
+            }
+        }
+
+        /** Removes one caller's demand; returns true when no live callers or owners remain. */
+        fun releaseDemand(ownerId: Long?): Boolean = synchronized(demandLock) {
+            if (ownerId != null) {
+                val _ = ownerIds.remove(ownerId)
+            } else if (anonymousCallers > 0) {
+                anonymousCallers--
+            }
+            ownerIds.isEmpty() && anonymousCallers == 0
+        }
+    }
+
     /** Decoded meshes, one job per (id, normalized LOD); null LOD resolves to [DEFAULT_LOD]. */
     private val decoded = ConcurrentHashMap<Pair<UUID, String>, Deferred<Result<LlMesh.Decoded>>>()
+    private val inFlightDecodes = ConcurrentHashMap<Pair<UUID, String>, InFlightDecode>()
     private val decodeFailures = BoundedFailureCache<Pair<UUID, String>>(
         maxEntries = maxFailureEntries,
         clock = clock,
@@ -257,7 +441,12 @@ class MeshFetcher(
     )
     private val metadata = ConcurrentHashMap<UUID, MeshMetadata>()
     private val decodedLruLock = Any()
-    private val decodedLru = LinkedHashMap<Pair<UUID, String>, Long>(64, 0.75f, true)
+    private data class TrackedDecode(
+        val owner: Deferred<Result<LlMesh.Decoded>>,
+        val bytes: Long,
+    )
+
+    private val decodedLru = LinkedHashMap<Pair<UUID, String>, TrackedDecode>(64, 0.75f, true)
     private val metadataLru = LinkedHashMap<UUID, MeshMetadata>(64, 0.75f, true)
     private var decodedLruBytes: Long = 0L
     private val generation = AtomicLong(0L)
@@ -299,6 +488,18 @@ class MeshFetcher(
      * Never triggers synchronous decoding.
      */
     fun peekIsRigged(id: UUID): Boolean = !isNullUuid(id) && metadata[id]?.isRigged == true
+
+    /**
+     * Non-blocking, allocation-free lookup of the conservative inscribed occluder proxy box for
+     * closed, solid, non-rigged mesh asset [id], or `null` if undecoded, rigged, or non-solid.
+     * Never triggers synchronous decoding or network fetches.
+     */
+    fun peekOccluderProxyBox(id: UUID): MeshOccluderProxyBox? = if (isNullUuid(id)) null else metadata[id]?.occluderProxyBox
+
+    fun recordDecodedMeshForTest(id: UUID, mesh: LlMesh.Decoded) {
+        if (isNullUuid(id)) return
+        recordDecodedMesh(id, mesh, generation.get())
+    }
 
     internal val decodedCacheBytes: Long get() = synchronized(decodedLruLock) { decodedLruBytes }
     internal val decodedCacheEntryCount: Int get() = synchronized(decodedLruLock) { decodedLru.size }
@@ -420,7 +621,7 @@ class MeshFetcher(
                 val _ = decoded.remove(key, entry)
                 return null
             }
-            if (!trackDecodedKey(key, decodedMesh, reqGen)) {
+            if (!trackDecodedKey(key, entry, decodedMesh, reqGen)) {
                 val _ = decoded.remove(key, entry)
                 return null
             }
@@ -441,33 +642,51 @@ class MeshFetcher(
         key: Pair<UUID, String>,
         reqGen: Long,
         expectedDirGen: Long?,
-        highPriority: Boolean,
+        priority: MeshRequestPriority,
+        ownerId: Long?,
         allowDiskRecovery: Boolean,
-        loadPayload: suspend (bypassDisk: Boolean) -> Result<MeshSlicePayload>,
+        loadPayload: suspend (
+            bypassDisk: Boolean,
+            priorityToken: PriorityToken<MeshRequestPriority>,
+            onActiveHttpChanged: (Boolean) -> Unit,
+        ) -> Result<MeshSlicePayload>,
     ): DecodeJobRegistration {
-        val activeDecodeGate = if (highPriority) priorityDecodeGate else decodeGate
+        val priorityToken = PriorityToken(priority)
         lateinit var job: Deferred<Result<LlMesh.Decoded>>
+        lateinit var inFlight: InFlightDecode
+        val onActiveHttpChanged: (Boolean) -> Unit = { active ->
+            if (active) {
+                inFlight.activeExecutionCount.incrementAndGet()
+            } else {
+                inFlight.activeExecutionCount.decrementAndGet()
+            }
+        }
         job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-            var currentPayload = loadPayload(false).getOrElse { err ->
+            var currentPayload = loadPayload(false, priorityToken, onActiveHttpChanged).getOrElse { err ->
                 if (err is CancellationException) throw err
                 val _ = decoded.remove(key, job)
                 return@async Result.failure(err)
             }
             if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
 
-            suspend fun decodeOnce(payload: MeshSlicePayload): Result<LlMesh.Decoded> = activeDecodeGate.withPermit {
+            suspend fun decodeOnce(payload: MeshSlicePayload): Result<LlMesh.Decoded> = decodeGate.withPermit(priorityToken) {
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                val decodeStartNs = System.nanoTime()
-                val res = runCatching {
-                    app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
-                        decodePayload(payload, normalizedLod, maxInflatedBytes)
+                inFlight.activeExecutionCount.incrementAndGet()
+                try {
+                    val decodeStartNs = System.nanoTime()
+                    val res = runCatching {
+                        app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
+                            decodePayload(payload, normalizedLod, maxInflatedBytes)
+                        }
+                    }.onFailure { err ->
+                        if (err is CancellationException) throw err
                     }
-                }.onFailure { err ->
-                    if (err is CancellationException) throw err
+                    if (res.isSuccess) decodeTelemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
+                    res
+                } finally {
+                    inFlight.activeExecutionCount.decrementAndGet()
                 }
-                if (res.isSuccess) decodeTelemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
-                res
             }
 
             var result = decodeOnce(currentPayload)
@@ -484,7 +703,7 @@ class MeshFetcher(
                         expectedDirGeneration = expectedDirGen,
                     )
                     if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                    val refetched = loadPayload(true)
+                    val refetched = loadPayload(true, priorityToken, onActiveHttpChanged)
                     val freshPayload = refetched.getOrNull()
                     if (freshPayload != null) {
                         currentPayload = freshPayload
@@ -512,7 +731,7 @@ class MeshFetcher(
                     )
                 }
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                if (!trackDecodedKey(key, mesh, reqGen)) {
+                if (!trackDecodedKey(key, job, mesh, reqGen)) {
                     throw CancellationException("MeshFetcher reset for grid switch")
                 }
                 recordDecodedMesh(id, mesh, reqGen)
@@ -524,24 +743,53 @@ class MeshFetcher(
             }
             result
         }
+        inFlight = InFlightDecode(job, priorityToken).apply { recordDemand(ownerId) }
         val prior = decoded.putIfAbsent(key, job)
         if (prior != null) {
             job.cancel()
+            promoteExistingInFlight(key, prior, id, normalizedLod, priority, ownerId)
             prior.start()
             return DecodeJobRegistration(deferred = prior, reusedPrior = true)
         }
+        inFlightDecodes[key] = inFlight
         if (generation.get() != reqGen) {
+            val _ = inFlightDecodes.remove(key, inFlight)
             val _ = decoded.remove(key, job)
             job.cancel()
             return DecodeJobRegistration(deferred = job, reusedPrior = false)
         }
         job.invokeOnCompletion { cause ->
+            val _ = inFlightDecodes.remove(key, inFlight)
             if (cause != null) {
-                val _ = decoded.remove(key, job)
+                synchronized(decodedLruLock) {
+                    val _ = decoded.remove(key, job)
+                    val tracked = decodedLru[key]
+                    if (tracked?.owner === job) {
+                        val _ = decodedLru.remove(key)
+                        decodedLruBytes = (decodedLruBytes - tracked.bytes).coerceAtLeast(0L)
+                    }
+                }
             }
         }
         job.start()
         return DecodeJobRegistration(deferred = job, reusedPrior = false)
+    }
+
+    private fun promoteExistingInFlight(
+        key: Pair<UUID, String>,
+        existing: Deferred<Result<LlMesh.Decoded>>,
+        id: UUID,
+        normalizedLod: String,
+        priority: MeshRequestPriority,
+        ownerId: Long?,
+    ) {
+        inFlightDecodes[key]?.let { entry ->
+            if (entry.deferred === existing) {
+                entry.recordDemand(ownerId)
+                entry.priorityToken.promote(priority)
+            }
+        }
+        downloads.promoteInFlight(id, normalizedLod, priority)
     }
 
     /**
@@ -554,9 +802,26 @@ class MeshFetcher(
         id: UUID,
         preferredLod: String? = null,
         highPriority: Boolean = false,
+    ): LlMesh.Decoded? = peekNonBlocking(
+        id = id,
+        preferredLod = preferredLod,
+        priority = MeshRequestPriority.fromHighPriority(highPriority),
+    )
+
+    /**
+     * Priority-aware non-blocking render-thread peek.
+     */
+    fun peekNonBlocking(
+        id: UUID,
+        preferredLod: String? = null,
+        priority: MeshRequestPriority,
+        ownerId: Long? = null,
     ): LlMesh.Decoded? {
         if (isNullUuid(id)) return null
         val normalizedLod = normalizeLod(preferredLod)
+        if (LocalMeshRegistry.isLocalMeshId(id)) {
+            return localMeshResolver(id, normalizedLod)
+        }
         val key = id to normalizedLod
         val done = decoded[key]
         if (done != null) {
@@ -566,6 +831,8 @@ class MeshFetcher(
                 val value = done.completedValueOrNull()
                 if (value != null) {
                     synchronized(decodedLruLock) { val _ = decodedLru[key] }
+                } else if (done.completedFailureOrNull() == null) {
+                    promoteExistingInFlight(key, done, id, normalizedLod, priority, ownerId)
                 }
                 return value
             }
@@ -581,9 +848,10 @@ class MeshFetcher(
             key = key,
             reqGen = reqGen,
             expectedDirGen = expectedDirGen,
-            highPriority = highPriority,
+            priority = priority,
+            ownerId = ownerId,
             allowDiskRecovery = false,
-            loadPayload = { Result.success(payload) },
+            loadPayload = { _, _, _ -> Result.success(payload) },
         )
         return if (registration.reusedPrior) registration.deferred.completedValueOrNull() else null
     }
@@ -598,12 +866,34 @@ class MeshFetcher(
         preferredLod: String? = null,
         highPriority: Boolean = false,
         forceRetry: Boolean = false,
+    ): Deferred<Result<LlMesh.Decoded>>? = request(
+        id = id,
+        preferredLod = preferredLod,
+        priority = MeshRequestPriority.fromHighPriority(highPriority),
+        forceRetry = forceRetry,
+        ownerId = null,
+    )
+
+    /**
+     * Start (or join) the download and background LOD decode with a continuous [priority] key.
+     * Coalesced joins immediately promote queued download and decode gate tokens.
+     */
+    fun request(
+        id: UUID,
+        preferredLod: String? = null,
+        priority: MeshRequestPriority,
+        forceRetry: Boolean = false,
+        ownerId: Long? = null,
     ): Deferred<Result<LlMesh.Decoded>>? {
         if (isNullUuid(id)) return null
+        val normalizedLod = normalizeLod(preferredLod)
+        if (LocalMeshRegistry.isLocalMeshId(id)) {
+            val localDecoded = localMeshResolver(id, normalizedLod) ?: return null
+            return CompletableDeferred(Result.success(localDecoded))
+        }
         val reqGen = generation.get()
         val downloadGen = downloads.currentGeneration()
         val expectedDirGen = diskCache?.dirGeneration()
-        val normalizedLod = normalizeLod(preferredLod)
         val key = id to normalizedLod
         decoded[key]?.let { existing ->
             if (existing.isCancelled) {
@@ -614,6 +904,7 @@ class MeshFetcher(
                 synchronized(decodedLruLock) { val _ = decodedLru[key] }
                 return existing
             } else if (existing.completedFailureOrNull() == null) {
+                promoteExistingInFlight(key, existing, id, normalizedLod, priority, ownerId)
                 existing.start()
                 decodeTelemetry.recordCoalescedJoin()
                 return existing
@@ -644,17 +935,20 @@ class MeshFetcher(
             key = key,
             reqGen = reqGen,
             expectedDirGen = expectedDirGen,
-            highPriority = highPriority,
+            priority = priority,
+            ownerId = ownerId,
             allowDiskRecovery = true,
-            loadPayload = { bypassDisk ->
+            loadPayload = { bypassDisk, token, onActiveHttpChanged ->
                 downloads.fetchForLod(
                     id = id,
                     preferredLod = normalizedLod,
-                    highPriority = highPriority,
                     forceRetry = forceRetry || bypassDisk,
                     bypassDisk = bypassDisk,
                     allowOpaqueBody = isCustomDecoder(),
                     expectedGen = downloadGen,
+                    priority = token.priority,
+                    priorityToken = token,
+                    onActiveHttpChanged = onActiveHttpChanged,
                 )
             },
         )
@@ -664,8 +958,33 @@ class MeshFetcher(
         return registration.deferred
     }
 
+    /**
+     * Cancels queued, not-yet-started download or decode work for `(id, preferredLod)` when no
+     * other live caller or [ownerId] still needs it.
+     *
+     * Never blocks the caller, never fails other live callers sharing `(id, preferredLod)`, and
+     * never cancels HTTP I/O or decode work that has already acquired a permit and begun executing.
+     */
+    fun cancelQueued(
+        id: UUID,
+        preferredLod: String? = null,
+        ownerId: Long? = null,
+    ): Boolean {
+        if (isNullUuid(id) || LocalMeshRegistry.isLocalMeshId(id)) return false
+        val key = id to normalizeLod(preferredLod)
+        val inFlight = inFlightDecodes[key] ?: return false
+        if (inFlight.deferred.isCompleted) return false
+        if (!inFlight.releaseDemand(ownerId)) return false
+        if (inFlight.isInActiveExecution || inFlight.deferred.isCompleted) return false
+        val _ = inFlightDecodes.remove(key, inFlight)
+        val _ = decoded.remove(key, inFlight.deferred)
+        downloads.cancelQueuedIfUnshared(id, key.second)
+        inFlight.deferred.cancel(CancellationException("Queued mesh request cancelled"))
+        return true
+    }
+
     fun failure(id: UUID): Throwable? {
-        if (isNullUuid(id)) return null
+        if (isNullUuid(id) || LocalMeshRegistry.isLocalMeshId(id)) return null
         return decoded.entries.firstNotNullOfOrNull { if (it.key.first == id) it.value.completedFailureOrNull() else null }
             ?: decodeFailures.firstMatching { it.first == id }
             ?: downloads.failure(id)
@@ -707,7 +1026,7 @@ class MeshFetcher(
                         val _ = decoded.remove(key, entry)
                         break
                     }
-                    if (!trackDecodedKey(key, dec, reqGen)) {
+                    if (!trackDecodedKey(key, entry, dec, reqGen)) {
                         val _ = decoded.remove(key, entry)
                         break
                     }
@@ -730,47 +1049,38 @@ class MeshFetcher(
             maxPriorityConcurrent = tier.meshMaxPriorityConcurrent,
             maxResponseBytes = tier.meshMaxResponseBytes,
         )
-        decodeGate.updateLimit(tier.meshMaxDecodeConcurrent)
-        priorityDecodeGate.updateLimit(tier.meshMaxPriorityDecodeConcurrent)
+        decodeGate.updateLimit(
+            newLimit = tier.meshMaxDecodeConcurrent,
+            newReservedHighPriorityPermits = tier.meshMaxPriorityDecodeConcurrent,
+        )
         _maxInflatedBytes = tier.meshMaxInflatedBytes.coerceAtLeast(1)
     }
 
-    /** Update raw byte, decoded entry, and decoded byte ceilings and immediately evict excess completed meshes. */
+    /** Update raw byte, decoded entry/byte, and physics entry/byte ceilings and immediately evict excess completed meshes. */
     fun updateCacheLimits(
         maxRawCacheBytes: Long,
         maxDecodedEntries: Int,
         maxDecodedCacheBytes: Long = this.maxDecodedCacheBytes,
+        maxPhysicsEntries: Int = this.maxPhysicsEntries,
+        maxPhysicsCacheBytes: Long = this.maxPhysicsCacheBytes,
     ) {
         downloads.updateMaxCachedBytes(maxRawCacheBytes)
         val clampedDecoded = maxDecodedEntries.coerceAtLeast(1)
         val clampedDecodedBytes = maxDecodedCacheBytes.coerceAtLeast(0L)
+        val clampedPhysics = maxPhysicsEntries.coerceAtLeast(1)
+        val clampedPhysicsBytes = maxPhysicsCacheBytes.coerceAtLeast(0L)
         this.maxDecodedEntries = clampedDecoded
         this.maxDecodedCacheBytes = clampedDecodedBytes
-        val evicted = ArrayList<Pair<UUID, String>>()
+        this.maxPhysicsEntries = clampedPhysics
+        this.maxPhysicsCacheBytes = clampedPhysicsBytes
         synchronized(decodedLruLock) {
-            val overEntries = decodedLru.size > clampedDecoded
-            val overBytes = clampedDecodedBytes > 0L && decodedLru.size > 1 && decodedLruBytes > clampedDecodedBytes
-            if (overEntries || overBytes) {
-                val it = decodedLru.entries.iterator()
-                while (it.hasNext() && (
-                        decodedLru.size > clampedDecoded ||
-                            (clampedDecodedBytes > 0L && decodedLru.size > 1 && decodedLruBytes > clampedDecodedBytes)
-                        )
-                ) {
-                    val entry = it.next()
-                    decodedLruBytes = (decodedLruBytes - entry.value).coerceAtLeast(0L)
-                    evicted += entry.key
-                    it.remove()
-                }
-            }
+            evictDecodedToLimitsLocked()
             decodeFailures.clear()
             pruneInactiveMetadataLocked()
         }
-        for (victim in evicted) {
-            val d = decoded[victim]
-            if (d != null && d.completedValueOrNull() != null) {
-                val _ = decoded.remove(victim, d)
-            }
+        synchronized(decodedPhysicsLruLock) {
+            evictPhysicsToLimitsLocked()
+            physicsDecodeFailures.clear()
         }
     }
 
@@ -778,14 +1088,21 @@ class MeshFetcher(
     fun trimMemory() {
         downloads.trimMemory()
         clearPhysicsGeometryCache()
-        val snapshot = ArrayList(decoded.entries)
-        for ((key, deferred) in snapshot) {
-            if (deferred.completedValueOrNull() != null) decoded.remove(key, deferred)
-        }
         var clearedMetadata = false
         synchronized(decodedLruLock) {
+            // A job has already allocated its mesh when tracked, but its Deferred may not be
+            // complete until metadata publication returns. Detach that exact cache owner
+            // without cancelling the caller's request or genuinely in-flight untracked decodes.
+            for ((key, tracked) in decodedLru) {
+                val _ = decoded.remove(key, tracked.owner)
+            }
             decodedLru.clear()
             decodedLruBytes = 0L
+            for ((key, deferred) in decoded.entries) {
+                if (deferred.completedValueOrNull() != null) {
+                    val _ = decoded.remove(key, deferred)
+                }
+            }
             decodeFailures.clear()
             if (metadataLru.isNotEmpty() || metadata.isNotEmpty()) {
                 clearedMetadata = true
@@ -798,42 +1115,42 @@ class MeshFetcher(
         }
     }
 
-    private fun trackDecodedKey(key: Pair<UUID, String>, mesh: LlMesh.Decoded, reqGen: Long): Boolean {
+    private fun trackDecodedKey(
+        key: Pair<UUID, String>,
+        owner: Deferred<Result<LlMesh.Decoded>>,
+        mesh: LlMesh.Decoded,
+        reqGen: Long,
+    ): Boolean {
         if (maxDecodedEntries <= 0 && maxDecodedCacheBytes <= 0L) return generation.get() == reqGen
         val estimatedBytes = estimateDecodedMeshBytes(mesh)
-        val evicted = ArrayList<Pair<UUID, String>>()
         synchronized(decodedLruLock) {
             if (generation.get() != reqGen) return false
-            decodedLru.remove(key)?.let { previousBytes ->
-                decodedLruBytes = (decodedLruBytes - previousBytes).coerceAtLeast(0L)
+            // A completed synchronous decode can be detached by trim before tracking.
+            // It still supplies valid data to its caller, but must not create phantom accounting.
+            if (decoded[key] !== owner) return true
+            decodedLru.remove(key)?.let { previous ->
+                decodedLruBytes = (decodedLruBytes - previous.bytes).coerceAtLeast(0L)
             }
-            decodedLru[key] = estimatedBytes
+            decodedLru[key] = TrackedDecode(owner, estimatedBytes)
             decodedLruBytes += estimatedBytes
-            val overEntries = maxDecodedEntries > 0 && decodedLru.size > maxDecodedEntries
-            val overBytes = maxDecodedCacheBytes > 0L && decodedLru.size > 1 && decodedLruBytes > maxDecodedCacheBytes
-            if (overEntries || overBytes) {
-                val it = decodedLru.entries.iterator()
-                while (it.hasNext() && (
-                        (maxDecodedEntries > 0 && decodedLru.size > maxDecodedEntries) ||
-                            (maxDecodedCacheBytes > 0L && decodedLru.size > 1 && decodedLruBytes > maxDecodedCacheBytes)
-                        )
-                ) {
-                    val entry = it.next()
-                    if (entry.key == key) continue
-                    decodedLruBytes = (decodedLruBytes - entry.value).coerceAtLeast(0L)
-                    evicted += entry.key
-                    it.remove()
-                }
-            }
+            evictDecodedToLimitsLocked(protectedKey = key)
         }
-        if (generation.get() != reqGen) return false
-        for (victim in evicted) {
-            val d = decoded[victim]
-            if (d != null && d.completedValueOrNull() != null) {
-                val _ = decoded.remove(victim, d)
-            }
+        return generation.get() == reqGen
+    }
+
+    private fun evictDecodedToLimitsLocked(protectedKey: Pair<UUID, String>? = null) {
+        val it = decodedLru.entries.iterator()
+        while (it.hasNext() && (
+                (maxDecodedEntries > 0 && decodedLru.size > maxDecodedEntries) ||
+                    (maxDecodedCacheBytes > 0L && decodedLru.size > 1 && decodedLruBytes > maxDecodedCacheBytes)
+                )
+        ) {
+            val entry = it.next()
+            if (entry.key == protectedKey) continue
+            decodedLruBytes = (decodedLruBytes - entry.value.bytes).coerceAtLeast(0L)
+            val _ = decoded.remove(entry.key, entry.value.owner)
+            it.remove()
         }
-        return true
     }
 
     private fun recordDecodeFailure(
@@ -906,9 +1223,10 @@ class MeshFetcher(
         for (i in faces.indices) {
             tris += faces[i].indices.size / 3
         }
-        val faceCount = faces.size
+        val faceCount = LlMesh.faceSlotCount(faces)
         val isHeadRigged = mesh.isRiggedHeadRegion
         val isRigged = mesh.skin != null && faces.any { it.isRigged }
+        val computedProxy = if (!isRigged) MeshOccluderProxyBuilder.buildConservativeInscribedBox(mesh) else null
         var updated = false
         synchronized(decodedLruLock) {
             if (generation.get() != reqGen) return
@@ -917,18 +1235,26 @@ class MeshFetcher(
             val nextFaces = if (prev != null) maxOf(prev.faceCount, faceCount) else faceCount
             val nextHead = (prev?.isHeadRigged == true) || isHeadRigged
             val nextRigged = (prev?.isRigged == true) || isRigged
+            val nextProxy = when {
+                nextRigged -> null
+                prev == null -> computedProxy
+                tris >= prev.triangleCount -> computedProxy
+                else -> prev.occluderProxyBox
+            }
             if (
                 prev == null ||
                 prev.triangleCount != nextTris ||
                 prev.faceCount != nextFaces ||
                 prev.isHeadRigged != nextHead ||
-                prev.isRigged != nextRigged
+                prev.isRigged != nextRigged ||
+                prev.occluderProxyBox != nextProxy
             ) {
                 val next = MeshMetadata(
                     triangleCount = nextTris,
                     faceCount = nextFaces,
                     isHeadRigged = nextHead,
                     isRigged = nextRigged,
+                    occluderProxyBox = nextProxy,
                 )
                 metadataLru[id] = next
                 metadata[id] = next
@@ -958,6 +1284,7 @@ class MeshFetcher(
         }
         downloads.clear()
         clearPhysicsGeometryCache()
+        inFlightDecodes.clear()
         val snapshot = ArrayList(decoded.values)
         decoded.clear()
         _decodeCompletionRevision.value = decodeCompletionCounter.incrementAndGet()
@@ -975,6 +1302,8 @@ class MeshFetcher(
         const val DEFAULT_MAX_RAW_MESH_CACHE_BYTES: Long = 12L * 1024 * 1024
         const val DEFAULT_MAX_DECODED_MESH_ENTRIES: Int = 192
         const val DEFAULT_MAX_DECODED_MESH_CACHE_BYTES: Long = 32L * 1024 * 1024
+        const val DEFAULT_MAX_PHYSICS_MESH_ENTRIES: Int = 64
+        const val DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES: Long = 8L * 1024 * 1024
         const val DEFAULT_MAX_FAILURE_ENTRIES: Int = BoundedFailureCache.DEFAULT_MAX_ENTRIES
         const val DEFAULT_MAX_METADATA_ENTRIES: Int = 1024
         const val MAX_MESH_RESPONSE_BYTES: Int = 32 * 1024 * 1024
@@ -989,6 +1318,9 @@ class MeshFetcher(
             maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
             maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
             maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
+            maxPhysicsEntries: Int = DEFAULT_MAX_PHYSICS_MESH_ENTRIES,
+            maxPhysicsCacheBytes: Long = DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES,
+            localMeshResolver: (UUID, String) -> LlMesh.Decoded? = { _, _ -> null },
         ): MeshFetcher = MeshFetcher(
             http = http,
             scope = scope,
@@ -998,17 +1330,20 @@ class MeshFetcher(
             maxRawCacheBytes = maxRawCacheBytes,
             maxDecodedEntries = maxDecodedEntries,
             maxDecodedCacheBytes = maxDecodedCacheBytes,
+            maxPhysicsEntries = maxPhysicsEntries,
+            maxPhysicsCacheBytes = maxPhysicsCacheBytes,
             maxPriorityConcurrent = tier.meshMaxPriorityConcurrent,
             maxDecodeConcurrent = tier.meshMaxDecodeConcurrent,
             maxPriorityDecodeConcurrent = tier.meshMaxPriorityDecodeConcurrent,
             maxResponseBytes = tier.meshMaxResponseBytes,
             maxInflatedBytes = tier.meshMaxInflatedBytes,
+            localMeshResolver = localMeshResolver,
         )
 
-        /** Estimate JVM heap footprint of a decoded LLMesh (faces + optional rig skin arrays). */
-        fun estimateDecodedMeshBytes(decoded: LlMesh.Decoded): Long {
-            var sum = 96L
-            for (face in decoded.faces) {
+        /** Estimate JVM heap footprint of a list of decoded [MeshFace] geometry buffers. */
+        fun estimateMeshFacesBytes(faces: List<MeshFace>): Long {
+            var sum = 48L
+            for (face in faces) {
                 sum += 64L
                 sum += face.positions.size.toLong() * 4L
                 sum += face.normals.size.toLong() * 4L
@@ -1017,6 +1352,12 @@ class MeshFetcher(
                 sum += (face.skinJoints?.size?.toLong() ?: 0L) * 4L
                 sum += (face.skinWeights?.size?.toLong() ?: 0L) * 4L
             }
+            return sum
+        }
+
+        /** Estimate JVM heap footprint of a decoded LLMesh (faces + optional rig skin arrays). */
+        fun estimateDecodedMeshBytes(decoded: LlMesh.Decoded): Long {
+            var sum = 48L + estimateMeshFacesBytes(decoded.faces)
             val skin = decoded.skin
             if (skin != null) {
                 sum += 64L
@@ -1159,7 +1500,8 @@ class MaterialFetcher(
 
     /**
      * Evict a single server PBR material [id] from RAM, failure caches, and glTF disk cache.
-     * Skips [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic local preview IDs.
+     * Skips sentinel IDs ([FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], invisible textures,
+     * BoM sentinels) and synthetic local preview IDs.
      */
     fun evict(id: UUID): Boolean = evict(listOf(id)) > 0
 
@@ -1167,9 +1509,9 @@ class MaterialFetcher(
      * Evict targeted server PBR material [ids] from RAM, failure caches, and glTF disk cache
      * so subsequent frames re-fetch fresh material assets.
      *
-     * Skips [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic
-     * [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the number of unique
-     * material entries evicted from RAM or failure caches.
+     * Skips sentinel IDs ([FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], invisible textures,
+     * BoM sentinels) and synthetic [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the
+     * number of unique material entries evicted from RAM or failure caches.
      */
     fun evict(ids: Collection<UUID>): Int {
         if (ids.isEmpty()) return 0

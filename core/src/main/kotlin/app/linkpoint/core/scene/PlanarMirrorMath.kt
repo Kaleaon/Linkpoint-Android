@@ -148,6 +148,34 @@ object PlanarMirrorMath {
     }
 
     /**
+     * Build a Y-negated perspective projection matrix from [standardProjection] for Vulkan
+     * offscreen cubemap face captures where Filament's clip-space Y inversion would otherwise
+     * write world `+Y` (or `-Z`/`+Z` on `+/-Y` faces) to framebuffer row `H - 1` instead of row
+     * `0`.
+     *
+     * Negates ONLY row 2 (column-major indices `1, 5, 9, 13`), leaving X, Z, and W rows
+     * bit-identical to [standardProjection] so horizontal face coordinates (`sc`) are never
+     * mirrored. Callers MUST pass [standardProjection] as `projectionForCulling` in
+     * `Camera.setCustomProjection` and invert front-face winding on the offscreen `View`.
+     */
+    fun buildYFlippedProjectionMatrix(
+        standardProjection: DoubleArray,
+        out: DoubleArray = DoubleArray(16),
+    ): DoubleArray {
+        require(standardProjection.size >= 16) { "standardProjection must have at least 16 elements" }
+        require(out.size >= 16) { "out must have at least 16 elements" }
+        if (out !== standardProjection) {
+            standardProjection.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = 16)
+        }
+        for (col in 0 until 4) {
+            val idx = col * 4 + 1
+            val v = out[idx]
+            out[idx] = if (v == 0.0) 0.0 else -v
+        }
+        return out
+    }
+
+    /**
      * Build an oblique near-plane OpenGL perspective projection matrix (Eric Lengyel's method) that
      * aligns the near clip plane with the mirror plane `([planePoint], [planeNormal])` in the
      * reflected camera's view space.
@@ -522,6 +550,7 @@ class LocalProbeCaptureScheduler<T : Any>(
 
     private var stagingStructuralVersion: Long = -1L
     private var stagingIsDynamic: Boolean = false
+    private var lastCompletedDynamicProbeId: Long? = null
     private var framesSinceLastFace: Int = 0
 
     /** Number of ready cubemaps currently retained in the cache. */
@@ -648,10 +677,12 @@ class LocalProbeCaptureScheduler<T : Any>(
             }
         }
         if (allowDynamicRecapture) {
-            for (candidate in candidates) {
-                if (candidate.isDynamic) {
-                    return candidate
-                }
+            // Keep in-flight work above, but rotate completed dynamic refreshes so a
+            // perpetually eligible camera-nearest probe cannot starve its neighbors.
+            val previousIndex = candidates.indexOfFirst { it.localId == lastCompletedDynamicProbeId }
+            for (offset in 1..candidates.size) {
+                val candidate = candidates[(previousIndex + offset) % candidates.size]
+                if (candidate.isDynamic) return candidate
             }
         }
         return null
@@ -845,6 +876,7 @@ class LocalProbeCaptureScheduler<T : Any>(
     ): Boolean {
         val finishedStructuralVersion = stagingStructuralVersion
         val finishedIsDynamic = stagingIsDynamic
+        if (finishedIsDynamic) lastCompletedDynamicProbeId = probeLocalId
         cancelStaging()
         val previous = cache.put(
             probeLocalId,
@@ -889,6 +921,7 @@ class LocalProbeCaptureScheduler<T : Any>(
     /** Release all cached entries into the retired queue and clear staging state. */
     fun clearAll(): List<T> {
         cancelStaging()
+        lastCompletedDynamicProbeId = null
         for (entry in cache.values) {
             retired += entry.texture
         }

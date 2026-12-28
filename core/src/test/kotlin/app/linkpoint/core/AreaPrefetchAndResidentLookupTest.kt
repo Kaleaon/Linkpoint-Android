@@ -7,9 +7,6 @@ import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.net.UrlConnectionHttp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -28,7 +25,7 @@ class AreaPrefetchAndResidentLookupTest {
     fun prefetchMissingObjectNamesBatchesRequestsCachesLocalIdsAndPopulatesKnownNames() = runBlocking<Unit> {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -77,7 +74,7 @@ class AreaPrefetchAndResidentLookupTest {
     fun searchPeopleAndRequestAvatarNamesWorkAgainstMockGrid() = runBlocking<Unit> {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,

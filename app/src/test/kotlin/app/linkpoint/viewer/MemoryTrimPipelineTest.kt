@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -14,6 +16,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -25,6 +28,7 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.DeferredTextureDestroyQueue
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -45,12 +49,9 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -64,11 +65,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -152,7 +150,7 @@ class MemoryTrimPipelineTest {
             assertTrue(host.sharedRenderPool.textureCount >= 1)
 
             // Verify source wiring for streamingCache, animations, soundController, and navigation caches plus runtime execution.
-            val hostSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+            val hostSource = loadPackage("viewer-host", "app.linkpoint.viewer")
             assertTrue(hostSource.contains("streamingCache.clearMemoryCache()"))
             assertTrue(hostSource.contains("animations.trimMemory()"))
             assertTrue(hostSource.contains("soundController.trimMemory(aggressive)"))
@@ -333,7 +331,7 @@ class MemoryTrimPipelineTest {
 
     @Test
     fun stoppedRendererDispatchesDrainAndGpuTextureEvictionOnMainLooperWithoutRestartingOrThrowingAfterDestroy() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val pool = SharedRenderResourcePool()
         try {
             val fetcher = TextureFetcher(dummyHttp(), scope, { null })
@@ -836,21 +834,15 @@ class MemoryTrimPipelineTest {
             assertEquals(1, host.companionAlts.value.size)
 
             host.altMonitorSheetOpen.value = false
-            val altsCleared = CountDownLatch(1)
-            val altsWatcher = Thread {
-                runBlocking { host.companionAlts.first { it.isEmpty() } }
-                altsCleared.countDown()
-            }.apply {
-                isDaemon = true
-                start()
-            }
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
-            val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (altsCleared.count > 0L && System.nanoTime() < deadlineNanos) {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-                val _ = altsCleared.await(25L, TimeUnit.MILLISECONDS)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            runBlocking {
+                val _ = host.companionAlts.awaitState(
+                    timeoutMs = 5_000L,
+                    what = "ViewerHost.trimMemory(AGGRESSIVE) to disconnect non-viewed companion on CONSTRAINED",
+                ) { it.isEmpty() }
             }
-            altsWatcher.interrupt()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertTrue(
                 "ViewerHost.trimMemory(AGGRESSIVE) must disconnect non-viewed companion on CONSTRAINED",
                 host.companionAlts.value.isEmpty(),
@@ -860,12 +852,7 @@ class MemoryTrimPipelineTest {
         }
     }
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun dummyHttp(): Http = object : Http {
         override suspend fun get(

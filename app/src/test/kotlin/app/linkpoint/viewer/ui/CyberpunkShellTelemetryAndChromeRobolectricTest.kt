@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -1052,6 +1053,62 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun standardFontTelemetryBudgetRemainsSingleLineEvenForLongRegionNames() {
+        var telemetry by mutableStateOf(
+            ShellTelemetrySummary(
+                fps = 120,
+                simStatus = "SIM WARN",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.CYBERPUNK,
+                            state = makeState(isWide = true, telemetry = telemetry),
+                        ) {
+                            Text("Cyberpunk Default Font")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val railNode = composeRule.onNodeWithTag("shell_cyberpunk_rail")
+        val telemetryNode = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry")
+        val before = telemetryNode.getUnclippedBoundsInRoot()
+        val longRegion = "Long Region Name With Several Words"
+        composeRule.runOnUiThread { telemetry = telemetry.copy(regionName = longRegion) }
+        composeRule.waitForIdle()
+        val after = telemetryNode.getUnclippedBoundsInRoot()
+        val railBounds = railNode.getUnclippedBoundsInRoot()
+        assertEquals(89f, railBounds.width.value, 0.5f)
+        assertEquals("Default-font fixed telemetry budget must not grow with a long name", before.height.value, after.height.value, 0.5f)
+        assertTrue(after.bottom <= railBounds.bottom + 0.5.dp)
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+
+        val regionLayouts = mutableListOf<TextLayoutResult>()
+        val action = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true)
+            .fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
+        assertTrue(action?.action?.invoke(regionLayouts) == true)
+        assertEquals(1, regionLayouts.single().lineCount)
+        assertEquals(1, regionLayouts.single().layoutInput.maxLines)
+        val resources = ApplicationProvider.getApplicationContext<TestLinkpointApp>().resources
+        val _ = telemetryNode.assertContentDescriptionEquals(
+            formatCyberpunkRailTelemetryAccessibility(resources, telemetry),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun largeFontScaleCyberpunkRail_keepsTelemetryInsideRailBoundsWithoutClippingTabs() {
         var activeFontScale by mutableFloatStateOf(1.5f)
         val connectedTelemetry = ShellTelemetrySummary(
@@ -1297,6 +1354,27 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         assertTrue("2.0x top clearance (${scale20.top}) must exceed 1.5x (${scale15.top})", scale20.top > scale15.top)
         assertEquals(9.dp, scale15.top)
         assertEquals(13.dp, scale20.top)
+        assertEquals(8.dp, resolveShellTabBadgeClearance(fontScale = 1.5f, iconSize = 20.dp, badgeCount = 120).end)
+        assertEquals(8.dp, resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 18.dp, badgeCount = 120).end)
+    }
+
+    @Test
+    fun resolveShellTabBadgeClearance_expandsEndClearanceForCompactIconsAndMultiDigitBadges() {
+        val singleDigit = resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 16.dp, badgeCount = 3)
+        val twoDigit = resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 16.dp, badgeCount = 42)
+        val overflow = resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 16.dp, badgeCount = 120)
+        val overflowScaled15 = resolveShellTabBadgeClearance(fontScale = 1.5f, iconSize = 16.dp, badgeCount = 120)
+        val overflowScaled20 = resolveShellTabBadgeClearance(fontScale = 2.0f, iconSize = 16.dp, badgeCount = 120)
+
+        assertEquals(5.dp, singleDigit.top)
+        assertEquals(16.dp, singleDigit.end)
+        assertEquals(5.dp, twoDigit.top)
+        assertTrue("2-digit compact clearance (${twoDigit.end}) must exceed single-digit (${singleDigit.end})", twoDigit.end > singleDigit.end)
+        assertEquals(5.dp, overflow.top)
+        assertTrue("99+ compact clearance (${overflow.end}) must exceed 2-digit (${twoDigit.end})", overflow.end > twoDigit.end)
+        assertTrue("1.5x 99+ compact clearance (${overflowScaled15.end}) must exceed 1.0x (${overflow.end})", overflowScaled15.end > overflow.end)
+        assertTrue("1.5x 99+ compact clearance (${overflowScaled15.end}) must stay capped <= 32.dp", overflowScaled15.end <= 32.dp)
+        assertEquals(32.dp, overflowScaled20.end)
     }
 
     @Test
@@ -1323,8 +1401,8 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             NavDestination.MUTE_LIST to 2,
             NavDestination.TRANSACTIONS to 5,
         )
-        var viewportWidthDp by mutableStateOf(800)
-        var viewportHeightDp by mutableStateOf(360)
+        var viewportWidthDp by mutableIntStateOf(800)
+        var viewportHeightDp by mutableIntStateOf(360)
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
         val telemetry = ShellTelemetrySummary(
             fps = 58,
@@ -1408,7 +1486,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             NavDestination.FRIENDS to 120,
             NavDestination.INVENTORY to 4,
         )
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -1464,8 +1542,8 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     @Config(qualifiers = "w1280dp-h800dp-land")
     fun cyberpunkRailTabs_exposeFullTalkBackLabelsForAbbreviatedTabsAndPreserveBadgeSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var viewportWidthDp by mutableStateOf(800)
-        var viewportHeightDp by mutableStateOf(360)
+        var viewportWidthDp by mutableIntStateOf(800)
+        var viewportHeightDp by mutableIntStateOf(360)
         var isCompactHeight by mutableStateOf(true)
         var badges by mutableStateOf<Map<NavDestination, Int>>(emptyMap())
 
@@ -1511,7 +1589,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
             val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_inventory_rail).uppercase()),
+                listOf(app.getString(R.string.tab_inventory).uppercase()),
                 inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -1521,7 +1599,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
             val muteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_mute_list_rail).uppercase()),
+                listOf(app.getString(R.string.tab_mute_list).uppercase()),
                 muteNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -1531,7 +1609,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
             val transactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_transactions_rail).uppercase()),
+                listOf(app.getString(R.string.tab_transactions).uppercase()),
                 transactionsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -1779,7 +1857,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
         val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
         assertEquals(
-            listOf(app.getString(R.string.tab_inventory_rail).uppercase()),
+            listOf(app.getString(R.string.tab_inventory).uppercase()),
             inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
         )
         assertEquals(

@@ -61,8 +61,10 @@ internal fun InventoryContextualActionSheetHost(
                 hasPersistedLastLogoff = hasPersistedLastLogoff,
                 sortSystemFoldersToTop = sortSystemFoldersToTop,
                 alwaysSortFoldersByName = alwaysSortFoldersByName,
+                emptyFolderVisibility = emptyFolderVisibility,
                 onToggleSortSystemFoldersToTop = { checked -> sortSystemFoldersToTop = checked },
                 onToggleAlwaysSortFoldersByName = { checked -> alwaysSortFoldersByName = checked },
+                onSelectEmptyFolderVisibility = { visibility -> emptyFolderVisibility = visibility },
                 onSelectAssetFilter = { assetFilter ->
                     clearActiveSelection()
                     val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
@@ -116,6 +118,12 @@ internal fun InventoryContextualActionSheetHost(
                     clearActiveSelection()
                     baseFilterState = baseFilterState.copy(
                         dateFilter = baseFilterState.dateFilter.copy(daysAgo = days.coerceAtLeast(0)),
+                    )
+                },
+                onSelectLinkFilter = { linkFilter ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        linkFilter = linkFilter.takeUnless { it == InventoryLinkFilter.defaultFor(filterState.tab) },
                     )
                 },
                 onReset = { clearSearchAndFilters() },
@@ -215,10 +223,37 @@ internal fun InventoryContextualActionSheetHost(
                         outfitNotice = ctx.getString(R.string.inventory_landmark_pinned_notice, item.name)
                     }
                 },
+                onToggleWearableFavorite = { item, currentlyFavorited ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else {
+                        uiScope.launch {
+                            try {
+                                if (currentlyFavorited) {
+                                    val _ = host.session.removeFavoriteWearableAsync(item.id)
+                                    outfitNotice = ctx.getString(R.string.inventory_favorite_wearable_removed_notice, item.name)
+                                } else {
+                                    val _ = host.session.addFavoriteWearableAsync(item.id)
+                                    outfitNotice = ctx.getString(R.string.inventory_favorite_wearable_added_notice, item.name)
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                outfitNotice = e.message?.takeIf { it.isNotBlank() }
+                                    ?: ctx.getString(R.string.inventory_favorite_wearable_failed)
+                            }
+                        }
+                    }
+                },
                 onPrimaryReadNotecard = { item ->
                     activeSheetTarget = null
-                    notecardReloadNonce = 0
-                    readingNotecard = item
+                    if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    } else {
+                        notecardReloadNonce = 0
+                        readingNotecard = item
+                    }
                 },
                 onPreviewTexture = { item ->
                     activeSheetTarget = null
@@ -230,14 +265,22 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onEditNotecard = { item ->
                     activeSheetTarget = null
-                    editingNotecardReloadNonce = 0
-                    editingNotecardError = null
-                    editingNotecardItem = item
+                    if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    } else {
+                        editingNotecardReloadNonce = 0
+                        editingNotecardError = null
+                        editingNotecardItem = item
+                    }
                 },
                 onOpenScript = { item ->
                     activeSheetTarget = null
-                    editingScriptIsNewState.value = false
-                    editingScript = item
+                    if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+                    } else {
+                        editingScriptIsNewState.value = false
+                        editingScript = item
+                    }
                 },
                 onEditGesture = { item ->
                     activeSheetTarget = null
@@ -249,14 +292,22 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onNewNotecard = { folderId ->
                     activeSheetTarget = null
-                    notecardEditorMode = NotecardEditMode.Create(folderId)
+                    if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    } else {
+                        notecardEditorMode = NotecardEditMode.Create(folderId)
+                    }
                 },
                 onNewScript = { folderId ->
                     activeSheetTarget = null
                     runMutation("create script") {
                         val created = host.session.createScriptAsync(folderId = folderId)
-                        editingScriptIsNewState.value = true
-                        editingScript = created
+                        if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
+                            outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+                        } else {
+                            editingScriptIsNewState.value = true
+                            editingScript = created
+                        }
                     }
                 },
                 onNewGesture = { folderId ->
@@ -638,6 +689,7 @@ internal fun InventoryContextualActionSheetHost(
                                 InventoryClipboardPolicy.pruneOnItemsDeleted(
                                     host.inventoryClipboard.value,
                                     listOf(t.item.id),
+                                    state = preDeleteState,
                                 )
 
                             is InventoryTarget.Folder ->
@@ -679,7 +731,7 @@ internal fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     uiScope.launch {
                         try {
-                            val applied = host.applyInventorySettingsLocally(item)
+                            val applied = host.auroraWeather.applyInventorySettingsLocally(item)
                             outfitNotice = if (applied != null) {
                                 ctx.getString(R.string.social_info_notice_applied_settings_local, item.name)
                             } else {
@@ -701,7 +753,7 @@ internal fun InventoryContextualActionSheetHost(
                     if (!host.session.rlva.canSetEnvironment()) {
                         outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                     } else {
-                        host.openEepEditorWithSettingsItem(item)
+                        host.auroraWeather.openEepEditorWithSettingsItem(item)
                     }
                 },
                 onUseSharedEnvironment = {
@@ -709,7 +761,7 @@ internal fun InventoryContextualActionSheetHost(
                     if (!host.session.rlva.canSetEnvironment()) {
                         outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                     } else {
-                        host.useSharedEnvironment()
+                        host.auroraWeather.useSharedEnvironment()
                         outfitNotice = ctx.getString(R.string.social_info_notice_restored_env)
                     }
                 },

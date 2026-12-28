@@ -187,9 +187,9 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
         assertEquals(1, appearanceOpened)
         assertEquals(emptyList<UiInteractionSound>(), captured)
 
-        // topbar_voice_status_button opens VoiceControlsSheet with only DRAWER_OPEN (zero BUTTON_TAP).
+        // topbar_sound_button opens UnifiedSoundSheetDialog with only DRAWER_OPEN (zero BUTTON_TAP).
         captured.clear()
-        val _ = composeRule.onNodeWithTag("topbar_voice_status_button").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_sound_button").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
@@ -249,17 +249,19 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
                 val snack = remember { SnackbarHostState() }
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                     CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
-                        HeaderActionIcons(
-                            balance = "L$ 900",
-                            onOpenBalance = { balanceOpened++ },
-                            onOpenMyProfile = {},
-                            onOpenAppearance = { appearanceOpened++ },
-                            onLogout = {},
-                            host = host,
-                            snack = snack,
-                            isUltraCompactWidth = true,
-                            forceCollapseSecondary = true,
-                        )
+                        Row {
+                            HeaderActionIcons(
+                                balance = "L$ 900",
+                                onOpenBalance = { balanceOpened++ },
+                                onOpenMyProfile = {},
+                                onOpenAppearance = { appearanceOpened++ },
+                                onLogout = {},
+                                host = host,
+                                snack = snack,
+                                isUltraCompactWidth = true,
+                                forceCollapseSecondary = true,
+                            )
+                        }
                     }
                 }
             }
@@ -291,11 +293,9 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
             composeRule.waitForIdle()
             assertEquals(emptyList<UiInteractionSound>(), captured)
 
-            // Self-hosted VoiceControlsSheet emits only DRAWER_OPEN.
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
-            composeRule.waitForIdle()
+            // Unified topbar_sound_button stays visible on compact header and emits only DRAWER_OPEN.
             captured.clear()
-            val _ = composeRule.onNodeWithTag("topbar_voice_status_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_sound_button").performClick()
             composeRule.waitForIdle()
             assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
@@ -499,5 +499,55 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
         assertEquals(1, profileOpened)
         assertEquals(1, appearanceOpened)
         assertEquals(1, logoutOpened)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun topBarPocketModeAndPrivacyShieldPillsEmitSingleButtonTap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val captured = mutableListOf<UiInteractionSound>()
+
+        host.setPocketModeEnabled(true)
+        host.setPrivacyShieldManualEnabled(true)
+        try {
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                        Row {
+                            HeaderActionIcons(
+                                balance = "L$ 1,000",
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                host = host,
+                                snack = snack,
+                                forceCollapseSecondary = false,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // PocketModeHeaderPill applies Modifier.audioClickable; Root.kt must not duplicate BUTTON_TAP.
+            captured.clear()
+            val _ = composeRule.onNodeWithTag("topbar_pocket_mode_pill").performClick()
+            composeRule.waitForIdle()
+            assertTrue(!host.pocketModeEnabled.value)
+            assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+            // PrivacyShieldHeaderPill applies Modifier.audioClickable; Root.kt must not duplicate BUTTON_TAP.
+            captured.clear()
+            val _ = composeRule.onNodeWithTag("topbar_privacy_shield_pill").performClick()
+            composeRule.waitForIdle()
+            assertTrue(!host.privacyShieldState.value.isActive)
+            assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        } finally {
+            host.setPocketModeEnabled(false)
+            host.setPrivacyShieldManualEnabled(false)
+        }
     }
 }

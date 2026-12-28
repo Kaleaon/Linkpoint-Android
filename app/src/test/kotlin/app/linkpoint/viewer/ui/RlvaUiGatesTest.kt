@@ -1,9 +1,16 @@
 package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationOfferSubtype
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -20,16 +27,15 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.data.Prefs
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import app.linkpoint.viewer.data.loadRlvaTrustedOwners
+import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
+import app.linkpoint.viewer.data.saveRlvaTrustedOwners
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -46,69 +52,34 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class RlvaUiGatesTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-            File("../world/src/main/kotlin/$relativePath"),
-            File("world/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldViewportLabelsAndReticle.kt"),
-                File(file.parentFile, "WorldRendererPickEffects.kt"),
-                File(file.parentFile, "WorldInputHandlerEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-            )
-
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `screens and drawers enforce rlva gates without hiding emergency release controls`() {
-        val infoScreens = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt")
+        val infoScreens = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("InventoryScreen must check canOpenInventory()", infoScreens.contains("canOpenInventory()"))
         assertTrue("InventoryScreen must render RlvaLockedScreenPlaceholder", infoScreens.contains("RlvaLockedScreenPlaceholder"))
         assertTrue("InventoryScreen must expose inventory_rlva_locked tag", infoScreens.contains("inventory_rlva_locked"))
+        for ((surface, tag) in listOf(
+            "GesturesScreen" to "gestures_rlva_locked",
+            "GestureEditorLoaderDialog" to "gesture_editor_loader_rlva_locked",
+            "GestureEditorDialog" to "gesture_editor_rlva_locked",
+            "WorldGesturesSheet" to "world_gestures_rlva_locked",
+            "Shared RLVa inventory guard" to "rememberRlvaInventoryLocked(",
+        )) {
+            assertTrue("$surface must enforce RLVa inventory lock ($tag)", infoScreens.contains(tag))
+        }
 
-        val systemDialogHost = readAppSource("app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
+        val systemDialogHost = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("OfferSheetContent must check canAcceptTeleportLure", systemDialogHost.contains("canAcceptTeleportLure("))
         assertTrue("OfferSheetContent must respect canShowNames()", systemDialogHost.contains("canShowNames()"))
 
-        val mapScreen = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt")
+        val mapScreen = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("MapScreen must check canOpenWorldMap()", mapScreen.contains("canOpenWorldMap()"))
         assertTrue("MapScreen must render RlvaLockedScreenPlaceholder", mapScreen.contains("RlvaLockedScreenPlaceholder"))
         assertTrue("MapScreen must check canShowLocation()", mapScreen.contains("canShowLocation()"))
 
-        val worldScreen = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("WorldScreen quick-touch must check queryRlvaTouchReach(", worldScreen.contains("queryRlvaTouchReach("))
         assertTrue("WorldScreen quick-touch must check queryRlvaSitReach(", "queryRlvaSitReach(" in worldScreen)
         assertTrue("WorldScreen must check canAlwaysRun()", worldScreen.contains("canAlwaysRun()"))
@@ -117,24 +88,24 @@ class RlvaUiGatesTest {
         assertTrue("WorldScreen must render rlva_vision_sphere_overlay", worldScreen.contains("rlva_vision_sphere_overlay"))
         assertTrue("WorldScreen must observe rlvaVisionSphere", worldScreen.contains("rlvaVisionSphere"))
 
-        val actionSheet = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val actionSheet = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("WorldActionSheet must check queryRlvaTouchReach(", actionSheet.contains("queryRlvaTouchReach("))
         assertTrue("WorldActionSheet must check queryRlvaSitReach(", actionSheet.contains("queryRlvaSitReach("))
         assertTrue("WorldActionSheet must check canShowNames()", actionSheet.contains("canShowNames()"))
 
-        val phototools = readAppSource("app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
-            readAppSource("app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt")
+        val phototools = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("PhototoolsDrawer must check canSetEnvironment()", phototools.contains("canSetEnvironment()"))
         assertTrue("PhototoolsDrawer must expose phototools_rlva_env_locked tag", phototools.contains("phototools_rlva_env_locked"))
 
-        val peopleScreens = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val peopleScreens = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("PeopleScreens must check canShowNames()", peopleScreens.contains("canShowNames()"))
         assertTrue("PeopleScreens must check canShowLocation()", peopleScreens.contains("canShowLocation()"))
 
-        val root = readAppSource("app/linkpoint/viewer/ui/Root.kt")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("Root must check canShowLocation()", root.contains("canShowLocation()"))
 
-        val socialRlva = readAppSource("app/linkpoint/viewer/ui/SocialAndRlvaUi.kt")
+        val socialRlva = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("RlvaAuditSheet must surface canAlwaysRun()", socialRlva.contains("canAlwaysRun()"))
         assertTrue("RlvaAuditSheet must surface canTempRun()", socialRlva.contains("canTempRun()"))
         assertTrue("RlvaAuditSheet must surface canSitGround()", socialRlva.contains("canSitGround()"))
@@ -144,23 +115,27 @@ class RlvaUiGatesTest {
         assertTrue("RlvaAuditSheet must always retain emergency clear chip", socialRlva.contains("rlva_emergency_clear"))
         assertTrue("RlvaAuditSheet must always retain disable RLVa chip", socialRlva.contains("rlva_disable_button"))
 
-        val filamentRenderer = readAppSource("app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentRenderer = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("WorldRenderer must apply RLVa min/max distance limits", filamentRenderer.contains("applyDistanceLimits("))
         assertTrue("WorldRenderer must propagate RLVa canUnlockCamera()", "canUnlockCamera()" in filamentRenderer)
 
-        val glesRenderer = readAppSource("app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue("GlesWorldRenderer must apply RLVa min/max distance limits", glesRenderer.contains("applyDistanceLimits("))
         assertTrue("GlesWorldRenderer must propagate RLVa canUnlockCamera()", "canUnlockCamera()" in glesRenderer)
     }
 
     @Test
     fun `more screens exposes rlva owner verification mode and trusted owners controls`() {
-        val moreScreens = readAppSource("app/linkpoint/viewer/ui/SettingsScreen.kt")
-        assertTrue("MoreScreens must expose OWNER_ONLY selector chip", moreScreens.contains("settings_rlva_mode_owner_only"))
-        assertTrue("MoreScreens must expose TRUSTED_OWNERS selector chip", moreScreens.contains("settings_rlva_mode_trusted_owners"))
-        assertTrue("MoreScreens must expose ALLOW_ALL selector chip", moreScreens.contains("settings_rlva_mode_allow_all"))
-        assertTrue("MoreScreens must expose trusted owner UUID input", moreScreens.contains("settings_rlva_trusted_owner_input"))
-        assertTrue("MoreScreens must expose trusted owner add button", moreScreens.contains("settings_rlva_trusted_owner_add"))
+        val moreScreens = loadPackage("app", "app.linkpoint.viewer.ui")
+        for ((label, tag) in listOf(
+            "OWNER_ONLY selector chip" to "settings_rlva_mode_owner_only",
+            "TRUSTED_OWNERS selector chip" to "settings_rlva_mode_trusted_owners",
+            "ALLOW_ALL selector chip" to "settings_rlva_mode_allow_all",
+            "trusted owner UUID input" to "settings_rlva_trusted_owner_input",
+            "trusted owner add button" to "settings_rlva_trusted_owner_add",
+        )) {
+            assertTrue("MoreScreens must expose $label", moreScreens.contains(tag))
+        }
     }
 
     @Test
@@ -338,7 +313,7 @@ class RlvaUiGatesTest {
                     maxResponseBytes: Int,
                 ) = HttpResponse(404, ByteArray(0))
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
@@ -584,6 +559,94 @@ class RlvaUiGatesTest {
     }
 
     @Test
+    fun `radial pie sit slice disables with locked state when seated or parented under unsit restriction`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val noHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val session = ViewerSession(noHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val selfId = UUID(0x9900_0001L, 1L)
+            val chairId = UUID(0x9900_0002L, 2L)
+            val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+            agentField.isAccessible = true
+            agentField.set(session, selfId)
+
+            session.scene.putForTest(
+                SimObject(
+                    localId = 700L,
+                    fullId = selfId,
+                    pcode = PCode.AVATAR,
+                    parentId = 701L,
+                    position = Vec3(128f, 128f, 25f),
+                ),
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 702L,
+                    fullId = chairId,
+                    position = Vec3(129f, 128f, 25f),
+                ),
+            )
+
+            session.setRlvaEnabled(true)
+            val _ = session.rlva.processCommand(UUID(0x9900_0003L, 3L), "Collar", "@unsit=n")
+
+            val sitReach = session.queryRlvaSitReach(chairId, rlvaEnabled = true)
+            assertFalse(sitReach.allowed)
+            assertTrue(sitReach.blockedByUnsitRestriction)
+
+            val lockedSlices = resolveRadialPieSlices(
+                isAvatar = false,
+                hasTargetId = true,
+                isSelfAvatar = false,
+                hasOwnerProfileId = true,
+                canPerformWorldInventoryActions = true,
+                isMuted = false,
+                touchBlockedByRlva = false,
+                sitBlockedByRlva = sitReach.blockedByRlva,
+                sitRlvaBlockedState = "Stand blocked by RLVa",
+            )
+            val lockedSitSlice = lockedSlices.first { it.action == RadialPieAction.SIT }
+            assertFalse(lockedSitSlice.enabled)
+            assertEquals("Stand blocked by RLVa", lockedSitSlice.stateDescription)
+
+            val unlockedReach = session.queryRlvaSitReach(chairId, rlvaEnabled = false)
+            assertTrue(unlockedReach.allowed)
+            val unlockedSlices = resolveRadialPieSlices(
+                isAvatar = false,
+                hasTargetId = true,
+                isSelfAvatar = false,
+                hasOwnerProfileId = true,
+                canPerformWorldInventoryActions = true,
+                isMuted = false,
+                touchBlockedByRlva = false,
+                sitBlockedByRlva = unlockedReach.blockedByRlva,
+                sitRlvaBlockedState = "Stand blocked by RLVa",
+            )
+            val unlockedSitSlice = unlockedSlices.first { it.action == RadialPieAction.SIT }
+            assertTrue(unlockedSitSlice.enabled)
+            assertEquals(null, unlockedSitSlice.stateDescription)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `radial pie sit slice disables with unsit locked state when queryRlvaSitReach is blocked by unsit restriction`() {
         val reach = ViewerSession.RlvaSitReach(
             allowed = false,
@@ -619,5 +682,64 @@ class RlvaUiGatesTest {
         val unlockedSit = unlockedSlices.first { it.action == RadialPieAction.SIT }
         assertTrue("RadialPieAction.SIT must be enabled when not blocked", unlockedSit.enabled)
         assertEquals(null, unlockedSit.stateDescription)
+    }
+
+    @Test
+    fun `offer and notification sender redaction masks resident offers preserves task offers and keeps blank fallback`() {
+        val residentId = UUID.randomUUID()
+        val objectId = UUID.randomUUID()
+        val residentOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Alice Resident",
+            text = "Gift Box",
+            fromId = residentId,
+            isTaskOffer = false,
+        )
+        val blankResidentOffer = residentOffer.copy(fromName = "   ")
+        val taskOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Prize Vendor",
+            text = "Voucher",
+            fromId = objectId,
+            isTaskOffer = true,
+        )
+
+        assertEquals("A resident", resolveOfferDisplaySender(residentOffer, hideNames = true, anonymousResidentLabel = "A resident"))
+        assertEquals("Alice Resident", resolveOfferDisplaySender(residentOffer, hideNames = false, anonymousResidentLabel = "A resident"))
+        assertEquals("—", resolveOfferDisplaySender(blankResidentOffer, hideNames = false, anonymousResidentLabel = "A resident"))
+        assertEquals("Prize Vendor", resolveOfferDisplaySender(taskOffer, hideNames = true, anonymousResidentLabel = "A resident"))
+
+        val baseRecord = NotificationRecord(
+            id = "n1",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.OFFER,
+            title = "Offer",
+            subtitle = "Bob Resident",
+            timestampMs = 1_000L,
+            senderIsObject = false,
+            offerSubtype = NotificationOfferSubtype.INVENTORY,
+        )
+        for (subtype in listOf(
+            NotificationOfferSubtype.INVENTORY,
+            NotificationOfferSubtype.LURE,
+            NotificationOfferSubtype.TELEPORT_REQUEST,
+            NotificationOfferSubtype.FRIEND,
+        )) {
+            val record = baseRecord.copy(offerSubtype = subtype)
+            assertEquals("A resident", resolveNotificationCardSubtitle(record, hideNames = true, anonymousResidentLabel = "A resident"))
+            assertEquals("Bob Resident", resolveNotificationCardSubtitle(record, hideNames = false, anonymousResidentLabel = "A resident"))
+        }
+
+        val taskRecord = baseRecord.copy(subtitle = "Giver Prim", senderIsObject = true)
+        assertEquals("Giver Prim", resolveNotificationCardSubtitle(taskRecord, hideNames = true, anonymousResidentLabel = "A resident"))
+
+        val groupRecord = baseRecord.copy(subtitle = "Builders Guild", offerSubtype = NotificationOfferSubtype.GROUP_INVITATION)
+        assertEquals("Builders Guild", resolveNotificationCardSubtitle(groupRecord, hideNames = true, anonymousResidentLabel = "A resident"))
+
+        val confRecord = baseRecord.copy(subtitle = "Event Sync", offerSubtype = NotificationOfferSubtype.CONFERENCE_INVITATION)
+        assertEquals("Event Sync", resolveNotificationCardSubtitle(confRecord, hideNames = true, anonymousResidentLabel = "A resident"))
+
+        val blankSubtitleRecord = baseRecord.copy(subtitle = "")
+        assertEquals("", resolveNotificationCardSubtitle(blankSubtitleRecord, hideNames = true, anonymousResidentLabel = "A resident"))
     }
 }

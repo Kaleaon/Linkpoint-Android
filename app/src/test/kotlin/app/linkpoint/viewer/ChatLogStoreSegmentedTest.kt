@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import org.junit.Assert.assertEquals
@@ -13,16 +14,6 @@ import java.nio.file.Files
 import java.util.UUID
 
 class ChatLogStoreSegmentedTest {
-    private fun resolveAppFile(relativePath: String): File {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-            File("../viewer-host/$relativePath"),
-            File("viewer-host/$relativePath"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-    }
 
     @Test
     fun `appending 10000 700-byte lines rotates segments without rewriting and stays within tier ceiling plus active segment`() {
@@ -247,23 +238,28 @@ class ChatLogStoreSegmentedTest {
 
     @Test
     fun `ViewerHost and PresenceAndLogsUi wire IO notice logging, debounced background search, and FileProvider URI share`() {
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         val noticeFnStart = viewerHost.indexOf("private fun startGroupNoticeChatLogging()")
         assertTrue("startGroupNoticeChatLogging must exist", noticeFnStart >= 0)
         val noticeFnSnippet = viewerHost.substring(noticeFnStart, (noticeFnStart + 180).coerceAtMost(viewerHost.length))
+        val launchesOnIo = Regex("""scope\.launch\(Dispatchers\.IO\)""").find(noticeFnSnippet) != null ||
+            (
+                Regex("""scope\.launch\(persistenceIoDispatcher\)""").find(noticeFnSnippet) != null &&
+                    Regex("""persistenceIoDispatcher\s*:\s*CoroutineDispatcher\s*=\s*Dispatchers\.IO""").find(viewerHost) != null
+                )
         assertTrue(
-            "startGroupNoticeChatLogging must execute on Dispatchers.IO",
-            noticeFnSnippet.contains("scope.launch(Dispatchers.IO)"),
+            "startGroupNoticeChatLogging must execute on Dispatchers.IO (directly or via persistenceIoDispatcher defaulting to Dispatchers.IO)",
+            launchesOnIo,
         )
         assertTrue(
             "ViewerHost must pass DeviceTierDefaults.chatLogMaxBytes to ChatLogStore",
             viewerHost.contains("maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes"),
         )
 
-        val presenceLogs = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt").readText()
+        val presenceLogs = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "ChatLogHistorySheet")
         val sheetStart = presenceLogs.indexOf("fun ChatLogHistorySheet(")
         assertTrue("ChatLogHistorySheet must exist", sheetStart >= 0)
-        val sheetCode = presenceLogs.substring(sheetStart)
+        val sheetCode = presenceLogs.substring(sheetStart).split("\npackage ", limit = 2).first()
         assertTrue("ChatLogHistorySheet must debounce search input", sheetCode.contains("delay(180L)"))
         assertTrue("ChatLogHistorySheet must run ChatLogStore.filter on Dispatchers.Default", sheetCode.contains("withContext(Dispatchers.Default)"))
         assertTrue("ChatLogHistorySheet must stream SAF and share exports via exportChatLogsToStream", sheetCode.contains("host.exportChatLogsToStream("))
