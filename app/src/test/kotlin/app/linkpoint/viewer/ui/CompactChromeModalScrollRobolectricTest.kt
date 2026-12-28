@@ -7,14 +7,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryFolder
@@ -255,5 +263,92 @@ class CompactChromeModalScrollRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("Outfits Archive").assertIsDisplayed().performClick()
         assertEquals(targetId, selectedFolderId)
+    }
+
+    @Test
+    fun themedDialog_retainsTextFieldFocusAndStateWhenHeightShrinksAcrossCompactThreshold() {
+        var dialogMaxHeight by mutableStateOf(480.dp)
+        var observedUnifiedScroll by mutableStateOf(false)
+        var observedText = ""
+        var mountCount = 0
+        var disposeCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedDialog(
+                    title = "IME Focus Dialog",
+                    subtitle = "Keeps input focus when IME shrinks dialog height",
+                    onDismissRequest = {},
+                    maxHeight = dialogMaxHeight,
+                    scrollableBody = true,
+                    confirmButton = {
+                        ThemedButton(onClick = {}) { Text("Save") }
+                    },
+                    dismissButton = {
+                        ThemedButton(onClick = {}) { Text("Cancel") }
+                    },
+                ) {
+                    observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    DisposableEffect(Unit) {
+                        mountCount++
+                        onDispose { disposeCount++ }
+                    }
+                    var text by remember { mutableStateOf("") }
+                    observedText = text
+                    TextField(
+                        value = text,
+                        onValueChange = {
+                            text = it
+                            observedText = it
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dialog_ime_input"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse(
+            "Expected ThemedDialog to stay pinned at 480dp height",
+            observedUnifiedScroll,
+        )
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+
+        val _ = composeRule.onNodeWithTag("dialog_ime_input").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("dialog_ime_input").assertIsFocused()
+        composeRule.onNodeWithTag("dialog_ime_input").performTextInput("hello")
+        composeRule.waitForIdle()
+        assertEquals("hello", observedText)
+
+        // Simulate IME shrinking available dialog height below COMPACT_CHROME_MIN_BODY_HEIGHT_DP.
+        composeRule.runOnIdle { dialogMaxHeight = 180.dp }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected ThemedDialog to activate unified scroll when height shrinks to 180dp",
+            observedUnifiedScroll,
+        )
+        assertEquals("Dialog body must not remount on compact height transition", 1, mountCount)
+        assertEquals("Dialog body must not dispose on compact height transition", 0, disposeCount)
+        val _ = composeRule.onNodeWithTag("dialog_ime_input").assertIsFocused()
+        composeRule.onNodeWithTag("dialog_ime_input").performTextInput(" world")
+        composeRule.waitForIdle()
+        assertEquals("hello world", observedText)
+
+        // Expand back to tall height and confirm focus and text remain intact.
+        composeRule.runOnIdle { dialogMaxHeight = 480.dp }
+        composeRule.waitForIdle()
+        assertFalse(
+            "Expected ThemedDialog to return to pinned chrome at 480dp height",
+            observedUnifiedScroll,
+        )
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+        val _ = composeRule.onNodeWithTag("dialog_ime_input").assertIsFocused()
+        assertEquals("hello world", observedText)
     }
 }

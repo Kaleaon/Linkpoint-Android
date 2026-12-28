@@ -41,9 +41,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1021,11 +1023,12 @@ fun ThemedToolPanel(
             widthPolicy = widthPolicy,
         )
         val bodyInnerContent: @Composable (Boolean) -> Unit = { enableScroll ->
+            val bodyScrollState = rememberScrollState()
             Column(
                 modifier = Modifier
                     .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
                     .fillMaxWidth()
-                    .then(if (enableScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .then(if (enableScroll) Modifier.verticalScroll(bodyScrollState) else Modifier)
                     .padding(bodyPaddingOverride ?: style.bodyPadding),
                 verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
             ) {
@@ -1106,129 +1109,145 @@ fun ThemedToolPanel(
                 }
             }
         }
-        val renderUnifiedScrollLayout: @Composable (Modifier) -> Unit = { layoutModifier ->
-            Column(
-                modifier = layoutModifier
-                    .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides true) {
-                    measuredHeaderSlot()
-                    if (effectiveShowBody) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            bodyInnerContent(false)
-                        }
-                    }
-                    if (hasFooter && measuredFooterSlot != null) {
-                        measuredFooterSlot()
-                    }
-                }
+        val unifiedScrollState = rememberScrollState()
+        val currentMeasuredHeaderSlot by rememberUpdatedState(measuredHeaderSlot)
+        val movableHeaderSlot = remember {
+            movableContentOf {
+                currentMeasuredHeaderSlot()
             }
         }
-        val renderPinnedLayout: @Composable (Modifier, Boolean) -> Unit = { layoutModifier, enableBoundedScroll ->
-            if (fillHeight || collapsible) {
-                Column(modifier = layoutModifier) {
-                    measuredHeaderSlot()
-                    if (collapsible && !fillHeight) {
-                        val themeMotion = LocalLinkpointMotion.current
-                        val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
-                            themeMotion.collapsed()
-                        } else {
-                            themeMotion
-                        }
-                        AnimatedVisibility(
-                            visible = effectiveShowBody,
-                            enter = effectiveMotion.expandEnterTransition(),
-                            exit = effectiveMotion.shrinkExitTransition(),
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                bodyInnerContent(enableBoundedScroll)
+        val currentBodyInnerContent by rememberUpdatedState(bodyInnerContent)
+        val movableBodySlot = remember {
+            movableContentOf<Boolean> { enableScroll ->
+                currentBodyInnerContent(enableScroll)
+            }
+        }
+        val currentMeasuredFooterSlot by rememberUpdatedState(measuredFooterSlot)
+        val movableFooterSlot = remember {
+            movableContentOf {
+                currentMeasuredFooterSlot?.invoke()
+            }
+        }
+        val renderPanelLayout: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit =
+            { layoutModifier, shouldUnpinChrome, hasBoundedHeight, enableBoundedScroll ->
+                if (fillHeight || collapsible) {
+                    Column(
+                        modifier = layoutModifier
+                            .then(if (shouldUnpinChrome && fillHeight) Modifier.fillMaxHeight() else Modifier)
+                            .then(
+                                if (hasBoundedHeight && shouldUnpinChrome) {
+                                    Modifier.verticalScroll(unifiedScrollState)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        movableHeaderSlot()
+                        if (collapsible && !fillHeight) {
+                            val themeMotion = LocalLinkpointMotion.current
+                            val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
+                                themeMotion.collapsed()
+                            } else {
+                                themeMotion
                             }
-                        }
-                    } else if (effectiveShowBody) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            bodyInnerContent(enableBoundedScroll)
-                        }
-                    }
-                    if (hasFooter && measuredFooterSlot != null) {
-                        measuredFooterSlot()
-                    }
-                }
-            } else {
-                // Measure header (and optional pinned footer) first and cap body height to remaining
-                // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
-                // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
-                Layout(
-                    modifier = layoutModifier,
-                    content = {
-                        measuredHeaderSlot()
-                        if (effectiveShowBody) {
+                            AnimatedVisibility(
+                                visible = effectiveShowBody,
+                                enter = effectiveMotion.expandEnterTransition(),
+                                exit = effectiveMotion.shrinkExitTransition(),
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.TopCenter,
+                                ) {
+                                    movableBodySlot(enableBoundedScroll)
+                                }
+                            }
+                        } else if (effectiveShowBody) {
                             Box(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (!shouldUnpinChrome) Modifier.weight(1f) else Modifier),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
-                                bodyInnerContent(enableBoundedScroll)
+                                movableBodySlot(enableBoundedScroll)
                             }
                         }
                         if (hasFooter && measuredFooterSlot != null) {
-                            measuredFooterSlot()
+                            movableFooterSlot()
                         }
-                    },
-                ) { measurables, constraints ->
-                    val headerPlaceable = measurables[0].measure(
-                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
-                    )
-                    val footerPlaceable = if (hasFooter) {
-                        val remainingAfterHeader = if (constraints.hasBoundedHeight) {
-                            (constraints.maxHeight - headerPlaceable.height).coerceAtLeast(0)
+                    }
+                } else {
+                    // Measure header (and optional pinned footer) first and cap body height to remaining
+                    // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
+                    // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
+                    // Applying verticalScroll conditionally on this same Layout keeps a single persistent
+                    // LayoutNode across shouldUnpinChrome transitions so focused text inputs never detach.
+                    Layout(
+                        modifier = layoutModifier.then(
+                            if (hasBoundedHeight && shouldUnpinChrome) {
+                                Modifier.verticalScroll(unifiedScrollState)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                        content = {
+                            movableHeaderSlot()
+                            if (effectiveShowBody) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.TopCenter,
+                                ) {
+                                    movableBodySlot(enableBoundedScroll)
+                                }
+                            }
+                            if (hasFooter && measuredFooterSlot != null) {
+                                movableFooterSlot()
+                            }
+                        },
+                    ) { measurables, constraints ->
+                        val headerPlaceable = measurables[0].measure(
+                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+                        )
+                        val footerPlaceable = if (hasFooter) {
+                            val remainingAfterHeader = if (constraints.hasBoundedHeight) {
+                                (constraints.maxHeight - headerPlaceable.height).coerceAtLeast(0)
+                            } else {
+                                Constraints.Infinity
+                            }
+                            measurables.getOrNull(2)?.measure(
+                                constraints.copy(minHeight = 0, maxHeight = remainingAfterHeader),
+                            )
+                        } else {
+                            null
+                        }
+                        val bodyMaxHeight = if (constraints.hasBoundedHeight) {
+                            (constraints.maxHeight - headerPlaceable.height - (footerPlaceable?.height ?: 0))
+                                .coerceAtLeast(0)
                         } else {
                             Constraints.Infinity
                         }
-                        measurables.getOrNull(2)?.measure(
-                            constraints.copy(minHeight = 0, maxHeight = remainingAfterHeader),
-                        )
-                    } else {
-                        null
-                    }
-                    val bodyMaxHeight = if (constraints.hasBoundedHeight) {
-                        (constraints.maxHeight - headerPlaceable.height - (footerPlaceable?.height ?: 0))
-                            .coerceAtLeast(0)
-                    } else {
-                        Constraints.Infinity
-                    }
-                    val bodyPlaceable = if (effectiveShowBody) {
-                        measurables.getOrNull(1)?.measure(
-                            constraints.copy(minHeight = 0, maxHeight = bodyMaxHeight),
-                        )
-                    } else {
-                        null
-                    }
-                    val totalHeight = (headerPlaceable.height + (bodyPlaceable?.height ?: 0) + (footerPlaceable?.height ?: 0))
-                        .coerceIn(constraints.minHeight, constraints.maxHeight)
-                    val totalWidth = maxOf(
-                        headerPlaceable.width,
-                        bodyPlaceable?.width ?: 0,
-                        footerPlaceable?.width ?: 0,
-                    ).coerceIn(constraints.minWidth, constraints.maxWidth)
-                    layout(totalWidth, totalHeight) {
-                        headerPlaceable.placeRelative(0, 0)
-                        bodyPlaceable?.placeRelative(0, headerPlaceable.height)
-                        footerPlaceable?.placeRelative(0, headerPlaceable.height + (bodyPlaceable?.height ?: 0))
+                        val bodyPlaceable = if (effectiveShowBody) {
+                            measurables.getOrNull(1)?.measure(
+                                constraints.copy(minHeight = 0, maxHeight = bodyMaxHeight),
+                            )
+                        } else {
+                            null
+                        }
+                        val totalHeight = (headerPlaceable.height + (bodyPlaceable?.height ?: 0) + (footerPlaceable?.height ?: 0))
+                            .coerceIn(constraints.minHeight, constraints.maxHeight)
+                        val totalWidth = maxOf(
+                            headerPlaceable.width,
+                            bodyPlaceable?.width ?: 0,
+                            footerPlaceable?.width ?: 0,
+                        ).coerceIn(constraints.minWidth, constraints.maxWidth)
+                        layout(totalWidth, totalHeight) {
+                            headerPlaceable.placeRelative(0, 0)
+                            bodyPlaceable?.placeRelative(0, headerPlaceable.height)
+                            footerPlaceable?.placeRelative(0, headerPlaceable.height + (bodyPlaceable?.height ?: 0))
+                        }
                     }
                 }
             }
-        }
 
         if (compactHeightScrollAdaptive || scrollableBody) {
             BoxWithConstraints(modifier = containerModifier) {
@@ -1238,20 +1257,26 @@ fun ThemedToolPanel(
                 )
                 val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
+                val hasBoundedHeight = constraints.hasBoundedHeight
                 val shouldUnpinChrome = compactHeightScrollAdaptive &&
                     effectiveShowBody &&
-                    constraints.hasBoundedHeight &&
+                    hasBoundedHeight &&
                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
                 val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-                if (shouldUnpinChrome) {
-                    renderUnifiedScrollLayout(innerModifier)
-                } else {
-                    renderPinnedLayout(innerModifier, scrollableBody && constraints.hasBoundedHeight)
+                CompositionLocalProvider(
+                    LocalCompactChromeUnifiedScroll provides shouldUnpinChrome,
+                ) {
+                    renderPanelLayout(
+                        innerModifier,
+                        shouldUnpinChrome,
+                        hasBoundedHeight,
+                        !shouldUnpinChrome && scrollableBody && hasBoundedHeight,
+                    )
                 }
             }
         } else {
-            renderPinnedLayout(containerModifier, false)
+            renderPanelLayout(containerModifier, false, false, false)
         }
     }
 

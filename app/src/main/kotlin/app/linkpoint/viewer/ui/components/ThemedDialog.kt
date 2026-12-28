@@ -1428,27 +1428,24 @@ internal fun ThemedDialog(
                                 CompositionLocalProvider(
                                     LocalCompactChromeUnifiedScroll provides shouldUnpinChrome,
                                 ) {
-                                    if (shouldUnpinChrome) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
-                                                .verticalScroll(bodyScrollState),
-                                        ) {
-                                            measuredHeaderSlot()
-                                            bodySlot(false, false)
-                                            measuredFooterSlot?.invoke()
-                                        }
-                                    } else {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier),
-                                        ) {
-                                            measuredHeaderSlot()
-                                            bodySlot(scrollableBody && hasBoundedHeight, true)
-                                            measuredFooterSlot?.invoke()
-                                        }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                                            .then(
+                                                if (hasBoundedHeight && shouldUnpinChrome) {
+                                                    Modifier.verticalScroll(bodyScrollState)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
+                                    ) {
+                                        measuredHeaderSlot()
+                                        bodySlot(
+                                            !shouldUnpinChrome && scrollableBody && hasBoundedHeight,
+                                            !shouldUnpinChrome,
+                                        )
+                                        measuredFooterSlot?.invoke()
                                     }
                                 }
                             }
