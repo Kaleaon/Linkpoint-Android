@@ -610,6 +610,7 @@ fun FriendsScreen(
                     showDetail = activeFriend != null,
                     onDismissDetail = { selectedFriendId = null },
                     detailSheetTitle = friendPaneTitle,
+                    layoutKey = isExpanded,
                     primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight().testTag("friends_primary_pane") },
                     detailTwoPaneModifier = {
                         Modifier
