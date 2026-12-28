@@ -309,7 +309,6 @@
     "WorldMapLegendSheet.kt": 1,
     "WorldMapPhotoMemorySheet.kt": 1,
     "WorldMapSimInfoCard.kt": 3,
-    "WorldWornHudSheets.kt": 2,
     "WornHudPanel.kt": 12,
     "crystal/TeleportModalSheet.kt": 7,
     "logo/LinkpointLogo.kt": 1,
@@ -377,7 +376,6 @@
     "TextureConsoleSheet.kt": 5,
     "TryOnSandboxUi.kt": 3,
     "WorldAoDrawer.kt": 1,
-    "WorldWornHudSheets.kt": 1,
     "poser/PoseCaptureDialog.kt": 1,
     "poser/PoserPublishDialog.kt": 2
   }

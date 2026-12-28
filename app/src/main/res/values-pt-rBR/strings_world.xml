@@ -5517,10 +5517,6 @@
     <string name="world_tools_snapshot">Captura</string>
     <string name="world_tools_stats">Estatísticas</string>
     <string name="world_tools_stats_on">Estatísticas · ATIVO</string>
-    <string name="world_tools_teleport_history_back">Voltar</string>
-    <string name="world_tools_teleport_history_open_full">Abrir histórico completo</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teleporte indisponível offline ou bloqueado por RLVa</string>
-    <string name="world_tools_teleport_history_title">Histórico de teleportes</string>
     <string name="world_tools_teleports">Teletransportes</string>
     <string name="world_tools_terrain_sculpt">Escultura de terreno</string>
     <string name="world_tools_visual_comfort">Conforto visual</string>

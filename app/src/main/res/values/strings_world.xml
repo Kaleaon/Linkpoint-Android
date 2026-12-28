@@ -5463,10 +5463,6 @@
     <string name="world_tools_snapshot">Snapshot</string>
     <string name="world_tools_stats">Stats</string>
     <string name="world_tools_stats_on">Stats · ON</string>
-    <string name="world_tools_teleport_history_back">Back</string>
-    <string name="world_tools_teleport_history_open_full">Open Full History</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teleport unavailable while offline or restricted by RLVa</string>
-    <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_tools_teleports">Teleports</string>
     <string name="world_tools_terrain_sculpt">Terrain Sculpt</string>
     <string name="world_tools_visual_comfort">Visual Comfort</string>

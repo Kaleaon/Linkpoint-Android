@@ -5323,10 +5323,6 @@
     <string name="world_tools_snapshot">Schnappschuss</string>
     <string name="world_tools_stats">Statistik</string>
     <string name="world_tools_stats_on">Statistik · EIN</string>
-    <string name="world_tools_teleport_history_back">Zurück</string>
-    <string name="world_tools_teleport_history_open_full">Vollständigen Verlauf öffnen</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teleport offline oder durch RLVa gesperrt</string>
-    <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_tools_teleports">Teleporte</string>
     <string name="world_tools_terrain_sculpt">Geländeformung</string>
     <string name="world_tools_visual_comfort">Sehkomfort</string>

@@ -5129,10 +5129,6 @@
     <string name="world_tools_snapshot">스냅샷</string>
     <string name="world_tools_stats">통계 정보</string>
     <string name="world_tools_stats_on">통계 · ON</string>
-    <string name="world_tools_teleport_history_back">뒤로</string>
-    <string name="world_tools_teleport_history_open_full">전체 기록 열기</string>
-    <string name="world_tools_teleport_history_rlva_blocked">오프라인이거나 RLVa 제한으로 텔레포트할 수 없습니다</string>
-    <string name="world_tools_teleport_history_title">텔레포트 기록</string>
     <string name="world_tools_teleports">텔레포트</string>
     <string name="world_tools_terrain_sculpt">지형 조각</string>
     <string name="world_tools_visual_comfort">시각 보호</string>
