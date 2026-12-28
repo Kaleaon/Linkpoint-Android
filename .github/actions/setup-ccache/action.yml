@@ -96,9 +96,9 @@ runs:
       shell: bash
       run: ./tools/ci/install_ccache.sh --resolve
 
-    - name: Cache official static ccache archive
-      id: cache-ccache-bin
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: Restore official static ccache archive
+      id: restore-ccache-bin
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.ccache-bin.outputs.archive_path }}
         key: ${{ steps.ccache-bin.outputs.cache_key }}
@@ -153,6 +153,14 @@ runs:
           echo "static-installed=${STATIC_INSTALLED}"
         } >> "$GITHUB_OUTPUT"
 
+    - name: Save official static ccache archive
+      id: save-ccache-bin
+      if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache-bin.outputs.cache-hit != 'true' && steps.install-ccache.outputs.static-installed == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.ccache-bin.outputs.archive_path }}
+        key: ${{ steps.ccache-bin.outputs.cache_key }}
 
     - name: Restore ccache
       id: restore-ccache
