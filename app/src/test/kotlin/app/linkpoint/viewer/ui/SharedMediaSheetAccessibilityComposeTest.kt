@@ -27,6 +27,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
@@ -62,6 +64,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Behavioral Robolectric Compose tests verifying WCAG 2.2 accessibility semantics, focus-ready
@@ -1202,6 +1205,53 @@ class SharedMediaSheetAccessibilityComposeTest {
             .assertExists()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         val _ = composeRule.onNodeWithTag("shared_media_banner_dismiss")
+            .assertExists()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640x360CapsMediaCanvasHeightAndPreserves16To9AspectRatio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val entry = MediaEntry(
+            homeUrl = "about:blank",
+            currentUrl = "about:blank",
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+        )
+        val hit = buildHit(listOf(entry))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SharedMediaSheet(
+                    host = app.host,
+                    hit = hit,
+                    initialFaceIndex = 0,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasBounds = composeRule.onNodeWithTag("shared_media_canvas")
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue("Expected positive media canvas width, got ${canvasBounds.width}", canvasBounds.width > 0.dp)
+        assertTrue("Expected compact landscape media canvas height < 220.dp, got ${canvasBounds.height}", canvasBounds.height < 220.dp)
+        assertTrue("Expected compact landscape media canvas height < 360.dp viewport, got ${canvasBounds.height}", canvasBounds.height < 360.dp)
+
+        val actualRatio = canvasBounds.width.value / canvasBounds.height.value
+        val expectedRatio = 16f / 9f
+        assertTrue(
+            "Expected 16:9 media canvas aspect ratio (~$expectedRatio), got $actualRatio (${canvasBounds.width} x ${canvasBounds.height})",
+            abs(actualRatio - expectedRatio) <= 0.05f,
+        )
+
+        val _ = composeRule.onNodeWithTag("shared_media_address_bar").assertExists()
+        val _ = composeRule.onNodeWithTag("shared_media_reload")
             .assertExists()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)

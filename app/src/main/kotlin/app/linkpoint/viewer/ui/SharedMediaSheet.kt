@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -127,6 +126,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1297,8 +1297,10 @@ fun SharedMediaSheet(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .fillMaxWidth(sharedMediaCanvasWidthFraction(adaptiveSpec.twoColumn))
-                .aspectRatio(16f / 9f)
+                .viewportBoundedAspectRatio(
+                    ratio = 16f / 9f,
+                    widthFraction = sharedMediaCanvasWidthFraction(adaptiveSpec.twoColumn),
+                )
                 .clip(MaterialTheme.shapes.medium)
                 .background(cs.surfaceContainerLowest)
                 .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium)
