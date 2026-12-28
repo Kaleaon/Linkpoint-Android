@@ -2175,11 +2175,8 @@ internal fun shouldShowLiveCaptionsOverlay(
     camControlsExpanded: Boolean,
     hud2dEditLayoutMode: Boolean,
     activeToolPresentationMode: WorldToolPresentationMode,
-): Boolean = supported &&
-    enabled &&
-    (voiceConnected || hasTranscript) &&
-    !zenMode &&
-    !camControlsExpanded &&
+): Boolean = supported && enabled && (voiceConnected || hasTranscript) &&
+    !zenMode && !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 
 internal fun shouldShowLiveCaptionsPlaceholder(
@@ -2189,11 +2186,7 @@ internal fun shouldShowLiveCaptionsPlaceholder(
     hud2dEditLayoutMode: Boolean,
     activeToolPresentationMode: WorldToolPresentationMode,
     isOneHandedActive: Boolean = false,
-): Boolean = hud2dEditLayoutMode &&
-    supported &&
-    !zenMode &&
-    !isOneHandedActive &&
-    !camControlsExpanded &&
+): Boolean = hud2dEditLayoutMode && supported && !zenMode && !isOneHandedActive && !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 
 internal fun openHudLayoutSettingsFromWornHudSheet(
