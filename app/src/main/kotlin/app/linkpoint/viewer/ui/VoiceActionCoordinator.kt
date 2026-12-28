@@ -340,16 +340,23 @@ internal fun VoiceLiveCaptionsMixerSection(
         }
         val activeFeedback = feedback?.takeIf { it.message.isNotBlank() }
         if (activeFeedback != null) {
-            val feedbackModifier = if (activeFeedback.isError) {
-                Modifier.linkpointAssertiveAlert()
-            } else {
-                Modifier.linkpointPoliteStatus()
-            }
-            Text(
-                text = activeFeedback.message,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (activeFeedback.isError) cs.error else cs.primary,
-                modifier = feedbackModifier.testTag("voice_mixer_captions_feedback"),
+            // Mirror c1195 (Apple s2134 parity): captions feedback ->
+            // ThemedInline NEUTRAL polite / ERROR assertive, incumbent
+            // labelSmall + voice_mixer_captions_feedback tag kept.
+            ThemedInlineStatusBanner(
+                message = activeFeedback.message,
+                tone = if (activeFeedback.isError) {
+                    StatusBadgeTone.ERROR
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = if (activeFeedback.isError) {
+                    LiveRegionMode.Assertive
+                } else {
+                    LiveRegionMode.Polite
+                },
+                modifier = Modifier.testTag("voice_mixer_captions_feedback"),
             )
         }
     }
