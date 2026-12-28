@@ -1,17 +1,23 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -21,9 +27,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -1248,5 +1256,69 @@ class InventoryHeaderAndFilterSheetUiTest {
         composeRule.onNodeWithText("Textures").assertIsDisplayed()
         composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
         composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
+    }
+
+    @Test
+    fun searchInputImeSearchActionHidesKeyboardClearsFocusAndPreservesFilterQuery() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        var hideCount = 0
+        val fakeKeyboardController = object : SoftwareKeyboardController {
+            override fun show() = Unit
+            override fun hide() {
+                hideCount++
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides fakeKeyboardController) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Focus search input and invoke Search IME action while query is empty -> hides keyboard & clears focus without altering folder browsing.
+        val searchInput = composeRule.onNodeWithTag("inventory_search_input")
+        searchInput.performClick()
+        composeRule.waitForIdle()
+        searchInput.assertIsFocused()
+        assertTrue(host.worldInput.textInputFocused)
+
+        searchInput.performImeAction()
+        composeRule.waitForIdle()
+
+        assertEquals(1, hideCount)
+        searchInput.assertIsNotFocused()
+        assertFalse(host.worldInput.textInputFocused)
+        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
+
+        // Focus search input again, type a query, verify live filtering, then invoke Search IME action.
+        searchInput.performClick()
+        searchInput.performTextInput("Jacket")
+        composeRule.waitForIdle()
+        searchInput.assertIsFocused()
+        assertTrue(host.worldInput.textInputFocused)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText("Summer Jacket")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+        composeRule.onNodeWithText("Door Controller Script").assertDoesNotExist()
+
+        searchInput.performImeAction()
+        composeRule.waitForIdle()
+
+        assertEquals(2, hideCount)
+        searchInput.assertIsNotFocused()
+        assertFalse(host.worldInput.textInputFocused)
+        searchInput.assertTextContains("Jacket")
+        composeRule.onNodeWithTag("inventory_search_clear").assertIsDisplayed()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+        composeRule.onNodeWithText("Door Controller Script").assertDoesNotExist()
     }
 }
