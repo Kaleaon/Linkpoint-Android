@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.data
 
+import android.content.ContentResolver
 import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.lsl.LslPreprocessorConfig
@@ -124,6 +126,16 @@ object PrefsKeyRegistry {
         "mcp_bearer_token",
         "mcp_relay_token",
         "external_routine_trigger_token",
+        ProxyPrefs.KEY_PROXY_SOCKS5_PASSWORD,
+        FlickrAccountStore.KEY_ACCESS_TOKEN,
+        FlickrAccountStore.KEY_ACCESS_TOKEN_SECRET,
+        FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN,
+        FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_SECRET,
+        FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_TS,
+        FlickrAccountStore.KEY_CONSUMER_KEY,
+        FlickrAccountStore.KEY_CONSUMER_SECRET,
+        FlickrAccountStore.KEY_USERNAME,
+        FlickrAccountStore.KEY_USER_NSID,
         // Security-critical trust, authentication, remote-control, and diagnostic-upload controls
         "rlva_enabled",
         "rlva_owner_verification_mode",
@@ -164,6 +176,7 @@ object PrefsKeyRegistry {
         "bug_last_exit_ts",
         "update_last_check_ms",
         "update_skipped_tag",
+        "update_deferred_install",
         "notification_permission_requested",
         "microphone_permission_requested",
         "camera_permission_requested",
@@ -176,6 +189,7 @@ object PrefsKeyRegistry {
         Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE,
         Prefs.KEY_DND_OVERRIDE_LOST_CHANNELS,
         Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM,
+        KEY_PENDING_GRID_STORAGE_PURGES,
     )
 
     /** Key prefixes that must NEVER be exported, overwritten, or reset. */
@@ -191,6 +205,7 @@ object PrefsKeyRegistry {
         Prefs.KEY_NOTIFY_REVISION_PREFIX,
         Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX,
         Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX,
+        Prefs.KEY_RLVA_TRUST_POLICY_V1_PREFIX,
         Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX,
         Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX,
     )
@@ -206,11 +221,24 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_EMPTY_FOLDER_VISIBILITY, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("layout_pack_overrides_v1", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(KEY_NAV_LAYOUT_ORDER, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(KEY_NAV_LAYOUT_HIDDEN, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(KEY_NAV_LAYOUT_COMPACT_SLOTS, SettingsCategory.APPEARANCE_UI, PrefValueType.INT))
+        add(ExactPrefKeySpec(KEY_QUICK_PREFS_LAYOUT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(KEY_HUD_TOOLBAR_LAYOUT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("crt_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("glass_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("large_type_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_CHAT_FONT_SIZE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMPS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        for (source in ChatColorSource.entries) {
+            add(ExactPrefKeySpec(source.prefKey, SettingsCategory.APPEARANCE_UI, PrefValueType.LONG))
+        }
         add(ExactPrefKeySpec(Prefs.KEY_COMPACT_DENSITY_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(KEY_COMPACT_GROUPS_SLOT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_DESKTOP_FLOATERS_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_GESTURES_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("reduce_motion_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -292,6 +320,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
 
         // ---- Graphics & Phototools ----
+        add(ExactPrefKeySpec(FlickrAccountStore.KEY_DEFAULT_SAFETY_LEVEL, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(FlickrAccountStore.KEY_DEFAULT_INCLUDE_LOCATION, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("render_engine_backend", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("filament_graphics_api", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("pbr_materials_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
@@ -301,6 +331,12 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("glow_on", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("show_hover_text", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("show_avatar_nameplates", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.AVATAR_NAMEPLATE_MODE, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.AVATAR_NAMEPLATE_BRIEF_SECONDS, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.AVATAR_GROUP_TITLE_MODE, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.SHOW_OWN_NAMEPLATE, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.HIGHLIGHT_FRIENDS_NAMEPLATES, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.COLORIZE_CONTACT_SET_NAMEPLATES, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SHOW_CHAT_BUBBLES, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_BUBBLE_OPACITY, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_BUBBLE_FADE_SECONDS, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
@@ -316,8 +352,10 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("vram_budget_mb", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_texture_dimension", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_avatar_complexity", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
+        add(ExactPrefKeySpec("max_non_impostor_avatars", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("avatar_physics_detail", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("always_show_friends", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("render_friends_only", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("avatar_overrides_v1", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("stereo_preview_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("gpu_skinning_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
@@ -352,6 +390,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("phototools_camera_bookmarks_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_cinematic_look_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_saved_look_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec("snapshot_show_hud", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("snapshot_show_ui", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("avatar_pose_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("avatar_group_pose_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("custom_camera_snap", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
@@ -381,6 +421,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_CHAT_RECENT_EMOJIS, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("hide_self_in_mouselook", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("mouselook_self_visibility", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("show_huds_in_mouselook", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -404,6 +445,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("ui_sounds_inventory_commerce_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_world_events_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_camera_ui_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("ui_sound_muted_events", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("ui_sound_custom_uuids", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("ui_sound_money_threshold", SettingsCategory.CONTROLS_AUDIO, PrefValueType.INT))
         add(ExactPrefKeySpec("ears_at_camera", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("head_tracked_spatial_audio", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("environment_acoustics_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -412,6 +456,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("voice_ptt_toggle_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_VOICE_HARDWARE_PTT_BINDING, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("voice_live_captions_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("voice_live_captions_translation_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("voice_live_captions_spoken_language_tag", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("voice_live_captions_display_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("voice_live_captions_layout_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("voice_live_captions_vertical_offset", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("spoken_readout_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -428,6 +475,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("voice_echo_cancellation", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("voice_automatic_gain_control", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("voice_noise_suppression_level", SettingsCategory.CONTROLS_AUDIO, PrefValueType.INT))
+        add(ExactPrefKeySpec("voice_mic_gain", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("media_auto_play_enable", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("media_tentative_auto_play", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
 
@@ -447,6 +495,15 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_PRESET, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_BUDGET_MB, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_HOST, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_PORT, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_SOCKS5_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_SOCKS5_HOST, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_SOCKS5_PORT, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_SOCKS5_AUTH_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_SOCKS5_USERNAME, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_OTHER_HTTP_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec("local_grid_enabled", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("local_grid_shareable", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_ACCOUNT_MATURITY_RATING, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
@@ -477,6 +534,11 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_EVENT_THRESHOLD, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_WINDOW_SECONDS, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_NEWLINE_CAP, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_INCLUDE_OWN_OBJECTS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_WORLD_ALERTS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_RADAR_ALERTS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_MCP_APPROVALS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
@@ -703,6 +765,69 @@ fun Prefs.loadLslPreprocessorConfig(): LslPreprocessorConfig = LslPreprocessorCo
     lazyListsEnabled = sp.getBoolean(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, false),
     localIncludeFolderUri = sp.getString(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, null),
 ).sanitized()
+
+enum class LslFolderCommit { SAVED, RESTORED, UNCERTAIN }
+
+class LslFolderPersistenceUncertainException : IllegalStateException("Could not confirm local include folder setting on disk")
+
+/**
+ * Local folder selection must be durable before an old app-wide URI grant can be released.
+ * A failed commit also updates SharedPreferences' in-memory map, so restore the prior entry.
+ */
+@android.annotation.SuppressLint("UseKtx") // explicit Editor: commit() Boolean is the result; KTX edit() discards it
+fun Prefs.commitLslLocalIncludeFolderUri(uri: String?): LslFolderCommit {
+    val key = Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI
+    val previous = sp.getString(key, null)
+    val committed = runCatching {
+        // Explicit Editor, not the KTX edit extension: commit()'s Boolean
+        // decides SAVED vs restoring the prior entry, and KTX discards it.
+        val editor = sp.edit()
+        val _ = editor.putString(key, uri.orEmpty())
+        editor.commit()
+    }.getOrDefault(false)
+    if (committed) return LslFolderCommit.SAVED
+    val restored = runCatching {
+        val editor = sp.edit()
+        if (previous == null) {
+            val _ = editor.remove(key)
+        } else {
+            val _ = editor.putString(key, previous)
+        }
+        editor.commit()
+    }.getOrDefault(false)
+    return if (restored) LslFolderCommit.RESTORED else LslFolderCommit.UNCERTAIN
+}
+
+/** Other persisted consumers may reference the same content URI (including restored settings). */
+fun Prefs.hasNotificationToneReference(uri: String): Boolean = sp.all.any { (key, value) ->
+    key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) && value is String && Prefs.normalizeNotificationToneUri(value) == uri
+}
+
+private fun extractNotificationToneContentUri(raw: String?): String? {
+    val clean = Prefs.normalizeNotificationToneUri(raw) ?: return null
+    if (Prefs.isSilentNotificationTone(clean)) return null
+    val uri = runCatching { clean.toUri() }.getOrNull() ?: return null
+    return clean.takeIf { uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true) }
+}
+
+/** Returns all normalized `content://` notification tone URIs held by this rollback snapshot. */
+fun SettingsRollbackSnapshot.notificationToneContentUris(): Set<String> = previousValues.values
+    .asSequence()
+    .flatMap { it.entries.asSequence() }
+    .filter { (key, _) -> key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) }
+    .mapNotNull { (_, value) ->
+        val raw = (value as? TypedPrefValue.StringVal)?.value
+        extractNotificationToneContentUri(raw)
+    }
+    .toSet()
+
+/** Returns the normalized `content://` notification tone URI held by this debug setting rollback, if any. */
+fun DebugSettingRollback.notificationToneContentUris(): Set<String> {
+    if (!key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX)) return emptySet()
+    val raw = (previousValue as? TypedPrefValue.StringVal)?.value ?: return emptySet()
+    val uri = extractNotificationToneContentUri(raw) ?: return emptySet()
+    return setOf(uri)
+}
 
 fun Prefs.saveLslPreprocessorConfig(config: LslPreprocessorConfig) {
     val clean = config.sanitized()

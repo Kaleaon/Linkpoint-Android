@@ -2,15 +2,14 @@ package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -47,15 +46,32 @@ class SessionAlwaysRunSyncTest {
         .filter { it.first == Msg.SetAlwaysRun }
         .map { (_, body) ->
             val r = WireReader(body)
-            r.uuid() // agentId
-            r.uuid() // sessionId
+            val _ = r.uuid() // agentId
+            val _ = r.uuid() // sessionId
             r.bool()
+        }
+
+    private fun agentUpdateControlFlags(sim: FakeSim): List<Long> = sim.packets
+        .filter { it.first == Msg.AgentUpdate }
+        .map { (_, body) ->
+            val r = WireReader(body)
+            val _ = r.uuid() // agentId
+            val _ = r.uuid() // sessionId
+            val _ = r.vec3() // bodyRotation
+            val _ = r.vec3() // headRotation
+            val _ = r.u8() // state
+            val _ = r.vec3() // cameraCenter
+            val _ = r.vec3() // cameraAt
+            val _ = r.vec3() // cameraLeft
+            val _ = r.vec3() // cameraUp
+            val _ = r.f32() // far
+            r.u32() // controlFlags
         }
 
     @Test
     fun transientFastMovementSyncsSetAlwaysRunOnTransitionsWithoutOverwritingUserPreference() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
@@ -105,7 +121,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun persistentAlwaysRunSurvivesTransientFastReleaseAndDisconnectClearsTransientState() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
@@ -152,7 +168,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun setAlwaysRunEnabledBeforeConnectFinishesFlushesOnceConnected() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
@@ -185,7 +201,7 @@ class SessionAlwaysRunSyncTest {
     fun setAlwaysRunToggledDuringReconnectingFlushesOnRecoveryToConnected() = runBlocking {
         FakeSim("ReconnectAlwaysRunSim").use { sim ->
             val fakeMono = AtomicLong(1_000L)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(
                 http = http,
@@ -270,7 +286,7 @@ class SessionAlwaysRunSyncTest {
     fun preRebindPacketsDrainedWhileReconnectingDoNotRecoverOrFlushSetAlwaysRun() = runBlocking {
         FakeSim("StalePreRebindSim").use { sim ->
             val fakeMono = AtomicLong(1_000L)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(
                 http = http,
@@ -346,7 +362,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun rlvaAlwaysRunAndTempRunLocksClearActiveRunBlockInputsAndMakeAutopilotWalk() = runBlocking {
         FakeSim("RlvaRunSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = session.notices.recordIn(scope)
@@ -426,6 +442,260 @@ class SessionAlwaysRunSyncTest {
                 assertFalse("Autopilot must walk instead of sprinting under @temprun=n", session.locomotion.value.isRunning)
                 delay(80)
                 assertEquals(listOf(true, false, true, false), alwaysRunFlags(sim))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setAlwaysRunMidMovementUpdatesFastFlagsLocomotionAndEmitsImmediateAgentUpdate() = runBlocking {
+        FakeSim("MidMovementAlwaysRunSim").use { sim ->
+            val scope = liveIoTestScope()
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                foregroundIdleUpdateIntervalMs = 60_000L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                // Start walking diagonally (forward + strafe) with Always Run OFF.
+                session.setMovement(forward = 1, strafe = 1, fast = false)
+                assertFalse(session.locomotion.value.isRunning)
+                val _ = sim.awaitState(what = "initial walk AgentUpdate") {
+                    agentUpdateControlFlags(it).lastOrNull()?.takeIf { flags ->
+                        (flags and AgentControl.AT_POS) != 0L && (flags and AgentControl.LEFT_POS) != 0L
+                    }
+                }
+
+                // Toggle Always Run ON mid-stride -> FAST_AT + FAST_LEFT, isRunning = true, SetAlwaysRun(true), immediate AgentUpdate.
+                sim.packets.clear()
+                session.setAlwaysRun(true)
+                assertTrue(session.alwaysRun.value)
+                assertTrue(session.locomotion.value.isRunning)
+                val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
+                assertEquals(AgentControl.FAST_AT or AgentControl.FAST_LEFT, session.effectiveControlFlags() and fastMask)
+                val _ = sim.awaitState(what = "SetAlwaysRun(true) mid-movement") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(true) }
+                }
+                val onFlags = sim.awaitState(what = "AgentUpdate with FAST_AT|FAST_LEFT") {
+                    agentUpdateControlFlags(it).firstOrNull { flags ->
+                        (flags and AgentControl.FAST_AT) != 0L && (flags and AgentControl.FAST_LEFT) != 0L
+                    }
+                }
+                assertEquals(0L, onFlags and AgentControl.FAST_UP)
+
+                // Toggle Always Run OFF mid-stride -> FAST_* cleared, isRunning = false, SetAlwaysRun(false), immediate AgentUpdate.
+                sim.packets.clear()
+                session.setAlwaysRun(false)
+                assertFalse(session.alwaysRun.value)
+                assertFalse(session.locomotion.value.isRunning)
+                assertEquals(0L, session.effectiveControlFlags() and fastMask)
+                val _ = sim.awaitState(what = "SetAlwaysRun(false) mid-movement") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(false) }
+                }
+                val offFlags = sim.awaitState(what = "AgentUpdate without FAST_*") {
+                    agentUpdateControlFlags(it).firstOrNull { flags ->
+                        (flags and AgentControl.AT_POS) != 0L && (flags and fastMask) == 0L
+                    }
+                }
+                assertEquals(0L, offFlags and fastMask)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setAlwaysRunWhileStationaryDoesNotEmitSpuriousAgentUpdate() = runBlocking {
+        FakeSim("StationaryAlwaysRunSim").use { sim ->
+            val scope = liveIoTestScope()
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                foregroundIdleUpdateIntervalMs = 60_000L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                delay(80)
+                sim.packets.clear()
+
+                session.setAlwaysRun(true)
+                assertTrue(session.alwaysRun.value)
+                assertFalse(session.locomotion.value.isRunning)
+                val _ = sim.awaitState(what = "stationary SetAlwaysRun(true)") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(true) }
+                }
+                delay(80)
+                assertEquals(emptyList<Long>(), agentUpdateControlFlags(sim))
+
+                session.setAlwaysRun(false)
+                assertFalse(session.alwaysRun.value)
+                assertFalse(session.locomotion.value.isRunning)
+                val _ = sim.awaitState(what = "stationary SetAlwaysRun(false)") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(true, false) }
+                }
+                delay(80)
+                assertEquals(emptyList<Long>(), agentUpdateControlFlags(sim))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setAlwaysRunDuringAutopilotImmediatelyUpdatesControlFlagsAndLocomotion() = runBlocking {
+        FakeSim("AutopilotAlwaysRunSim").use { sim ->
+            val scope = liveIoTestScope()
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                foregroundIdleUpdateIntervalMs = 60_000L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                // Target 5 m away (<= 8 m threshold) so autopilot walks (fast = false).
+                session.setAgentPositionForTest(app.linkpoint.core.scene.Vec3(128f, 128f, 25f))
+                assertTrue(session.startAutoPilotTo(133f, 128f, 25f, label = "Nearby Point"))
+                assertEquals(1, session.locomotion.value.forward)
+                assertFalse(session.locomotion.value.isRunning)
+                assertEquals(0L, session.effectiveControlFlags() and AgentControl.FAST_AT)
+
+                // Toggle Always Run ON during autopilot without any UI setMovement call.
+                sim.packets.clear()
+                session.setAlwaysRun(true)
+                assertTrue(session.locomotion.value.isRunning)
+                assertTrue((session.effectiveControlFlags() and AgentControl.FAST_AT) != 0L)
+                val _ = sim.awaitState(what = "autopilot SetAlwaysRun(true)") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(true) }
+                }
+                val _ = sim.awaitState(what = "autopilot AgentUpdate with FAST_AT") {
+                    agentUpdateControlFlags(it).firstOrNull { flags ->
+                        (flags and AgentControl.AT_POS) != 0L && (flags and AgentControl.FAST_AT) != 0L
+                    }
+                }
+
+                // Toggle Always Run OFF during autopilot -> immediately drops FAST_AT and isRunning.
+                sim.packets.clear()
+                session.setAlwaysRun(false)
+                assertFalse(session.locomotion.value.isRunning)
+                assertEquals(0L, session.effectiveControlFlags() and AgentControl.FAST_AT)
+                val _ = sim.awaitState(what = "autopilot SetAlwaysRun(false)") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(false) }
+                }
+                val _ = sim.awaitState(what = "autopilot AgentUpdate without FAST_AT") {
+                    agentUpdateControlFlags(it).firstOrNull { flags ->
+                        (flags and AgentControl.AT_POS) != 0L && (flags and AgentControl.FAST_AT) == 0L
+                    }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun disablingAlwaysRunWhileTransientRunDetentActivePreservesRunningUntilDetentReleases() = runBlocking {
+        FakeSim("TransientDetentPrecedenceSim").use { sim ->
+            val scope = liveIoTestScope()
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                foregroundIdleUpdateIntervalMs = 60_000L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                session.setAlwaysRun(true)
+                session.setMovement(forward = 1, strafe = 0, fast = true)
+                val _ = sim.awaitState(what = "initial SetAlwaysRun(true)") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(true) }
+                }
+                assertTrue(session.locomotion.value.isRunning)
+                assertTrue((session.effectiveControlFlags() and AgentControl.FAST_AT) != 0L)
+
+                // Disabling persistent Always Run while transient detent is active keeps running.
+                sim.packets.clear()
+                session.setAlwaysRun(false)
+                assertFalse(session.alwaysRun.value)
+                assertTrue(session.locomotion.value.isRunning)
+                assertTrue((session.effectiveControlFlags() and AgentControl.FAST_AT) != 0L)
+                delay(80)
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+
+                // Releasing the transient detent drops FAST_AT, isRunning, and sends SetAlwaysRun(false).
+                session.setMovement(forward = 1, strafe = 0, fast = false)
+                assertFalse(session.locomotion.value.isRunning)
+                assertEquals(0L, session.effectiveControlFlags() and AgentControl.FAST_AT)
+                val _ = sim.awaitState(what = "SetAlwaysRun(false) after detent release") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(false) }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setAlwaysRunRespectsScriptBlockedMovementAxes() = runBlocking {
+        FakeSim("ScriptBlockedAxisRunSim").use { sim ->
+            val scope = liveIoTestScope()
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                foregroundIdleUpdateIntervalMs = 60_000L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                // Simulator script captures AT_POS with passToAgent = false (blocks forward movement).
+                val blockBody = WireWriter()
+                    .u8(1)
+                    .u8(1) // takeControls = true
+                    .u32(AgentControl.AT_POS)
+                    .u8(0) // passToAgent = false
+                    .toByteArray()
+                sim.inject(Outgoing(Msg.ScriptControlChange, blockBody, reliable = true))
+                val _ = session.scriptControls.awaitState(what = "AT_POS blocked by script") {
+                    it.isBlocked(AgentControl.AT_POS)
+                }
+
+                // Hold forward (blocked by script) while Always Run is off.
+                session.setMovement(forward = 1, strafe = 0, fast = false)
+                assertFalse(session.locomotion.value.isRunning)
+                assertEquals(0L, session.effectiveControlFlags() and AgentControl.FAST_AT)
+
+                // Toggle Always Run ON -> blocked forward axis must NOT receive FAST_AT or mark isRunning true.
+                sim.packets.clear()
+                session.setAlwaysRun(true)
+                assertTrue(session.alwaysRun.value)
+                assertFalse(session.locomotion.value.isRunning)
+                assertEquals(0L, session.effectiveControlFlags() and AgentControl.FAST_AT)
+                val _ = sim.awaitState(what = "SetAlwaysRun(true) with blocked axis") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(true) }
+                }
             } finally {
                 session.logout()
                 scope.cancel()

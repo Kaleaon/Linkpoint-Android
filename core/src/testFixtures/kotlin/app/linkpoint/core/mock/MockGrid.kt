@@ -116,6 +116,13 @@ class MockGrid(
 
     /** ExtEnvironment request query strings (`?parcelid=...`, or null for the region default), in arrival order. */
     val envQueries = java.util.concurrent.CopyOnWriteArrayList<String?>()
+
+    /** Test hook to hold the region reply while ParcelProperties is delivered. */
+    @Volatile var beforeRegionEnvironmentReply: (() -> Unit)? = null
+
+    /** OpenSim may return a default stub for parcels without an override. */
+    @Volatile var parcelEnvironmentUsesRegion: Boolean = false
+
     val touchesReceived = java.util.concurrent.CopyOnWriteArrayList<RecordedTouch>()
     val sitRequestsReceived = java.util.concurrent.CopyOnWriteArrayList<Pair<UUID, Vec3>>()
     val agentSitCount = java.util.concurrent.atomic.AtomicInteger()
@@ -382,6 +389,12 @@ class MockGrid(
         }
         http.createContext("/env") { ex ->
             envQueries += ex.requestURI.query
+            if (ex.requestURI.query == null) {
+                beforeRegionEnvironmentReply?.invoke()
+            } else if (parcelEnvironmentUsesRegion) {
+                reply(ex, 200, "application/llsd+xml", Llsd.toXml(mapOf("environment" to mapOf("is_default" to true, "parcel_id" to 3))).toByteArray())
+                return@createContext
+            }
             // A day cycle with a single sunny sky frame and a water frame.
             val body = mapOf(
                 "environment" to mapOf(

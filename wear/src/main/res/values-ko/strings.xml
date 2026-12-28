@@ -14,6 +14,11 @@
     <string name="wear_action_sync">휴대전화 동기화</string>
     <string name="wear_action_teleport_home">홈으로 텔레포트</string>
     <string name="wear_action_unmute">음소거 해제</string>
+    <string name="wear_audio_phone_muted">휴대전화에서 음소거됨</string>
+    <string name="wear_audio_sounds_muted">워치 소리 음소거됨</string>
+    <string name="wear_audio_sounds_on">워치 소리 켜짐</string>
+    <string name="wear_audio_tap_to_mute">탭하여 워치 음소거</string>
+    <string name="wear_audio_tap_to_unmute">탭하여 워치 음소거 해제</string>
     <string name="wear_camera_capturing">촬영 중…</string>
     <string name="wear_camera_countdown">%1$d초 후 촬영…</string>
     <string name="wear_camera_error_viewport">먼저 휴대폰에서 3D 뷰를 여세요</string>

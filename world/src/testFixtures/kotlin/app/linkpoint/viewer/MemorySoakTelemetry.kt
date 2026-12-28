@@ -160,6 +160,15 @@ data class MemoryTrimEvaluation(
     val graphicsPssEvaluationMode: String = MemorySoakEvaluator.EVALUATION_MODE_REAL_GRAPHICS_PSS,
 )
 
+/** Canonical workload contract provenance embedded in soak and thermal reports. */
+data class WorkloadContractMetadata(
+    val manifest: String = "tools/ci/canonical_workloads.json",
+    val schemaVersion: Int = 1,
+    val tierId: String,
+    val manifestSha256: String,
+    val tierFingerprint: String,
+)
+
 /** Complete structured soak and trim report emitted by instrumentation runs for CI archiving. */
 data class MemorySoakReport(
     val suiteName: String,
@@ -172,6 +181,10 @@ data class MemorySoakReport(
     val activeGraphicsApi: String = "unknown",
     val executionProfile: String = "unknown",
     val usedSoftwareGlFallback: Boolean = trimEvaluations.any { it.usedSoftwareGlFallback },
+    val soakClassification: String = defaultSoakClassification(executionProfile),
+    val viewportWidthPx: Int = 0,
+    val viewportHeightPx: Int = 0,
+    val workloadContract: WorkloadContractMetadata? = null,
 ) {
     fun toJson(): String {
         val sb = StringBuilder(4096)
@@ -180,8 +193,20 @@ data class MemorySoakReport(
         sb.append("  \"backend\": ").append(jsonString(backend)).append(",\n")
         sb.append("  \"activeGraphicsApi\": ").append(jsonString(activeGraphicsApi)).append(",\n")
         sb.append("  \"executionProfile\": ").append(jsonString(executionProfile)).append(",\n")
+        sb.append("  \"soakClassification\": ").append(jsonString(soakClassification)).append(",\n")
+        sb.append("  \"viewportWidthPx\": ").append(viewportWidthPx).append(",\n")
+        sb.append("  \"viewportHeightPx\": ").append(viewportHeightPx).append(",\n")
         sb.append("  \"usedSoftwareGlFallback\": ").append(usedSoftwareGlFallback).append(",\n")
         sb.append("  \"regionCount\": ").append(regionCount).append(",\n")
+        if (workloadContract != null) {
+            sb.append("  \"workloadContract\": {\n")
+            sb.append("    \"manifest\": ").append(jsonString(workloadContract.manifest)).append(",\n")
+            sb.append("    \"schemaVersion\": ").append(workloadContract.schemaVersion).append(",\n")
+            sb.append("    \"tierId\": ").append(jsonString(workloadContract.tierId)).append(",\n")
+            sb.append("    \"manifestSha256\": ").append(jsonString(workloadContract.manifestSha256)).append(",\n")
+            sb.append("    \"tierFingerprint\": ").append(jsonString(workloadContract.tierFingerprint)).append("\n")
+            sb.append("  },\n")
+        }
         sb.append("  \"budgetCeiling\": {\n")
         sb.append("    \"maxTotalPssKb\": ").append(budgetCeiling.maxTotalPssKb).append(",\n")
         sb.append("    \"maxNativeAndGraphicsPssKb\": ").append(budgetCeiling.maxNativeAndGraphicsPssKb).append(",\n")
@@ -293,6 +318,18 @@ data class MemorySoakReport(
         }
         out.append('"')
         return out.toString()
+    }
+
+    companion object {
+        const val SOAK_CLASSIFICATION_HARDWARE: String = ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_HARDWARE
+        const val SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL: String =
+            ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL
+
+        fun defaultSoakClassification(executionProfile: String): String = when (executionProfile) {
+            ThermalSoakExecutionConfig.EXECUTION_PROFILE_PHYSICAL_DEVICE -> SOAK_CLASSIFICATION_HARDWARE
+            ThermalSoakExecutionConfig.EXECUTION_PROFILE_SOFTWARE_EMULATOR -> SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL
+            else -> "unknown"
+        }
     }
 }
 

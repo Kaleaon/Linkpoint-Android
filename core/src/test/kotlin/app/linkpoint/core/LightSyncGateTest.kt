@@ -46,6 +46,11 @@ class LightSyncGateTest {
         maxPointShadows: Int = 1,
         pointShadowMapSize: Int = 256,
         thermalThrottling: Boolean = false,
+        dynamicLightRevision: Long = 0L,
+        fovYDegrees: Float = 60f,
+        aspect: Float = 1.5f,
+        stereoPreviewActive: Boolean = false,
+        cubemapCaptureActive: Boolean = false,
     ): Boolean = gate.shouldSync(
         sceneVersion = sceneVersion,
         camX = camX,
@@ -66,6 +71,11 @@ class LightSyncGateTest {
         maxPointShadows = maxPointShadows,
         pointShadowMapSize = pointShadowMapSize,
         thermalThrottling = thermalThrottling,
+        dynamicLightRevision = dynamicLightRevision,
+        fovYDegrees = fovYDegrees,
+        aspect = aspect,
+        stereoPreviewActive = stereoPreviewActive,
+        cubemapCaptureActive = cubemapCaptureActive,
     )
 
     private fun recordDefault(
@@ -88,6 +98,11 @@ class LightSyncGateTest {
         maxPointShadows: Int = 1,
         pointShadowMapSize: Int = 256,
         thermalThrottling: Boolean = false,
+        dynamicLightRevision: Long = 0L,
+        fovYDegrees: Float = 60f,
+        aspect: Float = 1.5f,
+        stereoPreviewActive: Boolean = false,
+        cubemapCaptureActive: Boolean = false,
     ) {
         gate.recordSynced(
             sceneVersion = sceneVersion,
@@ -108,6 +123,11 @@ class LightSyncGateTest {
             maxPointShadows = maxPointShadows,
             pointShadowMapSize = pointShadowMapSize,
             thermalThrottling = thermalThrottling,
+            dynamicLightRevision = dynamicLightRevision,
+            fovYDegrees = fovYDegrees,
+            aspect = aspect,
+            stereoPreviewActive = stereoPreviewActive,
+            cubemapCaptureActive = cubemapCaptureActive,
         )
     }
 
@@ -147,6 +167,10 @@ class LightSyncGateTest {
         assertTrue("effectiveBatterySaver change must sync", shouldSyncDefault(gate, effectiveBatterySaver = true))
         assertTrue("gpuOverloaded change must sync", shouldSyncDefault(gate, gpuOverloaded = true))
         assertTrue("thermalThrottling change must sync", shouldSyncDefault(gate, thermalThrottling = true))
+        assertTrue("fovYDegrees change must sync", shouldSyncDefault(gate, fovYDegrees = 75f))
+        assertTrue("aspect ratio change must sync", shouldSyncDefault(gate, aspect = 1.777f))
+        assertTrue("stereoPreviewActive change must sync", shouldSyncDefault(gate, stereoPreviewActive = true))
+        assertTrue("cubemapCaptureActive change must sync", shouldSyncDefault(gate, cubemapCaptureActive = true))
         assertTrue("active fades must sync", shouldSyncDefault(gate, hasActiveFades = true))
 
         // Unchanged inputs still skip.
@@ -480,5 +504,52 @@ class LightSyncGateTest {
         val _ = store.process(Received(Msg.KillObject, ObjectPackets.kill(listOf(200L))))
         assertTrue("killing parent of light descendant must bump lightVersion", store.lightVersion > beforeParentKill)
         assertTrue(shouldSyncDefault(gate, sceneVersion = store.lightVersion))
+    }
+
+    @Test
+    fun dynamicLightRevisionTriggersSyncWithStationaryCameraAndSkipsWhenUnchanged() {
+        val gate = LightSyncGate()
+        assertTrue("initial unsynced frame must sync", shouldSyncDefault(gate, dynamicLightRevision = 100L))
+        recordDefault(gate, dynamicLightRevision = 100L)
+
+        repeat(30) {
+            assertFalse(
+                "stationary frames with unchanged dynamicLightRevision must skip",
+                shouldSyncDefault(gate, dynamicLightRevision = 100L),
+            )
+        }
+
+        assertTrue(
+            "dynamicLightRevision change must trigger sync even with stationary camera and unchanged sceneVersion",
+            shouldSyncDefault(gate, dynamicLightRevision = 101L),
+        )
+        recordDefault(gate, dynamicLightRevision = 101L)
+
+        repeat(30) {
+            assertFalse(
+                "subsequent stationary frames with new unchanged dynamicLightRevision must skip",
+                shouldSyncDefault(gate, dynamicLightRevision = 101L),
+            )
+        }
+    }
+
+    @Test
+    fun hasActiveWorldKinematicsDetectsMotionOnObjectOrParentChain() {
+        val store = SceneStore()
+        val staticRoot = SimObject(localId = 1L, fullId = UUID(9, 1), pcode = PCode.PRIM, position = Vec3(10f, 10f, 20f))
+        val staticChild = SimObject(localId = 2L, fullId = UUID(9, 2), parentId = 1L, pcode = PCode.PRIM, position = Vec3(0f, 0f, 1f))
+        store.putForTest(staticRoot)
+        store.putForTest(staticChild)
+        assertFalse("static root must not report active world kinematics", store.hasActiveWorldKinematics(staticRoot))
+        assertFalse("static child must not report active world kinematics", store.hasActiveWorldKinematics(staticChild))
+
+        val spinningChild = staticChild.copy(angularVelocity = Vec3(0f, 0f, 1.5f))
+        store.putForTest(spinningChild)
+        assertTrue("child with angularVelocity must report active world kinematics", store.hasActiveWorldKinematics(spinningChild))
+
+        val movingRoot = staticRoot.copy(velocity = Vec3(2f, 0f, 0f))
+        store.putForTest(movingRoot)
+        store.putForTest(staticChild)
+        assertTrue("static child under moving root must report active world kinematics", store.hasActiveWorldKinematics(staticChild))
     }
 }

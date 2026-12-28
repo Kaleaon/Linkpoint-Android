@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -45,7 +46,10 @@ import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -90,14 +94,18 @@ internal data class ReadyKitPickerSources(
 internal fun rememberReadyKitPickerSources(host: ViewerHost?): ReadyKitPickerSources {
     if (host == null) return ReadyKitPickerSources()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
     val savedLookPresets by host.savedLookPresets.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val myOutfitsId = host.session.myOutfitsFolderId()
 
     LaunchedEffect(
+        isConnected,
         myOutfitsId,
         myOutfitsId != null && myOutfitsId in inv.loaded,
     ) {
+        if (!isConnected) return@LaunchedEffect
         if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
             val _ = fetchOutfitScreenFolders(
                 cofId = null,
@@ -873,10 +881,16 @@ private fun ReadyKitFriendsPickerDialog(
             verticalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
             if (friends.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.event_ready_kit_friends_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                LinkpointStateBlock(
+                    kind = StateBlockKind.EMPTY,
+                    surface = StateBlockSurface.INLINE,
+                    icon = LinkpointIcons.Nav.FriendsGroups,
+                    title = stringResource(R.string.event_ready_kit_friends_empty_title),
+                    message = stringResource(R.string.event_ready_kit_friends_empty),
+                    scrollable = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("event_ready_kit_friends_empty"),
                 )
             } else {
                 for (friend in friends) {
