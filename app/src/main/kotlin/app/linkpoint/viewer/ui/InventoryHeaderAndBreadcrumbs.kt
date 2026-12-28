@@ -6,8 +6,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -119,93 +117,42 @@ internal fun InventoryHeaderAndBreadcrumbs(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (hasActiveSearch || ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())) {
-                            ThemedIconButton(
-                                onClick = {
-                                    if (hasActiveSearch) {
-                                        clearSearchAndFilters()
-                                    } else if (isLibraryTab) {
-                                        clearActiveSelection()
-                                        onLibraryPathChange(libraryPath.dropLast(1))
-                                    } else {
-                                        clearActiveSelection()
-                                        onPathChange(path.dropLast(1))
-                                    }
-                                },
+                            InventoryBackOrClearButton(
+                                hasActiveSearch = hasActiveSearch,
+                                isLibraryTab = isLibraryTab,
+                                path = path,
+                                libraryPath = libraryPath,
                                 enabled = !mutationBusy,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Nav.Back,
-                                    contentDescription = if (hasActiveSearch) {
-                                        stringResource(R.string.inventory_share_clear_search_cd)
-                                    } else {
-                                        stringResource(R.string.world_world_up)
-                                    },
-                                )
-                            }
+                                clearActiveSelection = clearActiveSelection,
+                                clearSearchAndFilters = clearSearchAndFilters,
+                                onPathChange = onPathChange,
+                                onLibraryPathChange = onLibraryPathChange,
+                            )
                         }
                         Column(
                             modifier = Modifier
                                 .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = 4.dp)
                                 .weight(1f),
                         ) {
-                            Text(
-                                text = when {
-                                    visible.isRecentView -> stringResource(R.string.social_info_recent_items)
-
-                                    filterState.tab == InventoryTab.LIBRARY && !visible.isGlobalSearch ->
-                                        currentFolder?.name ?: stringResource(R.string.inventory_section_library)
-
-                                    filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
-                                        currentFolder?.name ?: stringResource(R.string.social_info_inventory_title)
-
-                                    visible.isGlobalSearch && filterQuery.isNotBlank() ->
-                                        stringResource(R.string.social_info_search_results)
-
-                                    else -> stringResource(R.string.social_info_inventory_title)
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            InventoryFolderTitleText(
+                                visible = visible,
+                                filterState = filterState,
+                                path = path,
+                                currentFolder = currentFolder,
+                                filterQuery = filterQuery,
                             )
-                            if (loading || mutationBusy) {
-                                LinkpointLoadingState(
-                                    layout = LinkpointLoadingLayout.Inline,
-                                    size = 14.dp,
-                                    label = stringResource(R.string.loading_folder_contents),
-                                )
-                            } else if (!isLibraryTab && crawlProgress.isCrawling && crawlProgress.totalFolders > 0) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.inventory_indexing_progress,
-                                        crawlProgress.loadedFolders,
-                                        crawlProgress.totalFolders,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            } else if (isLoaded) {
-                                val baseCount = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
-                                val indexedLabel = pluralStringResource(R.plurals.inventory_indexed_count, indexedCount, indexedCount)
-                                val countAnnouncement = if (isLibraryTab) {
-                                    baseCount
-                                } else if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
-                                    baseCount
-                                } else if (visible.isGlobalSearch && filterQuery.isNotBlank()) {
-                                    "$baseCount · $indexedLabel"
-                                } else {
-                                    indexedLabel
-                                }
-                                Text(
-                                    text = countAnnouncement,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.semantics {
-                                        liveRegion = LiveRegionMode.Polite
-                                        contentDescription = countAnnouncement
-                                    },
-                                )
-                            }
+                            InventoryFolderStatusIndicator(
+                                loading = loading,
+                                mutationBusy = mutationBusy,
+                                isLibraryTab = isLibraryTab,
+                                crawlProgress = crawlProgress,
+                                isLoaded = isLoaded,
+                                totalCount = totalCount,
+                                indexedCount = indexedCount,
+                                filterState = filterState,
+                                visible = visible,
+                                filterQuery = filterQuery,
+                            )
                         }
                         if (!isCompactHeader) {
                             InventoryHeaderToolbarActions(
@@ -255,82 +202,623 @@ internal fun InventoryHeaderAndBreadcrumbs(
                 }
             }
         }
-        val breadcrumbFolders = remember(inv, current, libraryMissing) {
-            if (libraryMissing) emptyList() else inv.folderBreadcrumbFolders(current)
+        InventoryBreadcrumbStrip(
+            inv = inv,
+            current = current,
+            libraryMissing = libraryMissing,
+            filterState = filterState,
+            mutationBusy = mutationBusy,
+            hasActiveSearch = hasActiveSearch,
+            isLibraryTab = isLibraryTab,
+            clearActiveSelection = clearActiveSelection,
+            clearSearchAndFilters = clearSearchAndFilters,
+            onPathChange = onPathChange,
+            onLibraryPathChange = onLibraryPathChange,
+            horizontalPadding = LocalLinkpointDensity.current.screenPadding,
+        )
+    }
+}
+
+@Composable
+private fun InventoryBackOrClearButton(
+    hasActiveSearch: Boolean,
+    isLibraryTab: Boolean,
+    path: List<UUID>,
+    libraryPath: List<UUID>,
+    enabled: Boolean,
+    clearActiveSelection: () -> Unit,
+    clearSearchAndFilters: () -> Unit,
+    onPathChange: (List<UUID>) -> Unit,
+    onLibraryPathChange: (List<UUID>) -> Unit,
+) {
+    ThemedIconButton(
+        onClick = {
+            if (hasActiveSearch) {
+                clearSearchAndFilters()
+            } else if (isLibraryTab) {
+                clearActiveSelection()
+                onLibraryPathChange(libraryPath.dropLast(1))
+            } else {
+                clearActiveSelection()
+                onPathChange(path.dropLast(1))
+            }
+        },
+        enabled = enabled,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("inventory_toolbar_back"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.Nav.Back,
+            contentDescription = if (hasActiveSearch) {
+                stringResource(R.string.inventory_share_clear_search_cd)
+            } else {
+                stringResource(R.string.world_world_up)
+            },
+        )
+    }
+}
+
+@Composable
+private fun InventoryFolderTitleText(
+    visible: InventoryVisibleEntries,
+    filterState: InventoryFilterState,
+    path: List<UUID>,
+    currentFolder: InventoryFolder?,
+    filterQuery: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = when {
+            visible.isRecentView -> stringResource(R.string.social_info_recent_items)
+
+            filterState.tab == InventoryTab.LIBRARY && !visible.isGlobalSearch ->
+                currentFolder?.name ?: stringResource(R.string.inventory_section_library)
+
+            filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
+                currentFolder?.name ?: stringResource(R.string.social_info_inventory_title)
+
+            visible.isGlobalSearch && filterQuery.isNotBlank() ->
+                stringResource(R.string.social_info_search_results)
+
+            else -> stringResource(R.string.social_info_inventory_title)
+        },
+        style = MaterialTheme.typography.titleMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun InventoryFolderStatusIndicator(
+    loading: Boolean,
+    mutationBusy: Boolean,
+    isLibraryTab: Boolean,
+    crawlProgress: InventoryCrawlProgress,
+    isLoaded: Boolean,
+    totalCount: Int,
+    indexedCount: Int,
+    filterState: InventoryFilterState,
+    visible: InventoryVisibleEntries,
+    filterQuery: String,
+) {
+    if (loading || mutationBusy) {
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            size = 14.dp,
+            label = stringResource(R.string.loading_folder_contents),
+        )
+    } else if (!isLibraryTab && crawlProgress.isCrawling && crawlProgress.totalFolders > 0) {
+        Text(
+            text = stringResource(
+                R.string.inventory_indexing_progress,
+                crawlProgress.loadedFolders,
+                crawlProgress.totalFolders,
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else if (isLoaded) {
+        val baseCount = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
+        val indexedLabel = pluralStringResource(R.plurals.inventory_indexed_count, indexedCount, indexedCount)
+        val countAnnouncement = if (isLibraryTab) {
+            baseCount
+        } else if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
+            baseCount
+        } else if (visible.isGlobalSearch && filterQuery.isNotBlank()) {
+            "$baseCount · $indexedLabel"
+        } else {
+            indexedLabel
         }
-        if ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && breadcrumbFolders.isNotEmpty()) {
-            val breadcrumbScroll = rememberScrollState()
-            LaunchedEffect(current, breadcrumbFolders.size) {
-                breadcrumbScroll.animateScrollTo(breadcrumbScroll.maxValue)
-            }
-            val breadcrumbText = remember(inv, current, libraryMissing) {
-                if (libraryMissing) "" else inv.folderBreadcrumb(current)
-            }
-            val breadcrumbCd = stringResource(R.string.social_info_current_folder_path_cd, breadcrumbText)
-            FocusableHorizontalStrip(
-                scrollState = breadcrumbScroll,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = breadcrumbCd }
-                    .testTag("inventory_breadcrumb_row"),
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(
-                    (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceIn(2.dp, 6.dp),
-                ),
-            ) {
-                breadcrumbFolders.forEachIndexed { index, folder ->
-                    val isCurrentSegment = index == breadcrumbFolders.lastIndex
-                    if (index > 0) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .stripFocusableItem()
-                            .themedEnabledState(!mutationBusy)
-                            .audioClickable(enabled = !mutationBusy, role = Role.Button) {
-                                clearActiveSelection()
-                                if (hasActiveSearch) {
-                                    clearSearchAndFilters()
-                                }
-                                if (isLibraryTab) {
-                                    onLibraryPathChange(inv.navigationPathTo(folder.id))
-                                } else {
-                                    onPathChange(inv.navigationPathTo(folder.id))
-                                }
+        Text(
+            text = countAnnouncement,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = countAnnouncement
+            },
+        )
+    }
+}
+
+@Composable
+private fun InventoryBreadcrumbStrip(
+    inv: InventoryState,
+    current: UUID,
+    libraryMissing: Boolean,
+    filterState: InventoryFilterState,
+    mutationBusy: Boolean,
+    hasActiveSearch: Boolean,
+    isLibraryTab: Boolean,
+    clearActiveSelection: () -> Unit,
+    clearSearchAndFilters: () -> Unit,
+    onPathChange: (List<UUID>) -> Unit,
+    onLibraryPathChange: (List<UUID>) -> Unit,
+    horizontalPadding: Dp,
+) {
+    val breadcrumbFolders = remember(inv, current, libraryMissing) {
+        if (libraryMissing) emptyList() else inv.folderBreadcrumbFolders(current)
+    }
+    if ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && breadcrumbFolders.isNotEmpty()) {
+        val breadcrumbScroll = rememberScrollState()
+        LaunchedEffect(current, breadcrumbFolders.size) {
+            breadcrumbScroll.animateScrollTo(breadcrumbScroll.maxValue)
+        }
+        val breadcrumbText = remember(inv, current, libraryMissing) {
+            if (libraryMissing) "" else inv.folderBreadcrumb(current)
+        }
+        val breadcrumbCd = stringResource(R.string.social_info_current_folder_path_cd, breadcrumbText)
+        FocusableHorizontalStrip(
+            scrollState = breadcrumbScroll,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = breadcrumbCd }
+                .testTag("inventory_breadcrumb_row"),
+            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(
+                (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceIn(2.dp, 6.dp),
+            ),
+        ) {
+            breadcrumbFolders.forEachIndexed { index, folder ->
+                val isCurrentSegment = index == breadcrumbFolders.lastIndex
+                if (index > 0) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .stripFocusableItem()
+                        .themedEnabledState(!mutationBusy)
+                        .audioClickable(enabled = !mutationBusy, role = Role.Button) {
+                            clearActiveSelection()
+                            if (hasActiveSearch) {
+                                clearSearchAndFilters()
                             }
-                            .padding(horizontal = 4.dp, vertical = 4.dp)
-                            .testTag("inventory_breadcrumb_${folder.id}"),
-                    ) {
-                        Text(
-                            text = folder.name.ifBlank {
-                                stringResource(
-                                    if (isLibraryTab) {
-                                        R.string.inventory_section_library
-                                    } else {
-                                        R.string.social_info_my_inventory
-                                    },
+                            if (isLibraryTab) {
+                                onLibraryPathChange(inv.navigationPathTo(folder.id))
+                            } else {
+                                onPathChange(inv.navigationPathTo(folder.id))
+                            }
+                        }
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .testTag("inventory_breadcrumb_${folder.id}"),
+                ) {
+                    Text(
+                        text = folder.name.ifBlank {
+                            stringResource(
+                                if (isLibraryTab) {
+                                    R.string.inventory_section_library
+                                } else {
+                                    R.string.social_info_my_inventory
+                                },
+                            )
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isCurrentSegment) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isCurrentSegment) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InventoryDualPaneToggleButton(
+    mutationBusy: Boolean,
+) {
+    val inventoryHostContext = LocalInventoryHostContext.current
+    val toggleDualPane = inventoryHostContext.onToggleDualPane
+    if (inventoryHostContext.canToggleDualPane && toggleDualPane != null) {
+        ThemedIconButton(
+            onClick = toggleDualPane,
+            enabled = !mutationBusy,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("inventory_dual_pane_toggle"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Layout.Workspace,
+                contentDescription = stringResource(
+                    if (inventoryHostContext.isDualPaneActive) {
+                        R.string.inventory_dual_pane_disable_cd
+                    } else {
+                        R.string.inventory_dual_pane_enable_cd
+                    },
+                ),
+                tint = if (inventoryHostContext.isDualPaneActive) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    LocalContentColor.current
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun InventoryLayoutModeToggleButton(
+    layoutMode: InventoryLayoutMode,
+    mutationBusy: Boolean,
+    onLayoutModeChange: (InventoryLayoutMode) -> Unit,
+) {
+    val isGridMode = layoutMode == InventoryLayoutMode.GRID
+    ThemedIconButton(
+        onClick = {
+            onLayoutModeChange(
+                if (isGridMode) {
+                    InventoryLayoutMode.LIST
+                } else {
+                    InventoryLayoutMode.GRID
+                },
+            )
+        },
+        enabled = !mutationBusy,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("inventory_layout_mode_toggle"),
+    ) {
+        Icon(
+            imageVector = if (isGridMode) {
+                LinkpointIcons.Layout.ViewList
+            } else {
+                LinkpointIcons.Nav.TilesGrid
+            },
+            contentDescription = stringResource(
+                if (isGridMode) {
+                    R.string.inventory_layout_switch_to_list
+                } else {
+                    R.string.inventory_layout_switch_to_grid
+                },
+            ),
+        )
+    }
+}
+
+@Composable
+private fun InventoryEmptyLostAndFoundButton(
+    onClick: () -> Unit,
+) {
+    ThemedIconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("inventory_empty_lost_and_found"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.Action.ClearList,
+            contentDescription = stringResource(R.string.social_info_empty_lost_and_found_2),
+        )
+    }
+}
+
+@Composable
+private fun InventoryNewFolderButton(
+    mutationBusy: Boolean,
+    onClick: () -> Unit,
+) {
+    ThemedIconButton(
+        onClick = onClick,
+        enabled = !mutationBusy,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("inventory_toolbar_new_folder"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.Inventory.FolderCreate,
+            contentDescription = stringResource(R.string.social_info_new_folder),
+        )
+    }
+}
+
+@Composable
+private fun InventoryManualRefreshButton(
+    manualRefreshFolderId: UUID?,
+    loading: Boolean,
+    mutationBusy: Boolean,
+    triggerManualRefresh: (UUID) -> Unit,
+) {
+    ThemedIconButton(
+        onClick = {
+            if (manualRefreshFolderId != null) {
+                triggerManualRefresh(manualRefreshFolderId)
+            }
+        },
+        enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("inventory_refresh"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.Action.Refresh,
+            contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh),
+        )
+    }
+}
+
+@Composable
+private fun InventorySidePaneCollapseAction() {
+    val inventoryHostContext = LocalInventoryHostContext.current
+    inventoryHostContext.onCollapseSidePane?.let { onCollapseSidePane ->
+        SidePaneCollapseButton(
+            onCollapse = onCollapseSidePane,
+            icon = inventoryHostContext.collapseIcon ?: LinkpointIcons.Nav.ChevronRight,
+        )
+    }
+}
+
+@Composable
+private fun InventoryFolderActionsDropdown(
+    uiState: InventoryUiState,
+    canCreateInFolder: Boolean,
+    actionFolderId: UUID?,
+    manualRefreshFolderId: UUID?,
+    includeCompactOverflowActions: Boolean,
+    isConnected: Boolean = true,
+    canGoBack: Boolean = false,
+    canGoForward: Boolean = false,
+    onNavigateBack: () -> Unit = {},
+    onNavigateForward: () -> Unit = {},
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
+    folders: List<InventoryFolder> = emptyList(),
+    items: List<InventoryItem> = emptyList(),
+    triggerManualRefresh: (UUID) -> Unit,
+) {
+    val inventoryHostContext = LocalInventoryHostContext.current
+    with(uiState) {
+        Box {
+            ThemedIconButton(
+                onClick = { folderActionsMenuExpanded = true },
+                enabled = !mutationBusy,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_folder_actions_menu"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.MoreVertical,
+                    contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                )
+            }
+            ThemedDropdownMenu(
+                expanded = folderActionsMenuExpanded,
+                onDismissRequest = { folderActionsMenuExpanded = false },
+            ) {
+                if (canCreateInFolder && actionFolderId != null) {
+                    if (includeCompactOverflowActions) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.inventory_create_menu)) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                createMenuStateHolder.value = InventoryCreateMenuState(
+                                    folderId = actionFolderId,
+                                    initialPage = InventoryCreateMenuPage.ROOT,
                                 )
                             },
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isCurrentSegment) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isCurrentSegment) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_create_menu"),
+                        )
+                    }
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.social_info_new_folder)) },
+                        leadingIcon = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            newFolderName = ""
+                            createFolderParentId = actionFolderId
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_new_folder"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
+                        leadingIcon = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            notecardEditorMode = NotecardEditMode.Create(actionFolderId)
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_new_notecard"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
+                        leadingIcon = { Icon(LinkpointIcons.System.CloudUpload, contentDescription = null) },
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            uploadTargetFolderId = actionFolderId
+                            showAssetUpload = true
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_upload_asset"),
+                    )
+                    ThemedHorizontalDivider()
+                }
+                if (includeCompactOverflowActions) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_nav_back_cd)) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = null) },
+                        enabled = !mutationBusy && canGoBack,
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            onNavigateBack()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_nav_back"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_nav_forward_cd)) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null) },
+                        enabled = !mutationBusy && canGoForward,
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            onNavigateForward()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_nav_forward"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.shell_undo_action)) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.Undo, contentDescription = null) },
+                        enabled = !mutationBusy && isConnected && canUndo,
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            onUndo()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_undo_button"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.shell_redo_action)) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.Redo, contentDescription = null) },
+                        enabled = !mutationBusy && isConnected && canRedo,
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            onRedo()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_redo_button"),
+                    )
+                    ThemedHorizontalDivider()
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_multi_select_toggle)) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.SelectChecked, contentDescription = null) },
+                        enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            selectionState = selectionState.enterMultiSelect()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_multi_select_toggle"),
+                    )
+                }
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_protected_folders_title)) },
+                    leadingIcon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null) },
+                    onClick = {
+                        folderActionsMenuExpanded = false
+                        showProtectedFoldersSheet = true
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_menu_protected_folders"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_hygiene_menu_item)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.ClearCache, contentDescription = null) },
+                    onClick = {
+                        folderActionsMenuExpanded = false
+                        showInventoryHygieneSheet = true
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_menu_hygiene"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
+                    onClick = {
+                        folderActionsMenuExpanded = false
+                        linkManagerRequest = LinkManagerLaunchRequest(
+                            initialTab = LinkManagerTab.BROKEN_LINKS,
+                            source = null,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_menu_broken_links"),
+                )
+                if (inventoryHostContext.onOpenNewWindow != null || inventoryHostContext.onCloseAllWindows != null) {
+                    ThemedHorizontalDivider()
+                    inventoryHostContext.onOpenNewWindow?.let { onOpenNewWindow ->
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.inventory_menu_new_window)) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
+                            enabled = !mutationBusy && inventoryHostContext.canOpenNewWindow,
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                onOpenNewWindow()
                             },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_menu_new_window"),
+                        )
+                    }
+                    inventoryHostContext.onCloseAllWindows?.let { onCloseAllWindows ->
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.inventory_menu_close_all_windows)) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.Close, contentDescription = null) },
+                            enabled = !mutationBusy && inventoryHostContext.hasMultipleWindows,
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                onCloseAllWindows()
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_menu_close_all_windows"),
                         )
                     }
                 }
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Refresh, contentDescription = null) },
+                    enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
+                    onClick = {
+                        folderActionsMenuExpanded = false
+                        if (manualRefreshFolderId != null) {
+                            triggerManualRefresh(manualRefreshFolderId)
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_refresh"),
+                )
             }
         }
     }
@@ -354,34 +842,10 @@ private fun InventoryHeaderToolbarActions(
     items: List<InventoryItem>,
     triggerManualRefresh: (UUID) -> Unit,
 ) {
-    val inventoryHostContext = LocalInventoryHostContext.current
     with(uiState) {
-        val toggleDualPane = inventoryHostContext.onToggleDualPane
-        if (inventoryHostContext.canToggleDualPane && toggleDualPane != null) {
-            ThemedIconButton(
-                onClick = toggleDualPane,
-                enabled = !mutationBusy,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_dual_pane_toggle"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Layout.Workspace,
-                    contentDescription = stringResource(
-                        if (inventoryHostContext.isDualPaneActive) {
-                            R.string.inventory_dual_pane_disable_cd
-                        } else {
-                            R.string.inventory_dual_pane_enable_cd
-                        },
-                    ),
-                    tint = if (inventoryHostContext.isDualPaneActive) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        LocalContentColor.current
-                    },
-                )
-            }
-        }
+        InventoryDualPaneToggleButton(
+            mutationBusy = mutationBusy,
+        )
         ThemedIconButton(
             onClick = onNavigateBack,
             enabled = !mutationBusy && canGoBack,
@@ -436,86 +900,39 @@ private fun InventoryHeaderToolbarActions(
                     .testTag("inventory_multi_select_toggle"),
             ) {
                 Icon(
-                    Icons.Filled.Checklist,
+                    LinkpointIcons.Action.SelectChecked,
                     contentDescription = stringResource(R.string.inventory_multi_select_toggle),
                 )
             }
         }
-        val isGridMode = layoutMode == InventoryLayoutMode.GRID
-        ThemedIconButton(
-            onClick = {
-                layoutMode = if (isGridMode) {
-                    InventoryLayoutMode.LIST
-                } else {
-                    InventoryLayoutMode.GRID
-                }
-            },
-            enabled = !mutationBusy,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("inventory_layout_mode_toggle"),
-        ) {
-            Icon(
-                imageVector = if (isGridMode) {
-                    LinkpointIcons.Layout.ViewList
-                } else {
-                    LinkpointIcons.Nav.TilesGrid
-                },
-                contentDescription = stringResource(
-                    if (isGridMode) {
-                        R.string.inventory_layout_switch_to_list
-                    } else {
-                        R.string.inventory_layout_switch_to_grid
-                    },
-                ),
-            )
-        }
+        InventoryLayoutModeToggleButton(
+            layoutMode = layoutMode,
+            mutationBusy = mutationBusy,
+            onLayoutModeChange = { layoutMode = it },
+        )
         val manualRefreshFolderId = tabContext.manualRefreshFolderId
         if (tabContext.canEmptyLostAndFound) {
-            ThemedIconButton(
+            InventoryEmptyLostAndFoundButton(
                 onClick = { confirmEmptyLostAndFound = true },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_empty_lost_and_found"),
-            ) {
-                Icon(
-                    LinkpointIcons.Action.ClearList,
-                    contentDescription = stringResource(R.string.social_info_empty_lost_and_found_2),
-                )
-            }
+            )
         }
         if (tabContext.canEmptyTrash) {
-            ThemedIconButton(
-                onClick = {
-                    if (manualRefreshFolderId != null) {
-                        triggerManualRefresh(manualRefreshFolderId)
-                    }
-                },
-                enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_refresh"),
-            ) {
-                Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
-            }
+            InventoryManualRefreshButton(
+                manualRefreshFolderId = manualRefreshFolderId,
+                loading = loading,
+                mutationBusy = mutationBusy,
+                triggerManualRefresh = triggerManualRefresh,
+            )
         } else if (tabContext.canCreateInFolder) {
             val actionFolderId = tabContext.actionFolderId
             if (actionFolderId != null) {
-                ThemedIconButton(
+                InventoryNewFolderButton(
+                    mutationBusy = mutationBusy,
                     onClick = {
                         newFolderName = ""
                         createFolderParentId = actionFolderId
                     },
-                    enabled = !mutationBusy,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_toolbar_new_folder"),
-                ) {
-                    Icon(
-                        LinkpointIcons.Inventory.FolderCreate,
-                        contentDescription = stringResource(R.string.social_info_new_folder),
-                    )
-                }
+                )
                 ThemedIconButton(
                     onClick = {
                         createMenuStateHolder.value = InventoryCreateMenuState(
@@ -533,160 +950,31 @@ private fun InventoryHeaderToolbarActions(
                         contentDescription = stringResource(R.string.inventory_create_menu),
                     )
                 }
-                Box {
-                    ThemedIconButton(
-                        onClick = { folderActionsMenuExpanded = true },
-                        enabled = !mutationBusy,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_folder_actions_menu"),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.MoreVertical,
-                            contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                        )
-                    }
-                    ThemedDropdownMenu(
-                        expanded = folderActionsMenuExpanded,
-                        onDismissRequest = { folderActionsMenuExpanded = false },
-                    ) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.social_info_new_folder)) },
-                            leadingIcon = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                newFolderName = ""
-                                createFolderParentId = actionFolderId
-                            },
-                            modifier = Modifier.testTag("inventory_new_folder"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
-                            leadingIcon = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                notecardEditorMode = NotecardEditMode.Create(actionFolderId)
-                            },
-                            modifier = Modifier.testTag("inventory_new_notecard"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
-                            leadingIcon = { Icon(LinkpointIcons.System.CloudUpload, contentDescription = null) },
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                uploadTargetFolderId = actionFolderId
-                                showAssetUpload = true
-                            },
-                            modifier = Modifier.testTag("inventory_upload_asset"),
-                        )
-                        ThemedHorizontalDivider()
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_protected_folders_title)) },
-                            leadingIcon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null) },
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                showProtectedFoldersSheet = true
-                            },
-                            modifier = Modifier.testTag("inventory_menu_protected_folders"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_hygiene_menu_item)) },
-                            leadingIcon = { Icon(LinkpointIcons.Action.ClearCache, contentDescription = null) },
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                showInventoryHygieneSheet = true
-                            },
-                            modifier = Modifier.testTag("inventory_menu_hygiene"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
-                            leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                linkManagerRequest = LinkManagerLaunchRequest(
-                                    initialTab = LinkManagerTab.BROKEN_LINKS,
-                                    source = null,
-                                )
-                            },
-                            modifier = Modifier.testTag("inventory_menu_broken_links"),
-                        )
-                        if (inventoryHostContext.onOpenNewWindow != null || inventoryHostContext.onCloseAllWindows != null) {
-                            ThemedHorizontalDivider()
-                            inventoryHostContext.onOpenNewWindow?.let { onOpenNewWindow ->
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.inventory_menu_new_window)) },
-                                    leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
-                                    enabled = !mutationBusy && inventoryHostContext.canOpenNewWindow,
-                                    onClick = {
-                                        folderActionsMenuExpanded = false
-                                        onOpenNewWindow()
-                                    },
-                                    modifier = Modifier.testTag("inventory_menu_new_window"),
-                                )
-                            }
-                            inventoryHostContext.onCloseAllWindows?.let { onCloseAllWindows ->
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.inventory_menu_close_all_windows)) },
-                                    leadingIcon = { Icon(LinkpointIcons.Action.Close, contentDescription = null) },
-                                    enabled = !mutationBusy && inventoryHostContext.hasMultipleWindows,
-                                    onClick = {
-                                        folderActionsMenuExpanded = false
-                                        onCloseAllWindows()
-                                    },
-                                    modifier = Modifier.testTag("inventory_menu_close_all_windows"),
-                                )
-                            }
-                        }
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
-                            leadingIcon = { Icon(LinkpointIcons.Action.Refresh, contentDescription = null) },
-                            enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                if (manualRefreshFolderId != null) {
-                                    triggerManualRefresh(manualRefreshFolderId)
-                                }
-                            },
-                            modifier = Modifier.testTag("inventory_refresh"),
-                        )
-                    }
-                }
+                InventoryFolderActionsDropdown(
+                    uiState = uiState,
+                    canCreateInFolder = true,
+                    actionFolderId = actionFolderId,
+                    manualRefreshFolderId = manualRefreshFolderId,
+                    includeCompactOverflowActions = false,
+                    triggerManualRefresh = triggerManualRefresh,
+                )
             } else {
-                ThemedIconButton(
-                    onClick = {
-                        if (manualRefreshFolderId != null) {
-                            triggerManualRefresh(manualRefreshFolderId)
-                        }
-                    },
-                    enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_refresh"),
-                ) {
-                    Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
-                }
+                InventoryManualRefreshButton(
+                    manualRefreshFolderId = manualRefreshFolderId,
+                    loading = loading,
+                    mutationBusy = mutationBusy,
+                    triggerManualRefresh = triggerManualRefresh,
+                )
             }
         } else {
-            ThemedIconButton(
-                onClick = {
-                    if (manualRefreshFolderId != null) {
-                        triggerManualRefresh(manualRefreshFolderId)
-                    }
-                },
-                enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_refresh"),
-            ) {
-                Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
-            }
-        }
-        inventoryHostContext.onCollapseSidePane?.let { onCollapseSidePane ->
-            SidePaneCollapseButton(
-                onCollapse = onCollapseSidePane,
-                icon = inventoryHostContext.collapseIcon ?: LinkpointIcons.Nav.ChevronRight,
+            InventoryManualRefreshButton(
+                manualRefreshFolderId = manualRefreshFolderId,
+                loading = loading,
+                mutationBusy = mutationBusy,
+                triggerManualRefresh = triggerManualRefresh,
             )
         }
+        InventorySidePaneCollapseAction()
     }
 }
 
@@ -943,32 +1231,17 @@ internal fun ClassicInventoryStickyToolbar(
                     val showBackOrClear = hasActiveSearch ||
                         ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())
                     if (showBackOrClear) {
-                        ThemedIconButton(
-                            onClick = {
-                                if (hasActiveSearch) {
-                                    clearSearchAndFilters()
-                                } else if (isLibraryTab) {
-                                    clearActiveSelection()
-                                    onLibraryPathChange(libraryPath.dropLast(1))
-                                } else {
-                                    clearActiveSelection()
-                                    onPathChange(path.dropLast(1))
-                                }
-                            },
+                        InventoryBackOrClearButton(
+                            hasActiveSearch = hasActiveSearch,
+                            isLibraryTab = isLibraryTab,
+                            path = path,
+                            libraryPath = libraryPath,
                             enabled = !mutationBusy,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("inventory_toolbar_back"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Nav.Back,
-                                contentDescription = if (hasActiveSearch) {
-                                    stringResource(R.string.inventory_share_clear_search_cd)
-                                } else {
-                                    stringResource(R.string.world_world_up)
-                                },
-                            )
-                        }
+                            clearActiveSelection = clearActiveSelection,
+                            clearSearchAndFilters = clearSearchAndFilters,
+                            onPathChange = onPathChange,
+                            onLibraryPathChange = onLibraryPathChange,
+                        )
                     }
                     val searchInteractionSource = remember { MutableInteractionSource() }
                     ThemedSurface(
@@ -1186,333 +1459,60 @@ private fun CompactStickyToolbarActions(
     items: List<InventoryItem>,
     triggerManualRefresh: (UUID) -> Unit,
 ) {
-    val inventoryHostContext = LocalInventoryHostContext.current
     with(uiState) {
-        val toggleDualPane = inventoryHostContext.onToggleDualPane
-        if (inventoryHostContext.canToggleDualPane && toggleDualPane != null) {
-            ThemedIconButton(
-                onClick = toggleDualPane,
-                enabled = !mutationBusy,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_dual_pane_toggle"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Layout.Workspace,
-                    contentDescription = stringResource(
-                        if (inventoryHostContext.isDualPaneActive) {
-                            R.string.inventory_dual_pane_disable_cd
-                        } else {
-                            R.string.inventory_dual_pane_enable_cd
-                        },
-                    ),
-                    tint = if (inventoryHostContext.isDualPaneActive) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        LocalContentColor.current
-                    },
-                )
-            }
-        }
+        InventoryDualPaneToggleButton(
+            mutationBusy = mutationBusy,
+        )
         val actionFolderId = tabContext.actionFolderId
         val manualRefreshFolderId = tabContext.manualRefreshFolderId
         if (tabContext.canCreateInFolder && actionFolderId != null) {
-            ThemedIconButton(
+            InventoryNewFolderButton(
+                mutationBusy = mutationBusy,
                 onClick = {
                     newFolderName = ""
                     createFolderParentId = actionFolderId
                 },
-                enabled = !mutationBusy,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_toolbar_new_folder"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Inventory.FolderCreate,
-                    contentDescription = stringResource(R.string.social_info_new_folder),
-                )
-            }
-        }
-        val isGridMode = layoutMode == InventoryLayoutMode.GRID
-        ThemedIconButton(
-            onClick = {
-                layoutMode = if (isGridMode) {
-                    InventoryLayoutMode.LIST
-                } else {
-                    InventoryLayoutMode.GRID
-                }
-            },
-            enabled = !mutationBusy,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("inventory_layout_mode_toggle"),
-        ) {
-            Icon(
-                imageVector = if (isGridMode) {
-                    LinkpointIcons.Layout.ListRows
-                } else {
-                    LinkpointIcons.Nav.TilesGrid
-                },
-                contentDescription = stringResource(
-                    if (isGridMode) {
-                        R.string.inventory_layout_switch_to_list
-                    } else {
-                        R.string.inventory_layout_switch_to_grid
-                    },
-                ),
             )
         }
+        InventoryLayoutModeToggleButton(
+            layoutMode = layoutMode,
+            mutationBusy = mutationBusy,
+            onLayoutModeChange = { layoutMode = it },
+        )
         if (tabContext.canEmptyLostAndFound) {
-            ThemedIconButton(
+            InventoryEmptyLostAndFoundButton(
                 onClick = { confirmEmptyLostAndFound = true },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_empty_lost_and_found"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.ClearCache,
-                    contentDescription = stringResource(R.string.social_info_empty_lost_and_found_2),
-                )
-            }
+            )
         }
         if (isLibraryTab) {
-            ThemedIconButton(
-                onClick = {
-                    if (manualRefreshFolderId != null) {
-                        triggerManualRefresh(manualRefreshFolderId)
-                    }
-                },
-                enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_refresh"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Refresh,
-                    contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh),
-                )
-            }
+            InventoryManualRefreshButton(
+                manualRefreshFolderId = manualRefreshFolderId,
+                loading = loading,
+                mutationBusy = mutationBusy,
+                triggerManualRefresh = triggerManualRefresh,
+            )
         } else {
-            Box {
-                ThemedIconButton(
-                    onClick = { folderActionsMenuExpanded = true },
-                    enabled = !mutationBusy,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_folder_actions_menu"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.MoreVertical,
-                        contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                    )
-                }
-                ThemedDropdownMenu(
-                    expanded = folderActionsMenuExpanded,
-                    onDismissRequest = { folderActionsMenuExpanded = false },
-                ) {
-                    if (tabContext.canCreateInFolder && actionFolderId != null) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_create_menu)) },
-                            leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                createMenuStateHolder.value = InventoryCreateMenuState(
-                                    folderId = actionFolderId,
-                                    initialPage = InventoryCreateMenuPage.ROOT,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_create_menu"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.social_info_new_folder)) },
-                            leadingIcon = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                newFolderName = ""
-                                createFolderParentId = actionFolderId
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_new_folder"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
-                            leadingIcon = { Icon(LinkpointIcons.Inventory.Notecard, contentDescription = null) },
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                notecardEditorMode = NotecardEditMode.Create(actionFolderId)
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_new_notecard"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
-                            leadingIcon = { Icon(LinkpointIcons.Action.UploadFile, contentDescription = null) },
-                            onClick = {
-                                folderActionsMenuExpanded = false
-                                uploadTargetFolderId = actionFolderId
-                                showAssetUpload = true
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_upload_asset"),
-                        )
-                        ThemedHorizontalDivider()
-                    }
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_nav_back_cd)) },
-                        leadingIcon = { Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = null) },
-                        enabled = !mutationBusy && canGoBack,
-                        onClick = {
-                            folderActionsMenuExpanded = false
-                            onNavigateBack()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_nav_back"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_nav_forward_cd)) },
-                        leadingIcon = { Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null) },
-                        enabled = !mutationBusy && canGoForward,
-                        onClick = {
-                            folderActionsMenuExpanded = false
-                            onNavigateForward()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_nav_forward"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.shell_undo_action)) },
-                        leadingIcon = { Icon(LinkpointIcons.Action.Undo, contentDescription = null) },
-                        enabled = !mutationBusy && isConnected && canUndo,
-                        onClick = {
-                            folderActionsMenuExpanded = false
-                            onUndo()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_undo_button"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.shell_redo_action)) },
-                        leadingIcon = { Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null) },
-                        enabled = !mutationBusy && isConnected && canRedo,
-                        onClick = {
-                            folderActionsMenuExpanded = false
-                            onRedo()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_redo_button"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_multi_select_toggle)) },
-                        leadingIcon = { Icon(LinkpointIcons.Action.SelectChecked, contentDescription = null) },
-                        enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
-                        onClick = {
-                            folderActionsMenuExpanded = false
-                            selectionState = selectionState.enterMultiSelect()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_multi_select_toggle"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_protected_folders_title)) },
-                        leadingIcon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null) },
-                        onClick = {
-                            folderActionsMenuExpanded = false
-                            showProtectedFoldersSheet = true
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_menu_protected_folders"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_hygiene_menu_item)) },
-                        leadingIcon = { Icon(LinkpointIcons.Action.ClearCache, contentDescription = null) },
-                        onClick = {
-                            folderActionsMenuExpanded = false
-                            showInventoryHygieneSheet = true
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_menu_hygiene"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
-                        leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
-                        onClick = {
-                            folderActionsMenuExpanded = false
-                            linkManagerRequest = LinkManagerLaunchRequest(
-                                initialTab = LinkManagerTab.BROKEN_LINKS,
-                                source = null,
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_menu_broken_links"),
-                    )
-                    if (inventoryHostContext.onOpenNewWindow != null || inventoryHostContext.onCloseAllWindows != null) {
-                        ThemedHorizontalDivider()
-                        inventoryHostContext.onOpenNewWindow?.let { onOpenNewWindow ->
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.inventory_menu_new_window)) },
-                                leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
-                                enabled = !mutationBusy && inventoryHostContext.canOpenNewWindow,
-                                onClick = {
-                                    folderActionsMenuExpanded = false
-                                    onOpenNewWindow()
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("inventory_menu_new_window"),
-                            )
-                        }
-                        inventoryHostContext.onCloseAllWindows?.let { onCloseAllWindows ->
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.inventory_menu_close_all_windows)) },
-                                leadingIcon = { Icon(LinkpointIcons.Action.Close, contentDescription = null) },
-                                enabled = !mutationBusy && inventoryHostContext.hasMultipleWindows,
-                                onClick = {
-                                    folderActionsMenuExpanded = false
-                                    onCloseAllWindows()
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("inventory_menu_close_all_windows"),
-                            )
-                        }
-                    }
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
-                        leadingIcon = { Icon(LinkpointIcons.Action.Refresh, contentDescription = null) },
-                        enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
-                        onClick = {
-                            folderActionsMenuExpanded = false
-                            if (manualRefreshFolderId != null) {
-                                triggerManualRefresh(manualRefreshFolderId)
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_refresh"),
-                    )
-                }
-            }
-        }
-        inventoryHostContext.onCollapseSidePane?.let { onCollapseSidePane ->
-            SidePaneCollapseButton(
-                onCollapse = onCollapseSidePane,
-                icon = inventoryHostContext.collapseIcon ?: LinkpointIcons.Nav.ChevronRight,
+            InventoryFolderActionsDropdown(
+                uiState = uiState,
+                canCreateInFolder = tabContext.canCreateInFolder,
+                actionFolderId = actionFolderId,
+                manualRefreshFolderId = manualRefreshFolderId,
+                includeCompactOverflowActions = true,
+                isConnected = isConnected,
+                canGoBack = canGoBack,
+                canGoForward = canGoForward,
+                onNavigateBack = onNavigateBack,
+                onNavigateForward = onNavigateForward,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                onUndo = onUndo,
+                onRedo = onRedo,
+                folders = folders,
+                items = items,
+                triggerManualRefresh = triggerManualRefresh,
             )
         }
+        InventorySidePaneCollapseAction()
     }
 }
 
@@ -1541,84 +1541,20 @@ internal fun ClassicInventoryFolderHeaderAndBreadcrumbs(
 ) {
     with(uiState) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            val breadcrumbFolders = remember(inv, current, libraryMissing) {
-                if (libraryMissing) emptyList() else inv.folderBreadcrumbFolders(current)
-            }
-            if ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && breadcrumbFolders.isNotEmpty()) {
-                val breadcrumbScroll = rememberScrollState()
-                LaunchedEffect(current, breadcrumbFolders.size) {
-                    breadcrumbScroll.animateScrollTo(breadcrumbScroll.maxValue)
-                }
-                val breadcrumbText = remember(inv, current, libraryMissing) {
-                    if (libraryMissing) "" else inv.folderBreadcrumb(current)
-                }
-                val breadcrumbCd = stringResource(R.string.social_info_current_folder_path_cd, breadcrumbText)
-                FocusableHorizontalStrip(
-                    scrollState = breadcrumbScroll,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = breadcrumbCd }
-                        .testTag("inventory_breadcrumb_row"),
-                    contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(
-                        (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceIn(2.dp, 6.dp),
-                    ),
-                ) {
-                    breadcrumbFolders.forEachIndexed { index, folder ->
-                        val isCurrentSegment = index == breadcrumbFolders.lastIndex
-                        if (index > 0) {
-                            Icon(
-                                imageVector = LinkpointIcons.Nav.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .stripFocusableItem()
-                                .themedEnabledState(!mutationBusy)
-                                .audioClickable(enabled = !mutationBusy, role = Role.Button) {
-                                    clearActiveSelection()
-                                    if (hasActiveSearch) {
-                                        clearSearchAndFilters()
-                                    }
-                                    if (isLibraryTab) {
-                                        onLibraryPathChange(inv.navigationPathTo(folder.id))
-                                    } else {
-                                        onPathChange(inv.navigationPathTo(folder.id))
-                                    }
-                                }
-                                .padding(horizontal = 4.dp, vertical = 4.dp)
-                                .testTag("inventory_breadcrumb_${folder.id}"),
-                        ) {
-                            Text(
-                                text = folder.name.ifBlank {
-                                    stringResource(
-                                        if (isLibraryTab) {
-                                            R.string.inventory_section_library
-                                        } else {
-                                            R.string.social_info_my_inventory
-                                        },
-                                    )
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isCurrentSegment) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isCurrentSegment) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
+            InventoryBreadcrumbStrip(
+                inv = inv,
+                current = current,
+                libraryMissing = libraryMissing,
+                filterState = filterState,
+                mutationBusy = mutationBusy,
+                hasActiveSearch = hasActiveSearch,
+                isLibraryTab = isLibraryTab,
+                clearActiveSelection = clearActiveSelection,
+                clearSearchAndFilters = clearSearchAndFilters,
+                onPathChange = onPathChange,
+                onLibraryPathChange = onLibraryPathChange,
+                horizontalPadding = horizontalPadding,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1627,64 +1563,26 @@ internal fun ClassicInventoryFolderHeaderAndBreadcrumbs(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Text(
-                    text = when {
-                        visible.isRecentView -> stringResource(R.string.social_info_recent_items)
-
-                        filterState.tab == InventoryTab.LIBRARY && !visible.isGlobalSearch ->
-                            currentFolder?.name ?: stringResource(R.string.inventory_section_library)
-
-                        filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
-                            currentFolder?.name ?: stringResource(R.string.social_info_inventory_title)
-
-                        visible.isGlobalSearch && filterQuery.isNotBlank() ->
-                            stringResource(R.string.social_info_search_results)
-
-                        else -> stringResource(R.string.social_info_inventory_title)
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                InventoryFolderTitleText(
+                    visible = visible,
+                    filterState = filterState,
+                    path = path,
+                    currentFolder = currentFolder,
+                    filterQuery = filterQuery,
                     modifier = Modifier.weight(1f),
                 )
-                if (loading || mutationBusy) {
-                    LinkpointLoadingState(
-                        layout = LinkpointLoadingLayout.Inline,
-                        size = 14.dp,
-                        label = stringResource(R.string.loading_folder_contents),
-                    )
-                } else if (!isLibraryTab && crawlProgress.isCrawling && crawlProgress.totalFolders > 0) {
-                    Text(
-                        text = stringResource(
-                            R.string.inventory_indexing_progress,
-                            crawlProgress.loadedFolders,
-                            crawlProgress.totalFolders,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else if (isLoaded) {
-                    val baseCount = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
-                    val indexedLabel = pluralStringResource(R.plurals.inventory_indexed_count, indexedCount, indexedCount)
-                    val countAnnouncement = if (isLibraryTab) {
-                        baseCount
-                    } else if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
-                        baseCount
-                    } else if (visible.isGlobalSearch && filterQuery.isNotBlank()) {
-                        "$baseCount · $indexedLabel"
-                    } else {
-                        indexedLabel
-                    }
-                    Text(
-                        text = countAnnouncement,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = countAnnouncement
-                        },
-                    )
-                }
+                InventoryFolderStatusIndicator(
+                    loading = loading,
+                    mutationBusy = mutationBusy,
+                    isLibraryTab = isLibraryTab,
+                    crawlProgress = crawlProgress,
+                    isLoaded = isLoaded,
+                    totalCount = totalCount,
+                    indexedCount = indexedCount,
+                    filterState = filterState,
+                    visible = visible,
+                    filterQuery = filterQuery,
+                )
             }
             val sectionLabelRes = when (filterState.tab) {
                 InventoryTab.INBOX -> R.string.inventory_section_received_items
