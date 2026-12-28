@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -66,6 +67,17 @@ internal fun resolveM3ExpressiveSelectedNavLabelColor(
     bg = containerColor,
     minRatio = ColorContrast.textFloor(highContrast),
 )
+
+internal const val M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG = "shell_m3_expressive_dock_top_divider"
+
+internal fun resolveM3ExpressivePortraitNavTopDividerThickness(
+    look: ResolvedLook,
+    borderWidth: Dp,
+): Dp? = if (look.panelBorder != null) {
+    resolveShellRuleWidth(borderWidth)
+} else {
+    null
+}
 
 internal fun resolveM3ExpressiveScrolledTopBarColor(
     colorScheme: ColorScheme,
@@ -96,6 +108,10 @@ internal fun M3ExpressiveShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
+    val portraitNavTopDividerThickness = resolveM3ExpressivePortraitNavTopDividerThickness(
+        look = look,
+        borderWidth = layout.borderWidth,
+    )
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val chromeTonalElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardTonalElevation)
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
@@ -335,49 +351,57 @@ internal fun M3ExpressiveShell(
                         }
                     }
                 } else {
-                    NavigationBar(
-                        containerColor = cs.surfaceContainerHigh,
-                        tonalElevation = chromeTonalElevation,
-                        windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-                        modifier = Modifier
-                            .heightIn(min = dockBarHeight)
-                            .testTag("shell_m3_expressive_dock"),
-                    ) {
-                        state.navLayout.compactItems.forEach { dest ->
-                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
-                            ThemedNavigationBarItem(
-                                selected = active,
-                                onClick = { state.onSelectDestination(dest) },
-                                icon = {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                        iconSize = 24.dp,
-                                        active = active,
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = localizedTabLabel(dest),
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = cs.onPrimaryContainer,
-                                    selectedTextColor = selectedBarTextColor,
-                                    indicatorColor = cs.primaryContainer,
-                                    unselectedIconColor = cs.onSurfaceVariant,
-                                    unselectedTextColor = cs.onSurfaceVariant,
-                                ),
-                                playInteractionSound = false,
-                                modifier = Modifier
-                                    .compactTabFullLabelSemantics(destination = dest, isScrollable = false)
-                                    .semantics { selected = active }
-                                    .testTag("nav_tab_${dest.testTagKey}"),
+                    Column {
+                        if (portraitNavTopDividerThickness != null) {
+                            ThemedHorizontalDivider(
+                                thickness = portraitNavTopDividerThickness,
+                                modifier = Modifier.testTag(M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG),
                             )
+                        }
+                        NavigationBar(
+                            containerColor = cs.surfaceContainerHigh,
+                            tonalElevation = chromeTonalElevation,
+                            windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+                            modifier = Modifier
+                                .heightIn(min = dockBarHeight)
+                                .testTag("shell_m3_expressive_dock"),
+                        ) {
+                            state.navLayout.compactItems.forEach { dest ->
+                                val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
+                                ThemedNavigationBarItem(
+                                    selected = active,
+                                    onClick = { state.onSelectDestination(dest) },
+                                    icon = {
+                                        ShellBadgedTabIcon(
+                                            destination = dest,
+                                            badgeCount = state.badgeCount(dest),
+                                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                            iconSize = 24.dp,
+                                            active = active,
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = localizedTabLabel(dest),
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = cs.onPrimaryContainer,
+                                        selectedTextColor = selectedBarTextColor,
+                                        indicatorColor = cs.primaryContainer,
+                                        unselectedIconColor = cs.onSurfaceVariant,
+                                        unselectedTextColor = cs.onSurfaceVariant,
+                                    ),
+                                    playInteractionSound = false,
+                                    modifier = Modifier
+                                        .compactTabFullLabelSemantics(destination = dest, isScrollable = false)
+                                        .semantics { selected = active }
+                                        .testTag("nav_tab_${dest.testTagKey}"),
+                                )
+                            }
                         }
                     }
                 }
