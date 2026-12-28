@@ -817,6 +817,11 @@ class CameraRig {
     /** Reactive stream of the current camera orbit [distance] in meters for HUD overlays. */
     val distanceFlow: StateFlow<Float> = _distanceFlow.asStateFlow()
 
+    private val _resolvedEyeDistanceFlow = MutableStateFlow(DEFAULT_DISTANCE)
+
+    /** Reactive stream of the resolved eye-to-avatar-head distance in meters across all camera modes. */
+    val resolvedEyeDistanceFlow: StateFlow<Float> = _resolvedEyeDistanceFlow.asStateFlow()
+
     private var _mode: CameraMode = CameraMode.ORBIT
     var mode: CameraMode
         get() = _mode
@@ -860,6 +865,7 @@ class CameraRig {
                     }
                 } else if (target == CameraMode.MOUSELOOK) {
                     pitch = (-pitch).coerceIn(-1.2f, 1.2f)
+                    _resolvedEyeDistanceFlow.value = stereo.headOffset.length()
                 }
                 if (gyroViewfinderActive) {
                     gyroAnchorYaw = yaw
@@ -1591,6 +1597,7 @@ class CameraRig {
         yaw = other.yaw
         pitch = other.pitch
         distance = other.distance
+        _resolvedEyeDistanceFlow.value = other.resolvedEyeDistanceFlow.value
         fovDegrees = other.fovDegrees
         rollDegrees = other.rollDegrees
         focusTarget = other.focusTarget
@@ -2227,6 +2234,8 @@ class CameraRig {
         } else {
             clampPoseToConstraint(distanceClamped)
         }
+        val resolvedDistance = (constrained.eye - head).length()
+        _resolvedEyeDistanceFlow.value = if (resolvedDistance.isFinite()) resolvedDistance else 0f
         return constrained.withRoll(rollDegrees)
     }
 

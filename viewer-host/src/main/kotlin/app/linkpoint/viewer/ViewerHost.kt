@@ -11275,11 +11275,13 @@ class ViewerHost(
     fun setAppUpdatesTone(toneUri: String?) = toneRequestCoordinator.setAppUpdatesTone(toneUri)
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         prefs.auroraGodRaysEnabled = enabled
         auroraSettings.update { it.copy(godRaysEnabled = enabled).normalized() }
     }
 
     fun setAuroraGodRaysIntensity(intensity: Float) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         val clamped = intensity.coerceIn(0f, 1f)
         prefs.auroraGodRaysIntensity = clamped
         auroraSettings.update { it.copy(godRaysIntensity = clamped).normalized() }
@@ -11898,10 +11900,12 @@ class ViewerHost(
     }
 
     fun setAuroraSkyForcePreview(preview: Boolean) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         auroraSettings.update { it.copy(skyAuroraForcePreview = preview).normalized() }
     }
 
     fun setAuroraFogDensityMultiplier(multiplier: Float) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         val clamped = multiplier.coerceIn(0f, 2f)
         prefs.auroraFogDensityMultiplier = clamped
         auroraSettings.update { it.copy(fogDensityMultiplier = clamped).normalized() }
