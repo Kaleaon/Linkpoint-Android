@@ -105,7 +105,7 @@ class NavigationLayoutSettingsTest {
             listOf(
                 NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_FRIENDS,
-                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_RADAR,
                 NavigationLayoutSettings.KEY_WORLD,
                 NavigationLayoutSettings.KEY_MORE,
             ),
