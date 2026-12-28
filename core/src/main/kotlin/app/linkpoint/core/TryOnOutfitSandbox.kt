@@ -214,19 +214,60 @@ object TryOnOutfitSandbox {
         val nameByComplexityItemId = buildComplexityNameByItemId(complexityReport)
         val out = LinkedHashMap<UUID, TryOnAttachmentRecord>()
 
+        // Classify live roots before consulting tracker/COF aliases. A temporary object must
+        // not become a durable restore target through stale inventory links, and a world
+        // object's full UUID is not an AttachItemID.
+        val selfLocalId = selfId?.takeUnless { it == Messages.NULL_UUID }
+            ?.let(scene::findByFullId)
+            ?.takeIf { it.isAvatar && it.localId > 0L }
+            ?.localId
+        val liveRoots = if (selfLocalId != null) {
+            (scene.bodyAttachmentsOf(selfLocalId) + scene.wornHudCandidates(selfLocalId)).filter {
+                it.parentId == selfLocalId && it.attachmentPoint > 0
+            }
+        } else {
+            emptyList()
+        }
+        val temporaryItemIds = HashSet<UUID>()
+        val permanentItemIds = HashSet<UUID>()
+        val worldOnlyIds = HashSet<UUID>()
+        for (obj in liveRoots) {
+            val attachedId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }
+            if (obj.isTemporaryOnRez || attachedId == null) {
+                obj.fullId?.takeUnless { it == Messages.NULL_UUID }?.let { val _ = worldOnlyIds.add(it) }
+            }
+            if (attachedId != null) {
+                val targetId = inventory.findItem(attachedId)?.let(inventory::linkTargetId) ?: attachedId
+                val ids = if (obj.isTemporaryOnRez) temporaryItemIds else permanentItemIds
+                val _ = ids.add(attachedId)
+                val _ = ids.add(targetId)
+            }
+        }
+
         fun addAttachment(rawId: UUID, fallbackName: String?, livePointId: Int?) {
             if (rawId == Messages.NULL_UUID) return
             val invItem = inventory.findItem(rawId)
             val resolved = invItem?.let { inventory.resolveItem(it) }
             val targetId = if (invItem != null) inventory.linkTargetId(invItem) else rawId
             if (targetId == Messages.NULL_UUID) return
+            val hasPermanentRoot = rawId in permanentItemIds || targetId in permanentItemIds
+            if (!hasPermanentRoot && (rawId in temporaryItemIds || targetId in temporaryItemIds)) return
+            if (!hasPermanentRoot && (rawId in worldOnlyIds || targetId in worldOnlyIds) &&
+                (resolved == null || (resolved.assetType != ASSET_TYPE_OBJECT && resolved.assetType != ASSET_TYPE_MESH))
+            ) {
+                return
+            }
             if (invItem != null && resolveWearableSlot(invItem, inventory) != null) return
             val pointId = livePointId?.takeIf { it > 0 }
                 ?: wornAttachmentTracker.resolvePointId(targetId, scene, selfId)
                 ?: wornAttachmentTracker.resolvePointId(rawId, scene, selfId)
                 ?: 0
             val existing = out[targetId]
-            val effectivePointId = if (pointId > 0) pointId else existing?.pointId ?: 0
+            // A real live permanent root outranks later tracker/COF aliases (including
+            // a temporary copy of the same item at another point).
+            val effectivePointId = livePointId?.takeIf { it > 0 }
+                ?: existing?.pointId?.takeIf { it > 0 }
+                ?: pointId
             val resolvedName = resolved?.name?.takeIf { it.isNotBlank() }
                 ?: invItem?.name?.takeIf { it.isNotBlank() }
                 ?: fallbackName?.takeIf { it.isNotBlank() }
@@ -244,21 +285,15 @@ object TryOnOutfitSandbox {
             )
         }
 
-        // 1. Live scene roots attached to our own avatar.
-        val selfLocalId = selfId?.let { scene.findByFullId(it)?.localId }
-        if (selfLocalId != null) {
-            val liveRoots = scene.bodyAttachmentsOf(selfLocalId) + scene.wornHudCandidates(selfLocalId)
-            for (obj in liveRoots) {
-                if (obj.parentId != selfLocalId || obj.attachmentPoint <= 0) continue
-                val attachId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }
-                    ?: obj.fullId?.takeUnless { it == Messages.NULL_UUID }
-                    ?: continue
-                addAttachment(
-                    rawId = attachId,
-                    fallbackName = null,
-                    livePointId = obj.attachmentPoint,
-                )
-            }
+        // 1. Live, non-temporary scene roots with actual AttachItemIDs.
+        for (obj in liveRoots) {
+            if (obj.isTemporaryOnRez) continue
+            val attachId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
+            addAttachment(
+                rawId = attachId,
+                fallbackName = null,
+                livePointId = obj.attachmentPoint,
+            )
         }
 
         // 2. Tracked worn attachment IDs from session reconciler.
@@ -324,6 +359,17 @@ object TryOnOutfitSandbox {
         )
     }
 
+    internal fun sanitizeAttachmentPointId(pointId: Int): Int = pointId.coerceAtLeast(0) and 0x7F
+
+    internal fun isMovedAttachmentPoint(
+        baseRec: TryOnAttachmentRecord,
+        curRec: TryOnAttachmentRecord,
+    ): Boolean {
+        val basePoint = sanitizeAttachmentPointId(baseRec.pointId)
+        val curPoint = sanitizeAttachmentPointId(curRec.pointId)
+        return basePoint > 0 && curPoint > 0 && curPoint != basePoint
+    }
+
     private fun computeAttachmentDiffs(
         baseline: TryOnOutfitSnapshot,
         currentAttachments: Map<UUID, TryOnAttachmentRecord>,
@@ -332,10 +378,12 @@ object TryOnOutfitSandbox {
         val removedBaselineByPoint = HashMap<Int, MutableList<TryOnAttachmentRecord>>()
         val removedBaselineAll = ArrayList<TryOnAttachmentRecord>()
         for ((itemId, baseRec) in baseline.attachmentsByItemId) {
-            if (itemId !in currentAttachments) {
+            val curRec = currentAttachments[itemId]
+            if (curRec == null || isMovedAttachmentPoint(baseRec, curRec)) {
                 removedBaselineAll += baseRec
-                if (baseRec.pointId > 0) {
-                    val _ = removedBaselineByPoint.getOrPut(baseRec.pointId) { ArrayList() }.add(baseRec)
+                val basePoint = sanitizeAttachmentPointId(baseRec.pointId)
+                if (basePoint > 0) {
+                    val _ = removedBaselineByPoint.getOrPut(basePoint) { ArrayList() }.add(baseRec)
                 }
             }
         }
@@ -344,10 +392,12 @@ object TryOnOutfitSandbox {
         val entries = ArrayList<TryOnAttachmentDiffEntry>()
 
         for ((itemId, curRec) in currentAttachments) {
-            if (itemId in baseline.attachmentsByItemId) continue
+            val baseRec = baseline.attachmentsByItemId[itemId]
+            if (baseRec != null && !isMovedAttachmentPoint(baseRec, curRec)) continue
             val currentArc = curRec.arcScore ?: currentArcByItem[itemId]
-            val displaced = if (curRec.pointId > 0) {
-                removedBaselineByPoint[curRec.pointId]?.firstOrNull { it.itemId !in pairedRemovedIds }
+            val curPoint = sanitizeAttachmentPointId(curRec.pointId)
+            val displaced = if (curPoint > 0) {
+                removedBaselineByPoint[curPoint]?.firstOrNull { it.itemId !in pairedRemovedIds }
             } else {
                 null
             }

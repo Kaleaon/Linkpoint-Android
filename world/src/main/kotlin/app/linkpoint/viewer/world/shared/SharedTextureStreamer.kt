@@ -37,6 +37,16 @@ data class FilamentPreparationConfig(
     val enabled: Boolean = true,
 )
 
+/** Lock-free per-texture track snapshot exported by [SharedTextureStreamer.streamTrackSnapshots]. */
+data class TextureStreamTrackSnapshot(
+    val id: UUID,
+    val priorityTier: Int,
+    val distanceSq: Float,
+    val targetMaxDimension: Int,
+    val status: TextureStreamState,
+    val isPreviewMip: Boolean,
+)
+
 /** Snapshot of async streaming & priority pre-fetch activity across the shared texture pool. */
 data class SharedTextureStreamerStats(
     val queuedCount: Int,
@@ -167,8 +177,7 @@ class SharedTextureStreamer internal constructor(
     // streamer path (reads, queueing, dispatch) fails closed for them,
     // not just request/prefetch. Removal paths stay unguarded so a
     // legacy poisoned track/queue entry can still be cleaned up.
-    private fun isNonFetchableId(id: UUID): Boolean =
-        id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
+    private fun isNonFetchableId(id: UUID): Boolean = id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
 
     /** Current bytes of unread decoded textures waiting in [readyForGpuQueue]. */
     val readyForGpuBytes: Long
@@ -177,8 +186,7 @@ class SharedTextureStreamer internal constructor(
     @Volatile
     var onTexturePooled: ((UUID, SharedTextureEntry) -> Unit)? = null
 
-    fun streamState(id: UUID): TextureStreamState? =
-        if (isNonFetchableId(id)) null else tracks[id]?.status
+    fun streamState(id: UUID): TextureStreamState? = if (isNonFetchableId(id)) null else tracks[id]?.status
 
     /**
      * Request a texture stream for a visible (or soon-to-be-drawn) object.
@@ -581,8 +589,7 @@ class SharedTextureStreamer internal constructor(
         val _ = activeIds.remove(id)
     }
 
-    fun isVisibleTrack(id: UUID): Boolean =
-        !isNonFetchableId(id) && (tracks[id]?.let { !it.isPrefetchOnly } ?: false)
+    fun isVisibleTrack(id: UUID): Boolean = !isNonFetchableId(id) && (tracks[id]?.let { !it.isPrefetchOnly } ?: false)
 
     fun peekReadyEntry(id: UUID): SharedTextureEntry? = pool.peekTexture(id)
 
@@ -786,6 +793,29 @@ class SharedTextureStreamer internal constructor(
         workerPoolCoreSize = currentWorkerPoolCoreSize(),
         workerPoolMaxSize = currentWorkerPoolMaxSize(),
     )
+
+    /**
+     * Thread-safe, lock-free snapshot of currently tracked streaming textures read directly from
+     * the concurrent [tracks] map without acquiring render-thread or pool locks.
+     */
+    fun streamTrackSnapshots(): List<TextureStreamTrackSnapshot> {
+        if (tracks.isEmpty()) return emptyList()
+        val result = ArrayList<TextureStreamTrackSnapshot>(tracks.size)
+        for (track in tracks.values) {
+            val state = track.status
+            result.add(
+                TextureStreamTrackSnapshot(
+                    id = track.id,
+                    priorityTier = track.priorityTier,
+                    distanceSq = track.distanceSq,
+                    targetMaxDimension = track.targetMaxDimension,
+                    status = state,
+                    isPreviewMip = state == TextureStreamState.POOLED_PREVIEW,
+                ),
+            )
+        }
+        return result
+    }
 
     companion object {
         const val DEFAULT_MAX_DISPATCHES = 16

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,8 +23,10 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -36,8 +37,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -67,13 +67,18 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
      */
     private fun awaitGridCacheIdle(host: ViewerHost) {
         val idle = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            idle.complete(Unit)
-        }
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
-            shadowOf(Looper.getMainLooper()).idle()
-            idle.isCompleted
+        val scope = liveIoTestScope()
+        try {
+            val _ = scope.launch {
+                host.awaitGridCacheIdle()
+                val _ = idle.complete(Unit)
+            }
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                shadowOf(Looper.getMainLooper()).idle()
+                idle.isCompleted
+            }
+        } finally {
+            scope.cancel()
         }
     }
 
@@ -95,7 +100,7 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(
                             host = host,
@@ -253,7 +258,7 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(
                             host = host,

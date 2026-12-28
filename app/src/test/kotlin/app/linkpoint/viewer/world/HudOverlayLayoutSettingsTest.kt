@@ -12,6 +12,11 @@ import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.exportSettingsBackup
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.performanceMonitorEnabled
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.showRenderStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

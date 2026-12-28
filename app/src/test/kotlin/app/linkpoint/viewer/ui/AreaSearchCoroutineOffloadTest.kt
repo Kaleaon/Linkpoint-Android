@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -20,7 +19,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
@@ -50,7 +53,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -94,14 +96,7 @@ class AreaSearchCoroutineOffloadTest {
         advanceUntilIdle()
     }
 
-    private fun readUiSource(fileName: String): String {
-        val file = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-        ).firstOrNull { it.exists() }
-            ?: error("Could not locate $fileName from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun quantizePosition1mDeduplicatesSubMeterMovementAndNormalizesZero() = runTest {
@@ -166,7 +161,7 @@ class AreaSearchCoroutineOffloadTest {
                     lastParentRefPos = refPos
 
                     // Mirrors radarPlot's local collector for smooth 2D scope rendering without reading in parent.
-                    val smoothState = agentPositionFlow.collectAsState()
+                    val smoothState = agentPositionFlow.collectAsStateWithLifecycle()
                     capturedSmoothPosState = smoothState
                 }
             }
@@ -295,7 +290,7 @@ class AreaSearchCoroutineOffloadTest {
 
         val callerThread = Thread.currentThread().name
         val searchThread = AtomicReference<String?>(null)
-        val results = withContext(Dispatchers.Default) {
+        val results = withContext(liveIoTestDispatcher()) {
             searchThread.set(Thread.currentThread().name)
             AreaSearchEngine.search(
                 scene = scene,
@@ -318,8 +313,8 @@ class AreaSearchCoroutineOffloadTest {
 
     @Test
     fun allThreeCallersOffloadAreaSearchToDispatchersDefaultAndFollowGuardrails() {
-        // 1. RadarScreen (PeopleScreens.kt)
-        val peopleSrc = readUiSource("PeopleScreens.kt")
+        // 1. RadarScreen (PeopleRadarTab.kt)
+        val peopleSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val radarSection = peopleSrc.substringAfter("fun RadarScreen(").substringBefore("val radarPlot:")
         assertTrue(
             "RadarScreen must quantize top-level agentPosition to 1.0 m",
@@ -345,14 +340,14 @@ class AreaSearchCoroutineOffloadTest {
             "RadarScreen must not run redundant sortedBy { it.distanceMeters }",
             radarSection.contains(".sortedBy { it.distanceMeters }"),
         )
-        val radarPlotSection = peopleSrc.substringAfter("private fun RadarPlotPanel(").take(1500)
+        val radarPlotSection = peopleSrc.substringAfter("internal fun RadarPlotPanel(").take(1500)
         assertTrue(
             "radarPlot must keep local smooth agentPosition.collectAsStateWithLifecycle()",
             radarPlotSection.contains("host.session.agentPosition.collectAsStateWithLifecycle()"),
         )
 
         // 2. AreaSearchPanel (AreaSearchPanel.kt)
-        val areaSearchSrc = readUiSource("AreaSearchPanel.kt")
+        val areaSearchSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val areaPanelSection = areaSearchSrc.substringAfter("fun AreaSearchPanel(").substringBefore("ThemedToolPanel(")
         assertTrue(
             "AreaSearchPanel must gate fallback refresh loop on !showInlineInspect",
@@ -363,8 +358,13 @@ class AreaSearchCoroutineOffloadTest {
             areaPanelSection.contains("rememberQuantizedAgentPosition(session.agentPosition)"),
         )
         assertTrue(
-            "AreaSearchPanel must observe session.scene.structuralRevision",
-            areaPanelSection.contains("session.scene.structuralRevision.collectAsStateWithLifecycle()"),
+            "AreaSearchPanel must coalesce session and scene flows upstream by AREA_SEARCH_DEBOUNCE_MS",
+            listOf(
+                "rememberCoalescedState(session.knownNames, AREA_SEARCH_DEBOUNCE_MS)",
+                "rememberCoalescedState(session.knownGroupNames, AREA_SEARCH_DEBOUNCE_MS)",
+                "rememberCoalescedState(session.objectProperties, AREA_SEARCH_DEBOUNCE_MS)",
+                "rememberCoalescedState(session.scene.structuralRevision, AREA_SEARCH_DEBOUNCE_MS)",
+            ).all { areaPanelSection.contains(it) },
         )
         assertFalse(
             "AreaSearchPanel must not run an unconditional 1-second tick++ loop",
@@ -375,8 +375,13 @@ class AreaSearchCoroutineOffloadTest {
             areaPanelSection.contains("rememberDebouncedValue(queryText, AREA_SEARCH_DEBOUNCE_MS)"),
         )
         assertTrue(
-            "AreaSearchPanel must debounce knownNames by AREA_SEARCH_DEBOUNCE_MS",
-            areaPanelSection.contains("rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)"),
+            "AreaSearchPanel must not collect raw session or scene high-churn flows at root",
+            listOf(
+                "session.knownNames.collectAsStateWithLifecycle()",
+                "session.knownGroupNames.collectAsStateWithLifecycle()",
+                "session.objectProperties.collectAsStateWithLifecycle()",
+                "session.scene.structuralRevision.collectAsStateWithLifecycle()",
+            ).none { areaPanelSection.contains(it) },
         )
         assertTrue(
             "AreaSearchPanel must run AreaSearchEngine.search inside produceState",
@@ -396,7 +401,7 @@ class AreaSearchCoroutineOffloadTest {
         )
 
         // 3. AddBlockDialog (BlockedListScreen.kt)
-        val moreSrc = readUiSource("BlockedListScreen.kt")
+        val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val blockDialogSection = moreSrc.substringAfter("private fun AddBlockDialog(").substringBefore("ThemedDialog(")
         assertTrue(
             "AddBlockDialog must quantize agentPosition to 1.0 m",
@@ -466,7 +471,7 @@ class AreaSearchCoroutineOffloadTest {
             composition.setContent {
                 CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
                     val refPos by rememberQuantizedAgentPosition(agentPositionFlow)
-                    val structuralRevision by scene.structuralRevision.collectAsState()
+                    val structuralRevision by scene.structuralRevision.collectAsStateWithLifecycle()
                     var observedSceneVersion by remember { mutableLongStateOf(scene.version) }
                     var sceneVersionTick by remember { mutableIntStateOf(0) }
 
@@ -520,6 +525,269 @@ class AreaSearchCoroutineOffloadTest {
             agentPositionFlow.value = Vec3(131.0f, 128.0f, 30.0f)
             flushCurrent()
             assertEquals("Quantized position change must trigger exactly one re-search", 3, searchCalls.get())
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            recomposerJob.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun upstreamCoalescedFlowsBoundParentRecompositionsDuringFourFlowBurstAndPublishTrailingState() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
+        val frameContext = dispatcher + ImmediateFrameClock
+        val recomposer = Recomposer(frameContext)
+        val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(EmptyApplier, recomposer)
+
+        val initialId = UUID(0L, 1L)
+        val initialGroupId = UUID(1L, 1L)
+        val knownNamesFlow = MutableStateFlow(mapOf(initialId to "Initial Object"))
+        val knownGroupNamesFlow = MutableStateFlow(mapOf(initialGroupId to "Initial Group"))
+        val objectPropertiesFlow = MutableStateFlow(
+            mapOf(initialId to ObjectInspectInfo(objectId = initialId, name = "Initial Object")),
+        )
+        val structuralRevisionFlow = MutableStateFlow(1L)
+
+        var parentCompositions = 0
+        var latestNameCount = 0
+        var latestGroupCount = 0
+        var latestPropsCount = 0
+        var latestRevision = 0L
+
+        fun TestScope.flushCurrent() {
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+        }
+
+        try {
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            composition.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    val names by rememberCoalescedState(knownNamesFlow, AREA_SEARCH_DEBOUNCE_MS)
+                    val groupNames by rememberCoalescedState(knownGroupNamesFlow, AREA_SEARCH_DEBOUNCE_MS)
+                    val props by rememberCoalescedState(objectPropertiesFlow, AREA_SEARCH_DEBOUNCE_MS)
+                    val revision by rememberCoalescedState(structuralRevisionFlow, AREA_SEARCH_DEBOUNCE_MS)
+                    parentCompositions++
+                    latestNameCount = names.size
+                    latestGroupCount = groupNames.size
+                    latestPropsCount = props.size
+                    latestRevision = revision
+                }
+            }
+            flushCurrent()
+
+            // Initial values must be published immediately without waiting 150 ms.
+            assertEquals(1, parentCompositions)
+            assertEquals(1, latestNameCount)
+            assertEquals(1, latestGroupCount)
+            assertEquals(1, latestPropsCount)
+            assertEquals(1L, latestRevision)
+
+            // Emit a burst of 20 updates spaced 20 ms apart (400 ms total) across all four flows.
+            val namesAccum = LinkedHashMap(knownNamesFlow.value)
+            val groupsAccum = LinkedHashMap(knownGroupNamesFlow.value)
+            val propsAccum = LinkedHashMap(objectPropertiesFlow.value)
+            for (step in 1..20) {
+                advanceTimeBy(20L)
+                val objId = UUID(10L, step.toLong())
+                val grpId = UUID(20L, step.toLong())
+                namesAccum[objId] = "Object $step"
+                groupsAccum[grpId] = "Group $step"
+                propsAccum[objId] = ObjectInspectInfo(objectId = objId, groupId = grpId, name = "Object $step")
+                knownNamesFlow.value = namesAccum.toMap()
+                knownGroupNamesFlow.value = groupsAccum.toMap()
+                objectPropertiesFlow.value = propsAccum.toMap()
+                structuralRevisionFlow.value = 1L + step
+                flushCurrent()
+            }
+
+            // Advance past the final 150 ms coalescing window so the trailing state flushes.
+            advanceTimeBy(AREA_SEARCH_DEBOUNCE_MS)
+            flushCurrent()
+
+            // 400 ms / 150 ms = 2 full windows + 1 trailing window -> at most 3 recompositions (4 total compositions).
+            val recompositionsAfterMount = parentCompositions - 1
+            assertTrue(
+                "Expected <= 4 parent recompositions during 400 ms burst across 4 flows, got $recompositionsAfterMount",
+                recompositionsAfterMount in 2..4,
+            )
+            assertEquals(21, latestNameCount)
+            assertEquals(21, latestGroupCount)
+            assertEquals(21, latestPropsCount)
+            assertEquals(21L, latestRevision)
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            recomposerJob.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun coalescedObjectPropertiesEffectDoesNotRestartPerPacketAndRequestsAllMissingGroupIds() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
+        val frameContext = dispatcher + ImmediateFrameClock
+        val recomposer = Recomposer(frameContext)
+        val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(EmptyApplier, recomposer)
+
+        val objectPropertiesFlow = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
+        val effectInvocations = AtomicInteger(0)
+        val requestedGroupIds = LinkedHashSet<UUID>()
+
+        fun TestScope.flushCurrent() {
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+        }
+
+        try {
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            composition.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    val coalescedProps by rememberCoalescedState(objectPropertiesFlow, AREA_SEARCH_DEBOUNCE_MS)
+                    LaunchedEffect("builders", coalescedProps, true) {
+                        effectInvocations.incrementAndGet()
+                        val missing = collectMissingGroupNameIds(
+                            objectProperties = coalescedProps,
+                            knownGroupNameLookup = { null },
+                        )
+                        if (missing.isNotEmpty()) {
+                            requestedGroupIds += missing
+                        }
+                    }
+                }
+            }
+            flushCurrent()
+            assertEquals(1, effectInvocations.get())
+            assertTrue(requestedGroupIds.isEmpty())
+
+            val expectedGroups = LinkedHashSet<UUID>()
+            val propsAccum = LinkedHashMap<UUID, ObjectInspectInfo>()
+            for (step in 1..20) {
+                advanceTimeBy(20L)
+                val objId = UUID(30L, step.toLong())
+                val grpId = UUID(40L, step.toLong())
+                expectedGroups += grpId
+                propsAccum[objId] = ObjectInspectInfo(objectId = objId, groupId = grpId, name = "Grouped $step")
+                objectPropertiesFlow.value = propsAccum.toMap()
+                flushCurrent()
+            }
+
+            advanceTimeBy(AREA_SEARCH_DEBOUNCE_MS)
+            flushCurrent()
+
+            val burstRestarts = effectInvocations.get() - 1
+            assertTrue(
+                "Group lookup effect must coalesce bursts instead of restarting per packet (restarts=$burstRestarts)",
+                burstRestarts in 1..4,
+            )
+            assertEquals("All 20 missing group UUIDs must be requested once coalesced", expectedGroups, requestedGroupIds)
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            recomposerJob.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun scopedInspectorStateIgnoresUnrelatedObjectPropertiesAndUpdatesOnTargetOrLinksetMember() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
+        val frameContext = dispatcher + ImmediateFrameClock
+        val recomposer = Recomposer(frameContext)
+        val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(EmptyApplier, recomposer)
+
+        val scene = SceneStore()
+        val targetId = UUID(100L, 1L)
+        val childId = UUID(100L, 2L)
+        val unrelatedId = UUID(200L, 1L)
+        val rootObj = SimObject(localId = 100L, fullId = targetId, pcode = PCode.PRIM, position = Vec3(128f, 128f, 30f))
+        val childObj = SimObject(localId = 101L, parentId = 100L, fullId = childId, pcode = PCode.PRIM, position = Vec3(129f, 128f, 30f))
+        scene.putForTest(rootObj)
+        scene.putForTest(childObj)
+
+        val objectPropertiesFlow = MutableStateFlow(
+            mapOf(targetId to ObjectInspectInfo(objectId = targetId, name = "Root Prim")),
+        )
+        val knownNamesFlow = MutableStateFlow(mapOf(targetId to "Root Prim"))
+
+        var inspectorCompositions = 0
+        var observedRootName: String? = null
+        var observedChildName: String? = null
+
+        try {
+            advanceUntilIdle()
+            Snapshot.sendApplyNotifications()
+            composition.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    val linksetMembers = remember(rootObj) { scene.linksetMembers(rootObj) }
+                    val inspectedIds = remember(targetId, linksetMembers) {
+                        collectInspectedObjectIds(targetId = targetId, linksetMembers = linksetMembers)
+                    }
+                    val scopedProps by rememberScopedMapState(objectPropertiesFlow, inspectedIds)
+                    val scopedNames by rememberScopedMapState(knownNamesFlow, inspectedIds)
+                    inspectorCompositions++
+                    observedRootName = scopedProps[targetId]?.name ?: scopedNames[targetId]
+                    observedChildName = scopedProps[childId]?.name ?: scopedNames[childId]
+                }
+            }
+            flushCompose()
+
+            assertEquals(1, inspectorCompositions)
+            assertEquals("Root Prim", observedRootName)
+            assertNull(observedChildName)
+
+            // Emit 20 updates for unrelated UUIDs: must trigger ZERO inspector recompositions.
+            val propsAccum = LinkedHashMap(objectPropertiesFlow.value)
+            val namesAccum = LinkedHashMap(knownNamesFlow.value)
+            for (step in 1..20) {
+                val otherId = UUID(200L, step.toLong())
+                propsAccum[otherId] = ObjectInspectInfo(objectId = otherId, name = "Unrelated $step")
+                namesAccum[otherId] = "Unrelated $step"
+                objectPropertiesFlow.value = propsAccum.toMap()
+                knownNamesFlow.value = namesAccum.toMap()
+                flushCompose()
+            }
+            assertEquals(
+                "Unrelated objectProperties and knownNames emissions must cause 0 inspector recompositions",
+                1,
+                inspectorCompositions,
+            )
+
+            // Updating the inspected targetId must recompose the inspector once.
+            propsAccum[targetId] = ObjectInspectInfo(objectId = targetId, name = "Renamed Root Prim")
+            objectPropertiesFlow.value = propsAccum.toMap()
+            flushCompose()
+            assertEquals(2, inspectorCompositions)
+            assertEquals("Renamed Root Prim", observedRootName)
+
+            // Updating a linkset child member must recompose the inspector once.
+            propsAccum[childId] = ObjectInspectInfo(objectId = childId, name = "Child Prim")
+            objectPropertiesFlow.value = propsAccum.toMap()
+            flushCompose()
+            assertEquals(3, inspectorCompositions)
+            assertEquals("Child Prim", observedChildName)
+
+            // Another unrelated update after target/member updates still causes 0 recompositions.
+            propsAccum[unrelatedId] = ObjectInspectInfo(objectId = unrelatedId, name = "Still Unrelated")
+            objectPropertiesFlow.value = propsAccum.toMap()
+            flushCompose()
+            assertEquals(3, inspectorCompositions)
         } finally {
             composition.dispose()
             recomposer.cancel()

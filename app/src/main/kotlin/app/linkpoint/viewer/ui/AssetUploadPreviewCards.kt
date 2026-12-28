@@ -6,12 +6,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,9 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
@@ -46,6 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AssetUploadQuote
@@ -60,17 +58,18 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusCard
@@ -135,7 +134,6 @@ internal fun ColladaToGltfPipelineCard(
             .fillMaxWidth()
             .testTag("collada_gltf_pipeline_card"),
         shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.72f),
         borderColor = accent.copy(alpha = 0.55f),
     ) {
         Column(
@@ -156,9 +154,9 @@ internal fun ColladaToGltfPipelineCard(
                 ) {
                     Icon(
                         imageVector = if (stage == MeshConversionStage.CONVERSION_FAILED) {
-                            Icons.Filled.ErrorOutline
+                            LinkpointIcons.Status.ErrorOutline
                         } else if (stage == MeshConversionStage.GLTF_READY || stage == MeshConversionStage.DIRECT_GLTF_READY) {
-                            Icons.Filled.CheckCircle
+                            LinkpointIcons.Status.CheckCircle
                         } else {
                             Icons.Filled.Transform
                         },
@@ -357,7 +355,7 @@ internal fun ColladaToGltfPipelineCard(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            imageVector = if (diag.isHealthy) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber,
+                            imageVector = if (diag.isHealthy) LinkpointIcons.Status.CheckCircle else Icons.Filled.WarningAmber,
                             contentDescription = null,
                             tint = colors.iconTint,
                             modifier = Modifier.size(16.dp),
@@ -569,7 +567,6 @@ internal fun NonMeshAssetInspectionCard(
             .fillMaxWidth()
             .testTag("asset_inspection_card"),
         shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
         borderColor = cs.outlineVariant,
     ) {
         Column(
@@ -588,7 +585,7 @@ internal fun NonMeshAssetInspectionCard(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(160.dp)
+                                .heightIn(min = 160.dp, max = 200.dp)
                                 .clip(MaterialTheme.shapes.small)
                                 .background(cs.surfaceContainerLowest)
                                 .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small),
@@ -667,7 +664,7 @@ internal fun NonMeshAssetInspectionCard(
                             horizontalSpacing = 4.dp,
                         ) {
                             for (p in 0..6) {
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = "$p",
                                     selected = bvhOptions.priority == p,
                                     role = Role.RadioButton,
@@ -959,28 +956,56 @@ internal fun UploadReceiptsCard(
 @Composable
 internal fun TelemetryStatRow(label: String, value: String) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
+    val fontScale = currentEffectiveFontScale()
+    val valueStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+        fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Medium,
+    )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stackVertically = shouldUseSingleColumnLayout(
+            containerWidth = maxWidth,
+            effectiveFontScale = fontScale,
+            minTwoColumnWidth = NARROW_CARD_STACK_MIN_WIDTH,
         )
-        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                fontFeatureSettings = "tnum",
-                fontWeight = FontWeight.Medium,
-            ),
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (stackVertically) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Text(
+                    text = value,
+                    style = valueStyle,
+                    color = cs.onSurface,
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                Text(
+                    text = value,
+                    style = valueStyle,
+                    color = cs.onSurface,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
     }
 }
 
@@ -1053,8 +1078,8 @@ internal fun ServerFeeQuoteTray(
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
         borderColor = when {
-            shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error.copy(alpha = 0.65f)
-            quote != null -> lp.ok.copy(alpha = 0.55f)
+            shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error
+            quote != null -> lp.ok
             else -> cs.outlineVariant
         },
     ) {
@@ -1251,7 +1276,7 @@ internal fun ServerFeeQuoteTray(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("upload_submit_btn"),
                 ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(text = confirmLabel)
                 }

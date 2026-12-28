@@ -34,6 +34,15 @@ internal object WaterLodGrid {
     /** Half-extent (meters) of the outermost ring, matching region water bounds (`128 ± 1536`). */
     const val MAX_RADIUS_METERS: Float = 1536.0f
 
+    /** Region center (meters) along X and Y, matching `WATER_BOUNDS_MIN` / `WATER_BOUNDS_MAX`. */
+    const val REGION_CENTER_METERS: Float = 128.0f
+
+    /** Minimum world XY coordinate (meters) of the fixed region water perimeter (`128 - 1536`). */
+    const val REGION_BOUNDS_MIN_METERS: Float = REGION_CENTER_METERS - MAX_RADIUS_METERS
+
+    /** Maximum world XY coordinate (meters) of the fixed region water perimeter (`128 + 1536`). */
+    const val REGION_BOUNDS_MAX_METERS: Float = REGION_CENTER_METERS + MAX_RADIUS_METERS
+
     /**
      * Vertical bounding box half-height (meters) around the water plane, expanded beyond peak
      * four-wave vertex displacement (`sum(uAmplitude) * HIGH_END_SCALE ~= 0.374 m`, max `1.7 m`).
@@ -178,6 +187,31 @@ internal object WaterLodGrid {
             indices = indices.copyOf(indexCount),
             vertexCount = vertexCount,
             indexCount = indexCount,
+        )
+    }
+
+    /**
+     * Builds a 4-vertex, 2-triangle (6-index) CCW flat quad in world XY (`z = 0`) covering
+     * `[REGION_BOUNDS_MIN_METERS, REGION_BOUNDS_MAX_METERS]` (`[128 - 1536, 128 + 1536]`).
+     *
+     * Used when vertex wave displacement is disabled (e.g. [app.linkpoint.core.DeviceTier.CONSTRAINED])
+     * with `uWaterCameraFollow = 0` so no camera-follow vertex remapping is required.
+     */
+    fun buildFlatQuad(): Mesh {
+        val lo = REGION_BOUNDS_MIN_METERS
+        val hi = REGION_BOUNDS_MAX_METERS
+        val positions = floatArrayOf(
+            lo, lo, 0f,
+            hi, lo, 0f,
+            hi, hi, 0f,
+            lo, hi, 0f,
+        )
+        val indices = shortArrayOf(0, 1, 2, 0, 2, 3)
+        return Mesh(
+            positions = positions,
+            indices = indices,
+            vertexCount = 4,
+            indexCount = 6,
         )
     }
 }
