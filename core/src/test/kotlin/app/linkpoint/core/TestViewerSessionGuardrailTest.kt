@@ -10,9 +10,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -198,7 +195,7 @@ class TestViewerSessionGuardrailTest {
         }
 
         // 1. Verify production defaults remain unchanged.
-        val defaultScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val defaultScope = liveIoTestScope()
         try {
             val prodSession = ViewerSession(http, defaultScope)
             val logoutTimeoutField = ViewerSession::class.java.getDeclaredField("logoutTimeoutMs").apply {
@@ -276,7 +273,7 @@ class TestViewerSessionGuardrailTest {
         }
 
         silentLogoutSim.use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http, scope, logoutTimeoutMs = 75L)
             try {
                 assertEquals(DEFAULT_TEST_UDP_LINK_REPLY_TIMEOUT_MS, session.udpLinkReplyTimeoutMs)
