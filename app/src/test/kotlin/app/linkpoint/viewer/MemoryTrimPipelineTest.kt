@@ -11,6 +11,7 @@ import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
@@ -20,6 +21,7 @@ import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.WorldPicker
@@ -942,5 +944,305 @@ class MemoryTrimPipelineTest {
             TerrainComposition.clearNoiseCache()
             DynamicCubemap.trimMemory(aggressive = true)
         }
+    }
+
+    @Test
+    fun viewerHostTrimMemoryNormalTrimsAssetCachesAndRecentAnimationsWhileRetainingHotEntriesAndTerrainAndAggressiveClearsAll() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevDecodedEntries = host.meshes.maxDecodedEntries
+        val prevDecodedBytes = host.meshes.maxDecodedCacheBytes
+        val prevRawBytes = host.meshes.maxRawCacheBytes
+        val prevMaterialBytes = host.materials.maxCachedBytes
+        val prevLegacyEntries = host.legacyMaterials.maxEntries
+        val prevSoundBytes = host.sounds.maxCacheBytes
+        val prevSettingsBytes = host.session.settingsAssets.maxCachedBytes
+        val avatarId = UUID.randomUUID()
+        val activeAnim = UUID.randomUUID()
+        val stoppedAnim = UUID.randomUUID()
+        val oggBytes = buildMinimalOggVorbisBytes()
+        val skyXml = EnvironmentSerializer.toSettingsAssetXml(
+            EnvironmentSerializer.skyToLlsd(RegionEnvironment.FALLBACK.sample(7200.0).sky, "Host Trim Sky"),
+        ).toByteArray(Charsets.UTF_8)
+        val matBytes = "{'version':'1.1','type':'GLTF 2.0','data':'{\"asset\":{\"version\":\"2.0\"},\"materials\":[{\"pbrMetallicRoughness\":{\"metallicFactor\":0.5}}]}'}"
+            .toByteArray(Charsets.UTF_8)
+        val meshBytes = buildMinimalLlMeshBytes()
+        try {
+            // Configure small deterministic ceilings so 4 entries fit and NORMAL (50%) retains 2 hot entries.
+            host.meshes.updateCacheLimits(
+                maxRawCacheBytes = 1024L * 1024L,
+                maxDecodedEntries = 4,
+                maxDecodedCacheBytes = 4L * 1024 * 1024,
+            )
+            host.materials.updateCacheLimits(maxCachedBytes = 768L)
+            host.legacyMaterials.updateCacheLimits(maxEntries = 4)
+            host.sounds.updateCacheLimits(maxCacheBytes = oggBytes.size.toLong() * 4L)
+            host.session.settingsAssets.updateCacheLimits(maxCachedBytes = 8_192L)
+
+            val meshIds = List(4) { UUID.randomUUID() }
+            val matIds = List(4) { UUID.randomUUID() }
+            val legacyIds = List(4) { UUID.randomUUID() }
+            val soundIds = List(4) { UUID.randomUUID() }
+            val settingIds = List(4) { UUID.randomUUID() }
+
+            // Seed disk cache payloads for meshes, materials, sounds, and settings so fetchers load without network.
+            val diskCache = host.caches.meshesAssets
+            for (id in meshIds) {
+                diskCache.put("mesh_$id", meshBytes)
+            }
+            for (id in matIds) {
+                diskCache.put("mat_$id", matBytes)
+            }
+            for (id in soundIds) {
+                diskCache.put("sound_$id", oggBytes)
+            }
+            for (id in settingIds) {
+                diskCache.put("settings_$id", skyXml)
+            }
+
+            runBlocking {
+                for (id in meshIds) {
+                    val _ = kotlinx.coroutines.withTimeout(5_000L) { host.meshes.request(id, "high_lod")!!.await().getOrThrow() }
+                }
+                for (id in matIds) {
+                    val _ = kotlinx.coroutines.withTimeout(5_000L) { host.materials.request(id)!!.await().getOrThrow() }
+                }
+                for (id in soundIds) {
+                    val _ = kotlinx.coroutines.withTimeout(5_000L) { host.sounds.fetch(id).getOrThrow() }
+                }
+                for (id in settingIds) {
+                    val _ = kotlinx.coroutines.withTimeout(5_000L) { host.session.settingsAssets.fetch(id) }
+                }
+            }
+            for (id in legacyIds) {
+                host.legacyMaterials.put(id, LegacyMaterial(normMap = id))
+            }
+
+            // Promote index 0 to MRU in each fetcher so hot retained entries are [3, 0] and evicted are [1, 2].
+            assertNotNull(host.meshes.peekNonBlocking(meshIds[0], "high_lod"))
+            assertNotNull(host.materials.peek(matIds[0]))
+            assertNotNull(host.legacyMaterials.peek(legacyIds[0]))
+            assertNotNull(host.sounds.peek(soundIds[0]))
+            assertNotNull(host.session.settingsAssets.peek(settingIds[0]))
+
+            // Seed session.scene recent avatar animations (1 active + 1 stopped).
+            host.session.scene.applyAvatarAnimation(
+                avatarId = avatarId,
+                animations = listOf(activeAnim, stoppedAnim),
+                timestampMs = 1_000L,
+            )
+            host.session.scene.applyAvatarAnimation(
+                avatarId = avatarId,
+                animations = listOf(activeAnim),
+                timestampMs = 2_000L,
+            )
+            assertEquals(2, host.session.scene.recentAvatarAnimations(avatarId).size)
+
+            // Seed terrainTilePipeline bitmap so we can verify NORMAL preserves it while AGGRESSIVE clears it.
+            val terrainBitmapField = host.terrainTilePipeline::class.java.getDeclaredField("_terrainTileBitmap").apply {
+                isAccessible = true
+            }
+
+            @Suppress("UNCHECKED_CAST")
+            val terrainBitmapFlow = terrainBitmapField.get(host.terrainTilePipeline) as kotlinx.coroutines.flow.MutableStateFlow<android.graphics.Bitmap?>
+            terrainBitmapFlow.value = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+            assertNotNull(host.terrainTileBitmap.value)
+
+            // NORMAL trim evicts oldest 50% across meshes, materials, legacyMaterials, sounds, settingsAssets,
+            // trims stopped recent avatar animations, and preserves hot entries and terrainTilePipeline.
+            host.trimMemory(MemoryTrimTier.NORMAL)
+
+            assertNull("NORMAL trim must evict oldest mesh", host.meshes.peekCached(meshIds[1], "high_lod"))
+            assertNull("NORMAL trim must evict second oldest mesh", host.meshes.peekCached(meshIds[2], "high_lod"))
+            assertNotNull("NORMAL trim must retain hot mesh[3]", host.meshes.peekCached(meshIds[3], "high_lod"))
+            assertNotNull("NORMAL trim must retain MRU mesh[0]", host.meshes.peekCached(meshIds[0], "high_lod"))
+
+            assertNull("NORMAL trim must evict oldest material", host.materials.peek(matIds[1]))
+            assertNull("NORMAL trim must evict second oldest material", host.materials.peek(matIds[2]))
+            assertNotNull("NORMAL trim must retain hot material[3]", host.materials.peek(matIds[3]))
+            assertNotNull("NORMAL trim must retain MRU material[0]", host.materials.peek(matIds[0]))
+
+            assertEquals("NORMAL trim must reduce legacyMaterials to 50%", 2, host.legacyMaterials.cachedCount)
+            assertNull(host.legacyMaterials.peek(legacyIds[1]))
+            assertNull(host.legacyMaterials.peek(legacyIds[2]))
+            assertNotNull(host.legacyMaterials.peek(legacyIds[3]))
+            assertNotNull(host.legacyMaterials.peek(legacyIds[0]))
+
+            assertNull("NORMAL trim must evict oldest sound", host.sounds.peek(soundIds[1]))
+            assertNull("NORMAL trim must evict second oldest sound", host.sounds.peek(soundIds[2]))
+            assertNotNull("NORMAL trim must retain hot sound[3]", host.sounds.peek(soundIds[3]))
+            assertNotNull("NORMAL trim must retain MRU sound[0]", host.sounds.peek(soundIds[0]))
+
+            assertNull("NORMAL trim must evict oldest settings asset", host.session.settingsAssets.peek(settingIds[1]))
+            assertNull("NORMAL trim must evict second oldest settings asset", host.session.settingsAssets.peek(settingIds[2]))
+            assertNotNull("NORMAL trim must retain hot settings[3]", host.session.settingsAssets.peek(settingIds[3]))
+            assertNotNull("NORMAL trim must retain MRU settings[0]", host.session.settingsAssets.peek(settingIds[0]))
+
+            assertEquals(
+                "NORMAL trim must evict stopped recent avatar animations while keeping active ones",
+                listOf(activeAnim),
+                host.session.scene.recentAvatarAnimations(avatarId).map { it.animationId },
+            )
+            assertNotNull(
+                "NORMAL trim must keep terrainTilePipeline intact",
+                host.terrainTileBitmap.value,
+            )
+
+            // AGGRESSIVE trim clears 100% of completed entries across all fetchers and clears terrainTilePipeline.
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertNull(host.meshes.peekCached(meshIds[0], "high_lod"))
+            assertNull(host.meshes.peekCached(meshIds[3], "high_lod"))
+            assertNull(host.materials.peek(matIds[0]))
+            assertNull(host.materials.peek(matIds[3]))
+            assertEquals(0, host.legacyMaterials.cachedCount)
+            assertNull(host.sounds.peek(soundIds[0]))
+            assertNull(host.sounds.peek(soundIds[3]))
+            assertNull(host.session.settingsAssets.peek(settingIds[0]))
+            assertNull(host.session.settingsAssets.peek(settingIds[3]))
+            assertNull("AGGRESSIVE trim must clear terrainTilePipeline", host.terrainTileBitmap.value)
+        } finally {
+            host.meshes.updateCacheLimits(
+                maxRawCacheBytes = prevRawBytes,
+                maxDecodedEntries = prevDecodedEntries,
+                maxDecodedCacheBytes = prevDecodedBytes,
+            )
+            host.materials.updateCacheLimits(prevMaterialBytes)
+            host.legacyMaterials.updateCacheLimits(prevLegacyEntries)
+            host.sounds.updateCacheLimits(prevSoundBytes)
+            host.session.settingsAssets.updateCacheLimits(prevSettingsBytes)
+            host.session.scene.clearRecentAvatarAnimations(avatarId)
+        }
+    }
+
+    @Test
+    fun companionSessionManagerNormalTrimTrimsCompanionSettingsAndRecentAnimationsWithoutDisconnecting() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousTier = host._deviceTier.value
+        val altProfile = SavedAccountProfile(
+            gridKey = Grid.LOCAL.key,
+            gridLabel = Grid.LOCAL.label,
+            residentName = "NormalTrimAlt.One",
+            startLocation = "last",
+        )
+        val avatarId = UUID.randomUUID()
+        val activeAnim = UUID.randomUUID()
+        val stoppedAnim = UUID.randomUUID()
+        val skyXml = EnvironmentSerializer.toSettingsAssetXml(
+            EnvironmentSerializer.skyToLlsd(RegionEnvironment.FALLBACK.sample(7200.0).sky, "Companion Trim Sky"),
+        ).toByteArray(Charsets.UTF_8)
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/ViewerAsset") { exchange ->
+            exchange.sendResponseHeaders(200, skyXml.size.toLong())
+            exchange.responseBody.use { it.write(skyXml) }
+        }
+        server.start()
+        try {
+            host._deviceTier.value = DeviceTier.CONSTRAINED
+            val started = host.companionSessionManager.startCompanion(
+                profile = altProfile,
+                grid = Grid.LOCAL,
+                password = "",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue(started is CompanionStartResult.Started)
+            val companionSession = host.companionSessionManager.activeCompanionSessions().single()
+            companionSession.settingsAssets.updateCacheLimits(8_192L)
+
+            // Provide loopback ViewerAsset capability to the companion session so it can fetch 4 settings assets.
+            val capsField = companionSession::class.java.getDeclaredField("_capabilities").apply {
+                isAccessible = true
+            }
+
+            @Suppress("UNCHECKED_CAST")
+            val capsFlow = capsField.get(companionSession) as kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>
+            capsFlow.value = mapOf("ViewerAsset" to "http://127.0.0.1:${server.address.port}/ViewerAsset")
+
+            val settingIds = List(4) { UUID.randomUUID() }
+            runBlocking {
+                for (id in settingIds) {
+                    val _ = kotlinx.coroutines.withTimeout(5_000L) { companionSession.settingsAssets.fetch(id) }
+                }
+            }
+            assertNotNull(companionSession.settingsAssets.peek(settingIds[0]))
+
+            companionSession.scene.applyAvatarAnimation(
+                avatarId = avatarId,
+                animations = listOf(activeAnim, stoppedAnim),
+                timestampMs = 1_000L,
+            )
+            companionSession.scene.applyAvatarAnimation(
+                avatarId = avatarId,
+                animations = listOf(activeAnim),
+                timestampMs = 2_000L,
+            )
+            assertEquals(2, companionSession.scene.recentAvatarAnimations(avatarId).size)
+
+            host.companionSessionManager.trimMemory(MemoryTrimTier.NORMAL)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(
+                "NORMAL trim must keep companion session connected",
+                1,
+                host.companionAlts.value.size,
+            )
+            assertNull("NORMAL trim must evict oldest companion settings asset", companionSession.settingsAssets.peek(settingIds[1]))
+            assertNull("NORMAL trim must evict second oldest companion settings asset", companionSession.settingsAssets.peek(settingIds[2]))
+            assertNotNull("NORMAL trim must retain hot companion settings asset[3]", companionSession.settingsAssets.peek(settingIds[3]))
+            assertNotNull("NORMAL trim must retain MRU companion settings asset[0]", companionSession.settingsAssets.peek(settingIds[0]))
+            assertEquals(
+                "NORMAL trim must trim stopped recent avatar animations on companion session",
+                listOf(activeAnim),
+                companionSession.scene.recentAvatarAnimations(avatarId).map { it.animationId },
+            )
+        } finally {
+            server.stop(0)
+            host.altMonitorSheetOpen.value = false
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            runBlocking {
+                val _ = host.companionAlts.awaitState(timeoutMs = 5_000L, what = "companion cleanup") { it.isEmpty() }
+            }
+            host._deviceTier.value = previousTier
+        }
+    }
+
+    private fun buildMinimalLlMeshBytes(): ByteArray {
+        val pos = byteArrayOf(0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0)
+        val idx = byteArrayOf(0, 0, 1, 0, 2, 0)
+        val face = mapOf("Position" to pos, "TriangleList" to idx)
+        val lodRaw = app.linkpoint.core.llsd.LlsdBinary.encode(listOf(face))
+        val deflater = java.util.zip.Deflater()
+        deflater.setInput(lodRaw)
+        deflater.finish()
+        val buf = ByteArray(lodRaw.size + 64)
+        val n = deflater.deflate(buf)
+        deflater.end()
+        val lodCompressed = buf.copyOf(n)
+        val header = app.linkpoint.core.llsd.LlsdBinary.encode(
+            mapOf("high_lod" to mapOf("offset" to 0, "size" to lodCompressed.size)),
+        )
+        return header + lodCompressed
+    }
+
+    private fun buildMinimalOggVorbisBytes(): ByteArray {
+        val vorbisId = ByteArray(30)
+        vorbisId[0] = 1
+        "vorbis".toByteArray(Charsets.US_ASCII).copyInto(vorbisId, 1)
+        vorbisId[11] = 1
+        vorbisId[12] = (44100 and 0xFF).toByte()
+        vorbisId[13] = ((44100 ushr 8) and 0xFF).toByte()
+        vorbisId[14] = ((44100 ushr 16) and 0xFF).toByte()
+        vorbisId[15] = ((44100 ushr 24) and 0xFF).toByte()
+        val page = ByteArray(27 + 1 + vorbisId.size)
+        "OggS".toByteArray(Charsets.US_ASCII).copyInto(page, 0)
+        page[4] = 0
+        page[5] = 0x06
+        page[6] = (44100 and 0xFF).toByte()
+        page[7] = ((44100 ushr 8) and 0xFF).toByte()
+        page[26] = 1
+        page[27] = vorbisId.size.toByte()
+        vorbisId.copyInto(page, 28)
+        return page
     }
 }

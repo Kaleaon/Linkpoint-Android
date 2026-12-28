@@ -23,6 +23,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
@@ -37,7 +38,6 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
-import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 internal fun previewCardUsesShaderBackdrop(
     previewCardChrome: PreviewCardChrome,
@@ -252,13 +252,7 @@ internal fun LiveDesignPreviewCard(
     )
 
     val cardModifier = when (previewLook.previewCardChrome) {
-        PreviewCardChrome.LIQUID_GLASS -> if (effectiveGlassEnabled) {
-            Modifier
-                .fillMaxWidth()
-                .themedLiquidGlass(cornerRadius = activeLayout.cornerMedium, alpha = 0.80f, refractionStrength = 1.0f)
-        } else {
-            Modifier.fillMaxWidth()
-        }
+        PreviewCardChrome.LIQUID_GLASS -> Modifier.fillMaxWidth()
 
         PreviewCardChrome.BEVEL_3D -> {
             val retroBevel = previewLook.retroControlBevel
@@ -382,38 +376,39 @@ internal fun LiveDesignPreviewCard(
             LocalFrostedBackdropHost provides false,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    shape = previewShape,
-                    containerColor = cardColor,
-                    contentColor = if (outerCardIsFrostedHost) previewLook.liquidGlassForeground else null,
-                    border = cardBorder,
-                    useDefaultBorder = false,
-                    tonalElevation = cardElevation,
-                    shadowElevation = if (previewLook.highContrast) {
-                        0.dp
-                    } else {
-                        cardElevation
-                    },
-                    applySurfaceTreatment = false,
-                    modifier = cardModifier.testTag("appearance_live_preview_card"),
+                ThemedFrostedGlassHost(
+                    active = outerCardIsFrostedHost,
+                    cornerRadius = activeLayout.cornerMedium,
+                    glassAlpha = 0.80f,
+                    refractionStrength = 1.0f,
+                    containerTint = cs.surfaceContainerHigh,
+                    rawContentColor = previewLook.liquidGlassForeground,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    val clippedBackdropModifier = if (
-                        previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
-                        previewLook.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
-                    ) {
-                        Modifier.macAquaPinstripe()
-                    } else {
-                        Modifier
-                    }
-                    CompositionLocalProvider(
-                        LocalFrostedBackdropHost provides outerCardIsFrostedHost,
-                        LocalContentColor provides if (outerCardIsFrostedHost) {
-                            previewLook.liquidGlassForeground
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        shape = previewShape,
+                        containerColor = cardColor,
+                        contentColor = if (outerCardIsFrostedHost) LocalContentColor.current else null,
+                        border = cardBorder,
+                        useDefaultBorder = false,
+                        tonalElevation = cardElevation,
+                        shadowElevation = if (previewLook.highContrast) {
+                            0.dp
                         } else {
-                            LocalContentColor.current
+                            cardElevation
                         },
+                        applySurfaceTreatment = false,
+                        modifier = cardModifier.testTag("appearance_live_preview_card"),
                     ) {
+                        val clippedBackdropModifier = if (
+                            previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
+                            previewLook.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
+                        ) {
+                            Modifier.macAquaPinstripe()
+                        } else {
+                            Modifier
+                        }
                         Box(modifier = Modifier.fillMaxWidth().then(clippedBackdropModifier)) {
                             if (
                                 previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
@@ -449,7 +444,7 @@ internal fun LiveDesignPreviewCard(
                                     role = ThemedSurfaceRole.CARD,
                                     shape = previewLook.cardShape,
                                     containerColor = previewCardInnerContainerColor(useHairlineInnerFrame, cs),
-                                    contentColor = if (isFrostedPreview) previewLook.liquidGlassForeground else null,
+                                    contentColor = if (isFrostedPreview && !outerCardIsFrostedHost) previewLook.liquidGlassForeground else null,
                                     border = previewCardInnerBorder(useHairlineInnerFrame, previewLook, cs),
                                     useDefaultBorder = false,
                                     applySurfaceTreatment = !useHairlineInnerFrame,
@@ -465,6 +460,7 @@ internal fun LiveDesignPreviewCard(
                                             },
                                         ),
                                 ) {
+                                    val contentCs = MaterialTheme.colorScheme
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -507,7 +503,7 @@ internal fun LiveDesignPreviewCard(
                                                     color = resolveFrostedAccentInk(
                                                         isFrosted = isFrostedPreview,
                                                         look = previewLook,
-                                                        fallback = cs.primary,
+                                                        fallback = contentCs.primary,
                                                     ),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
@@ -529,7 +525,7 @@ internal fun LiveDesignPreviewCard(
                                                 color = resolveFrostedSecondaryInk(
                                                     isFrosted = isFrostedPreview,
                                                     look = previewLook,
-                                                    fallback = cs.onSurfaceVariant,
+                                                    fallback = contentCs.onSurfaceVariant,
                                                 ),
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
@@ -547,14 +543,14 @@ internal fun LiveDesignPreviewCard(
                                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                             ) {
-                                                SettingsAccentBadge(text = stringResource(activePalette.family().labelRes), accent = cs.secondary)
+                                                SettingsAccentBadge(text = stringResource(activePalette.family().labelRes), accent = contentCs.secondary)
                                                 if (LayoutPacks.isCanonical(activeLayout.key)) {
-                                                    SettingsAccentBadge(text = stringResource(R.string.shell_appearance_canonical_badge), accent = cs.primary)
+                                                    SettingsAccentBadge(text = stringResource(R.string.shell_appearance_canonical_badge), accent = contentCs.primary)
                                                 }
                                                 if (largeTypeEnabled) {
                                                     SettingsAccentBadge(
                                                         text = stringResource(R.string.settings_large_type_badge_on),
-                                                        accent = cs.primary,
+                                                        accent = contentCs.primary,
                                                     )
                                                 }
                                                 when {
@@ -573,7 +569,7 @@ internal fun LiveDesignPreviewCard(
                                                         accent = when {
                                                             crtPausedByPowerPolicy -> lp.warn
                                                             effectiveCrtEnabled -> lp.ok
-                                                            else -> cs.onSurfaceVariant
+                                                            else -> contentCs.onSurfaceVariant
                                                         },
                                                     )
 
@@ -594,7 +590,7 @@ internal fun LiveDesignPreviewCard(
                                                             accent = when {
                                                                 glassPaused -> lp.warn
                                                                 effectiveGlassEnabled -> lp.info
-                                                                else -> cs.onSurfaceVariant
+                                                                else -> contentCs.onSurfaceVariant
                                                             },
                                                         )
                                                     }
