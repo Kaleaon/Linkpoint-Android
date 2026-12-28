@@ -793,6 +793,7 @@
     <string name="group_eject_confirm_body">This will remove %1$s from %2$s immediately.</string>
     <string name="group_eject_confirm_title">Eject %1$s?</string>
     <string name="group_eject_failed">Could not eject member from group.</string>
+    <string name="group_eject_succeeded">Ejected %1$s from the group.</string>
     <string name="group_enrollment_invite_only">Invite only</string>
     <string name="group_enrollment_open">Open enrollment</string>
     <string name="group_fetching_profile">Fetching group charter &amp; roster stats…</string>

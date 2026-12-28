@@ -72,6 +72,7 @@ internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? 
     setDisplayNameWait = null
     _groups.value = emptyList()
     _parcel.value = null
+    cancelRegionEntryParcelPropertiesFallback()
     parcelPropertiesState.clearOnRegionChangeOrDisconnect()
     _parcelOverlay.value = ParcelOverlayGrid.EMPTY
     _offers.value = emptyList()
@@ -999,6 +1000,7 @@ internal suspend fun ViewerSession.enterSimulator(
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         wornWearablesStore.resetServerSerialForRegionChange()
         regionTransitionReconcileJob.getAndSet(null)?.cancel()
+        cancelRegionEntryParcelPropertiesFallback()
         val attachmentTransitionEpoch = attachmentStateReconciler.beginRegionTransition(
             scene = scene,
             selfId = selfId,
@@ -1858,6 +1860,7 @@ internal fun ViewerSession.startCaps(seed: String, preserveEnvironment: Boolean 
         val gen = capsGeneration.incrementAndGet()
         capsJob?.cancel()
         capsJob = null
+        cancelRegionEntryParcelPropertiesFallback()
         val voiceGen = if (!reuseExistingCaps) {
             voiceRegionEntryJob?.cancel()
             voiceRegionEntryJob = null
@@ -2024,6 +2027,9 @@ internal fun ViewerSession.startCaps(seed: String, preserveEnvironment: Boolean 
                     minHeldPollMs = eventQueueMinHeldPollMs,
                 )
                 activeEventQueue = eventQueue
+                if (_parcel.value == null) {
+                    scheduleRegionEntryParcelPropertiesFallback(expectedCapsGen = myCapsGen)
+                }
                 val exit = try {
                     eventQueue.run(
                         this,
@@ -2902,6 +2908,7 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
                         _parcelObjectOwners.value = emptyList()
                     }
                     _parcel.value = info.copy(dwell = if (sameParcel) prev.dwell else null)
+                    cancelRegionEntryParcelPropertiesFallback()
                     _parcelPropertiesRevision.update { it + 1L }
                     val banKind = ParcelPropertiesProtocol.classifyOverlayBanKind(
                         sequenceId = parsed.sequenceId,

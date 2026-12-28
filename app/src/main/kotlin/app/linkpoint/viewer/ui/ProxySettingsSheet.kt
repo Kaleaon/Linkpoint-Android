@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -90,7 +89,7 @@ internal fun proxyRoutingStatusSummary(config: ProxyConfig): String = when {
  * proxy parity (SOCKS5 UDP Proxy with Keystore-encrypted auth, HTTP Proxy, Other HTTP Traffic
  * routing, live handshake test, and Save & Apply).
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProxySettingsSheet(
     host: ViewerHost,
@@ -167,7 +166,7 @@ internal fun ProxySettingsSheet(
                         val draft = buildDraftConfig()
                         when (val validation = draft.validate()) {
                             is ProxyValidationResult.Invalid -> {
-                                statusBanner = ProxyStatusBanner.Error(validation.message)
+                                statusBanner = ProxyStatusBanner.Error(validation.toLocalizedMessage(ctx))
                                 return@ThemedButton
                             }
 
@@ -179,20 +178,11 @@ internal fun ProxySettingsSheet(
                             val result = host.testProxyConfig(draft)
                             isTesting = false
                             statusBanner = when (result) {
-                                is ProxyTestResult.Success -> {
-                                    val msg = if (result.latencyMs > 0L) {
-                                        ctx.getString(
-                                            R.string.settings_proxy_test_success_latency,
-                                            result.summary,
-                                            result.latencyMs,
-                                        )
-                                    } else {
-                                        result.summary
-                                    }
-                                    ProxyStatusBanner.Success(msg)
-                                }
+                                is ProxyTestResult.Success ->
+                                    ProxyStatusBanner.Success(result.toLocalizedMessage(ctx))
 
-                                is ProxyTestResult.Failure -> ProxyStatusBanner.Error(result.message)
+                                is ProxyTestResult.Failure ->
+                                    ProxyStatusBanner.Error(result.toLocalizedMessage(ctx))
                             }
                         }
                     },
@@ -210,7 +200,7 @@ internal fun ProxySettingsSheet(
                         val draft = buildDraftConfig()
                         when (val validation = draft.validate()) {
                             is ProxyValidationResult.Invalid -> {
-                                statusBanner = ProxyStatusBanner.Error(validation.message)
+                                statusBanner = ProxyStatusBanner.Error(validation.toLocalizedMessage(ctx))
                                 return@ThemedButton
                             }
 

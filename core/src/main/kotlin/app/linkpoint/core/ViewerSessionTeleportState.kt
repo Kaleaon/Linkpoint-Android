@@ -70,6 +70,11 @@ internal class ViewerSessionTeleportState {
     var lastOutfitsItemsRef: Map<UUID, List<InventoryItem>>? = null
     var regionTransitionAttachmentGraceMs: Long = AttachmentStateReconciler.DEFAULT_REGION_TRANSITION_GRACE_MS
     val regionTransitionReconcileJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    val parcelPropertiesFallbackJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    var parcelPropertiesFallbackInitialDelayMs: Long = DEFAULT_PARCEL_PROPERTIES_FALLBACK_INITIAL_DELAY_MS
+    var parcelPropertiesFallbackRetryIntervalMs: Long = DEFAULT_PARCEL_PROPERTIES_FALLBACK_RETRY_INTERVAL_MS
+    var parcelPropertiesFallbackMaxAttempts: Int = DEFAULT_PARCEL_PROPERTIES_FALLBACK_MAX_ATTEMPTS
+    var parcelPropertiesFallbackDelay: suspend (Long) -> Unit = { delay(it) }
     val _resolvedLures = MutableStateFlow<List<ResolvedLure>>(emptyList())
     val _isGroundSitting = MutableStateFlow(false)
     val _sitCamera = MutableStateFlow<SitCameraConfig?>(null)
@@ -263,6 +268,27 @@ internal var ViewerSession.regionTransitionAttachmentGraceMs: Long
         teleportState.regionTransitionAttachmentGraceMs = value
     }
 internal val ViewerSession.regionTransitionReconcileJob get() = teleportState.regionTransitionReconcileJob
+internal val ViewerSession.parcelPropertiesFallbackJob get() = teleportState.parcelPropertiesFallbackJob
+internal var ViewerSession.parcelPropertiesFallbackInitialDelayMs: Long
+    get() = teleportState.parcelPropertiesFallbackInitialDelayMs
+    set(value) {
+        teleportState.parcelPropertiesFallbackInitialDelayMs = value
+    }
+internal var ViewerSession.parcelPropertiesFallbackRetryIntervalMs: Long
+    get() = teleportState.parcelPropertiesFallbackRetryIntervalMs
+    set(value) {
+        teleportState.parcelPropertiesFallbackRetryIntervalMs = value
+    }
+internal var ViewerSession.parcelPropertiesFallbackMaxAttempts: Int
+    get() = teleportState.parcelPropertiesFallbackMaxAttempts
+    set(value) {
+        teleportState.parcelPropertiesFallbackMaxAttempts = value
+    }
+internal var ViewerSession.parcelPropertiesFallbackDelay: suspend (Long) -> Unit
+    get() = teleportState.parcelPropertiesFallbackDelay
+    set(value) {
+        teleportState.parcelPropertiesFallbackDelay = value
+    }
 internal val ViewerSession._isGroundSitting get() = teleportState._isGroundSitting
 internal val ViewerSession.followCamLock get() = teleportState.followCamLock
 internal val ViewerSession.followCamStack get() = teleportState.followCamStack

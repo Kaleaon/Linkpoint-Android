@@ -136,28 +136,26 @@ class Materials(
     val isPrimLitBlend2PassReady: Boolean
         get() = !destroyed && primLitBlend2Pass != null
 
-    /** Deferred opaque extended PBR material (clearcoat/sheen/anisotropy maps, 9 samplers). */
-    var primLitExt: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT)) {
+    private fun loadOptionalIfEnabled(name: String, deferOptionalMaterials: Boolean): Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(name)) {
         null
     } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT, targetApi = targetApi)
+        MobileMaterialCompiler.loadOrCompile(engine, context, name, targetApi = targetApi)
     }
+
+    /** Deferred opaque extended PBR material (clearcoat/sheen/anisotropy maps, 9 samplers). */
+    var primLitExt: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT, deferOptionalMaterials)
         internal set
 
     /** Deferred masked extended PBR material (clearcoat/sheen/anisotropy maps, 9 samplers). */
-    var primLitExtMask: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK)) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK, targetApi = targetApi)
-    }
+    var primLitExtMask: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK, deferOptionalMaterials)
         internal set
 
     /** Deferred blend extended PBR material (clearcoat/sheen/anisotropy maps, 9 samplers). */
-    var primLitExtBlend: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND)) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND, targetApi = targetApi)
-    }
+    var primLitExtBlend: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND, deferOptionalMaterials)
+        internal set
+
+    /** Deferred two-pass double-sided blend extended PBR material (`prim_lit_ext_blend_2pass`, 9 samplers). */
+    var primLitExtBlend2Pass: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS, deferOptionalMaterials)
         internal set
 
     /** Whether the deferred opaque extended PBR material (`prim_lit_ext`) is loaded and ready. */
@@ -172,28 +170,24 @@ class Materials(
     val isPrimLitExtBlendReady: Boolean
         get() = !destroyed && primLitExtBlend != null
 
+    /** Whether the deferred two-pass blend extended PBR material (`prim_lit_ext_blend_2pass`) is loaded and ready. */
+    val isPrimLitExtBlend2PassReady: Boolean
+        get() = !destroyed && primLitExtBlend2Pass != null
+
     /** Deferred opaque probe-capable extended PBR material (`prim_lit_ext_probe`, 9 samplers). */
-    var primLitExtProbe: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE)) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE, targetApi = targetApi)
-    }
+    var primLitExtProbe: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE, deferOptionalMaterials)
         internal set
 
     /** Deferred masked probe-capable extended PBR material (`prim_lit_ext_probe_mask`, 9 samplers). */
-    var primLitExtProbeMask: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK)) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK, targetApi = targetApi)
-    }
+    var primLitExtProbeMask: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK, deferOptionalMaterials)
         internal set
 
     /** Deferred blend probe-capable extended PBR material (`prim_lit_ext_probe_blend`, 9 samplers). */
-    var primLitExtProbeBlend: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND)) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND, targetApi = targetApi)
-    }
+    var primLitExtProbeBlend: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND, deferOptionalMaterials)
+        internal set
+
+    /** Deferred two-pass double-sided blend probe-capable extended PBR material (`prim_lit_ext_probe_blend_2pass`, 9 samplers). */
+    var primLitExtProbeBlend2Pass: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS, deferOptionalMaterials)
         internal set
 
     /** Whether the deferred opaque probe-capable extended PBR material (`prim_lit_ext_probe`) is loaded and ready. */
@@ -207,6 +201,10 @@ class Materials(
     /** Whether the deferred blend probe-capable extended PBR material (`prim_lit_ext_probe_blend`) is loaded and ready. */
     val isPrimLitExtProbeBlendReady: Boolean
         get() = !destroyed && primLitExtProbeBlend != null
+
+    /** Whether the deferred two-pass blend probe-capable extended PBR material (`prim_lit_ext_probe_blend_2pass`) is loaded and ready. */
+    val isPrimLitExtProbeBlend2PassReady: Boolean
+        get() = !destroyed && primLitExtProbeBlend2Pass != null
     internal val worldCoreMaterials: WorldCoreMaterials? = if (loadProfile.loadsWorldMaterials) loadWorldCoreMaterials() else null
     val particle: Material get() = requireWorldCoreMaterials("particle").particle
     val particleAdd: Material get() = requireWorldCoreMaterials("particle_add").particleAdd
@@ -1697,9 +1695,11 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
@@ -1752,21 +1752,11 @@ class Materials(
             hasPrimLitExt: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT),
             hasPrimLitExtMask: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK),
             hasPrimLitExtBlend: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND),
-        ): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
-            materialNames = MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
-            allowTwoPassBlend = allowTwoPassBlend,
-        ).filter { name ->
-            when (name) {
-                RenderTierPolicy.MATERIAL_PRIM_MIRROR -> hasPrimMirror
-                RenderTierPolicy.MATERIAL_WATER_LIT -> hasWaterLit
-                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> hasAvatarSkinSss
-                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> hasAvatarSkinSssMask
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> hasPrimLitExt
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> hasPrimLitExtMask
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> hasPrimLitExtBlend
-                else -> true
-            }
-        }.map { resolveCoreMaterialAssetName(it, deviceTier) }
+            hasPrimLitExtBlend2Pass: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS),
+        ): List<String> = selectCoreWarmupMaterialNamesImpl(
+            deviceTier, allowTwoPassBlend, hasPrimMirror, hasWaterLit,
+            hasAvatarSkinSss, hasAvatarSkinSssMask, hasPrimLitExt, hasPrimLitExtMask, hasPrimLitExtBlend, hasPrimLitExtBlend2Pass,
+        )
 
         /**
          * Resolve the ordered list of Phase 2 secondary shader warmup targets for [deviceTier],
@@ -1775,25 +1765,18 @@ class Materials(
          */
         fun selectSecondaryWarmupMaterialNames(
             deviceTier: DeviceTier,
+            allowTwoPassBlend: Boolean = true,
             hasPrimLitRefract: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT),
             hasUnderwater: Boolean = true,
             hasGodRays: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_GOD_RAYS),
             hasPrimLitExtProbe: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE),
             hasPrimLitExtProbeMask: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK),
             hasPrimLitExtProbeBlend: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND),
-        ): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
-            materialNames = MaterialVariantWarmupCoordinator.SECONDARY_WARMUP_MATERIAL_NAMES,
-        ).filter { name ->
-            when (name) {
-                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> hasPrimLitRefract
-                "underwater" -> hasUnderwater
-                RenderTierPolicy.MATERIAL_GOD_RAYS -> hasGodRays
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> hasPrimLitExtProbe
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> hasPrimLitExtProbeMask
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> hasPrimLitExtProbeBlend
-                else -> true
-            }
-        }
+            hasPrimLitExtProbeBlend2Pass: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS),
+        ): List<String> = selectSecondaryWarmupMaterialNamesImpl(
+            deviceTier, allowTwoPassBlend, hasPrimLitRefract, hasUnderwater, hasGodRays,
+            hasPrimLitExtProbe, hasPrimLitExtProbeMask, hasPrimLitExtProbeBlend, hasPrimLitExtProbeBlend2Pass,
+        )
 
         /** Optional/tier-gated shaders that are disabled on [DeviceTier.CONSTRAINED] and unloaded on downgrade. */
         val TIER_DISABLEABLE_MATERIAL_NAMES: List<String> = listOf(
@@ -1808,9 +1791,11 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,

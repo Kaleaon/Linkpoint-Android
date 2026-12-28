@@ -542,4 +542,91 @@ class PocketModeCommuterDeckComposeRobolectricTest {
                 pttLayout.getLineRight(pttLastLine) > pttLayout.size.width.toFloat() + 0.5f,
         )
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun headerActionIconsCollapsesPocketModePillToIconOnlyOnNarrowPhone() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialPocketMode = host.pocketModeEnabled.value
+        host.setPocketModeEnabled(true)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    androidx.compose.foundation.layout.Row {
+                        HeaderActionIcons(
+                            balance = "L$ 1,000",
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            host = host,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val pill = composeRule.onNodeWithTag("topbar_pocket_mode_pill")
+            val _ = pill.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithText("3D Off").assertDoesNotExist()
+
+            val _ = pill.performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.pocketModeEnabled.value)
+        } finally {
+            host.setPocketModeEnabled(initialPocketMode)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun headerActionIconsShowsPocketModeLabelOnWideLayoutAndCollapsesAtLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialPocketMode = host.pocketModeEnabled.value
+        var testFontScale by androidx.compose.runtime.mutableFloatStateOf(1.0f)
+        host.setPocketModeEnabled(true)
+        try {
+            composeRule.setContent {
+                val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                        density = baseDensity.density,
+                        fontScale = testFontScale,
+                    ),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                        androidx.compose.foundation.layout.Row {
+                            HeaderActionIcons(
+                                balance = "L$ 1,000",
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                host = host,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Wide layout at 1.0x font scale keeps "3D Off" text visible.
+            val _ = composeRule.onNodeWithTag("topbar_pocket_mode_pill").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("3D Off").assertIsDisplayed()
+
+            // At 1.5x font scale (> 1.3x threshold), PocketModeHeaderPill collapses to icon-only.
+            composeRule.runOnUiThread { testFontScale = 1.5f }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("topbar_pocket_mode_pill")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithText("3D Off").assertDoesNotExist()
+        } finally {
+            host.setPocketModeEnabled(initialPocketMode)
+        }
+    }
 }
