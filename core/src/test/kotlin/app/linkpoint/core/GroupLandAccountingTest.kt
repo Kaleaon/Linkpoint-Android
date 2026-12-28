@@ -18,9 +18,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -586,7 +583,7 @@ class GroupLandAccountingTest {
 
     @Test
     fun controllerRecoversCleanlyOnRequestTimeout() = runBlocking {
-        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val testScope = liveIoTestScope()
         try {
             val controller = GroupLandAccountingController(
                 requireConnected = {},
@@ -726,7 +723,7 @@ class GroupLandAccountingTest {
 
     @Test
     fun controllerIsolatesPerSubTabTimeoutAndOfflineErrors() = runBlocking {
-        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val testScope = liveIoTestScope()
         try {
             val controller = GroupLandAccountingController(
                 requireConnected = {},

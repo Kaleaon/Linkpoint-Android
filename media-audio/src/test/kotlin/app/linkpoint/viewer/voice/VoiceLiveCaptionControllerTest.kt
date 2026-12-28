@@ -839,4 +839,129 @@ class VoiceLiveCaptionControllerTest {
         assertEquals(0, controller.ringBuffer.availableBytes)
         assertTrue("Line 7" in cancelledTexts && "Line 8" in cancelledTexts)
     }
+
+    @Test
+    fun clearTranscriptReturnsSnapshotAndRestoreRebuildsSegmentsAndSpeakerMap() {
+        val recognizer = FakeRecognizerClient()
+        val aliceId = UUID.randomUUID()
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { if (it == aliceId) "Alice Linden" else null },
+            initialEnabled = true,
+            clockMs = { 5_000L },
+        )
+
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        controller.onParticipantsUpdated(
+            mapOf(aliceId to VoiceParticipant(agentId = aliceId, level = 0.8f, speaking = true)),
+        )
+        recognizer.callback?.onFinalCaption("First line")
+        recognizer.callback?.onFinalCaption("Second line")
+        recognizer.callback?.onPartialCaption("Live partial")
+
+        val snapshot = controller.clearTranscript()
+        assertFalse(snapshot.isEmpty)
+        assertEquals(listOf("First line", "Second line"), snapshot.segments.map { it.text })
+        assertEquals("Live partial", snapshot.partialSegment?.text)
+        assertTrue(controller.state.value.segments.isEmpty())
+        assertNull(controller.state.value.partialSegment)
+        assertTrue(controller.state.value.activeCaptionsBySpeaker.isEmpty())
+
+        // Restore the most recent clear exactly once.
+        assertTrue(controller.restoreTranscript(snapshot))
+        assertEquals(listOf("First line", "Second line"), controller.state.value.segments.map { it.text })
+        assertEquals("Live partial", controller.state.value.partialSegment?.text)
+        assertEquals("Live partial", controller.state.value.activeCaptionsBySpeaker[aliceId]?.text)
+        assertFalse(controller.restoreTranscript(snapshot))
+
+        // Even a later empty clear must invalidate the previous non-empty snapshot.
+        val nextSnapshot = controller.clearTranscript()
+        val emptySnapshot = controller.clearTranscript()
+        assertTrue(emptySnapshot.isEmpty)
+        assertFalse(controller.restoreTranscript(emptySnapshot))
+        assertFalse(controller.restoreTranscript(nextSnapshot))
+        assertTrue(controller.state.value.segments.isEmpty())
+    }
+
+    @Test
+    fun restoreTranscriptPrependsSavedSegmentsBeforeNewerCaptionsAndHonorsLimit() {
+        val recognizer = FakeRecognizerClient()
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { "Alice Linden" },
+            initialEnabled = true,
+            maxStoredSegments = 3,
+        )
+
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        recognizer.callback?.onFinalCaption("Old 1")
+        recognizer.callback?.onFinalCaption("Old 2")
+        recognizer.callback?.onPartialCaption("Old partial")
+
+        val snapshot = controller.clearTranscript()
+        assertTrue(controller.state.value.segments.isEmpty())
+
+        // Newer live speech arrives before Undo is tapped.
+        recognizer.callback?.onFinalCaption("New 1")
+        recognizer.callback?.onFinalCaption("New 2")
+        recognizer.callback?.onPartialCaption("New live partial")
+
+        controller.restoreTranscript(snapshot)
+        // Limit is 3, so oldest restored line ("Old 1") is trimmed while "Old 2" + newer lines stay.
+        assertEquals(
+            listOf("Old 2", "New 1", "New 2"),
+            controller.state.value.segments.map { it.text },
+        )
+        // Active live partial caption is preserved rather than overwritten by the older partial.
+        assertEquals("New live partial", controller.state.value.partialSegment?.text)
+
+        // A consumed snapshot cannot restore a second time.
+        assertFalse(controller.restoreTranscript(snapshot))
+        assertEquals(
+            listOf("Old 2", "New 1", "New 2"),
+            controller.state.value.segments.map { it.text },
+        )
+    }
+
+    @Test
+    fun transcriptUndoCannotCrossControllersOrDisconnectAndReconnect() {
+        fun makeController(recognizer: FakeRecognizerClient) = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { null },
+            initialEnabled = true,
+        )
+        val firstRecognizer = FakeRecognizerClient()
+        val secondRecognizer = FakeRecognizerClient()
+        val first = makeController(firstRecognizer)
+        val second = makeController(secondRecognizer)
+        first.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        second.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        firstRecognizer.callback?.onFinalCaption("Private first session")
+        secondRecognizer.callback?.onFinalCaption("Second controller")
+        val firstSnapshot = first.clearTranscript()
+        val secondSnapshot = second.clearTranscript()
+
+        assertFalse(second.restoreTranscript(firstSnapshot))
+        assertTrue(second.state.value.segments.isEmpty())
+        assertTrue(second.restoreTranscript(secondSnapshot))
+        assertEquals(listOf("Second controller"), second.state.value.segments.map { it.text })
+
+        first.resetForDisconnect()
+        first.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        firstRecognizer.callback?.onFinalCaption("New session")
+        assertFalse(first.restoreTranscript(firstSnapshot))
+        assertEquals(listOf("New session"), first.state.value.segments.map { it.text })
+
+        val beforeRelease = first.clearTranscript()
+        first.release()
+        assertFalse(first.restoreTranscript(beforeRelease))
+        assertTrue(first.state.value.segments.isEmpty())
+        second.release()
+    }
 }
