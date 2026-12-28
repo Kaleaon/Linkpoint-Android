@@ -1090,11 +1090,14 @@ internal fun Main(
                                 blurRadiusDp = if (backdropLook.paletteBlurEnabled) backdropLook.paletteBlurRadius else 0f,
                             ),
                     ) {
+                        val shellUseStartRail = LocalShellCompactHeightPolicy.current.useStartRail
+                        val subViewBookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(shellUseStartRail, subViewLeadingOffsetDp)
+                        val bookBarModifier = subViewBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier
                         if (showFavoritesBar) {
-                            FavoritesBar(host = host)
+                            FavoritesBar(host = host, modifier = bookBarModifier)
                         }
                         if (shouldShowRootLovenseConsentBanner(isZen = isZen, destination = currentDestination)) {
-                            LovenseConsentBanner(host)
+                            LovenseConsentBanner(host = host, modifier = bookBarModifier)
                         }
                         val shellActiveWorldTool by host.activeWorldToolName.collectAsStateWithLifecycle()
                         val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
@@ -1105,8 +1108,6 @@ internal fun Main(
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
                         val shellNavChrome = LocalLinkpointLayout.current.navChrome
-                        val shellUseStartRail = LocalShellCompactHeightPolicy.current.useStartRail
-                        val subViewBookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(shellUseStartRail, subViewLeadingOffsetDp)
                         val shellInSplitPane = LocalInSplitCockpitPane.current
                         val shellImeVisible = rememberImeVisible()
                         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(

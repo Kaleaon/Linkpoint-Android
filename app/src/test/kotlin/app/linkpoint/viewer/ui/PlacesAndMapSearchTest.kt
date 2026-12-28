@@ -175,7 +175,7 @@ class PlacesAndMapSearchTest {
         assertTrue(placesSrc.contains("ThemedSwitchRow("))
         assertFalse(Regex("""\bCircularProgressIndicator\b""").containsMatchIn(placesSrc))
 
-        assertTrue(rootSrc.contains("FavoritesBar(host = host)"))
+        assertTrue(rootSrc.contains("FavoritesBar(host = host,"))
         assertTrue(rootSrc.contains("PlacesDrawer("))
 
         // placesDrawerOpen must be reset on disconnect, logout, and account switch (>= 3 resets)
