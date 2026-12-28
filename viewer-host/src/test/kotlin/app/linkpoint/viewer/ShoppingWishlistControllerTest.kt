@@ -3,19 +3,37 @@ package app.linkpoint.viewer
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.data.HopItinerarySnapshot
 import app.linkpoint.viewer.data.HopItineraryStore
+import app.linkpoint.viewer.data.ShoppingWishlistSnapshot
 import app.linkpoint.viewer.data.ShoppingWishlistStore
 import app.linkpoint.viewer.data.WishlistDecision
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ShoppingWishlistControllerTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -226,5 +244,366 @@ class ShoppingWishlistControllerTest {
             WishlistDecision.PURCHASED,
             wishlistController.state.value.items.first { it.id == item.id }.decision,
         )
+    }
+
+    @Test
+    fun `async persistence runs off caller thread, coalesces rapid saves, and drops queued saves on clear`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val hopStore = CountingHopItineraryStore(tempFolder.newFolder("hop_async_${UUID.randomUUID()}"))
+        val wishlistStore = CountingShoppingWishlistStore(tempFolder.newFolder("wishlist_async_${UUID.randomUUID()}"))
+
+        // Seed existing persisted item before binding asynchronously.
+        val seedController = ShoppingWishlistController(
+            store = wishlistStore,
+            hopItineraryController = HopItineraryController(
+                store = hopStore,
+                activeGridScopeProvider = { "secondlife_agni" },
+                launchTeleport = {},
+                cancelActiveTeleport = {},
+            ),
+        )
+        seedController.bindAccount(accountScope)
+        val seeded = seedController.pinVendor(
+            title = "Seeded Dress",
+            creatorName = "Atelier",
+            priceLinden = 250,
+            storeSlurl = "secondlife://Fameshed/100/100/25",
+            regionName = "Fameshed",
+        )
+        wishlistStore.resetCounts()
+
+        val hopController = HopItineraryController(
+            store = hopStore,
+            activeGridScopeProvider = { "secondlife_agni" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+        val wishlistController = ShoppingWishlistController(
+            store = wishlistStore,
+            hopItineraryController = hopController,
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+
+        // bindAccount returns immediately without performing disk I/O on the caller thread.
+        wishlistController.bindAccount(accountScope)
+        assertEquals(0, wishlistStore.loadCount.get())
+        assertTrue(wishlistController.state.value.items.isEmpty())
+
+        advanceUntilIdle()
+        assertEquals(1, wishlistStore.loadCount.get())
+        assertEquals(listOf(seeded.id), wishlistController.state.value.items.map { it.id })
+
+        // Rapid mutations update state immediately, perform zero caller-thread I/O, and coalesce into 1 save.
+        val added = wishlistController.pinVendor(
+            title = "Velvet Hair",
+            creatorName = "Aurelia",
+            priceLinden = 350,
+            storeSlurl = "secondlife://Uber/80/90/25",
+            regionName = "Uber",
+        )
+        wishlistController.setDecision(added.id, WishlistDecision.BUY)
+        wishlistController.setCategory(added.id, "Hair")
+        assertEquals(0, wishlistStore.saveCount.get())
+        assertEquals(WishlistDecision.BUY, wishlistController.state.value.items.first { it.id == added.id }.decision)
+        assertEquals("Hair", wishlistController.state.value.items.first { it.id == added.id }.category)
+
+        advanceUntilIdle()
+        assertEquals(1, wishlistStore.saveCount.get())
+        assertEquals(2, wishlistStore.load(accountScope).items.size)
+
+        // No-op mutation skips store.save completely.
+        wishlistStore.resetCounts()
+        wishlistController.removeItem("non-existent-id")
+        advanceUntilIdle()
+        assertEquals(0, wishlistStore.saveCount.get())
+
+        // clearAccount drops queued saves before deleting on disk.
+        wishlistController.setDecision(added.id, WishlistDecision.SKIPPED)
+        wishlistController.clearAccount(accountScope)
+        assertEquals(0, wishlistStore.saveCount.get())
+        assertEquals(0, wishlistStore.clearAccountCount.get())
+        assertFalse(wishlistController.isAccountBound)
+        assertTrue(wishlistController.state.value.items.isEmpty())
+
+        advanceUntilIdle()
+        assertEquals(0, wishlistStore.saveCount.get())
+        assertEquals(1, wishlistStore.clearAccountCount.get())
+        assertTrue(wishlistStore.load(accountScope).items.isEmpty())
+
+        // clearGrid drops queued saves for that grid before purging on disk.
+        wishlistController.bindAccount(accountScope)
+        advanceUntilIdle()
+        wishlistStore.resetCounts()
+        val _ = wishlistController.pinVendor(
+            title = "Grid Clear Item",
+            creatorName = "Maker",
+            priceLinden = 100,
+            storeSlurl = "secondlife://C88/64/64/22",
+            regionName = "C88",
+        )
+        wishlistController.clearGrid("secondlife_agni")
+        assertEquals(0, wishlistStore.saveCount.get())
+        assertEquals(0, wishlistStore.clearGridCount.get())
+
+        advanceUntilIdle()
+        assertEquals(0, wishlistStore.saveCount.get())
+        assertEquals(1, wishlistStore.clearGridCount.get())
+        assertTrue(wishlistStore.load(accountScope).items.isEmpty())
+    }
+
+    @Test
+    fun `async bindAccount ignores stale hydration after account switch and preserves newer local mutations`() {
+        val accountA = "secondlife_agni_${"a".repeat(64)}"
+        val accountB = "secondlife_agni_${"b".repeat(64)}"
+        val loadAStarted = CountDownLatch(1)
+        val allowLoadAFinish = CountDownLatch(1)
+        val loadBStarted = CountDownLatch(1)
+        val allowLoadBFinish = CountDownLatch(1)
+        val loadBDone = CountDownLatch(1)
+        val callerThread = Thread.currentThread().name
+
+        val dir = tempFolder.newFolder("wishlist_stale_${UUID.randomUUID()}")
+        val hopStore = CountingHopItineraryStore(tempFolder.newFolder("hop_stale_${UUID.randomUUID()}"))
+
+        // Seed account A and account B directly on disk without latches.
+        val seeder = ShoppingWishlistController(
+            store = ShoppingWishlistStore(dir),
+            hopItineraryController = HopItineraryController(
+                store = hopStore,
+                activeGridScopeProvider = { "secondlife_agni" },
+                launchTeleport = {},
+                cancelActiveTeleport = {},
+            ),
+        )
+        seeder.bindAccount(accountA)
+        val _ = seeder.pinVendor("Account A Item", "Creator A", 100, "secondlife://SimA/10/10/25", "SimA")
+        seeder.bindAccount(accountB)
+        val _ = seeder.pinVendor("Account B Disk Item", "Creator B", 200, "secondlife://SimB/20/20/25", "SimB")
+
+        val gatedStore = CountingShoppingWishlistStore(
+            storageDir = dir,
+            onLoad = { scope ->
+                if (scope == accountA) {
+                    loadAStarted.countDown()
+                    val _ = allowLoadAFinish.await(5, TimeUnit.SECONDS)
+                } else if (scope == accountB) {
+                    loadBStarted.countDown()
+                    val _ = allowLoadBFinish.await(5, TimeUnit.SECONDS)
+                }
+            },
+            onLoadFinished = { scope ->
+                if (scope == accountB) {
+                    loadBDone.countDown()
+                }
+            },
+        )
+
+        val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "wishlist-io-test") }
+        val dispatcher = executor.asCoroutineDispatcher()
+        val ioScope = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val hopController = HopItineraryController(
+                store = hopStore,
+                activeGridScopeProvider = { "secondlife_agni" },
+                launchTeleport = {},
+                cancelActiveTeleport = {},
+                scope = ioScope,
+                ioDispatcher = dispatcher,
+            )
+            val controller = ShoppingWishlistController(
+                store = gatedStore,
+                hopItineraryController = hopController,
+                scope = ioScope,
+                ioDispatcher = dispatcher,
+            )
+
+            // Start hydrating account A, wait until load(A) is in flight on the background thread.
+            controller.bindAccount(accountA)
+            assertTrue(loadAStarted.await(5, TimeUnit.SECONDS))
+
+            // Switch to account B before account A finishes loading, then release account A.
+            controller.bindAccount(accountB)
+            allowLoadAFinish.countDown()
+
+            // Wait until load(B) begins, then apply a local mutation on account B before load(B) finishes.
+            assertTrue(loadBStarted.await(5, TimeUnit.SECONDS))
+            val localItem = controller.pinVendor("Local New Edit", "Creator Local", 500, "secondlife://Local/1/2/3", "Local")
+            allowLoadBFinish.countDown()
+            assertTrue(loadBDone.await(5, TimeUnit.SECONDS))
+
+            // Drain any remaining queued tasks on the serialized executor.
+            val drainLatch = CountDownLatch(1)
+            executor.execute { drainLatch.countDown() }
+            assertTrue(drainLatch.await(5, TimeUnit.SECONDS))
+
+            // Account A's stale load was ignored, and account B's finishing load did not clobber Local New Edit.
+            assertEquals(listOf(localItem.id), controller.state.value.items.map { it.id })
+            assertTrue(gatedStore.ioThreads.isNotEmpty())
+            assertTrue(gatedStore.ioThreads.all { it != callerThread })
+        } finally {
+            ioScope.cancel()
+            dispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `launchBuyTour with K buy items triggers exactly one HopItineraryStore save write`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val hopStore = CountingHopItineraryStore(tempFolder.newFolder("hop_batch_${UUID.randomUUID()}"))
+        val wishlistStore = CountingShoppingWishlistStore(tempFolder.newFolder("wishlist_batch_${UUID.randomUUID()}"))
+
+        val hopController = HopItineraryController(
+            store = hopStore,
+            activeGridScopeProvider = { "secondlife_agni" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+        val wishlistController = ShoppingWishlistController(
+            store = wishlistStore,
+            hopItineraryController = hopController,
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+        hopController.bindAccount(accountScope)
+        wishlistController.bindAccount(accountScope)
+        advanceUntilIdle()
+
+        // Seed an existing case-insensitive tour that should be replaced atomically.
+        val oldTour = hopController.createItinerary("shopping buy tour")
+        advanceUntilIdle()
+
+        // Pin K = 5 BUY items plus 1 SKIPPED item.
+        for (i in 1..5) {
+            val item = wishlistController.pinVendor(
+                title = "Buy Item $i",
+                creatorName = "Creator $i",
+                priceLinden = 100 * i,
+                storeSlurl = "secondlife://Region$i/10/20/25",
+                regionName = "Region$i",
+                x = 10,
+                y = 20,
+                z = 25,
+                gridScope = "secondlife_agni",
+            )
+            wishlistController.setDecision(item.id, WishlistDecision.BUY)
+        }
+        val skipped = wishlistController.pinVendor(
+            title = "Skipped Item",
+            creatorName = "Skipper",
+            priceLinden = 999,
+            storeSlurl = "secondlife://SkipSim/1/1/1",
+            regionName = "SkipSim",
+        )
+        wishlistController.setDecision(skipped.id, WishlistDecision.SKIPPED)
+        advanceUntilIdle()
+
+        hopStore.resetCounts()
+        val launched = wishlistController.launchBuyTour("Shopping Buy Tour")
+        assertNotNull(launched)
+        assertEquals(5, launched!!.stops.size)
+        assertNotEquals(oldTour.id, launched.id)
+        assertEquals(launched.id, hopController.state.value.activeItineraryId)
+        assertFalse(hopController.state.value.activePaused)
+        assertEquals(1, hopController.state.value.itineraries.size)
+        // Zero caller-thread disk writes.
+        assertEquals(0, hopStore.saveCount.get())
+
+        advanceUntilIdle()
+        // Exactly 1 disk write for K = 5 buy stops + delete + create + start (previously K + 3 = 8 writes).
+        assertEquals(1, hopStore.saveCount.get())
+        val persisted = hopStore.load(accountScope)
+        assertEquals(launched.id, persisted.activeItineraryId)
+        assertEquals(5, persisted.itineraries.single().stops.size)
+    }
+
+    private class CountingHopItineraryStore(
+        val rootDir: File,
+    ) : HopItineraryStore(rootDir) {
+        val loadCount = AtomicInteger(0)
+        val saveCount = AtomicInteger(0)
+        val clearAccountCount = AtomicInteger(0)
+        val clearGridCount = AtomicInteger(0)
+
+        fun resetCounts() {
+            loadCount.set(0)
+            saveCount.set(0)
+            clearAccountCount.set(0)
+            clearGridCount.set(0)
+        }
+
+        override fun load(accountScope: String): HopItinerarySnapshot {
+            val _ = loadCount.incrementAndGet()
+            return super.load(accountScope)
+        }
+
+        override fun save(accountScope: String, snapshot: HopItinerarySnapshot) {
+            val _ = saveCount.incrementAndGet()
+            super.save(accountScope, snapshot)
+        }
+
+        override fun clearAccount(accountScope: String) {
+            val _ = clearAccountCount.incrementAndGet()
+            super.clearAccount(accountScope)
+        }
+
+        override fun clearGrid(gridCacheKey: String) {
+            val _ = clearGridCount.incrementAndGet()
+            super.clearGrid(gridCacheKey)
+        }
+    }
+
+    private class CountingShoppingWishlistStore(
+        storageDir: File,
+        private val onLoad: (String) -> Unit = {},
+        private val onLoadFinished: (String) -> Unit = {},
+    ) : ShoppingWishlistStore(storageDir) {
+        val loadCount = AtomicInteger(0)
+        val saveCount = AtomicInteger(0)
+        val clearAccountCount = AtomicInteger(0)
+        val clearGridCount = AtomicInteger(0)
+        val ioThreads = CopyOnWriteArrayList<String>()
+
+        fun resetCounts() {
+            loadCount.set(0)
+            saveCount.set(0)
+            clearAccountCount.set(0)
+            clearGridCount.set(0)
+            ioThreads.clear()
+        }
+
+        override fun load(accountScope: String): ShoppingWishlistSnapshot {
+            val _ = loadCount.incrementAndGet()
+            val _ = ioThreads.add(Thread.currentThread().name)
+            onLoad(accountScope)
+            return try {
+                super.load(accountScope)
+            } finally {
+                onLoadFinished(accountScope)
+            }
+        }
+
+        override fun save(accountScope: String, snapshot: ShoppingWishlistSnapshot) {
+            val _ = saveCount.incrementAndGet()
+            val _ = ioThreads.add(Thread.currentThread().name)
+            super.save(accountScope, snapshot)
+        }
+
+        override fun clearAccount(accountScope: String) {
+            val _ = clearAccountCount.incrementAndGet()
+            val _ = ioThreads.add(Thread.currentThread().name)
+            super.clearAccount(accountScope)
+        }
+
+        override fun clearGrid(gridCacheKey: String) {
+            val _ = clearGridCount.incrementAndGet()
+            val _ = ioThreads.add(Thread.currentThread().name)
+            super.clearGrid(gridCacheKey)
+        }
     }
 }
