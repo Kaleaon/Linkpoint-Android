@@ -2,9 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -734,7 +733,7 @@ internal fun PostGroupNoticeDialogContent(
     rlvaAllowsShare: Boolean = true,
 ) {
     val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
-        inv.rootId != null || inv.folders.isNotEmpty() || inv.items.values.any { it.isNotEmpty() }
+        inv.rootId != null || inv.folders.isNotEmpty() || inv.items.any { (_, folderItems) -> folderItems.isNotEmpty() }
     }
     var subject by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
@@ -743,7 +742,7 @@ internal fun PostGroupNoticeDialogContent(
     val selectedItem = remember(selectedItemId, inv.items, fallbackSelectedItem) {
         val parsedId = selectedItemId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?: return@remember null
-        inv.items.values.asSequence().flatten().firstOrNull { it.id == parsedId }
+        inv.findItem(parsedId)
             ?: fallbackSelectedItem?.takeIf { it.id == parsedId }
     }
     var pickerExpanded by remember { mutableStateOf(false) }
@@ -806,7 +805,7 @@ internal fun PostGroupNoticeDialogContent(
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
@@ -1043,7 +1042,7 @@ internal fun InviteGroupMemberDialog(
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {

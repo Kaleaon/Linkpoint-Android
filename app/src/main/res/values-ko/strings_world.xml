@@ -3,12 +3,14 @@
     <string name="alpha_body_map_action_next_zone">다음 신체 부위</string>
     <string name="alpha_body_map_action_previous_zone">이전 신체 부위</string>
     <string name="alpha_body_map_action_toggle_zone">%1$s 전환</string>
-    <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵</string>
+    <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵(%1$s 보기, %2$s). 키보드나 스위치 제어는 아래 신체 부위 목록을 사용하세요.</string>
     <string name="alpha_body_map_channel_eyes">눈 알파</string>
     <string name="alpha_body_map_channel_hair">머리카락 알파</string>
     <string name="alpha_body_map_channel_head">머리 알파</string>
     <string name="alpha_body_map_channel_lower">하체 알파</string>
     <string name="alpha_body_map_channel_upper">상체 알파</string>
+    <string name="alpha_body_map_chip_state_hidden">숨김</string>
+    <string name="alpha_body_map_chip_state_visible">표시</string>
     <string name="alpha_body_map_close_cd">알파 바디 맵 닫기</string>
     <string name="alpha_body_map_confirm_title">알파 마스크 저장 및 착용</string>
     <string name="alpha_body_map_confirm_upload_action">업로드 및 착용</string>
@@ -64,6 +66,10 @@
     <string name="alpha_body_map_zone_thigh_right">오른쪽 허벅지</string>
     <string name="alpha_body_map_zone_upper_arm_left">왼쪽 위팔</string>
     <string name="alpha_body_map_zone_upper_arm_right">오른쪽 위팔</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="other">%1$d개 부위 숨김</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">신체 부위</string>
     <string name="automation_add_step_button">루틴에 단계 추가</string>
     <string name="automation_add_step_section_title">단계 추가</string>
     <string name="automation_back_cd">뒤로</string>
