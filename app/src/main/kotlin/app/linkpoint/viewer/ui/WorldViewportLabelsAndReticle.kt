@@ -193,7 +193,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         RlvaVisionSphereOverlay(
             enabled = rlvaEnabled,
             state = rlvaVisionSphere,
-            cameraDistanceFlow = renderer.cameraRig.distanceFlow,
+            cameraDistanceFlow = renderer.cameraRig.resolvedEyeDistanceFlow,
         )
 
         // Non-destructive Phototools viewfinder composition guides and live aspect-frame mask
@@ -299,10 +299,13 @@ private fun BoxScope.MouselookRecaptureHint(
         contentColor = cs.onSurface,
         border = look.viewportOverlayBorder,
         useDefaultBorder = false,
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.screenPadding,
+            vertical = LocalLinkpointDensity.current.compactSpacing,
+        ),
         modifier = Modifier
             .align(Alignment.Center)
-            .padding(top = 64.dp) // guardrail-allow-literal-padding: vertical offset below center crosshair reticle
+            .padding(top = LocalLinkpointDensity.current.minTouchTarget + LocalLinkpointDensity.current.sectionSpacing)
             .testTag("world_mouselook_recapture_hint"),
     ) {
         Text(

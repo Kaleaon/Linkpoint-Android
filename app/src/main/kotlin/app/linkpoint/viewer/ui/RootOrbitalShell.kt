@@ -478,10 +478,9 @@ internal fun OrbitalHudShell(
                 applySystemBarPadding = false,
                 applySurfaceTreatment = true,
                 modifier = Modifier.testTag("shell_orbital_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    horizontal = (spacingUnit * 0.3f).coerceIn(2.dp, 4.dp),
-                    vertical = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
+                    horizontal = LocalLinkpointDensity.current.microSpacing,
+                    vertical = LocalLinkpointDensity.current.listSpacing,
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
@@ -662,10 +661,9 @@ internal fun OrbitalHudShell(
                 AdaptiveCompactNavBar(
                     items = state.navLayout.compactItems,
                     selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
-                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                        vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
                     ),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),

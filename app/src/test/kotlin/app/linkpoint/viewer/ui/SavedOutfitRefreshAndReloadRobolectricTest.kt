@@ -234,6 +234,53 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
     }
 
     @Test
+    fun fetchOutfitScreenFoldersIncludesCategoryFoldersAndDeduplicates() = runBlocking {
+        val formalCatId = UUID.fromString("00000000-0000-4000-8000-000000000706")
+        val eveningCatId = UUID.fromString("00000000-0000-4000-8000-000000000707")
+        val calls = mutableListOf<List<UUID>>()
+
+        // Manual refresh (loadedFolders = null) includes cofId, myOutfitsId, categoryFolderIds, and expandedOutfitIds without duplicates.
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = null,
+                expandedOutfitIds = listOf(outfitAId, eveningCatId, cofId, outfitBId),
+                categoryFolderIds = listOf(formalCatId, eveningCatId, formalCatId, myOutfitsId),
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertEquals(listOf(listOf(cofId, myOutfitsId, formalCatId, eveningCatId, outfitAId, outfitBId)), calls)
+
+        // Incremental load skips already-loaded category and outfit folders.
+        calls.clear()
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = setOf(cofId, myOutfitsId, formalCatId, outfitAId),
+                expandedOutfitIds = listOf(outfitAId, outfitBId),
+                categoryFolderIds = listOf(formalCatId, eveningCatId),
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertEquals(listOf(listOf(eveningCatId, outfitBId)), calls)
+
+        // When all requested folders are already loaded, no fetch call is emitted.
+        calls.clear()
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = setOf(cofId, myOutfitsId, formalCatId, eveningCatId),
+                categoryFolderIds = listOf(formalCatId, eveningCatId),
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
     fun selectExpandedOutfitFoldersToReloadDeduplicatesInFlightAndSkipsFailed() {
         val toReload = selectExpandedOutfitFoldersToReload(
             expandedOutfitIds = listOf(outfitAId, outfitBId, outfitAId),

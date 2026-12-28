@@ -81,6 +81,7 @@ import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
@@ -362,6 +363,7 @@ internal fun OfflineBuildStudioScreen(
     val deviceTier by (host?.deviceTierState ?: fallbackDeviceTierFlow).collectAsStateWithLifecycle()
     val requestedBackend by (host?.renderEngineBackend ?: fallbackBackendFlow).collectAsStateWithLifecycle()
     val filamentApiPreference by (host?.filamentGraphicsApi ?: fallbackApiFlow).collectAsStateWithLifecycle()
+    val renderSettings = rememberHostStudioRenderSettings(host)
     val fallbackMemoryBudget = remember {
         MemoryBudgetProfile.forDevice(
             maxHeapBytes = 512L * 1024L * 1024L,
@@ -512,6 +514,13 @@ internal fun OfflineBuildStudioScreen(
     }
     val unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = remember(host) {
         host?.let { h -> { engine -> h.unregisterActiveRenderEngine(engine) } }
+    }
+    val prepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = remember(host) {
+        host?.let { h ->
+            { tier, profile ->
+                val _ = h.prepareForOverlayRenderEngine(deviceTier = tier, profile = profile)
+            }
+        }
     }
 
     val studioSession = remember(state, studioAssetResolver) {
@@ -1256,6 +1265,7 @@ internal fun OfflineBuildStudioScreen(
     }
 
     if (showColladaExportDialog) {
+        val exportStreamingTier = AssetStreamingTier.fromDeviceTier(deviceTier)
         OfflineColladaExportDialog(
             allPrims = prims,
             selectedLocalIds = state.selectedLocalIds,
@@ -1267,6 +1277,8 @@ internal fun OfflineBuildStudioScreen(
             baseMaterialProvider = exportBaseMaterialProvider,
             materialOverridesProvider = state.scene::overridesFor,
             localTextureExists = effectiveLocalAssetStore::hasPng,
+            maxMeshInflatedBytes = exportStreamingTier.meshMaxInflatedBytes,
+            maxSculptSourcePixels = exportStreamingTier.sculptMaxSourcePixels,
             onDismiss = { showColladaExportDialog = false },
             onConfirmExport = { targetPrims, format, policy ->
                 showColladaExportDialog = false
@@ -1274,6 +1286,7 @@ internal fun OfflineBuildStudioScreen(
                 isExportingCollada = true
                 statusBanner = null
                 val _ = scope.launch {
+                    val activeStreamingTier = AssetStreamingTier.fromDeviceTier(currentDeviceTier)
                     val spaceProvider: (File) -> Long = colladaAvailableSpaceBytesProvider
                         ?: { dir -> queryColladaExportAllocatableSpaceBytes(ctx, dir) }
                     var producedStage: OfflineStagedColladaExport? = null
@@ -1293,6 +1306,8 @@ internal fun OfflineBuildStudioScreen(
                                 decodedSculptProvider = studioAssetResolver::peekSculpt,
                                 baseMaterialProvider = exportBaseMaterialProvider,
                                 materialOverridesProvider = state.scene::overridesFor,
+                                maxMeshInflatedBytes = activeStreamingTier.meshMaxInflatedBytes,
+                                maxSculptSourcePixels = activeStreamingTier.sculptMaxSourcePixels,
                             ).also { producedStage = it }
                         }
                         host?.activeColladaStagedExportPath = staged.file.absolutePath
@@ -1519,9 +1534,11 @@ internal fun OfflineBuildStudioScreen(
                     forceFallback = force2DFallback,
                     requestedBackend = requestedBackend,
                     filamentApiPreference = filamentApiPreference,
+                    renderSettings = renderSettings,
                     trimEventFlow = host?.buildStudioTrimEvent,
                     registerAsActiveEngine = registerAsActiveEngine,
                     unregisterAsActiveEngine = unregisterAsActiveEngine,
+                    prepareHostEnginesForLaunch = prepareHostEnginesForLaunch,
                     preFlightEvaluator = preFlightEvaluator,
                     rendererFactory = rendererFactory,
                     fallbackContent = {
@@ -2961,6 +2978,8 @@ private fun OfflineColladaExportDialog(
     baseMaterialProvider: (UUID) -> GltfMaterial?,
     materialOverridesProvider: (Long) -> Map<Int, MaterialOverride>?,
     localTextureExists: (UUID) -> Boolean,
+    maxMeshInflatedBytes: Int,
+    maxSculptSourcePixels: Long,
     onDismiss: () -> Unit,
     onConfirmExport: (
         targetPrims: List<SimObject>,
@@ -2997,7 +3016,7 @@ private fun OfflineColladaExportDialog(
     }
     var isInspectingFaces by remember(targetPrims, exportFormat) { mutableStateOf(targetPrims.isNotEmpty()) }
     var faceLimitWarnings by remember(targetPrims, exportFormat) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(targetPrims, exportFormat) {
+    LaunchedEffect(targetPrims, exportFormat, maxMeshInflatedBytes, maxSculptSourcePixels) {
         if (targetPrims.isEmpty()) {
             faceLimitWarnings = emptyList()
             isInspectingFaces = false
@@ -3017,6 +3036,8 @@ private fun OfflineColladaExportDialog(
                     materialOverridesProvider = materialOverridesProvider,
                     format = exportFormat,
                     localTextureExists = localTextureExists,
+                    maxMeshInflatedBytes = maxMeshInflatedBytes,
+                    maxSculptSourcePixels = maxSculptSourcePixels,
                 )
             }
         } finally {

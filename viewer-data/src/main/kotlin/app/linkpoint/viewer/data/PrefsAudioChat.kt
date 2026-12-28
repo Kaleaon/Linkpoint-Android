@@ -289,10 +289,27 @@ var Prefs.voiceNoiseSuppressionLevel: Int
         )
     }
 
+var Prefs.voiceMicGain: Float
+    get() = sp.getFloat(
+        "voice_mic_gain",
+        app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.micGain,
+    ).takeIf { it.isFinite() }?.coerceIn(
+        app.linkpoint.core.voice.VoiceProcessingSettings.MIN_MIC_GAIN,
+        app.linkpoint.core.voice.VoiceProcessingSettings.MAX_MIC_GAIN,
+    ) ?: app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT_MIC_GAIN
+    set(v) = editPrefs {
+        val clamped = v.takeIf { it.isFinite() }?.coerceIn(
+            app.linkpoint.core.voice.VoiceProcessingSettings.MIN_MIC_GAIN,
+            app.linkpoint.core.voice.VoiceProcessingSettings.MAX_MIC_GAIN,
+        ) ?: app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT_MIC_GAIN
+        putFloat("voice_mic_gain", clamped)
+    }
+
 fun Prefs.loadVoiceProcessingSettings(): app.linkpoint.core.voice.VoiceProcessingSettings = app.linkpoint.core.voice.VoiceProcessingSettings(
     echoCancellation = voiceEchoCancellation,
     automaticGainControl = voiceAutomaticGainControl,
     noiseSuppressionLevel = voiceNoiseSuppressionLevel,
+    micGain = voiceMicGain,
 )
 
 fun Prefs.saveVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoiceProcessingSettings) {
@@ -300,9 +317,11 @@ fun Prefs.saveVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoicePr
         app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
         app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
     )
+    val clampedGain = settings.clampedMicGain()
     editPrefs {
         putBoolean("voice_echo_cancellation", settings.echoCancellation)
         putBoolean("voice_automatic_gain_control", settings.automaticGainControl)
         putInt("voice_noise_suppression_level", clampedNs)
+        putFloat("voice_mic_gain", clampedGain)
     }
 }

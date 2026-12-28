@@ -3,8 +3,11 @@ package app.linkpoint.viewer.ui
 import android.app.ActivityManager
 import android.content.pm.ConfigurationInfo
 import android.os.Looper
+import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,8 +33,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.liveIoTestScope
+import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetParams
 import app.linkpoint.viewer.MemoryTrimTier
@@ -39,10 +43,13 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.world.FilamentInitStatus
 import app.linkpoint.viewer.world.FilamentRuntimeState
 import app.linkpoint.viewer.world.NativeGraphicsLoader
+import app.linkpoint.viewer.world.PlanetRenderSettings
+import app.linkpoint.viewer.world.PlanetRenderSurface
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
+import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -680,6 +687,185 @@ class PlanetScreenTest {
         } finally {
             app.host.triggerMcpKillSwitch("Test Cleanup")
             approvalScope.cancel()
+        }
+    }
+
+    private class FakePlanetRenderSurface : PlanetRenderSurface {
+        val trimmedTiers = ArrayList<MemoryTrimTier>()
+        val attachedSurfaces = ArrayList<SurfaceView>()
+        var destroyCount: Int = 0
+            private set
+
+        override fun attachSurface(surfaceView: SurfaceView) {
+            val _ = attachedSurfaces.add(surfaceView)
+        }
+
+        override fun updateDisplay(display: Display?) = Unit
+
+        override fun updateSettings(settings: PlanetRenderSettings) = Unit
+
+        override fun updatePictureInPictureMode(inPip: Boolean) = Unit
+
+        override fun trimMemory(tier: MemoryTrimTier) {
+            val _ = trimmedTiers.add(tier)
+        }
+
+        override fun destroy() {
+            destroyCount++
+        }
+
+        override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+        override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
+    }
+
+    @Test
+    fun planetViewportSurfaceDispatchesNormalPreLaunchTrimBeforeRendererConstructionAndOnRetry() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val events = ArrayList<String>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        val createdRenderers = ArrayList<FakePlanetRenderSurface>()
+        val previousTier = host._deviceTier.value
+        host._deviceTier.value = DeviceTier.STANDARD
+        host.registerActiveRenderEngine(parkedRenderer)
+        events.clear()
+
+        val session = LocalWorldSession(
+            params = PlanetParams(seed = 201L, name = "Pre-Trim Standard Planet"),
+            displayName = "Explorer",
+        )
+        val inputController = PlanetInputController()
+        var retryNonce by mutableStateOf(0)
+
+        try {
+            composeRule.setContent {
+                PlanetViewportSurface(
+                    host = host,
+                    session = session,
+                    renderSettings = PlanetRenderSettings(),
+                    retryNonce = retryNonce,
+                    isInPip = false,
+                    viewportDescription = "Planet viewport",
+                    sharedCapability = Triple(3, 2, VulkanCapabilityInfo()),
+                    inputController = inputController,
+                    onSurfaceViewChanged = {},
+                    onSurfaceViewReleased = {},
+                    onActiveRendererChanged = {},
+                    onActiveRendererReleased = {},
+                    onViewportTouchDown = {},
+                    onInitError = {},
+                    rendererFactory = { _, _, _ ->
+                        val _ = events.add("planet_engine_construct")
+                        FakePlanetRenderSurface().also { val _ = createdRenderers.add(it) }
+                    },
+                )
+            }
+            composeRule.waitForIdle()
+
+            val firstConstructIndex = events.indexOfFirst { it == "planet_engine_construct" }
+            assertTrue("Planet renderer factory must run on initial launch: $events", firstConstructIndex > 0)
+            val preFirstConstructEvents = events.subList(0, firstConstructIndex)
+            assertTrue(
+                "Parked host renderer must receive NORMAL pre-launch trim before Planet renderer construction: $events",
+                preFirstConstructEvents.any { it == "host_trim:${MemoryTrimTier.NORMAL}" },
+            )
+            assertTrue(
+                "Newly constructed Planet renderer must not be trimmed during initial launch",
+                createdRenderers[0].trimmedTiers.isEmpty(),
+            )
+
+            events.clear()
+            composeRule.runOnUiThread {
+                retryNonce += 1
+            }
+            composeRule.waitForIdle()
+
+            val retryConstructIndex = events.indexOfFirst { it == "planet_engine_construct" }
+            assertTrue("Planet renderer factory must run again on retryNonce increment: $events", retryConstructIndex > 0)
+            val preRetryConstructEvents = events.subList(0, retryConstructIndex)
+            assertTrue(
+                "Parked host renderer must receive NORMAL pre-launch trim before Planet retry construction: $events",
+                preRetryConstructEvents.any { it == "host_trim:${MemoryTrimTier.NORMAL}" },
+            )
+            assertEquals(2, createdRenderers.size)
+            assertTrue(
+                "Newly constructed Planet retry renderer must not be trimmed during retry launch",
+                createdRenderers[1].trimmedTiers.isEmpty(),
+            )
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
+            host._deviceTier.value = previousTier
+        }
+    }
+
+    @Test
+    fun planetViewportSurfaceDispatchesAggressivePreLaunchTrimOnConstrainedDevice() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val events = ArrayList<String>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        val createdRenderers = ArrayList<FakePlanetRenderSurface>()
+        val previousTier = host._deviceTier.value
+        host._deviceTier.value = DeviceTier.CONSTRAINED
+        host.registerActiveRenderEngine(parkedRenderer)
+        events.clear()
+
+        val session = LocalWorldSession(
+            params = PlanetParams(seed = 202L, name = "Pre-Trim Constrained Planet"),
+            displayName = "Explorer",
+        )
+        val inputController = PlanetInputController()
+
+        try {
+            composeRule.setContent {
+                PlanetViewportSurface(
+                    host = host,
+                    session = session,
+                    renderSettings = PlanetRenderSettings(),
+                    retryNonce = 0,
+                    isInPip = false,
+                    viewportDescription = "Planet viewport",
+                    sharedCapability = Triple(3, 2, VulkanCapabilityInfo()),
+                    inputController = inputController,
+                    onSurfaceViewChanged = {},
+                    onSurfaceViewReleased = {},
+                    onActiveRendererChanged = {},
+                    onActiveRendererReleased = {},
+                    onViewportTouchDown = {},
+                    onInitError = {},
+                    rendererFactory = { _, _, _ ->
+                        val _ = events.add("planet_engine_construct")
+                        FakePlanetRenderSurface().also { val _ = createdRenderers.add(it) }
+                    },
+                )
+            }
+            composeRule.waitForIdle()
+
+            val constructIndex = events.indexOfFirst { it == "planet_engine_construct" }
+            assertTrue("Planet renderer factory must run on constrained device: $events", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Constrained device must dispatch AGGRESSIVE pre-launch trim before Planet renderer construction: $events",
+                preConstructEvents.any { it == "host_trim:${MemoryTrimTier.AGGRESSIVE}" },
+            )
+            assertTrue(
+                "Newly constructed Planet renderer must not be trimmed during constrained launch",
+                createdRenderers.single().trimmedTiers.isEmpty(),
+            )
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
+            host._deviceTier.value = previousTier
         }
     }
 }

@@ -157,10 +157,9 @@ internal fun WinampClassicShell(
                     .shadow(chromeElevation, RectangleShape)
                     .bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
                     .testTag("shell_winamp_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                    vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
+                    horizontal = LocalLinkpointDensity.current.microSpacing,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
@@ -556,8 +555,7 @@ internal fun Win95ClassicShell(
                     .shadow(chromeElevation, RectangleShape)
                     .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)
                     .testTag("shell_win95_compact_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(4.dp, 8.dp)),
+                contentPadding = LocalLinkpointDensity.current.compactContentPadding,
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 48.dp,
@@ -1498,9 +1496,8 @@ internal fun FrutigerAeroShell(
                         AdaptiveCompactNavBar(
                             items = compactTaskbarItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                                horizontal = LocalLinkpointDensity.current.compactSpacing,
                                 vertical = 1.dp,
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
@@ -1667,10 +1664,9 @@ internal fun PspXmbShell(
                     applySurfaceTreatment = true,
                     glassAlpha = 0.82f,
                     modifier = Modifier.testTag("shell_psp_xmb_rail"),
-                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
-                        vertical = (spacingUnit * 1.2f).coerceIn(10.dp, 16.dp),
-                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                        vertical = LocalLinkpointDensity.current.screenPadding,
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     baseGap = railBaseGap,
@@ -1769,10 +1765,9 @@ internal fun PspXmbShell(
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
                         glassAlpha = 0.82f,
-                        // guardrail-allow-literal-padding: layout pack density clamp bounds
                         modifier = Modifier.padding(
                             horizontal = xmbHeaderHorizontalPadding,
-                            vertical = if (collapseHeader) 0.dp else (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                            vertical = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                         ),
                     ) {
                         ShellHeaderWithBottomRule(
@@ -1932,11 +1927,7 @@ internal fun PspXmbShell(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             overflowFadeColor = cs.surfaceContainerLow,
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                            contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                                vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            ),
+                            contentPadding = LocalLinkpointDensity.current.compactContentPadding,
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                             verticalAlignment = Alignment.CenterVertically,
@@ -2072,10 +2063,9 @@ internal fun MacAquaShell(
                     applySystemBarPadding = false,
                     applySurfaceTreatment = true,
                     modifier = Modifier.testTag("shell_mac_aqua_rail"),
-                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
-                        vertical = spacingUnit.coerceIn(8.dp, 12.dp),
-                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                        vertical = LocalLinkpointDensity.current.listSpacing,
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     baseGap = railBaseGap,
@@ -2259,10 +2249,9 @@ internal fun MacAquaShell(
                                 items = state.navLayout.compactItems,
                                 selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                                 overflowFadeColor = cs.surfaceContainerHigh,
-                                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                                 contentPadding = PaddingValues(
                                     horizontal = aquaBarHorizontalPadding,
-                                    vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(aquaInterTabSpacing),
                                 scrollHorizontalArrangement = Arrangement.spacedBy(aquaInterTabSpacing),

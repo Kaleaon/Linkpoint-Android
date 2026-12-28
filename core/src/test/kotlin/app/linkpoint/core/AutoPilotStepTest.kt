@@ -22,8 +22,6 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -51,7 +49,7 @@ class AutoPilotStepTest {
         regionSizeY: Float = RegionInfo.DEFAULT_SIZE_METERS,
         monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
     ): Pair<ViewerSession, CoroutineScope> {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val s = createTestViewerSession(
             noHttp,
             sc,
@@ -88,7 +86,7 @@ class AutoPilotStepTest {
         sim: FakeSim,
         monotonicClock: () -> Long = System::currentTimeMillis,
     ): Triple<ViewerSession, CoroutineScope, ScriptedEventQueue> {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val eq = ScriptedEventQueue()
         val http = FakeHttp { url, _ ->
             when {
@@ -428,7 +426,7 @@ class AutoPilotStepTest {
 
     @Test
     fun startAutoPilotToAndTeleportLocalReturnFalseWhenDisconnectedOrReconnecting() = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val sim = FakeSim("AutoPilotReconnectSim")
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sc)
@@ -907,7 +905,7 @@ class AutoPilotStepTest {
     fun pausedSessionDoesNotWakeAgentUpdateLoopOnLocomotionStart() = runBlocking {
         FakeSim().use { sim ->
             val fakeMono = FakeMonotonicClock(1_000L)
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = createTestViewerSession(
                 http = noHttp,
                 scope = sc,

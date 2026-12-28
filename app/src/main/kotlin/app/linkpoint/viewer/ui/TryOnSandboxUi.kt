@@ -91,6 +91,14 @@ internal fun TryOnSandboxBannerHost(
 ) {
     val recompositionObserver = LocalOutfitsRecompositionObserver.current
     recompositionObserver?.onTryOnSandboxBannerHostComposed()
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
+    var diffSheetExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(inventoryLocked) {
+        if (inventoryLocked) {
+            diffSheetExpanded = false
+        }
+    }
+    if (inventoryLocked) return
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
@@ -98,7 +106,6 @@ internal fun TryOnSandboxBannerHost(
     val activeUndoExecutor = undoExecutor ?: remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
-    var diffSheetExpanded by remember { mutableStateOf(false) }
     var handoffBusy by remember { mutableStateOf(false) }
 
     val session = tryOnSession
