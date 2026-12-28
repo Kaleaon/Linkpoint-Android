@@ -6512,6 +6512,8 @@ class ViewerHost(
      */
     fun clearGridCache(gridKey: String) = clearGridCacheImpl(gridKey)
 
+    fun clearCachesAndRelog(clearAllGrids: Boolean, targetGridKey: String? = null) = clearCachesAndRelogImpl(clearAllGrids = clearAllGrids, targetGridKey = targetGridKey)
+
     /**
      * Resolve a human-readable display label for a per-grid cache directory key, matching built-in
      * presets and saved [customGrids] before falling back to [gridKey].

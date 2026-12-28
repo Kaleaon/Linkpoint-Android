@@ -40,11 +40,9 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
 
@@ -651,29 +649,4 @@ internal fun ViewerHost.logoutImpl() {
             activateGrid()
         }
     }
-}
-
-internal suspend fun ViewerHost.logoutForHandoffImpl(timeoutMs: Long = 4_500L): Boolean {
-    if (session.state.value == ConnectionState.DISCONNECTED) return true
-    bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
-    val existingJob = logoutJob
-    val job = when {
-        existingJob?.isActive == true -> existingJob
-
-        session.state.value == ConnectionState.LOGGING_OUT -> null
-
-        else -> {
-            logout()
-            logoutJob
-        }
-    }
-    val completed = withTimeoutOrNull(timeoutMs) {
-        if (job != null) {
-            job.join()
-        } else {
-            val _ = session.state.first { it == ConnectionState.DISCONNECTED }
-        }
-        true
-    } ?: false
-    return completed && session.state.value == ConnectionState.DISCONNECTED
 }

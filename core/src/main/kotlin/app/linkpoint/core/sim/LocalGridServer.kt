@@ -2330,11 +2330,14 @@ class LocalGridServer(
         val posY = if (state.seatedOnLocalId != 0L) state.sitLocalY else state.y
         val posZ = if (state.seatedOnLocalId != 0L) state.sitLocalZ else state.z
         val supportHeight = if (state.supportHeight > 0f) state.supportHeight else TERRAIN_HEIGHT
+        val hasGroundContact = state.grounded && !state.flying && !state.isSeated
+        val planeZ = if (hasGroundContact) 1f else 0f
+        val planeW = if (hasGroundContact) -supportHeight else 0f
         val body = WireWriter().u64(0).u16(0).u8(1)
             .u32(40 + (peer.account.id.leastSignificantBits and 0x7FFF)).u8(0).uuid(peer.account.id)
             .u32(0).u8(47).u8(0).u8(0).vec3(0.45f, 0.6f, 1.9f)
             .bin1(
-                WireWriter().f32(0f).f32(0f).f32(1f).f32(-supportHeight)
+                WireWriter().f32(0f).f32(0f).f32(planeZ).f32(planeW)
                     .vec3(posX, posY, posZ)
                     .vec3(state.vx, state.vy, state.vz)
                     .vec3(0f, 0f, accelZ)

@@ -99,8 +99,11 @@ class SessionTeardownAndWorldLifecycleTest {
             )
         }
 
-        val logoutEnd = hostSrc.indexOf("internal suspend fun ViewerHost.logoutForHandoffImpl(", logoutStart)
-        val logoutBody = hostSrc.substring(logoutStart, logoutEnd)
+        val logoutBody = KotlinPackageSourceLookup.readDeclarationBlock(
+            "viewer-host",
+            "app.linkpoint.viewer",
+            "logoutImpl",
+        )
         assertTrue(
             "logout() must invoke clearSessionTransientStateImpl(userInitiated = true)",
             logoutBody.contains("clearSessionTransientStateImpl(userInitiated = true)"),
