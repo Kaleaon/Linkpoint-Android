@@ -210,35 +210,36 @@ class WorldInteractionRlvaGateTest {
     }
 
     @Test
-    fun `touchhud enforces exact per-hud blocks on root and child while preserving root exceptions`() {
+    fun `touchhud honors parameterized n and add exceptions on root and child while touchthis enforces per-hud blocks`() {
         val h = Harness()
         populateScene(h)
 
-        // @touchhud:<rootUuid>=n without global @touchhud=n must block both root and child prims.
-        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudRootId=n")
+        // Global @touchhud=n blocks both root and child prims.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud=n")
         assertFalse(h.gate.queryTouchReach(500L).allowed)
         assertFalse(h.gate.queryTouchReach(501L).allowed)
         assertEquals(RlvaTouchBlockReason.TOUCH_RESTRICTED, h.gate.queryTouchReach(501L).blockReason)
 
-        // @touchhud:<childUuid>=n without global @touchhud=n must block the child prim while leaving root touchable.
-        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudRootId=y,touchhud:$hudChildId=n")
-        assertTrue(h.gate.queryTouchReach(500L).allowed)
-        assertFalse(h.gate.queryTouchReach(501L).allowed)
-
-        // Global @touchhud=n with @touchhud:<rootUuid>=add permits touching both root and child prims.
-        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudChildId=y,touchhud=n,touchhud:$hudRootId=add")
+        // @touchhud:<rootUuid>=n acts as a canonical allow exception for both root and child prims.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudRootId=n")
         assertTrue(h.gate.queryTouchReach(500L).allowed)
         assertTrue(h.gate.queryTouchReach(501L).allowed)
 
-        // An exact @touchhud:<childUuid>=n block overrides the root exception for that child prim.
-        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudChildId=n")
-        assertTrue(h.gate.queryTouchReach(500L).allowed)
-        assertFalse(h.gate.queryTouchReach(501L).allowed)
+        // Cross-alias @touchhud:<rootUuid>=rem clears the =n exception, and @touchhud:<childUuid>=n exempts only the child prim.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudRootId=rem,touchhud:$hudChildId=n")
+        assertFalse(h.gate.queryTouchReach(500L).allowed)
+        assertTrue(h.gate.queryTouchReach(501L).allowed)
 
-        // @touchthis:<childUuid>=n also overrides the root @touchhud exception for that child prim.
-        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudChildId=y,touchthis:$hudChildId=n")
+        // Cross-alias @touchhud:<childUuid>=y clears it, and @touchhud:<rootUuid>=add permits touching both root and child prims.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudChildId=y,touchhud:$hudRootId=add")
+        assertTrue(h.gate.queryTouchReach(500L).allowed)
+        assertTrue(h.gate.queryTouchReach(501L).allowed)
+
+        // @touchthis:<childUuid>=n overrides the root @touchhud exception for that child prim.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchthis:$hudChildId=n")
         assertTrue(h.gate.queryTouchReach(500L).allowed)
         assertFalse(h.gate.queryTouchReach(501L).allowed)
+        assertEquals(RlvaTouchBlockReason.TOUCH_RESTRICTED, h.gate.queryTouchReach(501L).blockReason)
     }
 
     @Test
