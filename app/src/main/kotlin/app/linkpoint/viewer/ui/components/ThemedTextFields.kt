@@ -1427,29 +1427,36 @@ private fun Modifier.themedTextFieldChromeModifier(
         look.usesSkeuomorphTactileBevel() -> {
             val layout = LocalLinkpointLayout.current
             val lp = LocalLinkpoint.current
-            val recessedLighting = resolveSkeuomorphRecessedLighting(
-                isLight = lp.isLight,
-                scrim = colorScheme.scrim,
-                surfaceContainerLowest = colorScheme.surfaceContainerLowest,
-                specularHighlight = lp.specularHighlight,
-            )
-            val wellBrush = skeuomorphRecessedWellBrush(recessedLighting)
+            val highContrast = LocalHighContrastEnabled.current || look.highContrast
             val wellCornerRadius = if (resolvedShape == RectangleShape) {
                 0.dp
             } else {
                 layout.cornerSmall.coerceAtLeast(8.dp)
             }
-            drawWithContent {
-                drawContent()
-                val outline = resolvedShape.createOutline(size, layoutDirection, this)
-                drawOutline(outline = outline, brush = wellBrush)
-            }
-                .roundedTactileBevel(
-                    cornerRadius = wellCornerRadius,
-                    raised = false,
-                    drawRim = false,
+            val wellModifier = if (highContrast) {
+                this
+            } else {
+                val recessedLighting = resolveSkeuomorphRecessedLighting(
+                    isLight = lp.isLight,
+                    scrim = colorScheme.scrim,
+                    surfaceContainerLowest = colorScheme.surfaceContainerLowest,
+                    specularHighlight = lp.specularHighlight,
+                    highContrast = false,
                     enabled = enabled,
                 )
+                val wellBrush = skeuomorphRecessedWellBrush(recessedLighting)
+                drawWithContent {
+                    drawContent()
+                    val outline = resolvedShape.createOutline(size, layoutDirection, this)
+                    drawOutline(outline = outline, brush = wellBrush)
+                }
+            }
+            wellModifier.roundedTactileBevel(
+                cornerRadius = wellCornerRadius,
+                raised = false,
+                drawRim = false,
+                enabled = enabled,
+            )
         }
 
         else -> this

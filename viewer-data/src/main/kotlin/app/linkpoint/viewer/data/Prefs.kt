@@ -19,6 +19,7 @@ import app.linkpoint.viewer.theme.detectDeviceHardwareTier
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.RenderBackendPrefs
 import app.linkpoint.viewer.world.SsaoQuality
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 
@@ -53,6 +54,8 @@ class Prefs(
     val secrets: SecretStore = SecretStore(sp),
     val localeSp: SharedPreferences = sp,
     internal val defaultContext: Context? = null,
+    val blobStore: PrefsBlobStore = defaultContext?.let { FileBackedPrefsBlobStore(defaultBlobStorageRoot(it)) }
+        ?: SharedPreferencesPrefsBlobStore(sp),
 ) : RenderBackendPrefs {
     @Volatile
     var deviceTierDefaults: DeviceTierDefaults = deviceTierDefaults
@@ -129,6 +132,16 @@ class Prefs(
     }
 
     fun hasPersistedKey(key: String): Boolean = sp.contains(key)
+
+    /**
+     * Evicts all cached account- and grid-scoped blobs from the in-memory [blobStore] cache.
+     * Call on logout, account switch, grid switch, and `onTrimMemory` / `onLowMemory`.
+     */
+    fun evictBlobMemoryCache() {
+        blobStore.evictMemoryCache()
+    }
+
+    internal fun cachedBlobEntryCountForTesting(): Int = blobStore.cachedEntryCount()
 
     var paletteKey: String
         get() = migrationState.readPaletteKey()
@@ -251,7 +264,11 @@ class Prefs(
     @Volatile
     var activeGridCacheKey: String = canonicalGridCacheKey(gridKey)
         set(value) {
-            field = resolveGridScope(value)
+            val resolved = resolveGridScope(value)
+            if (field != resolved) {
+                field = resolved
+                blobStore.evictMemoryCache()
+            }
         }
 
     /**
@@ -592,6 +609,17 @@ class Prefs(
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
+        const val BLOB_STORE_DIR_NAME = "prefs_blobs"
+
+        /**
+         * Maximum UTF-8 byte length accepted for a cached mute list payload (512 KiB).
+         * Payloads exceeding this cap are rejected so raw mute text cannot grow unbounded
+         * on disk or in JVM heap, and any stale entry for that agent is removed so the next
+         * login fetches a fresh copy from the simulator without an LLCRC mismatch.
+         */
+        const val MAX_CACHED_MUTE_LIST_BYTES = 512 * 1024
+
+        fun defaultBlobStorageRoot(context: Context): File = File((context.applicationContext ?: context).filesDir, BLOB_STORE_DIR_NAME)
         const val DEFAULT_LAYOUT_KEY = LayoutPackPrefsMigration.DEFAULT_LAYOUT_KEY
         const val DEFAULT_PALETTE_KEY = LayoutPackPrefsMigration.DEFAULT_PALETTE_KEY
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
@@ -1011,19 +1039,119 @@ class Prefs(
         val scope = resolveGridScope(gridScope)
         val rawKey = "mute_raw_${scope}_$agentId"
         val crcKey = "mute_crc_${scope}_$agentId"
+        if (blobStore.isFileBacked) {
+            val blobScope = "${scope}_$agentId"
+            val stored = blobStore.read(PrefsBlobNamespace.MUTE_LIST, blobScope)
+            if (stored != null) {
+                if (sp.contains(rawKey) || sp.contains(crcKey)) {
+                    editPrefs {
+                        remove(rawKey)
+                        remove(crcKey)
+                        if (sp.contains("last_mute_crc")) {
+                            remove("last_mute_crc")
+                        }
+                    }
+                }
+                val decoded = CachedMuteListPayload.decode(stored) ?: return null
+                if (decoded.raw.toByteArray(Charsets.UTF_8).size > MAX_CACHED_MUTE_LIST_BYTES) {
+                    val _ = blobStore.delete(PrefsBlobNamespace.MUTE_LIST, blobScope)
+                    return null
+                }
+                return app.linkpoint.core.model.CachedMuteList(decoded.raw, decoded.crc and 0xFFFFFFFFL)
+            }
+            if (!sp.contains(rawKey) && !sp.contains(crcKey)) return null
+            val raw = sp.getString(rawKey, "") ?: ""
+            val crc = sp.getLong(crcKey, app.linkpoint.core.model.MuteListCodec.crc32(raw)) and 0xFFFFFFFFL
+            if (raw.toByteArray(Charsets.UTF_8).size > MAX_CACHED_MUTE_LIST_BYTES) {
+                editPrefs {
+                    remove(rawKey)
+                    remove(crcKey)
+                    if (sp.contains("last_mute_crc")) {
+                        remove("last_mute_crc")
+                    }
+                }
+                return null
+            }
+            val encoded = CachedMuteListPayload.encode(raw, crc)
+            if (blobStore.write(PrefsBlobNamespace.MUTE_LIST, blobScope, encoded)) {
+                editPrefs {
+                    remove(rawKey)
+                    remove(crcKey)
+                    if (sp.contains("last_mute_crc")) {
+                        remove("last_mute_crc")
+                    }
+                }
+            }
+            return app.linkpoint.core.model.CachedMuteList(raw, crc)
+        }
         if (!sp.contains(rawKey) && !sp.contains(crcKey)) return null
         val raw = sp.getString(rawKey, "") ?: ""
+        if (raw.toByteArray(Charsets.UTF_8).size > MAX_CACHED_MUTE_LIST_BYTES) {
+            editPrefs {
+                remove(rawKey)
+                remove(crcKey)
+            }
+            return null
+        }
         val crc = sp.getLong(crcKey, app.linkpoint.core.model.MuteListCodec.crc32(raw)) and 0xFFFFFFFFL
         return app.linkpoint.core.model.CachedMuteList(raw, crc)
     }
 
-    /** Persist the pipe-delimited mute list text and its `LLCRC` for [agentId] on [gridScope]. */
+    /**
+     * Persist the pipe-delimited mute list text and its `LLCRC` for [agentId] on [gridScope].
+     * Payloads exceeding [MAX_CACHED_MUTE_LIST_BYTES] UTF-8 bytes are rejected and any previously
+     * cached mute list for `(gridScope, agentId)` is removed to avoid unbounded storage or CRC drift.
+     */
     fun saveCachedMuteList(agentId: UUID, rawText: String, crc: Long, gridScope: String = activeGridCacheKey) {
         val scope = resolveGridScope(gridScope)
+        val rawKey = "mute_raw_${scope}_$agentId"
+        val crcKey = "mute_crc_${scope}_$agentId"
         val u32 = crc and 0xFFFFFFFFL
+        val oversized = rawText.toByteArray(Charsets.UTF_8).size > MAX_CACHED_MUTE_LIST_BYTES
+        if (blobStore.isFileBacked) {
+            val blobScope = "${scope}_$agentId"
+            if (oversized) {
+                val _ = blobStore.delete(PrefsBlobNamespace.MUTE_LIST, blobScope)
+                if (sp.contains(rawKey) || sp.contains(crcKey) || sp.contains("last_mute_crc")) {
+                    editPrefs {
+                        remove(rawKey)
+                        remove(crcKey)
+                        if (sp.contains("last_mute_crc")) {
+                            remove("last_mute_crc")
+                        }
+                    }
+                }
+                return
+            }
+            val encoded = CachedMuteListPayload.encode(rawText, u32)
+            if (blobStore.write(PrefsBlobNamespace.MUTE_LIST, blobScope, encoded)) {
+                if (sp.contains(rawKey) || sp.contains(crcKey) || sp.contains("last_mute_crc")) {
+                    editPrefs {
+                        remove(rawKey)
+                        remove(crcKey)
+                        if (sp.contains("last_mute_crc")) {
+                            remove("last_mute_crc")
+                        }
+                    }
+                }
+            }
+            return
+        }
+        if (oversized) {
+            if (sp.contains(rawKey) || sp.contains(crcKey) || sp.contains("last_mute_crc")) {
+                editPrefs {
+                    remove(rawKey)
+                    remove(crcKey)
+                    if (sp.contains("last_mute_crc")) {
+                        remove("last_mute_crc")
+                    }
+                }
+            }
+            return
+        }
         editPrefs {
-            putString("mute_raw_${scope}_$agentId", rawText)
-            putLong("mute_crc_${scope}_$agentId", u32)
+            putString(rawKey, rawText)
+            putLong(crcKey, u32)
             if (sp.contains("last_mute_crc")) {
                 remove("last_mute_crc")
             }
@@ -1083,6 +1211,9 @@ class Prefs(
                 }
             }
         }
+        if (blobStore.isFileBacked) {
+            val _ = blobStore.deleteByGridScopes(scopes, setOf(PrefsBlobNamespace.MUTE_LIST))
+        }
         val keysToRemove = sp.all.keys.filter { storedKey ->
             storedKey == "last_mute_crc" ||
                 matchesFixedSuffixScopedKey(storedKey, "mute_raw_", scopes) ||
@@ -1138,6 +1269,9 @@ class Prefs(
      * ToS flags, and user-authored settings.
      */
     fun clearAllGridSessionCaches() {
+        if (blobStore.isFileBacked) {
+            val _ = blobStore.deleteAll(setOf(PrefsBlobNamespace.MUTE_LIST))
+        }
         val keysToRemove = sp.all.keys.filter { storedKey ->
             storedKey == "last_mute_crc" ||
                 storedKey == KEY_ACCOUNT_MATURITY_RATING ||
@@ -1156,6 +1290,88 @@ class Prefs(
                 remove(k)
             }
         }
+    }
+
+    /**
+     * Background compaction pass that migrates any remaining legacy heavy blob keys
+     * (`mute_raw_*`, `mute_crc_*`, `asset_blacklist_v1_*`, `contact_sets_v1_*`, `contacts_v2_*`,
+     * `parcel_venue_profiles_v1_*`) out of `linkpoint` [SharedPreferences] into atomic scoped
+     * files under [blobStore] without populating the in-memory cache.
+     *
+     * Legacy keys are deleted from [sp] only after their corresponding atomic file write succeeds.
+     * Safe to invoke from a background dispatcher during startup.
+     */
+    fun migrateLegacyBlobsToFiles(): Int {
+        if (!blobStore.isFileBacked) return 0
+        val snapshot = sp.all
+        if (snapshot.isEmpty()) return 0
+
+        val keysToRemove = LinkedHashSet<String>()
+        var migratedCount = 0
+
+        // 1. Pair up mute_raw_* and mute_crc_* keys by "<scope>_<agentId>".
+        val muteSuffixes = LinkedHashSet<String>()
+        for (key in snapshot.keys) {
+            when {
+                key.startsWith("mute_raw_") && key.length > "mute_raw_".length ->
+                    muteSuffixes += key.substring("mute_raw_".length)
+
+                key.startsWith("mute_crc_") && key.length > "mute_crc_".length ->
+                    muteSuffixes += key.substring("mute_crc_".length)
+            }
+        }
+        var anyMuteWriteFailed = false
+        for (suffix in muteSuffixes) {
+            val rawKey = "mute_raw_$suffix"
+            val crcKey = "mute_crc_$suffix"
+            val raw = snapshot[rawKey] as? String ?: ""
+            val crc = ((snapshot[crcKey] as? Long) ?: app.linkpoint.core.model.MuteListCodec.crc32(raw)) and 0xFFFFFFFFL
+            if (raw.toByteArray(Charsets.UTF_8).size > MAX_CACHED_MUTE_LIST_BYTES) {
+                if (rawKey in snapshot) keysToRemove += rawKey
+                if (crcKey in snapshot) keysToRemove += crcKey
+                continue
+            }
+            if (blobStore.hasEntry(PrefsBlobNamespace.MUTE_LIST, suffix)) {
+                if (rawKey in snapshot) keysToRemove += rawKey
+                if (crcKey in snapshot) keysToRemove += crcKey
+                continue
+            }
+            val encoded = CachedMuteListPayload.encode(raw, crc)
+            if (blobStore.write(PrefsBlobNamespace.MUTE_LIST, suffix, encoded, populateCache = false)) {
+                if (rawKey in snapshot) keysToRemove += rawKey
+                if (crcKey in snapshot) keysToRemove += crcKey
+                migratedCount++
+            } else {
+                anyMuteWriteFailed = true
+            }
+        }
+        if (!anyMuteWriteFailed && "last_mute_crc" in snapshot && muteSuffixes.isNotEmpty()) {
+            keysToRemove += "last_mute_crc"
+        }
+
+        // 2. Migrate allowlisted JSON blob families.
+        for ((key, value) in snapshot) {
+            if (value !is String) continue
+            val match = PrefsBlobNamespace.fromBackupKey(key) ?: continue
+            val (namespace, scopeKey) = match
+            if (blobStore.hasEntry(namespace, scopeKey)) {
+                keysToRemove += key
+                continue
+            }
+            if (blobStore.write(namespace, scopeKey, value, populateCache = false)) {
+                keysToRemove += key
+                migratedCount++
+            }
+        }
+
+        if (keysToRemove.isNotEmpty()) {
+            editPrefs {
+                for (key in keysToRemove) {
+                    remove(key)
+                }
+            }
+        }
+        return migratedCount
     }
 
     /** Total disk cache cap across sounds, streaming, textures, meshes/assets, & downloads (256 MB .. 100 GB). */

@@ -33,6 +33,7 @@ SNAPSHOT_DIRS = (
     "app/src/main/kotlin",
     "app/src/main/res",
     "app/src/test/kotlin",
+    "core/src/liveTest",
     "wear/src/main/res",
     "world/src/main/kotlin",
 )
@@ -53,6 +54,7 @@ FIXTURE_FILES = (
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
     "core/build.gradle.kts",
+    "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -96,6 +98,24 @@ STUB_ALLOWLIST_HEADER = (
     "# Allowlist of legacy Android unit tests that read production .kt source files\n"
     "# Format: <repo-relative-path> <max_scraping_checks>\n"
 )
+
+
+def _stub_polling_guardrail_test(module_name: str, package_name: str) -> str:
+    return (
+        f"package {package_name}\n"
+        "\n"
+        "import app.linkpoint.core.WallClockPollingScanner\n"
+        "\n"
+        "class NoWallClockPollingGuardrailTest {\n"
+        "    fun verifyGuardrails() {\n"
+        f'        WallClockPollingScanner.verifyModuleAgainstBaseline("{module_name}")\n'
+        f'        WallClockPollingScanner.verifyRealDispatcherBaseline("{module_name}")\n'
+        "    }\n"
+        "}\n"
+    )
+
+
+STUB_POLLING_GUARDRAIL_TEST = _stub_polling_guardrail_test("app", "app.linkpoint.viewer")
 
 
 def _set_tree_writable(root: Path, *, writable: bool) -> None:
@@ -148,6 +168,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (root / "app/src/test/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
+            polling_guardrail_stub = (
+                root / "app/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt"
+            )
+            polling_guardrail_stub.write_text(STUB_POLLING_GUARDRAIL_TEST, encoding="utf-8")
             (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
@@ -658,17 +682,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
             ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-build]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -715,7 +740,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         gate_target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(gate_target, content2)
         workflow_path2.write_text(
@@ -723,7 +748,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 gate_target,
                 "  verify-gate:\n"
                 "    name: Verify Gate\n"
-                "    needs: [detect-changes, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
                 1,
             ),
             encoding="utf-8",
@@ -752,13 +777,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: always()\n"
         )
         self.assertIn(target, content)
@@ -776,13 +801,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
@@ -1722,9 +1747,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "verify_omits_group",
                 "    concurrency:\n"
                 "      group: publish-verify-${{ github.ref }}\n"
-                "      cancel-in-progress: true\n",
+                "      cancel-in-progress: false\n",
                 "    concurrency:\n"
-                "      cancel-in-progress: true\n",
+                "      cancel-in-progress: false\n",
                 "publish.yml (job verify): must set a non-empty concurrency.group",
             ),
             (
@@ -1834,7 +1859,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
         ci_path = fixture_ci / ".github/workflows/ci.yml"
         ci_content = ci_path.read_text(encoding="utf-8")
-        target_ci = "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}"
+        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}"
         self.assertIn(target_ci, ci_content)
         ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
         res_ci = self._run_guardrails(fixture_ci)
@@ -1844,12 +1869,62 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci_cancel_main = self._create_repo_fixture(writable_dirs=(".github",))
         ci_cancel_main_path = fixture_ci_cancel_main / ".github/workflows/ci.yml"
         ci_cancel_main_path.write_text(
-            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name == 'pull_request' }}", 1),
+            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}", 1),
             encoding="utf-8",
         )
         res_ci_cancel_main = self._run_guardrails(fixture_ci_cancel_main)
         self.assertNotEqual(res_ci_cancel_main.returncode, 0)
         self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci_cancel_main.stderr)
+
+        for case_name, target_pub, replacement_pub, expected_pub_msg in (
+            (
+                "publish_top_level_missing",
+                "concurrency:\n"
+                "  group: publish-android-release-${{ github.ref }}\n"
+                "  cancel-in-progress: false\n",
+                "",
+                "publish.yml: top-level concurrency.group must be",
+            ),
+            (
+                "publish_top_level_cancels",
+                "concurrency:\n"
+                "  group: publish-android-release-${{ github.ref }}\n"
+                "  cancel-in-progress: false\n",
+                "concurrency:\n"
+                "  group: publish-android-release-${{ github.ref }}\n"
+                "  cancel-in-progress: true\n",
+                "publish.yml: top-level concurrency.cancel-in-progress must be false",
+            ),
+            (
+                "publish_verify_full_cancels",
+                "    concurrency:\n"
+                "      group: publish-verify-full-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n",
+                "    concurrency:\n"
+                "      group: publish-verify-full-${{ github.ref }}\n"
+                "      cancel-in-progress: true\n",
+                "publish.yml (job verify-full): must set concurrency.cancel-in-progress: false",
+            ),
+            (
+                "publish_verify_cancels",
+                "    concurrency:\n"
+                "      group: publish-verify-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n",
+                "    concurrency:\n"
+                "      group: publish-verify-${{ github.ref }}\n"
+                "      cancel-in-progress: true\n",
+                "publish.yml (job verify): must set concurrency.cancel-in-progress: false",
+            ),
+        ):
+            with self.subTest(case=case_name):
+                fixture_pub = self._create_repo_fixture(writable_dirs=(".github",))
+                pub_path = fixture_pub / ".github/workflows/publish.yml"
+                pub_content = pub_path.read_text(encoding="utf-8")
+                self.assertIn(target_pub, pub_content)
+                pub_path.write_text(pub_content.replace(target_pub, replacement_pub, 1), encoding="utf-8")
+                res_pub = self._run_guardrails(fixture_pub)
+                self.assertNotEqual(res_pub.returncode, 0)
+                self.assertIn(expected_pub_msg, res_pub.stderr)
 
         fixture_prune = self._create_repo_fixture(writable_dirs=(".github",))
         prune_path = fixture_prune / ".github/workflows/prune-actions-caches.yml"
@@ -1866,7 +1941,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_late = self._create_repo_fixture(writable_dirs=(".github",))
         reusable_path = fixture_late / ".github/workflows/reusable-verify.yml"
         reusable_content = reusable_path.read_text(encoding="utf-8")
-        target_build_needs = "needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]"
+        target_build_needs = "needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]"
         self.assertIn(target_build_needs, reusable_content)
         reusable_path.write_text(
             reusable_content.replace(
@@ -2669,7 +2744,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 70\n"
@@ -2835,7 +2910,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("unlisted .kt source-scraping test", result.stderr)
         self.assertIn("NewReadLinesSourceTest.kt", result.stderr)
 
-    def test_fails_when_allowlisted_test_exceeds_scraping_ceiling(self) -> None:
+    def test_passes_when_allowlisted_test_exceeds_former_scraping_ceiling(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
@@ -2860,11 +2935,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
         result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("increased scraping checks from ceiling", result.stderr)
-        self.assertIn(rel_path, result.stderr)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
 
-    def test_fails_when_allowlisted_test_no_longer_reads_kt_source(self) -> None:
+    def test_passes_when_allowlisted_test_no_longer_reads_kt_source(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
@@ -2880,9 +2953,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
         result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("stale allowlist entry", result.stderr)
-        self.assertIn(rel_path, result.stderr)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
 
     def test_passes_when_new_test_reads_non_kotlin_assets_only(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
@@ -2952,7 +3023,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("check_kotlin_source_invariants error:", result.stderr)
         self.assertIn("SyntheticBadModal.kt", result.stderr)
 
-    def test_sharded_raw_material_icons_allowlist_enforces_budget_and_stale_shard_deletion(
+    def test_sharded_raw_material_icons_allowlist_has_no_count_ceiling_or_stale_failure(
         self,
     ) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin", "tools/ci"))
@@ -2971,7 +3042,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         ok_result = self._run_guardrails(fixture)
         self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
 
-        # Exceeding budget fails.
+        # Exceeding the former budget passes (no count ceiling).
         ui_file.write_text(
             "package app.linkpoint.viewer.ui\n"
             "val icon1 = Icons.Filled.Folder\n"
@@ -2979,21 +3050,16 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             encoding="utf-8",
         )
         over_result = self._run_guardrails(fixture)
-        self.assertNotEqual(over_result.returncode, 0)
-        self.assertIn("exceeds allowlist budget (1)", over_result.stderr)
+        self.assertEqual(over_result.returncode, 0, msg=over_result.stderr)
 
-        # Migrating to 0 raw icons without deleting the shard fails with delete guidance.
+        # Migrating to 0 raw icons without deleting the shard also passes.
         ui_file.write_text(
             "package app.linkpoint.viewer.ui\n"
             "val icon = LinkpointIcons.Nav.ChevronRight\n",
             encoding="utf-8",
         )
         stale_result = self._run_guardrails(fixture)
-        self.assertNotEqual(stale_result.returncode, 0)
-        self.assertIn(
-            "delete tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt",
-            stale_result.stderr,
-        )
+        self.assertEqual(stale_result.returncode, 0, msg=stale_result.stderr)
 
     def test_fails_when_unused_kotlin_import_is_present(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
@@ -5315,7 +5381,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         with self.subTest(case="android_library_module_with_src_test_omits_limiter"):
             fixture = self._create_repo_fixture()
-            (fixture / "world/src/test/kotlin").mkdir(parents=True, exist_ok=True)
+            world_guardrail_stub = (
+                fixture
+                / "world/src/test/kotlin/app/linkpoint/viewer/world/NoWallClockPollingGuardrailTest.kt"
+            )
+            world_guardrail_stub.parent.mkdir(parents=True, exist_ok=True)
+            world_guardrail_stub.write_text(
+                _stub_polling_guardrail_test("world", "app.linkpoint.viewer.world"),
+                encoding="utf-8",
+            )
             world_gradle = fixture / "world/build.gradle.kts"
             content = world_gradle.read_text(encoding="utf-8")
             target = '    id("linkpoint.android-library")\n'
@@ -5384,8 +5458,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
             self.assertIn("app/src/main/res/values-fr/strings_shell.xml:3", result.stderr)
+            self.assertIn("even_backslash_apostrophe", result.stderr)
 
         with self.subTest(case="rejects_unescaped_apostrophe_in_wear_strings"):
             fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
@@ -5401,8 +5476,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
             self.assertIn("wear/src/main/res/values/strings.xml:4", result.stderr)
+            self.assertIn("unescaped_apostrophe", result.stderr)
 
         with self.subTest(case="allows_single_escaped_quoted_and_typographic_apostrophes"):
             fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
@@ -6315,7 +6391,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("must upload app and library lint-results-*.* reports on failure()", result.stderr)
+        self.assertIn("must upload app/build/reports/lint-results-*.* reports on failure()", result.stderr)
 
     def test_fails_when_agents_md_omits_unskippable_debug_lint_doc(self) -> None:
         fixture = self._create_repo_fixture()
@@ -6424,7 +6500,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("identical copied (median, p95)", res.stderr + res.stdout)
 
-    def test_baseline_profile_anti_placeholder_and_wildcard_ratchet(self) -> None:
+    def test_baseline_profile_anti_placeholder_no_wildcard_count_ceiling(self) -> None:
         fixture = self._create_repo_fixture()
         prof_path = fixture / "app/src/main/baseline-prof.txt"
 
@@ -6434,22 +6510,22 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("wildcard-only", res.stderr + res.stdout)
 
-        # 2) Exceeding the wildcard ratchet ceiling (36) must fail.
-        lines = [f"HSPLapp/linkpoint/viewer/Class{i};->**(**)**" for i in range(37)]
+        # 2) Any wildcard count passes when concrete rules exist (no ceiling).
+        lines = [f"HSPLapp/linkpoint/viewer/Class{i}->**(**)**" for i in range(37)]
         lines.append("Lapp/linkpoint/viewer/ConcreteClass;")
         prof_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        startup_path = fixture / "app/src/main/startup-prof.txt"
+        startup_path.write_text("Lapp/linkpoint/viewer/MainActivity;\n", encoding="utf-8")
         res = self._run_guardrails(fixture)
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("exceeding limit 36", res.stderr + res.stdout)
+        self.assertEqual(res.returncode, 0, msg=res.stderr + res.stdout)
 
-        # 3) Strict mode rejects any wildcard rule.
+        # 3) Strict mode also has no baseline wildcard-count ceiling.
         prof_path.write_text(
-            "HSPLapp/linkpoint/viewer/Class0;->**(**)**\nLapp/linkpoint/viewer/ConcreteClass;\n",
+            "HSPLapp/linkpoint/viewer/Class0->**(**)**\nLapp/linkpoint/viewer/ConcreteClass;\n",
             encoding="utf-8",
         )
         res = self._run_guardrails(fixture, env_overrides={"STRICT_BASELINE_PROFILE": "1"})
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("exceeding limit 0", res.stderr + res.stdout)
+        self.assertEqual(res.returncode, 0, msg=res.stderr + res.stdout)
 
         # 4) Strict mode requires non-empty startup-prof.txt with zero wildcards.
         prof_path.write_text("Lapp/linkpoint/viewer/ConcreteClass;\n", encoding="utf-8")
@@ -7787,6 +7863,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "    if: github.ref == 'refs/heads/main'\n",
                 "",
             ),
+            (
+                "dependency-submission.yml",
+                "submit-gradle-dependencies",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
+            (
+                "sync-branches.yml",
+                "sync-branches",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
         )
         for wf_name, job_id, target, replacement in unguarded_cases:
             with self.subTest(case="unguarded-write-job", workflow=wf_name, job=job_id):
@@ -7876,6 +7964,27 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("diff summarizer checkout must pin ref: main", result.stderr)
+
+    def test_fails_when_polling_guardrail_coverage_is_missing(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
+        guardrail_test = (
+            fixture / "app/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt"
+        )
+        self.assertTrue(guardrail_test.is_file())
+        guardrail_test.unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "Module 'app' (app/src/test/kotlin) is missing "
+            "WallClockPollingScanner.verifyModuleAgainstBaseline coverage.",
+            result.stderr,
+        )
+        self.assertIn(
+            "Module 'app' (app/src/test/kotlin) is missing "
+            "WallClockPollingScanner.verifyRealDispatcherBaseline coverage.",
+            result.stderr,
+        )
 
 
 def load_tests(

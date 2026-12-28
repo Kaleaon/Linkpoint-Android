@@ -2262,11 +2262,13 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
     selectedGroup?.let { profile ->
         val isMember = myGroups.any { it.id == profile.groupId }
         val needsFeeConfirmation = groupJoinController.isConfirmingFee(profile, isMember)
+        val canSetGroup = rememberRlvaCanSetGroup(host)
         GridSearchGroupDetailDialog(
             profile = profile,
             isMember = isMember,
             needsFeeConfirmation = needsFeeConfirmation,
             isConnected = isConnected,
+            canSetGroup = canSetGroup,
             groupJoinController = groupJoinController,
             onOpenFounderProfile = {
                 val founderId = profile.founderId
@@ -2277,6 +2279,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                 host.openProfile(founderId, founderName)
             },
             onActivateTag = {
+                var activated = false
                 if (runConnectedSessionAction(
                         session = host.session,
                         disconnectedMessage = disconnectedMsg,
@@ -2285,8 +2288,8 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                             statusMessage = it
                         },
                     ) {
-                        host.session.activateGroup(profile.groupId)
-                    }
+                        activated = host.session.activateGroup(profile.groupId)
+                    } && activated
                 ) {
                     statusIsError = false
                     statusMessage = ctx.getString(
