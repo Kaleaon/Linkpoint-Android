@@ -74,6 +74,10 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
             uniform vec4 uRefHighlightsBalance;
             uniform vec4 uRefThreeWayRanges;
             uniform vec4 uRefVignetteParams;
+            uniform float uVisionSphereEnabled;
+            uniform ${d.highp} vec4 uVisionSphereParams;
+            uniform vec4 uVisionSphereTintMode;
+            uniform ${d.highp} vec3 uVisionSphereOriginView;
             ${d.outDecl}
 
             ${GlesShaderCatalog.acesFilmSnippet("            ")}
@@ -344,6 +348,34 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                 return applyVignetteParams(col, uv, uVignetteParams);
             }
 
+            vec3 applyVisionSphere(vec3 col, vec2 uv) {
+                if (uVisionSphereEnabled <= 0.5) return col;
+                ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
+                ${d.highp} float linearD = linearizeDepth(rawDepth);
+                ${d.highp} vec3 viewPos = reconstructViewPos(uv, linearD);
+                ${d.highp} float sphereDist = length(viewPos - uVisionSphereOriginView);
+                ${d.highp} float dMin = max(uVisionSphereParams.x, 0.0);
+                ${d.highp} float dMax = max(uVisionSphereParams.y, dMin);
+                ${d.highp} float span = dMax - dMin;
+                ${d.highp} float t = (span <= 1e-4)
+                    ? ((sphereDist > dMin) ? 1.0 : 0.0)
+                    : clamp((sphereDist - dMin) / span, 0.0, 1.0);
+                float vMin = clamp(uVisionSphereParams.z, 0.0, 1.0);
+                float vMax = clamp(uVisionSphereParams.w, 0.0, 1.0);
+                float sphereAlpha = clamp(mix(vMin, vMax, t), 0.0, 1.0);
+                vec3 tint = clamp(uVisionSphereTintMode.rgb, 0.0, 1.0);
+                float sphereMode = uVisionSphereTintMode.w;
+                if (sphereMode > 1.5) {
+                    float hardAlpha = clamp(mix(vMin, vMax, smoothstep(0.35, 0.65, t)), 0.0, 1.0);
+                    return mix(col, tint, hardAlpha);
+                } else if (sphereMode > 0.5) {
+                    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+                    vec3 chromLuma = mix(col, vec3(luma), sphereAlpha);
+                    return mix(chromLuma, tint, sphereAlpha);
+                }
+                return mix(col, tint, sphereAlpha);
+            }
+
             void main() {
                 if (uPassMode == 0) {
                     vec2 halfPixel = uTexelSize * 0.5;
@@ -581,10 +613,12 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                     }
                     if (useRefLook) {
                         vec3 graded = applyRefCinematicGrade(hdr);
-                        ${d.outAssign} = vec4(applyVignetteParams(graded, vUv, uRefVignetteParams), 1.0);
+                        vec3 outCol = applyVignetteParams(graded, vUv, uRefVignetteParams);
+                        ${d.outAssign} = vec4(applyVisionSphere(outCol, vUv), 1.0);
                     } else {
                         vec3 graded = applyCinematicGrade(hdr);
-                        ${d.outAssign} = vec4(applyVignette(graded, vUv), 1.0);
+                        vec3 outCol = applyVignette(graded, vUv);
+                        ${d.outAssign} = vec4(applyVisionSphere(outCol, vUv), 1.0);
                     }
                 }
             }

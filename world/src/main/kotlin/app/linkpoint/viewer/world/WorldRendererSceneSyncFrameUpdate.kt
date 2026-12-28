@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import androidx.tracing.Trace
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.PrecipitationKind
@@ -99,6 +98,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
         lastAvatarEyeHeight = eyeHeight
+        lastAvatarHeadWorld = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
         val avatarHeadingRad = if (seatTransform != null) {
             CameraRig.yawFromRotation(ownTransform?.second ?: seatTransform.second, session.bodyYawRadians)
         } else {
@@ -581,8 +581,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
-        Trace.beginSection("Linkpoint.ProjectedLabels")
-        try {
+        CoreTrace.section("Linkpoint.ProjectedLabels") {
             projectedLabels.update(
                 session = session,
                 pose = pose,
@@ -627,8 +626,6 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 stereoPreviewEnabled = stereoPreviewEnabled,
                 lastStereoEyes = lastStereoEyes,
             )
-        } finally {
-            Trace.endSection()
         }
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
     }
