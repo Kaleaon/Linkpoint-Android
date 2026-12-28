@@ -11,9 +11,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -74,6 +78,7 @@ class WorldToolsMenuRobolectricTest {
         }
 
         // Category 1: Camera & Photo
+        expandCategoryAccordion("world_tools_accordion_camera_photo")
         for (tag in listOf(
             "world_phototools_chip",
             "world_snapshot_chip",
@@ -85,6 +90,7 @@ class WorldToolsMenuRobolectricTest {
         assertNotInCategory("world_tools_category_camera_photo", "world_poser_chip")
 
         // Category 2: Avatar & Appearance
+        expandCategoryAccordion("world_tools_accordion_avatar_appearance")
         for (tag in listOf(
             "world_poser_chip",
             "world_ao_chip",
@@ -96,6 +102,7 @@ class WorldToolsMenuRobolectricTest {
         }
 
         // Category 3: Navigation & World
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
         for (tag in listOf(
             "world_places_chip",
             "world_map_chip",
@@ -110,6 +117,7 @@ class WorldToolsMenuRobolectricTest {
         assertNotInCategory("world_tools_category_navigation_world", "world_quick_routines_chip")
 
         // Category 4: Diagnostics
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         for (tag in listOf(
             "world_quick_routines_chip",
             "world_stats_toggle_chip",
@@ -134,6 +142,8 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         composeRule.onNodeWithTag("world_animation_explorer_chip").assertDoesNotExist()
         composeRule.onNodeWithTag("world_script_debug_tools_chip").assertDoesNotExist()
         composeRule.onNodeWithTag("world_inspect_3d_button").assertDoesNotExist()
@@ -161,6 +171,8 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip")
             .performScrollTo()
             .assertIsDisplayed()
@@ -222,6 +234,9 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
+        expandCategoryAccordion("world_tools_accordion_camera_photo")
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         val newChips = listOf(
             "world_snapshot_chip",
             "world_camera_presets_chip",
@@ -276,6 +291,8 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
+        expandCategoryAccordion("world_tools_accordion_camera_photo")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         val photoBounds = composeRule.onNodeWithTag("world_phototools_chip").getUnclippedBoundsInRoot()
         val snapshotBounds = composeRule.onNodeWithTag("world_snapshot_chip").getUnclippedBoundsInRoot()
         val cameraPresetsBounds = composeRule.onNodeWithTag("world_camera_presets_chip").getUnclippedBoundsInRoot()
@@ -314,6 +331,8 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
+        expandCategoryAccordion("world_tools_accordion_camera_photo")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         assertTwoColumnCameraPhotoLayout()
 
         for (tag in listOf(
@@ -338,6 +357,8 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
+        expandCategoryAccordion("world_tools_accordion_camera_photo")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         assertTwoColumnCameraPhotoLayout()
 
         for (tag in listOf(
@@ -362,6 +383,8 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
+        expandCategoryAccordion("world_tools_accordion_camera_photo")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         assertTwoColumnCameraPhotoLayout()
 
         for (tag in listOf(
@@ -478,6 +501,8 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         val _ = composeRule.onNodeWithTag("world_tools_command_palette_chip")
             .performScrollTo()
             .performClick()
@@ -494,14 +519,124 @@ class WorldToolsMenuRobolectricTest {
         assertEquals(1, complexityXRayToggles)
     }
 
+    @Test
+    fun quickToolsCappedAtSixAndSafetyStripVisibleWithoutExpandingAccordions() {
+        var panicStopCount = 0
+        var mcpKillCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(
+                        rlvaEnabled = true,
+                        lovenseEnabled = true,
+                        mcpActiveOrKilled = true,
+                        onPanicStopLovense = { panicStopCount++ },
+                        onTriggerMcpKillSwitch = { mcpKillCount++ },
+                    )
+                }
+            }
+        }
+
+        val quickToolTags = listOf(
+            "world_quick_phototools_chip",
+            "world_quick_snapshot_chip",
+            "world_quick_places_chip",
+            "world_quick_target_picker_chip",
+            "world_quick_map_chip",
+            "world_quick_routines_quick_chip",
+        )
+        assertTrue(quickToolTags.size <= 6)
+        for (tag in quickToolTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        // All 5 secondary categories start collapsed on initial open.
+        composeRule.onNodeWithTag("world_phototools_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_poser_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_places_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_stats_toggle_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_more_area_search_chip").assertDoesNotExist()
+
+        // Safety & Integrations strip stays visible and actionable without expanding any accordion.
+        val _ = composeRule.onNodeWithTag("world_tools_section_safety").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_rlva_badge").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lovense_panic_stop_chip").performScrollTo().assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("world_mcp_kill_switch_chip").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, panicStopCount)
+        assertEquals(1, mcpKillCount)
+    }
+
+    @Test
+    fun categoryAccordionsExposeCountsActiveBadgesTalkBackStateAnd48DpHeaders() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(
+                        developerMode = false,
+                        activeTool = ActiveWorldTool.TERRAIN_SCULPT,
+                    )
+                }
+            }
+        }
+
+        val accordionTags = listOf(
+            "world_tools_accordion_camera_photo",
+            "world_tools_accordion_avatar_appearance",
+            "world_tools_accordion_navigation_world",
+            "world_tools_accordion_diagnostics",
+            "world_tools_accordion_more",
+        )
+        for (tag in accordionTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+        }
+
+        // Item count badges and active-tool badge while collapsed.
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_count_camera_photo", useUnmergedTree = true)
+            .assertExists()
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_camera_photo")
+            .assertTextContains("5", substring = true)
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_active_camera_photo", useUnmergedTree = true)
+            .assertExists()
+        composeRule.onNodeWithTag("world_tools_accordion_active_diagnostics", useUnmergedTree = true)
+            .assertDoesNotExist()
+
+        // Expanding flips TalkBack stateDescription to Expanded and reveals inner chips.
+        expandCategoryAccordion("world_tools_accordion_camera_photo")
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_camera_photo")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        val _ = composeRule.onNodeWithTag("world_phototools_chip").assertExists()
+    }
+
+    private fun expandCategoryAccordion(accordionTag: String) {
+        val _ = composeRule.onNodeWithTag(accordionTag)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+    }
+
     @Composable
     private fun RenderDefaultToolsMenu(
         developerMode: Boolean = false,
+        activeTool: ActiveWorldTool = ActiveWorldTool.TOOLS_MENU,
+        rlvaEnabled: Boolean = false,
+        lovenseEnabled: Boolean = false,
+        mcpActiveOrKilled: Boolean = false,
         onSelectTool: (ActiveWorldTool) -> Unit = {},
         onCaptureSnapshot: () -> Unit = {},
         onOpenCameraPresets: () -> Unit = {},
         onOpenWorldMap: () -> Unit = {},
         onOpenMoreDestination: (String) -> Unit = {},
+        onPanicStopLovense: () -> Unit = {},
+        onTriggerMcpKillSwitch: () -> Unit = {},
         complexityXRayEnabled: Boolean = false,
         onToggleComplexityXRay: () -> Unit = {},
     ) {
@@ -509,18 +644,18 @@ class WorldToolsMenuRobolectricTest {
             avatarPoseEnabled = false,
             aoEnabled = true,
             aoSlotShortLabel = "Stand",
-            activeTool = ActiveWorldTool.TOOLS_MENU,
+            activeTool = activeTool,
             miniMapVisible = false,
             quickTouch = false,
             statsVisible = false,
             pictureInPictureEnabled = false,
             developerMode = developerMode,
             diagnosticPickMode = false,
-            rlvaEnabled = false,
-            rlvaRestrictionsCount = 0,
-            lovenseEnabled = false,
+            rlvaEnabled = rlvaEnabled,
+            rlvaRestrictionsCount = if (rlvaEnabled) 2 else 0,
+            lovenseEnabled = lovenseEnabled,
             lovensePanicStopped = false,
-            mcpActiveOrKilled = false,
+            mcpActiveOrKilled = mcpActiveOrKilled,
             recentTeleports = emptyList(),
             canTeleportNow = true,
             rlvaTeleportBlocked = false,
@@ -534,8 +669,8 @@ class WorldToolsMenuRobolectricTest {
             onTogglePictureInPicture = {},
             onToggleStats = {},
             onToggleDiagnosticPick = {},
-            onPanicStopLovense = {},
-            onTriggerMcpKillSwitch = {},
+            onPanicStopLovense = onPanicStopLovense,
+            onTriggerMcpKillSwitch = onTriggerMcpKillSwitch,
             onOpenMoreDestination = onOpenMoreDestination,
             onOpenAreaSearch = {},
             onOpenDiagnosticsMore = {},

@@ -1179,6 +1179,7 @@
     <string name="world_a11y_role_object">Object</string>
     <string name="world_a11y_role_resident">Resident</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
+    <string name="world_accordion_active_badge">Active</string>
     <string name="world_action_accordion_collapsed">Collapsed</string>
     <string name="world_action_accordion_expanded">Expanded</string>
     <plurals name="world_action_arc_label">
@@ -4379,6 +4380,10 @@
     <string name="world_perf_overlay_section_expanded">Expanded</string>
     <string name="world_perf_overlay_section_network_sim">Network &amp; Simulator</string>
     <string name="world_perf_overlay_thermal">Thermal: %1$s · %2$s (hr %3$s) · GM %4$s · GPU OL %5$s</string>
+    <string name="world_phototools_accordion_color_grading">Color Grading &amp; Saved Looks</string>
+    <string name="world_phototools_accordion_composition_guides">Composition Guides</string>
+    <string name="world_phototools_accordion_format_resolution">Format &amp; Resolution</string>
+    <string name="world_phototools_accordion_video_replay">Video &amp; Replay Settings</string>
     <string name="world_phototools_aperture_label">Aperture (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">Exit Camera Passthrough</string>
     <string name="world_phototools_arcore_fallback_constrained_tier">Using 2D passthrough for device performance.</string>
@@ -5277,6 +5282,7 @@
     <string name="world_tools_rlva" translatable="false">RLVa</string>
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_more">Open in More</string>
+    <string name="world_tools_section_quick_tools">Quick Tools</string>
     <string name="world_tools_section_safety">Safety &amp; Integrations</string>
     <string name="world_tools_sheet_title">World Tools</string>
     <string name="world_tools_snapshot">Snapshot</string>
