@@ -138,18 +138,21 @@ class AgentLanguageSyncTest {
             assertEquals("ja", firstMap?.get("language"))
             assertEquals(true, firstMap?.get("language_is_public"))
 
-            // Post with public = false.
+            // Post with public = false while the first POST is still in flight.
             session.updateAgentLanguage("pt", isPublic = false)
             assertNull("Do not race an in-flight public update", withTimeoutOrNull(500L) { secondPostReceived.await() })
             releaseFirstPost.complete(Unit)
-            withTimeout(5_000L) { secondPostReceived.await() }
-            session.agentLanguageJob?.join()
+            withTimeout(5_000L) {
+                secondPostReceived.await()
+                session.agentLanguageJob?.join()
+            }
 
             val secondCall = posts.last { it.url == capUrl }
             val secondMap = Llsd.parseXml(secondCall.body).asLlsdMap()
             assertEquals("pt", secondMap?.get("language"))
             assertEquals(false, secondMap?.get("language_is_public"))
         } finally {
+            releaseFirstPost.complete(Unit)
             session.logout()
             scope.cancel()
             sim.close()

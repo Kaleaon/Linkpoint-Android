@@ -407,7 +407,7 @@ class LiveRegionsAndPanelFocusTest {
                 "ThemedInlineStatusText(",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt" to listOf(
-                "LinkpointLoadingState(",
+                "SkeletonCardList(",
                 "ThemedInlineStatusText(",
                 "group_bans_error",
                 "group_role_editor_error",
@@ -422,7 +422,8 @@ class LiveRegionsAndPanelFocusTest {
                 "group_invite_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt" to listOf(
-                "LinkpointLoadingState(",
+                "SkeletonCardList(",
+                "SkeletonDetail(",
                 "ThemedInlineStatusText(",
                 "group_notice_error_message_",
                 "group_eject_error",

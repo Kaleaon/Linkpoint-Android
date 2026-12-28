@@ -68,6 +68,12 @@ class SaveSettingsAssetTest {
         val invField = ViewerSession::class.java.getDeclaredField("_inventory")
         invField.isAccessible = true
         (invField.get(session) as MutableStateFlow<InventoryState>).value = sampleInventory()
+
+        session.circuit = app.linkpoint.core.net.Circuit(
+            scope = session.scope,
+            remote = java.net.InetSocketAddress("127.0.0.1", 9),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
     }
 
     @Test
