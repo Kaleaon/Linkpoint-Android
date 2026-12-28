@@ -1434,7 +1434,7 @@ class ServerDmHistoryTest {
     @Test
     fun `disabling sync or disconnecting mid-sync cancels in-flight fetches and leaves history empty`() = runBlocking {
         suspend fun verifyMidSyncCancellation(triggerCancel: suspend (ViewerSession) -> Unit) {
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val peers = (0 until MAX_INITIAL_SERVER_DM_THREADS).map { testPeerId(it) }
                 val inFlight = AtomicInteger(0)
@@ -1603,7 +1603,7 @@ class ServerDmHistoryTest {
 
     @Test
     fun `server DM cache enforces LRU peer cap, recency touch, companion cleanup, and evicted peer reload`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val maxPeers = DeviceTierDefaults.CONSTRAINED.serverDmMaxRetainedPeers
             val peers = (0 until maxPeers + 2).map { testPeerId(it) }
@@ -1817,7 +1817,7 @@ class ServerDmHistoryTest {
 
     @Test
     fun `trimNavigationCaches trims server DM caches by tier, protects in-flight fetches, preserves live chat, and allows reload`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val peers = (0 until 6).map { testPeerId(it) }
             val peerByConvId = peers.withIndex().associate { (idx, peer) ->

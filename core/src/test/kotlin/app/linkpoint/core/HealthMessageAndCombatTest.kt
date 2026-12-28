@@ -27,10 +27,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -133,7 +130,7 @@ class HealthMessageAndCombatTest {
     @Test
     fun viewerSessionTracksHealthDamageFlagBoundedLogDropsAndReset() = runBlocking {
         var now = 1_000_000L
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val noopHttp = object : Http {
             override suspend fun get(
                 url: String,
@@ -238,7 +235,7 @@ class HealthMessageAndCombatTest {
 
     @Test
     fun updateRegionCombatSettingsUsesDispatchRegionInfoVerbatimAndFallsBackToSetRegionInfo() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val sim = FakeSim()
         val eqQueue = ScriptedEventQueue()
         val postedCapBodies = mutableListOf<Pair<String, String>>()

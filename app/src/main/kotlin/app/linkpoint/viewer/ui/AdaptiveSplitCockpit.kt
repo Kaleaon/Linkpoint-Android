@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -301,6 +299,7 @@ fun AdaptiveSplitCockpitPane(
             },
         ),
         fillHeight = true,
+        compactHeightScrollAdaptive = false,
         bodyPaddingOverride = PaddingValues(0.dp),
         bodySpacingOverride = 0.dp,
         headerActions = {
@@ -340,7 +339,10 @@ fun AdaptiveSplitCockpitPane(
                         .testTag("split_cockpit_tools_menu_trigger"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
@@ -384,7 +386,7 @@ fun AdaptiveSplitCockpitPane(
                             Column(
                                 modifier = Modifier
                                     .width(IntrinsicSize.Max)
-                                    .padding(vertical = 4.dp)
+                                    .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                                     .selectableGroup(),
                             ) {
                                 for (pane in COCKPIT_ONLY_TOOLS) {
@@ -476,7 +478,7 @@ fun AdaptiveSplitCockpitPane(
                     playInteractionSound = false,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.OpenInFull,
+                        imageVector = LinkpointIcons.Action.OpenExternal,
                         contentDescription = stringResource(
                             R.string.shell_root_split_cockpit_expand_fullscreen,
                             selectedLabel,

@@ -77,6 +77,7 @@ internal fun WorldRendererSceneSyncDelegate.signatureImpl(
     ownerKey: Long = 0L,
     attachmentPoint: Int = 0,
     animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
+    isJellyDolled: Boolean = false,
 ): Int = with(host) {
     computeWorldObjectSignature(
         o = o,
@@ -88,7 +89,27 @@ internal fun WorldRendererSceneSyncDelegate.signatureImpl(
         pbrOverridesHash = session.scene.overridesFor(o.localId)?.hashCode() ?: 0,
         animeshRootLocalId = animeshRootLocalId,
         foliageTerrainKey = if (o.isGrass) FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap) else 0L,
+        isJellyDolled = isJellyDolled,
     )
+}
+
+internal fun WorldRendererSceneSyncDelegate.ensureJellyDollSilhouetteFaces(
+    retainWireframeIndices: Boolean,
+): List<GpuFace> = with(host) {
+    val existing = jellyDollSilhouetteFaces
+    if (existing != null && (!retainWireframeIndices || existing.all { it.wireframeTriangleIndices != null })) {
+        return existing
+    }
+    existing?.forEach { it.destroy(engine) }
+    val uploaded = listOf(
+        Geometry.upload(
+            engine = engine,
+            f = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
+            retainWireframeIndices = retainWireframeIndices,
+        ),
+    )
+    jellyDollSilhouetteFaces = uploaded
+    uploaded
 }
 
 internal fun WorldRendererSceneSyncDelegate.clearReadyFlexGeometryImpl() {
@@ -254,6 +275,8 @@ private fun WorldRendererSceneSyncDelegate.installReadyGeometry(ready: ReadyPack
                     )
                 }
             }
+
+            SharedGeometryKey.AvatarJellyDollSilhouette -> Unit
         }
     }
 }

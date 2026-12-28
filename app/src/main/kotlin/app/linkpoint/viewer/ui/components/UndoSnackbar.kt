@@ -666,8 +666,7 @@ fun LinkpointSnackbarHost(
                 shadowElevation = style.elevation,
                 modifier = Modifier
                     .fillMaxWidth()
-                    // guardrail-allow-literal-padding: snackbar surface clearance invariant across IME and nav bar insets
-                    .padding(12.dp)
+                    .padding(LocalLinkpointDensity.current.screenPadding)
                     .rememberChromeSurfaceFrame(
                         pack = pack,
                         colorScheme = cs,
@@ -686,8 +685,8 @@ fun LinkpointSnackbarHost(
                         .padding(
                             start = LocalLinkpointDensity.current.sectionSpacing,
                             end = if (hasTrailingControls) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.sectionSpacing,
-                            top = 4.dp,
-                            bottom = 4.dp,
+                            top = LocalLinkpointDensity.current.microSpacing,
+                            bottom = LocalLinkpointDensity.current.microSpacing,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),

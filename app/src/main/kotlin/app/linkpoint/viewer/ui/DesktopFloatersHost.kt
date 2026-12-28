@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -557,7 +555,7 @@ internal fun DesktopFloatersHost(
                                 val panelTitle = desktopFloaterTitle(panelDef)
                                 ThemedHudChip(
                                     label = panelTitle,
-                                    icon = Icons.Filled.OpenInFull,
+                                    icon = LinkpointIcons.Action.OpenExternal,
                                     onClick = {
                                         performUiAudio(UiInteractionSound.DRAWER_OPEN)
                                         host.unminimiseLayoutPanel(panelDef.id)

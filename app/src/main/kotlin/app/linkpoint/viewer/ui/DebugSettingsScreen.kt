@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -74,6 +74,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.MovableFoldableHeaderList
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -492,70 +493,44 @@ internal fun DebugSettingsScreen(
                 }
             }
 
-            if (foldHeaderIntoList) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("debug_settings_list"),
-                    contentPadding = PaddingValues(
-                        top = densityTokens.compactSpacing,
-                        bottom = densityTokens.sectionSpacing,
-                    ).withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                ) {
-                    item(key = "debug_settings_header") {
-                        headerContent()
+            val listState = rememberLazyListState()
+            MovableFoldableHeaderList(
+                foldHeaderIntoList = foldHeaderIntoList,
+                headerContent = { headerContent() },
+                modifier = Modifier.fillMaxSize(),
+                headerKey = "debug_settings_header",
+                listState = listState,
+                listModifier = {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("debug_settings_list")
+                },
+                contentPadding = PaddingValues(
+                    top = densityTokens.compactSpacing,
+                    bottom = densityTokens.sectionSpacing,
+                ).withShellOverlayBottom(),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            ) {
+                if (filteredEntries.isEmpty()) {
+                    item(key = "debug_settings_empty_state") {
+                        emptyStateContent(
+                            if (foldHeaderIntoList) Modifier.fillMaxWidth() else Modifier.fillParentMaxSize(),
+                        )
                     }
-                    if (filteredEntries.isEmpty()) {
-                        item(key = "debug_settings_empty_state") {
-                            emptyStateContent(Modifier.fillMaxWidth())
-                        }
-                    } else {
-                        items(
-                            items = filteredEntries,
-                            key = { it.key },
-                        ) { entry ->
-                            DebugSettingRow(
-                                entry = entry,
-                                categoryLabel = categoryLabels[entry.category] ?: entry.category.wireKey,
-                                typeLabel = prefTypeLabel(entry.valueType),
-                                stackValueBelow = stackRowValue,
-                                maxValueWidth = maxRowValueWidth,
-                                onClick = { selectedEntryKey = entry.key },
-                            )
-                        }
-                    }
-                }
-            } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    headerContent()
-                    if (filteredEntries.isEmpty()) {
-                        emptyStateContent(Modifier.fillMaxSize())
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("debug_settings_list"),
-                            contentPadding = PaddingValues(
-                                top = densityTokens.compactSpacing,
-                                bottom = densityTokens.sectionSpacing,
-                            ).withShellOverlayBottom(),
-                            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                        ) {
-                            items(
-                                items = filteredEntries,
-                                key = { it.key },
-                            ) { entry ->
-                                DebugSettingRow(
-                                    entry = entry,
-                                    categoryLabel = categoryLabels[entry.category] ?: entry.category.wireKey,
-                                    typeLabel = prefTypeLabel(entry.valueType),
-                                    stackValueBelow = stackRowValue,
-                                    maxValueWidth = maxRowValueWidth,
-                                    onClick = { selectedEntryKey = entry.key },
-                                )
-                            }
-                        }
+                } else {
+                    items(
+                        items = filteredEntries,
+                        key = { it.key },
+                    ) { entry ->
+                        DebugSettingRow(
+                            entry = entry,
+                            categoryLabel = categoryLabels[entry.category] ?: entry.category.wireKey,
+                            typeLabel = prefTypeLabel(entry.valueType),
+                            stackValueBelow = stackRowValue,
+                            maxValueWidth = maxRowValueWidth,
+                            onClick = { selectedEntryKey = entry.key },
+                        )
                     }
                 }
             }

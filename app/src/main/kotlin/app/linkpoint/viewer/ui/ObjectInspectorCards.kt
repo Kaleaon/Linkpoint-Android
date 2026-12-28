@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
@@ -283,6 +284,11 @@ internal fun ObjectInspectorCategorizedGrid(
         )
     }
 
+    val movableOwnershipCard = rememberMovableSlot(ownershipCard)
+    val movableGeometryCard = rememberMovableSlot(geometryCard)
+    val movablePermissionsCard = rememberMovableSlot(permissionsCard)
+    val movableScriptsCard = rememberMovableSlot(scriptsCard)
+
     val windowLayoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
     val effectiveFontScale = currentEffectiveFontScale()
@@ -294,59 +300,49 @@ internal fun ObjectInspectorCategorizedGrid(
         val useTwoColumns = !compactSingleColumn &&
             windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection) &&
             effectiveFontScale < LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
-        if (useTwoColumns) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("object_inspector_grid_two_column"),
-                verticalArrangement = Arrangement.spacedBy(cardGap),
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(
+                    if (useTwoColumns) {
+                        "object_inspector_grid_two_column"
+                    } else {
+                        "object_inspector_grid_single_column"
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(cardGap),
+        ) {
+            if (useTwoColumns) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(cardGap),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    ownershipCard(Modifier.weight(1f))
-                    geometryCard(Modifier.weight(1f))
+                    movableOwnershipCard(Modifier.weight(1f))
+                    movableGeometryCard(Modifier.weight(1f))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(cardGap),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    permissionsCard(Modifier.weight(1f))
-                    scriptsCard(Modifier.weight(1f))
+                    movablePermissionsCard(Modifier.weight(1f))
+                    movableScriptsCard(Modifier.weight(1f))
                 }
-                if (showLinksetPartsCard) {
-                    ObjectInspectorLinksetPartsCard(
-                        objectKey = hit.obj.localId to (hit.fullId ?: hit.obj.fullId),
-                        parts = linksetParts,
-                        onOpenProfile = onOpenProfile,
-                        onRequestPartProperties = onRequestLinksetPartProperties,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            } else {
+                movableOwnershipCard(Modifier.fillMaxWidth())
+                movableGeometryCard(Modifier.fillMaxWidth())
+                movablePermissionsCard(Modifier.fillMaxWidth())
+                movableScriptsCard(Modifier.fillMaxWidth())
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("object_inspector_grid_single_column"),
-                verticalArrangement = Arrangement.spacedBy(cardGap),
-            ) {
-                ownershipCard(Modifier.fillMaxWidth())
-                geometryCard(Modifier.fillMaxWidth())
-                permissionsCard(Modifier.fillMaxWidth())
-                scriptsCard(Modifier.fillMaxWidth())
-                if (showLinksetPartsCard) {
-                    ObjectInspectorLinksetPartsCard(
-                        objectKey = hit.obj.localId to (hit.fullId ?: hit.obj.fullId),
-                        parts = linksetParts,
-                        onOpenProfile = onOpenProfile,
-                        onRequestPartProperties = onRequestLinksetPartProperties,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            if (showLinksetPartsCard) {
+                ObjectInspectorLinksetPartsCard(
+                    objectKey = hit.obj.localId to (hit.fullId ?: hit.obj.fullId),
+                    parts = linksetParts,
+                    onOpenProfile = onOpenProfile,
+                    onRequestPartProperties = onRequestLinksetPartProperties,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

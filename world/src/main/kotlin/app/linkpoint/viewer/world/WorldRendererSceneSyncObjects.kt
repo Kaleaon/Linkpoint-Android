@@ -295,12 +295,21 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                     budgetTier = budget.tier,
                     batterySaverEnabled = effectiveBatterySaver,
                 )
-            val sig = signature(o, meshLod, ownerKey, c.attachRoot?.attachmentPoint ?: 0, animeshRootKey)
-            val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
             val isSelfAv = o.isAvatar && o.localId == selfLocalId
+            val isJellyDolledAv = o.isAvatar && !isSelfAv && avatarRenderer.isJellyDolled(o.localId)
+            val sig = signature(
+                o = o,
+                meshLod = meshLod,
+                ownerKey = ownerKey,
+                attachmentPoint = c.attachRoot?.attachmentPoint ?: 0,
+                animeshRootLocalId = animeshRootKey,
+                isJellyDolled = isJellyDolledAv,
+            )
+            val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
             val isBodyAtt = c.attachRoot != null
             val isSelfAtt = isBodyAtt && c.ownerAvatar?.localId == selfLocalId
             val geomKind = when {
+                isJellyDolledAv -> "AvatarJellyDoll"
                 o.isAvatar -> "AvatarBody"
                 o.isTree -> "Tree"
                 o.isGrass -> "Grass"
@@ -316,8 +325,13 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                     isWaterHidden = o.localId in waterHiddenLocalIds,
                     isAnimesh = animeshRoot != null,
                     staticInstancingSupported = staticInstancingSupported,
+                    isJellyDolledAvatar = isJellyDolledAv,
+                    isSelfAvatar = isSelfAv,
                 )
             ) {
+                if (isJellyDolledAv) {
+                    materialTextureDelegate.destroyAvatarSilhouetteResources(o.localId)
+                }
                 visibleStaticCandidateIds += o.localId
                 val cachedPrepared = tryReuseCachedStaticInstanceCandidate(
                     candidate = c,
@@ -362,7 +376,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                 var activeMeshLod = meshLod
                 var activeSig = sig
                 val faces = DrawnRetentionPolicy.resolveStaticInstancingFaces(
-                    requestedFaces = facesFor(o, dist, lodOverride = meshLod),
+                    requestedFaces = if (isJellyDolledAv) ensureJellyDollSilhouetteFaces(wireframeForSync) else facesFor(o, dist, lodOverride = meshLod),
                     requestedMeshLod = meshLod,
                     currentMeshLod = currentMeshLod,
                     hasExistingDrawn = drawn[o.localId] != null,
@@ -470,7 +484,26 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                 } else {
                     null
                 }
-                val built: Drawn? = if (o.isAvatar) {
+                val built: Drawn? = if (o.isAvatar && isJellyDolledAv) {
+                    val silhouetteFaces = ensureJellyDollSilhouetteFaces(wireframeForSync)
+                    buildDrawn(
+                        o,
+                        sig,
+                        silhouetteFaces,
+                        ownsFaces = false,
+                        ownedFaces = null,
+                        ownerAvatarLocalId = o.localId,
+                        isGpuSkinned = false,
+                        boneCount = 0,
+                        activeJointIndices = null,
+                        castShadows = castShadows,
+                        isSelfAvatar = false,
+                        geometryKind = geomKind,
+                        pendingSceneAdditions = sceneAddBatch,
+                        morphTargetBuffer = null,
+                        isJellyDolled = true,
+                    )
+                } else if (o.isAvatar) {
                     val useGpuAvatar = effectiveGpuSkinningEnabled
                     val avatarState = avatarRenderer.stateFor(o.localId)
                     val avatarVertexMorphs = if (isSelfAv) {
@@ -643,6 +676,26 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             }
             refreshTextures(d, o, distMeters = dist)
             when {
+                isJellyDolledAv -> {
+                    val yawRot = StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(c.rot)
+                    val hScale = StaticInstancingPolicy.resolveJellyDollSilhouetteHeightScale(o.scale.z)
+                    applyTransformAndMarkProjectorShadow(
+                        d,
+                        c.pos.x,
+                        c.pos.y,
+                        c.pos.z,
+                        yawRot.x,
+                        yawRot.y,
+                        yawRot.z,
+                        yawRot.w,
+                        hScale,
+                        hScale,
+                        hScale,
+                        isAvatar = true,
+                        isAvatarOrAnimeshBounds = true,
+                    )
+                }
+
                 o.isAvatar -> {
                     applyTransformAndMarkProjectorShadow(
                         d,
@@ -761,11 +814,13 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                         o,
                         item.sig,
                         item.faces,
+                        ownerAvatarLocalId = if (o.isAvatar) o.localId else null,
                         castShadows = item.castShadows,
                         meshAssetId = item.assetStr,
                         meshLod = item.meshLod,
                         geometryKind = item.geomKind,
                         pendingSceneAdditions = sceneAddBatch,
+                        isJellyDolled = o.isAvatar,
                     )
                 },
                 onReplace = { old, replacement ->
@@ -800,20 +855,40 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                 d.staticSingletonSynced = true
                 d.lastSingletonHighlightTransparent = highlightTransparentForSync
             }
-            applyTransformAndMarkProjectorShadow(
-                d,
-                c.pos.x,
-                c.pos.y,
-                c.pos.z,
-                c.rot.x,
-                c.rot.y,
-                c.rot.z,
-                c.rot.w,
-                abs(o.scale.x),
-                abs(o.scale.y),
-                abs(o.scale.z),
-                isAvatar = false,
-            )
+            if (o.isAvatar) {
+                val yawRot = StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(c.rot)
+                val hScale = StaticInstancingPolicy.resolveJellyDollSilhouetteHeightScale(o.scale.z)
+                applyTransformAndMarkProjectorShadow(
+                    d,
+                    c.pos.x,
+                    c.pos.y,
+                    c.pos.z,
+                    yawRot.x,
+                    yawRot.y,
+                    yawRot.z,
+                    yawRot.w,
+                    hScale,
+                    hScale,
+                    hScale,
+                    isAvatar = true,
+                    isAvatarOrAnimeshBounds = true,
+                )
+            } else {
+                applyTransformAndMarkProjectorShadow(
+                    d,
+                    c.pos.x,
+                    c.pos.y,
+                    c.pos.z,
+                    c.rot.x,
+                    c.rot.y,
+                    c.rot.z,
+                    c.rot.w,
+                    abs(o.scale.x),
+                    abs(o.scale.y),
+                    abs(o.scale.z),
+                    isAvatar = false,
+                )
+            }
         }
         sceneAddBatch.flush { entities -> scene.addEntities(entities) }
         val maxBatchCreations = StaticInstancingPolicy.resolveMaxBatchCreations(

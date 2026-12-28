@@ -766,6 +766,10 @@ class OutfitLookbookStore(
      * user-authored [OutfitTag]s, dominant color palettes, and wear history stored for matching
      * outfit folder IDs.
      *
+     * When [pruneMissing] is `false` (for example, while one or more organizing category folders
+     * under `My Outfits` have not been loaded yet), previously cached entries absent from [entries]
+     * are retained unless their folder ID appears in [excludedFolderIds].
+     *
      * Rejects stale writes whose [expectedEpoch] predates a [clearAccount], [clearGrid], or
      * [clearAllGrids] call without mutating [Prefs].
      */
@@ -773,16 +777,24 @@ class OutfitLookbookStore(
         accountScope: String,
         entries: List<CachedOutfitMetadata>,
         expectedEpoch: WriteEpoch? = null,
+        pruneMissing: Boolean = true,
+        excludedFolderIds: Set<UUID> = emptySet(),
     ): List<CachedOutfitMetadata> = syncOutfitMetadataPreservingTagsOrNull(
         accountScope = accountScope,
         entries = entries,
         expectedEpoch = expectedEpoch,
+        pruneMissing = pruneMissing,
+        excludedFolderIds = excludedFolderIds,
     ).orEmpty()
 
     /**
      * Synchronizes live inventory outfit [entries] into [Prefs] while preserving any existing
      * user-authored [OutfitTag]s, dominant color palettes, and wear history stored for matching
      * outfit folder IDs.
+     *
+     * When [pruneMissing] is `false`, previously cached outfit entries not present in [entries]
+     * are retained unless their folder ID is listed in [excludedFolderIds] (such as known
+     * organizing category folders). When [pruneMissing] is `true`, missing entries are pruned.
      *
      * Returns `null` without mutating [Prefs] when [expectedEpoch] predates a [clearAccount],
      * [clearGrid], or [clearAllGrids] call.
@@ -791,13 +803,19 @@ class OutfitLookbookStore(
         accountScope: String,
         entries: List<CachedOutfitMetadata>,
         expectedEpoch: WriteEpoch? = null,
+        pruneMissing: Boolean = true,
+        excludedFolderIds: Set<UUID> = emptySet(),
     ): List<CachedOutfitMetadata>? {
         val key = resolveScopeKey(accountScope)
         return synchronized(lock) {
             if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return@synchronized null
-            val existingById = prefs.loadCachedOutfitMetadata(key.accountKey)
-                .associateBy { it.folderId }
-            val merged = entries.map { entry ->
+            val existingList = prefs.loadCachedOutfitMetadata(key.accountKey)
+            val existingById = existingList.associateBy { it.folderId }
+            val mergedIncoming = ArrayList<CachedOutfitMetadata>(entries.size)
+            val incomingIds = HashSet<UUID>(entries.size)
+            for (entry in entries) {
+                if (entry.folderId in excludedFolderIds) continue
+                if (!incomingIds.add(entry.folderId)) continue
                 val prev = existingById[entry.folderId]
                 val tags = if (entry.tags.isNotEmpty()) {
                     OutfitTag.normalizeList(entry.tags)
@@ -813,12 +831,24 @@ class OutfitLookbookStore(
                 val lastWornAtMs = listOfNotNull(entry.lastWornAtMs, prev?.lastWornAtMs)
                     .filter { it > 0L }
                     .maxOrNull()
-                entry.copy(
-                    tags = tags,
-                    dominantColors = colors,
-                    wearCount = wearCount,
-                    lastWornAtMs = lastWornAtMs,
+                val itemCount = entry.itemCount ?: prev?.itemCount
+                val _ = mergedIncoming.add(
+                    entry.copy(
+                        itemCount = itemCount,
+                        tags = tags,
+                        dominantColors = colors,
+                        wearCount = wearCount,
+                        lastWornAtMs = lastWornAtMs,
+                    ),
                 )
+            }
+            val merged = if (pruneMissing) {
+                mergedIncoming
+            } else {
+                val retained = existingList.filter { prev ->
+                    prev.folderId !in incomingIds && prev.folderId !in excludedFolderIds
+                }
+                if (retained.isEmpty()) mergedIncoming else mergedIncoming + retained
             }
             prefs.saveCachedOutfitMetadata(key.accountKey, merged)
             merged
