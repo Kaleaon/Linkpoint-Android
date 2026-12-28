@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.mock.ObjectPackets
@@ -12,13 +13,25 @@ import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -29,6 +42,8 @@ class StudioPlanCollaboratorsTest {
 
     private class MinimalSession(
         override val scene: SceneStore = SceneStore(),
+        val fetchedMaterialIds: MutableList<UUID> = ArrayList(),
+        var onFetchBasePbrMaterial: (suspend (UUID) -> GltfMaterial?)? = null,
     ) : StudioPlanRezSession {
         override val state = MutableStateFlow(ConnectionState.CONNECTED)
         override val parcel = MutableStateFlow<ParcelInfo?>(null)
@@ -42,6 +57,11 @@ class StudioPlanCollaboratorsTest {
         override val rlvaAllowsRez: Boolean = true
         override val rlvaAllowsEdit: Boolean = true
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
+
+        override suspend fun fetchBasePbrMaterial(assetId: UUID): GltfMaterial? {
+            fetchedMaterialIds += assetId
+            return onFetchBasePbrMaterial?.invoke(assetId)
+        }
 
         override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? = Vec3(128f, 128f, 25f)
         override fun updateObjectShape(localId: Long, params: PrimParams) = Unit
@@ -221,6 +241,435 @@ class StudioPlanCollaboratorsTest {
     }
 
     @Test
+    fun primPropertyApplierFetchesGridBasePbrMaterialAndPreservesUntouchedFields() = runTest {
+        val gridBaseMatId = UUID.fromString("10000000-1111-4111-8111-000000000001")
+        val albedoTex = UUID.fromString("20000000-1111-4111-8111-000000000001")
+        val normalTex = UUID.fromString("20000000-1111-4111-8111-000000000002")
+        val ormTex = UUID.fromString("20000000-1111-4111-8111-000000000003")
+        val clearcoatTex = UUID.fromString("20000000-1111-4111-8111-000000000004")
+        val baseColorXform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.25f)
+        val ormXform = TextureTransform(offsetU = 0.05f, offsetV = 0.05f, scaleU = 1.5f, scaleV = 1.5f)
+        val gridBaseMaterial = GltfMaterial(
+            baseColor = floatArrayOf(0.8f, 0.7f, 0.6f, 1f),
+            metallicFactor = 0.9f,
+            roughnessFactor = 0.4f,
+            emissive = floatArrayOf(0.1f, 0.2f, 0.3f),
+            normalScale = 0.75f,
+            occlusionStrength = 0.85f,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to albedoTex,
+                TextureSlot.NORMAL to normalTex,
+                TextureSlot.METALLIC_ROUGHNESS to ormTex,
+                TextureSlot.OCCLUSION to ormTex,
+                TextureSlot.CLEARCOAT to clearcoatTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.BASE_COLOR to baseColorXform,
+                TextureSlot.METALLIC_ROUGHNESS to ormXform,
+                TextureSlot.OCCLUSION to ormXform,
+            ),
+            clearcoatFactor = 0.6f,
+            clearcoatRoughnessFactor = 0.15f,
+            ior = 1.6f,
+        )
+
+        val session = MinimalSession().apply {
+            capabilities.value = mapOf(
+                StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS to "https://cap.invalid/ModifyMaterialParams",
+            )
+            onFetchBasePbrMaterial = { id -> if (id == gridBaseMatId) gridBaseMaterial else null }
+        }
+        val applier = StudioPlanPrimPropertyApplier(session)
+        val pending = PendingMaterialBatches()
+        val fullId = UUID.fromString("30000000-1111-4111-8111-000000000001")
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "GridMatPrim",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(gridBaseMatId),
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(
+                    roughnessFactor = 0.12f,
+                    transforms = mapOf(
+                        TextureSlot.BASE_COLOR to TextureTransformOverride(offsetU = 0.25f),
+                    ),
+                ),
+            ),
+        )
+
+        val result = applier.applyPrimProperties(
+            localId = 101L,
+            fullId = fullId,
+            prim = prim,
+            targetPosition = Vec3(128f, 128f, 25f),
+            targetRotation = Quat.IDENTITY,
+            promotedTextureMap = emptyMap(),
+            promotedMaterialMap = emptyMap(),
+            bundledTextureIds = emptySet(),
+            bundledMaterialIds = emptySet(),
+            projectPbrMaterials = emptyMap(),
+            isInPlaceUpdate = false,
+            pendingMaterials = pending,
+        )
+
+        assertTrue(result.immediatePropertiesApplied)
+        assertTrue(result.hasDeferredMaterials)
+        assertEquals(listOf(gridBaseMatId), session.fetchedMaterialIds)
+        assertEquals(1, pending.pbrOverrides.size)
+
+        val merged = pending.pbrOverrides.single().material
+        assertEquals(0.12f, merged.roughnessFactor, 1e-5f)
+        assertEquals(0.9f, merged.metallicFactor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.8f, 0.7f, 0.6f, 1f), merged.baseColor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.1f, 0.2f, 0.3f), merged.emissive, 1e-5f)
+        assertEquals(albedoTex, merged.textures[TextureSlot.BASE_COLOR])
+        assertEquals(normalTex, merged.textures[TextureSlot.NORMAL])
+        assertEquals(ormTex, merged.textures[TextureSlot.METALLIC_ROUGHNESS])
+        assertEquals(ormTex, merged.textures[TextureSlot.OCCLUSION])
+        assertEquals(clearcoatTex, merged.textures[TextureSlot.CLEARCOAT])
+        assertEquals(0.6f, merged.clearcoatFactor, 1e-5f)
+        assertEquals(0.15f, merged.clearcoatRoughnessFactor, 1e-5f)
+        assertEquals(1.6f, merged.ior, 1e-5f)
+        val mergedBaseXform = requireNotNull(merged.transforms[TextureSlot.BASE_COLOR])
+        assertEquals(0.25f, mergedBaseXform.offsetU, 1e-5f)
+        assertEquals(0.2f, mergedBaseXform.offsetV, 1e-5f)
+        assertEquals(2f, mergedBaseXform.scaleU, 1e-5f)
+        assertEquals(3f, mergedBaseXform.scaleV, 1e-5f)
+        assertEquals(0.25f, mergedBaseXform.rotation, 1e-5f)
+    }
+
+    @Test
+    fun primPropertyApplierDeduplicatesGridBaseMaterialLookupsAcrossFacesAndPrims() = runTest {
+        val sharedGridMatId = UUID.fromString("10000000-2222-4222-8222-000000000001")
+        val missingGridMatId = UUID.fromString("10000000-2222-4222-8222-000000000002")
+        val sharedBase = GltfMaterial(
+            baseColor = floatArrayOf(0.2f, 0.4f, 0.8f, 1f),
+            metallicFactor = 0.8f,
+        )
+        val session = MinimalSession().apply {
+            capabilities.value = mapOf(
+                StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS to "https://cap.invalid/ModifyMaterialParams",
+            )
+            onFetchBasePbrMaterial = { id -> if (id == sharedGridMatId) sharedBase else null }
+        }
+        val applier = StudioPlanPrimPropertyApplier(session)
+        val pending = PendingMaterialBatches()
+
+        val prim1 = LocalScenePrim(
+            localId = 1L,
+            name = "Prim1",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(sharedGridMatId, sharedGridMatId, missingGridMatId),
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(roughnessFactor = 0.2f),
+                1 to MaterialOverride(roughnessFactor = 0.5f),
+                2 to MaterialOverride(roughnessFactor = 0.7f),
+            ),
+        )
+        val prim2 = LocalScenePrim(
+            localId = 2L,
+            name = "Prim2",
+            x = 129f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(sharedGridMatId, missingGridMatId),
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(roughnessFactor = 0.3f),
+                1 to MaterialOverride(roughnessFactor = 0.9f),
+            ),
+        )
+
+        val result1 = applier.applyPrimProperties(
+            localId = 201L,
+            fullId = UUID.fromString("30000000-2222-4222-8222-000000000001"),
+            prim = prim1,
+            targetPosition = Vec3(128f, 128f, 25f),
+            targetRotation = Quat.IDENTITY,
+            promotedTextureMap = emptyMap(),
+            promotedMaterialMap = emptyMap(),
+            bundledTextureIds = emptySet(),
+            bundledMaterialIds = emptySet(),
+            projectPbrMaterials = emptyMap(),
+            isInPlaceUpdate = false,
+            pendingMaterials = pending,
+        )
+        val result2 = applier.applyPrimProperties(
+            localId = 202L,
+            fullId = UUID.fromString("30000000-2222-4222-8222-000000000002"),
+            prim = prim2,
+            targetPosition = Vec3(129f, 128f, 25f),
+            targetRotation = Quat.IDENTITY,
+            promotedTextureMap = emptyMap(),
+            promotedMaterialMap = emptyMap(),
+            bundledTextureIds = emptySet(),
+            bundledMaterialIds = emptySet(),
+            projectPbrMaterials = emptyMap(),
+            isInPlaceUpdate = false,
+            pendingMaterials = pending,
+        )
+
+        assertFalse("Prim 1 had a missing grid base material", result1.immediatePropertiesApplied)
+        assertFalse("Prim 2 had a missing grid base material", result2.immediatePropertiesApplied)
+        assertEquals(
+            "Each unique grid material UUID must be fetched at most once per pass",
+            listOf(sharedGridMatId, missingGridMatId),
+            session.fetchedMaterialIds,
+        )
+        assertEquals(
+            "Only the 3 faces whose grid base material loaded should be queued",
+            3,
+            pending.pbrOverrides.size,
+        )
+    }
+
+    @Test
+    fun primPropertyApplierSkipsDestructiveOverrideAndMarksIncompleteWhenGridBaseMaterialFails() = runTest {
+        val missingGridMatId = UUID.fromString("10000000-3333-4333-8333-000000000001")
+        val session = MinimalSession().apply {
+            capabilities.value = mapOf(
+                StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS to "https://cap.invalid/ModifyMaterialParams",
+            )
+            onFetchBasePbrMaterial = { null }
+        }
+        val applier = StudioPlanPrimPropertyApplier(session)
+        val pending = PendingMaterialBatches()
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "MissingGridMatPrim",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(missingGridMatId),
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(roughnessFactor = 0.25f),
+            ),
+        )
+
+        val result = applier.applyPrimProperties(
+            localId = 301L,
+            fullId = UUID.fromString("30000000-3333-4333-8333-000000000001"),
+            prim = prim,
+            targetPosition = Vec3(128f, 128f, 25f),
+            targetRotation = Quat.IDENTITY,
+            promotedTextureMap = emptyMap(),
+            promotedMaterialMap = emptyMap(),
+            bundledTextureIds = emptySet(),
+            bundledMaterialIds = emptySet(),
+            projectPbrMaterials = emptyMap(),
+            isInPlaceUpdate = false,
+            pendingMaterials = pending,
+        )
+
+        assertFalse("Prim must be reported as not fully applied when grid base material fetch fails", result.immediatePropertiesApplied)
+        assertEquals(listOf(missingGridMatId), session.fetchedMaterialIds)
+        assertTrue("Must not queue a default-white override when grid base material fails to load", pending.pbrOverrides.isEmpty())
+    }
+
+    @Test
+    fun primPropertyApplierResolvesBundledProjectPbrMaterialsLocallyWithoutFetching() = runTest {
+        val bundledMatId = UUID.fromString("10000000-4444-4444-8444-000000000001")
+        val bundledTexId = UUID.fromString("20000000-4444-4444-8444-000000000001")
+        val bundledMat = GltfMaterial(
+            baseColor = floatArrayOf(0.1f, 0.9f, 0.2f, 1f),
+            metallicFactor = 0.7f,
+            textures = mapOf(TextureSlot.BASE_COLOR to bundledTexId),
+        )
+        val session = MinimalSession().apply {
+            capabilities.value = mapOf(
+                StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS to "https://cap.invalid/ModifyMaterialParams",
+            )
+            onFetchBasePbrMaterial = { error("Bundled projectPbrMaterials must not trigger grid fetch") }
+        }
+        val applier = StudioPlanPrimPropertyApplier(session)
+        val pending = PendingMaterialBatches()
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "BundledPrim",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(bundledMatId),
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(roughnessFactor = 0.3f),
+            ),
+        )
+
+        val result = applier.applyPrimProperties(
+            localId = 401L,
+            fullId = UUID.fromString("30000000-4444-4444-8444-000000000001"),
+            prim = prim,
+            targetPosition = Vec3(128f, 128f, 25f),
+            targetRotation = Quat.IDENTITY,
+            promotedTextureMap = emptyMap(),
+            promotedMaterialMap = emptyMap(),
+            bundledTextureIds = emptySet(),
+            bundledMaterialIds = setOf(bundledMatId),
+            projectPbrMaterials = mapOf(bundledMatId to bundledMat),
+            isInPlaceUpdate = false,
+            pendingMaterials = pending,
+        )
+
+        assertTrue(result.immediatePropertiesApplied)
+        assertTrue(session.fetchedMaterialIds.isEmpty())
+        assertEquals(1, pending.pbrOverrides.size)
+        val merged = pending.pbrOverrides.single().material
+        assertEquals(0.3f, merged.roughnessFactor, 1e-5f)
+        assertEquals(0.7f, merged.metallicFactor, 1e-5f)
+        assertEquals(bundledTexId, merged.textures[TextureSlot.BASE_COLOR])
+    }
+
+    @Test
+    fun primPropertyApplierDoesNotFetchSentinelOrMissingBaseMaterialIds() = runTest {
+        val session = MinimalSession().apply {
+            capabilities.value = mapOf(
+                StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS to "https://cap.invalid/ModifyMaterialParams",
+            )
+            onFetchBasePbrMaterial = { id -> error("Sentinel/missing material UUID $id must not trigger grid fetch") }
+        }
+        val applier = StudioPlanPrimPropertyApplier(session)
+        val pending = PendingMaterialBatches()
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "SentinelPrim",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(
+                Llsd.NIL_UUID,
+                FaceAppearance.BLANK_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.BOM_HEAD,
+            ),
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(roughnessFactor = 0.2f),
+                1 to MaterialOverride(roughnessFactor = 0.3f),
+                2 to MaterialOverride(roughnessFactor = 0.4f),
+                3 to MaterialOverride(roughnessFactor = 0.5f),
+                4 to MaterialOverride(roughnessFactor = 0.6f), // no base material ID at index 4
+            ),
+        )
+
+        val result = applier.applyPrimProperties(
+            localId = 501L,
+            fullId = UUID.fromString("30000000-5555-4555-8555-000000000001"),
+            prim = prim,
+            targetPosition = Vec3(128f, 128f, 25f),
+            targetRotation = Quat.IDENTITY,
+            promotedTextureMap = emptyMap(),
+            promotedMaterialMap = emptyMap(),
+            bundledTextureIds = emptySet(),
+            bundledMaterialIds = emptySet(),
+            projectPbrMaterials = emptyMap(),
+            isInPlaceUpdate = false,
+            pendingMaterials = pending,
+        )
+
+        assertTrue(result.immediatePropertiesApplied)
+        assertTrue(result.hasDeferredMaterials)
+        assertTrue("No network fetches should occur for sentinel or missing base material IDs", session.fetchedMaterialIds.isEmpty())
+        assertEquals(5, pending.pbrOverrides.size)
+        assertEquals(listOf(0.2f, 0.3f, 0.4f, 0.5f, 0.6f), pending.pbrOverrides.map { it.material.roughnessFactor })
+    }
+
+    @Test
+    fun viewerSessionAdapterFetchesBaseMaterialViaMaterialFetcherAndUsesPeekCache() = runTest {
+        val matId = UUID.fromString("10000000-6666-4666-8666-000000000001")
+        val missingId = UUID.fromString("10000000-6666-4666-8666-000000000002")
+        val albedoId = UUID.fromString("20000000-6666-4666-8666-000000000001")
+        val gltfJson = GltfMaterial(
+            metallicFactor = 0.65f,
+            roughnessFactor = 0.35f,
+            textures = mapOf(TextureSlot.BASE_COLOR to albedoId),
+        ).toGltfJson()
+        val envelopeBytes = "{'version':'1.1','type':'GLTF 2.0','data':'$gltfJson'}".toByteArray(Charsets.UTF_8)
+
+        var httpCalls = 0
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                httpCalls += 1
+                val requestedId = UUID.fromString(url.substringAfter("material_id=").substringBefore('&'))
+                return if (requestedId == matId) {
+                    HttpResponse(200, envelopeBytes)
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+
+        val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewerSession = ViewerSession(fakeHttp, fetchScope)
+        try {
+            val fetcher = MaterialFetcher(
+                http = fakeHttp,
+                scope = fetchScope,
+                capability = { "https://sim.example.test/cap/ViewerAsset" },
+            )
+            val adapter = ViewerSessionStudioPlanAdapter(
+                session = viewerSession,
+                materialFetcher = fetcher,
+            )
+
+            // Cache miss -> downloads once via MaterialFetcher.request.
+            val first = adapter.fetchBasePbrMaterial(matId)
+            assertNotNull(first)
+            assertEquals(0.65f, first!!.metallicFactor, 1e-5f)
+            assertEquals(albedoId, first.textures[TextureSlot.BASE_COLOR])
+            assertEquals(1, httpCalls)
+
+            // Cache hit -> served via MaterialFetcher.peek with zero extra HTTP requests.
+            val second = adapter.fetchBasePbrMaterial(matId)
+            assertNotNull(second)
+            assertEquals(1, httpCalls)
+
+            // Missing asset -> returns null cleanly.
+            assertNull(adapter.fetchBasePbrMaterial(missingId))
+            assertEquals(2, httpCalls)
+
+            // Sentinel UUID -> returns null with zero HTTP requests.
+            assertNull(adapter.fetchBasePbrMaterial(Llsd.NIL_UUID))
+            assertEquals(2, httpCalls)
+        } finally {
+            fetchScope.cancel()
+        }
+    }
+
+    @Test
     fun assetUploaderFailsClosedWithoutQuotesOrApprovedFeeCap() = runTest {
         var textureUploadCalls = 0
         var materialUploadCalls = 0
@@ -253,8 +702,13 @@ class StudioPlanCollaboratorsTest {
                 )
             }
         }
-        val uploader = StudioPlanAssetUploader(session)
+        val uploader = StudioPlanAssetUploader(session, assetBatchConcurrency = 1)
         val texId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
+        val localTex = StudioPlanLocalTexture(
+            localTextureId = texId,
+            name = "Tex",
+            imageBytes = byteArrayOf(1, 2, 3, 4),
+        )
         val matId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
         val project = PrimforgeProject(
             manifest = PfsManifest(projectId = "uploader-guard", projectName = "Uploader Guard"),
@@ -309,7 +763,7 @@ class StudioPlanCollaboratorsTest {
         // L$0 free quote passes without explicit paid fee approval.
         assertNull(
             uploader.validateUploadQuotesAndFeeApproval(
-                textureUploadQueue = listOf(texId),
+                textureUploadQueue = listOf(localTex),
                 materialUploadQueue = emptyList(),
                 prequotedTextureUploads = mapOf(texId to freeTexQuote),
                 prequotedMaterialUploads = emptyMap(),
@@ -321,7 +775,7 @@ class StudioPlanCollaboratorsTest {
         try {
             uploader.uploadTextures(
                 project = project,
-                textureUploadQueue = listOf(texId),
+                textureUploadQueue = listOf(localTex),
                 prequotedTextureUploads = emptyMap(),
                 approvedUploadFeeLinden = 100,
                 onBeforeUpload = {},
@@ -337,7 +791,7 @@ class StudioPlanCollaboratorsTest {
         try {
             uploader.uploadTextures(
                 project = project,
-                textureUploadQueue = listOf(texId),
+                textureUploadQueue = listOf(localTex),
                 prequotedTextureUploads = mapOf(texId to paidTexQuote),
                 approvedUploadFeeLinden = 5,
                 onBeforeUpload = {},
