@@ -967,13 +967,12 @@ private fun VoiceChannelSwitcherSection(
     } else {
         ThemedChip(
             label = stringResource(R.string.social_voice_action_join_spatial),
+            labelMaxLines = 2,
             icon = LinkpointIcons.Comms.VoiceSpeaking,
             active = true,
             enabled = isConnected && !busy,
             onClick = onSwitchToSpatial,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("voice_join_button"),
+            modifier = Modifier.fillMaxWidth().testTag("voice_join_button"),
         )
     }
 }
@@ -990,9 +989,7 @@ internal fun VoiceSpatialModerationSection(
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedSectionTitle(stringResource(R.string.social_voice_moderation_title))
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("voice_spatial_moderation_bar"),
+        modifier = Modifier.fillMaxWidth().testTag("voice_spatial_moderation_bar"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedChip(
@@ -1349,9 +1346,7 @@ fun VoiceControlsSheet(
                         null
                     },
                     pointerInputKey = voice,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("voice_ptt_hold_button"),
+                    modifier = Modifier.fillMaxWidth().testTag("voice_ptt_hold_button"),
                 ) {
                     Row(
                         modifier = Modifier
@@ -1549,10 +1544,13 @@ fun VoiceControlsSheet(
                     )
                 }
             }
-            Text(
-                text = stringResource(R.string.social_voice_hardware_ptt_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+            // Mirror c1198: hardware-PTT hint -> ThemedInline NEUTRAL
+            // polite, incumbent bodySmall kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.social_voice_hardware_ptt_hint),
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         }
 
