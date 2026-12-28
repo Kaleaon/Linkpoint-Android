@@ -115,6 +115,20 @@ object LookResolver {
     fun usesFrostedCapsuleFloaterCorners(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD
 
     /**
+     * Returns true for Mac OS X Aqua layout packs (`NavChrome.MAC_AQUA`) whose native controls
+     * (text fields, progress indicators) keep Aqua structural identity even when high-contrast
+     * mode downgrades decorative [SurfaceTreatment.AQUA_PORCELAIN] to [SurfaceTreatment.STANDARD].
+     */
+    fun usesMacAquaControls(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.MAC_AQUA
+
+    /**
+     * Returns true for Mac OS X Aqua layout packs (`NavChrome.MAC_AQUA`) whose desktop taskbar
+     * preserves floating dock geometry and rounded control radii even when high-contrast mode
+     * downgrades decorative [SurfaceTreatment.AQUA_PORCELAIN] to [SurfaceTreatment.STANDARD].
+     */
+    fun usesMacAquaFloatingDock(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.MAC_AQUA
+
+    /**
      * Computes the minimum horizontal inset required for inner content at vertical inset
      * [verticalPadding] inside a full-pill (`999.dp` corner radius) bar of total height
      * [barHeight] to clear the semicircular endcaps without clipping corners or focus rings.
@@ -1338,6 +1352,8 @@ object LookResolver {
             flatOverlayChrome = flatOverlayChrome,
             surfaceTreatment = surfaceTreatment,
             chromeProfile = chromeProfile,
+            usesMacAquaControls = usesMacAquaControls(layout),
+            usesMacAquaFloatingDock = usesMacAquaFloatingDock(layout),
             headerBackground = headerBg,
             headerForeground = headerFg,
             headerDividerColor = headerDividerColor,

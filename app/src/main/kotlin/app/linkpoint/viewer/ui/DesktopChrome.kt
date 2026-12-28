@@ -1366,7 +1366,8 @@ internal fun DesktopTaskbar(
     val useFrostedCapsuleChrome = LookResolver.usesFrostedCapsuleFloaterCorners(state.layout)
     val useFrostedGlass = isFrosted && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-    val isFloatingDock = isAquaPorcelain || useFrostedCapsuleChrome
+    val useMacAquaFloatingDock = state.look.usesMacAquaFloatingDock
+    val isFloatingDock = useMacAquaFloatingDock || useFrostedCapsuleChrome
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
@@ -1412,7 +1413,7 @@ internal fun DesktopTaskbar(
     )
     val dockShape = when {
         useFrostedCapsuleChrome -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
-        isAquaPorcelain -> RoundedCornerShape(state.layout.cornerLarge)
+        useMacAquaFloatingDock -> RoundedCornerShape(state.layout.cornerLarge)
         else -> RectangleShape
     }
     val dockCornerRadius = if (useFrostedCapsuleChrome) DESKTOP_FROSTED_CAPSULE_RADIUS else 0.dp
@@ -1439,18 +1440,18 @@ internal fun DesktopTaskbar(
             .safeBottomBarOrImePadding()
     }
     val taskbarShadowElevation = when {
-        isAquaPorcelain -> state.look.cardElevation
+        useMacAquaFloatingDock -> state.look.cardElevation
         useFrostedCapsuleChrome -> chromeElevation
         else -> 0.dp
     }
     val controlShape = when {
         useFrostedCapsuleChrome -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
-        isAquaPorcelain -> LookResolver.buttonShapeFor(state.layout)
+        useMacAquaFloatingDock -> LookResolver.buttonShapeFor(state.layout)
         else -> taskbarChrome.buttonShape
     }
     val quickChatShape = when {
         useFrostedCapsuleChrome -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
-        isAquaPorcelain -> LookResolver.buttonShapeFor(state.layout)
+        useMacAquaFloatingDock -> LookResolver.buttonShapeFor(state.layout)
         else -> taskbarChrome.quickChatShape
     }
     val taskbarSurfaceModifier = Modifier

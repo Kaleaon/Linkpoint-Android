@@ -54,7 +54,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
-import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 /**
@@ -625,7 +624,7 @@ private fun ThemedTextFieldShell(
     val useRetroBevel = retroBevel.enabled
     val useMacAquaDecoration = !useRetroBevel &&
         !useFrostedDecoration &&
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+        look.usesMacAquaControls
     val resolvedShape = shape ?: look.inputShape
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
     val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)

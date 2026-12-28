@@ -908,6 +908,8 @@ data class ResolvedLook(
     val flatOverlayChrome: Boolean = false,
     val surfaceTreatment: SurfaceTreatment,
     val chromeProfile: ChromeProfile,
+    val usesMacAquaControls: Boolean = false,
+    val usesMacAquaFloatingDock: Boolean = false,
     // Header tokens
     val headerBackground: Color,
     val headerForeground: Color,

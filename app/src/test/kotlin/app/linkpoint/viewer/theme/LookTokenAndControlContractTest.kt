@@ -9125,4 +9125,57 @@ class LookTokenAndControlContractTest {
             }
         }
     }
+
+    @Test
+    fun macAquaStructuralIdentityFlagsStayTrueInHighContrastAndStayIsolatedToMacAqua() {
+        val palette = Palettes.byKey("aqua_pinstripe")
+        for (pack in LayoutPacks.ALL) {
+            val expectedMacAqua = pack.navChrome == NavChrome.MAC_AQUA
+            assertEquals(
+                "LookResolver.usesMacAquaControls(${pack.key})",
+                expectedMacAqua,
+                LookResolver.usesMacAquaControls(pack),
+            )
+            assertEquals(
+                "LookResolver.usesMacAquaFloatingDock(${pack.key})",
+                expectedMacAqua,
+                LookResolver.usesMacAquaFloatingDock(pack),
+            )
+
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, scheme)
+            for (highContrast in listOf(false, true)) {
+                val resolved = LookResolver.resolve(
+                    pack,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    palette.desktopAdaptation,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    "ResolvedLook.usesMacAquaControls(${pack.key}, hc=$highContrast)",
+                    expectedMacAqua,
+                    resolved.usesMacAquaControls,
+                )
+                assertEquals(
+                    "ResolvedLook.usesMacAquaFloatingDock(${pack.key}, hc=$highContrast)",
+                    expectedMacAqua,
+                    resolved.usesMacAquaFloatingDock,
+                )
+                if (expectedMacAqua) {
+                    val expectedTreatment = if (highContrast) {
+                        SurfaceTreatment.STANDARD
+                    } else {
+                        SurfaceTreatment.AQUA_PORCELAIN
+                    }
+                    assertEquals(
+                        "MAC_AQUA surfaceTreatment (hc=$highContrast)",
+                        expectedTreatment,
+                        resolved.surfaceTreatment,
+                    )
+                }
+            }
+        }
+    }
 }
