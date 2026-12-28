@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -162,7 +161,7 @@ internal fun AreaSearchBulkActionBar(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("area_search_bulk_buy"),
                     ) {
-                        Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Inventory.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
                             stringResource(
@@ -1170,7 +1169,7 @@ internal fun AreaSearchResultRow(
                     )
                     ThemedChip(
                         label = buyLabel,
-                        icon = Icons.Filled.ShoppingCart,
+                        icon = LinkpointIcons.Inventory.ShoppingCart,
                         active = buyEnabled,
                         enabled = buyEnabled,
                         stateDescription = if (buyEnabled) null else buyUnavailableLabel,
