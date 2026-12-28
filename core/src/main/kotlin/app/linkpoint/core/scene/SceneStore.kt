@@ -160,6 +160,21 @@ class SceneStore(
         _selfAttachmentRevision.update { it + 1L }
     }
 
+    private val _mediaRevision = MutableStateFlow(0L)
+
+    /**
+     * Monotonic revision counter incremented non-blockingly only when object media entries
+     * change via [applyObjectMedia], an object is removed, or the region is cleared.
+     */
+    val mediaRevision: StateFlow<Long> = _mediaRevision.asStateFlow()
+
+    private fun bumpMediaRevision() {
+        _mediaRevision.update { it + 1L }
+    }
+
+    /** Observe the latest [SimObject] for [fullId] on media updates, removal, or region clear. */
+    fun observeObjectMedia(fullId: java.util.UUID): Flow<SimObject?> = mediaRevision.map { findByFullId(fullId) }.distinctUntilChanged()
+
     private fun currentSelfAvatarId(): java.util.UUID? = selfIdProvider()
 
     private fun currentSelfLocalId(selfId: java.util.UUID? = currentSelfAvatarId()): Long? = selfId?.let { fullIdToLocalId[it] }
@@ -669,6 +684,7 @@ class SceneStore(
         )
         if (cleanup.appearanceChanged) _appearanceRevision.update { it + 1L }
         if (cleanup.lightChanged) lightVersion++
+        bumpMediaRevision()
         bumpStructuralVersion()
         if (affectsSelf) bumpSelfAttachmentRevision()
         version++
@@ -705,6 +721,7 @@ class SceneStore(
         recentAvatarAnimations.clear()
         objectAnimations.clear()
         _appearanceRevision.update { it + 1L }
+        bumpMediaRevision()
         lightVersion++
         bumpStructuralVersion()
         if (hadSelf) bumpSelfAttachmentRevision()
@@ -1299,6 +1316,7 @@ class SceneStore(
                 mediaVersion = versionString,
             )
         }
+        bumpMediaRevision()
         bumpStructuralVersion()
         val selfId = currentSelfAvatarId()
         if (isSelfAvatarOrDescendant(updated ?: obj, selfId, currentSelfLocalId(selfId))) {
@@ -1399,6 +1417,7 @@ class SceneStore(
         var structuralChanged = false
         var selfAttachmentChanged = false
         var appearanceChanged = false
+        var mediaChanged = false
         var lightChanged = false
         val selfId = currentSelfAvatarId()
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
@@ -1581,6 +1600,7 @@ class SceneStore(
                     overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
+                        mediaChanged = true
                         if (killedAffectsSelf) selfAttachmentChanged = true
                         val cleanup = removeObjectAndDescendants(
                             removed = removed,
@@ -1600,6 +1620,7 @@ class SceneStore(
                         )
                         if (cleanup.structuralChanged) {
                             structuralChanged = true
+                            mediaChanged = true
                             if (killedAffectsSelf) selfAttachmentChanged = true
                         }
                         if (cleanup.appearanceChanged) appearanceChanged = true
@@ -1628,6 +1649,7 @@ class SceneStore(
             }
         }
         if (appearanceChanged) _appearanceRevision.update { it + 1L }
+        if (mediaChanged) bumpMediaRevision()
         if (lightChanged) lightVersion++
         if (structuralChanged) bumpStructuralVersion()
         if (selfAttachmentChanged) bumpSelfAttachmentRevision()
