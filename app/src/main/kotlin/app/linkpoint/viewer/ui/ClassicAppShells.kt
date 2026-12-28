@@ -1971,12 +1971,17 @@ internal fun PspXmbShell(
                                     verticalArrangement = Arrangement.Center,
                                 ) {
                                     Box(
-                                        modifier = Modifier
-                                            .size(if (active) 32.dp else 24.dp)
-                                            .clip(activeHaloShape)
-                                            .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
+                                        modifier = Modifier.defaultMinSize(minWidth = 24.dp, minHeight = 24.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
+                                        if (active) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(activeHaloShape)
+                                                    .background(cs.primary.copy(alpha = 0.24f)),
+                                            )
+                                        }
                                         ShellBadgedTabIcon(
                                             destination = dest,
                                             badgeCount = state.badgeCount(dest),
