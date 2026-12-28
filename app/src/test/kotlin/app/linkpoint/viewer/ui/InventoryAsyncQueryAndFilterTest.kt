@@ -804,44 +804,70 @@ class InventoryAsyncQueryAndFilterTest {
             loaded = setOf(rootId, emptyCustomId, emptySystemId, nonEmptyCustomId),
         )
 
-        val hideEmptyFiltered = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
+        val browseHideEmpty = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
             state = state,
             currentFolderId = rootId,
             query = "",
             filter = InventoryFilterState(
                 tab = InventoryTab.ALL,
-                assetFilter = InventoryAssetFilter.CLOTHING,
                 emptyFolderVisibility = EmptyFolderVisibility.HIDE_EMPTY,
             ),
             dispatcher = Dispatchers.Unconfined,
         )
-        assertEquals(listOf("Outfits"), hideEmptyFiltered.folders.map { it.name })
-        assertEquals(listOf("Async Jacket"), hideEmptyFiltered.items.map { it.name })
+        assertEquals(listOf("Outfits"), browseHideEmpty.folders.map { it.name })
 
-        val showEmptySystemFiltered = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
+        val browseShowEmptySystem = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
             state = state,
             currentFolderId = rootId,
             query = "",
             filter = InventoryFilterState(
                 tab = InventoryTab.ALL,
-                assetFilter = InventoryAssetFilter.CLOTHING,
                 emptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM,
             ),
             dispatcher = Dispatchers.Unconfined,
         )
-        assertEquals(listOf("Outfits", "Textures"), showEmptySystemFiltered.folders.map { it.name })
+        assertEquals(listOf("Outfits", "Textures"), browseShowEmptySystem.folders.map { it.name })
 
-        val alwaysShowFiltered = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
+        val browseAlwaysShow = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
             state = state,
             currentFolderId = rootId,
             query = "",
             filter = InventoryFilterState(
                 tab = InventoryTab.ALL,
-                assetFilter = InventoryAssetFilter.CLOTHING,
                 emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
             ),
             dispatcher = Dispatchers.Unconfined,
         )
-        assertEquals(listOf("Empty Custom", "Outfits", "Textures"), alwaysShowFiltered.folders.map { it.name })
+        assertEquals(listOf("Empty Custom", "Outfits", "Textures"), browseAlwaysShow.folders.map { it.name })
+
+        for (visibility in EmptyFolderVisibility.entries) {
+            val filtered = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
+                state = state,
+                currentFolderId = rootId,
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.ALL,
+                    assetFilter = InventoryAssetFilter.CLOTHING,
+                    emptyFolderVisibility = visibility,
+                ),
+                dispatcher = Dispatchers.Unconfined,
+            )
+            assertEquals(listOf("Outfits"), filtered.folders.map { it.name })
+            assertEquals(listOf("Async Jacket"), filtered.items.map { it.name })
+
+            val zeroResult = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
+                state = state,
+                currentFolderId = rootId,
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.ALL,
+                    assetFilter = InventoryAssetFilter.ANIMATIONS,
+                    emptyFolderVisibility = visibility,
+                ),
+                dispatcher = Dispatchers.Unconfined,
+            )
+            assertTrue(zeroResult.folders.isEmpty())
+            assertTrue(zeroResult.items.isEmpty())
+        }
     }
 }
