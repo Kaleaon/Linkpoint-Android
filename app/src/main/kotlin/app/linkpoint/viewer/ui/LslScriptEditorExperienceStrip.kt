@@ -657,16 +657,17 @@ internal fun LslExperienceProfileSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(R.string.experiences_detail_title),
+        title = stringResource(R.string.experiences_detail_title),
         sheetState = sheetState,
-        delegateHeaderFocus = true,
+        onClose = onDismiss,
+        closeTestTag = "experience_detail_close",
+        closeContentDescription = stringResource(R.string.experiences_detail_close_cd),
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ExperienceDetailSheetContent(
             item = detailItem,
             actionsEnabled = isConnected && expState.canManage && !actionPending,
-            onClose = onDismiss,
             onForget = { submitAction(AgentExperienceAction.FORGET) },
             onBlock = { submitAction(AgentExperienceAction.BLOCK) },
             onAllow = { submitAction(AgentExperienceAction.ALLOW) },

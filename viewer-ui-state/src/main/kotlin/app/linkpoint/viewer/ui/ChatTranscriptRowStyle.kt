@@ -33,6 +33,8 @@ fun resolveChatTranscriptRowVisuals(
     isHistorical: Boolean,
     isOutgoing: Boolean,
     isActiveSearchMessage: Boolean,
+    customBodyColor: Color? = null,
+    highContrast: Boolean = look.highContrast,
 ): ChatTranscriptRowVisuals {
     val pipBoyTokens = if (look.isCommandPromptChrome) {
         resolvePipBoyRuntimeContrastTokens(
@@ -63,24 +65,33 @@ fun resolveChatTranscriptRowVisuals(
         isCommandPromptChrome = look.isCommandPromptChrome,
         highContrast = look.highContrast,
     )
+    val surfaceStyle = resolveChatTranscriptRowSurfaceStyle(
+        look = look,
+        colorScheme = colorScheme,
+        bubbleBg = bubbleBg,
+        bubbleBorder = bubbleBorder,
+        resolvedAlertStyle = resolvedAlertStyle,
+        isKeywordMatch = isKeywordMatch,
+        isHistorical = isHistorical,
+        isActiveSearchMessage = isActiveSearchMessage,
+        isOutgoing = isOutgoing,
+    )
+    val effectiveSurface = when {
+        surfaceStyle.containerColor == Color.Transparent -> colorScheme.surface
+        surfaceStyle.containerColor.alpha < 1f -> ColorContrast.compositeOver(surfaceStyle.containerColor, colorScheme.surface)
+        else -> surfaceStyle.containerColor
+    }
     return ChatTranscriptRowVisuals(
-        surfaceStyle = resolveChatTranscriptRowSurfaceStyle(
-            look = look,
-            colorScheme = colorScheme,
-            bubbleBg = bubbleBg,
-            bubbleBorder = bubbleBorder,
-            resolvedAlertStyle = resolvedAlertStyle,
-            isKeywordMatch = isKeywordMatch,
-            isHistorical = isHistorical,
-            isActiveSearchMessage = isActiveSearchMessage,
-            isOutgoing = isOutgoing,
-        ),
+        surfaceStyle = surfaceStyle,
         effectiveBodyColor = resolveEffectiveTranscriptBodyColor(
             look = look,
             colorScheme = colorScheme,
             resolvedAlertStyle = resolvedAlertStyle,
             isKeywordMatch = isKeywordMatch,
             isHistorical = isHistorical,
+            customBodyColor = customBodyColor,
+            effectiveSurface = effectiveSurface,
+            highContrast = highContrast,
         ),
     )
 }
@@ -324,21 +335,43 @@ fun resolveEffectiveTranscriptBodyColor(
     resolvedAlertStyle: ResolvedKeywordAlertStyle,
     isKeywordMatch: Boolean,
     isHistorical: Boolean,
+    customBodyColor: Color? = null,
+    effectiveSurface: Color = colorScheme.surfaceContainer,
+    highContrast: Boolean = look.highContrast,
 ): Color {
-    val bodyColor = when {
-        isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBodyText
-        isKeywordMatch -> resolvedAlertStyle.bodyText
-        isHistorical -> colorScheme.onSurface.copy(alpha = 0.86f)
-        else -> colorScheme.onSurface
+    if (isKeywordMatch) {
+        val alertBodyColor = if (isHistorical) {
+            resolvedAlertStyle.historicalBodyText
+        } else {
+            resolvedAlertStyle.bodyText
+        }
+        return if (look.look.card == CardStyle.QUIET || look.look.card == CardStyle.RULE) {
+            ColorContrast.ensureMinContrast(
+                fg = alertBodyColor,
+                bg = colorScheme.surface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            alertBodyColor
+        }
     }
-    return if ((look.look.card == CardStyle.QUIET || look.look.card == CardStyle.RULE) && isKeywordMatch) {
-        ColorContrast.ensureMinContrast(
-            fg = bodyColor,
-            bg = colorScheme.surface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+    if (customBodyColor != null) {
+        val bg = when {
+            look.look.card == CardStyle.QUIET || look.look.card == CardStyle.RULE -> colorScheme.surface
+            effectiveSurface == Color.Transparent -> colorScheme.surface
+            effectiveSurface.alpha < 1f -> ColorContrast.compositeOver(effectiveSurface, colorScheme.surface)
+            else -> effectiveSurface
+        }
+        return ColorContrast.ensureMinContrast(
+            fg = customBodyColor,
+            bg = bg,
+            minRatio = ColorContrast.textFloor(highContrast),
         )
+    }
+    return if (isHistorical) {
+        colorScheme.onSurface.copy(alpha = 0.86f)
     } else {
-        bodyColor
+        colorScheme.onSurface
     }
 }
 
