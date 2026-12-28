@@ -50,11 +50,62 @@ internal fun GlesWorldRenderer.buildDrawnObject(
 
     val retainWireframe = renderDebugFilter.showWireframe
     if (o.isAvatar) {
+        val isSelfAv = o.localId == selfLocalId
+        val isJellyAv = !isSelfAv && avatarTracker.isJellyDolled(o.localId)
+        if (isJellyAv) {
+            val existingJelly = jellyDollSilhouetteBufs
+            val silhouetteBufs = if (existingJelly != null && (!retainWireframe || existingJelly.all { it.wireframeTriangleIndices != null })) {
+                existingJelly
+            } else {
+                existingJelly?.forEach { it.destroy() }
+                GlesGeometryBuilder.uploadStaticFaces(
+                    face = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
+                    dynamicUsage = false,
+                    isEs3 = isEs3,
+                    supportsUintIndices = supportsUintIndices,
+                    retainWireframeIndices = retainWireframe,
+                ).also { uploaded ->
+                    if (uploaded.isNotEmpty()) {
+                        jellyDollSilhouetteBufs = uploaded
+                    }
+                }
+            }
+            if (silhouetteBufs.isEmpty()) return null
+            val pos = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE.positions
+            var hx = 0.25f
+            var hy = 0.25f
+            var hz = 0.5f
+            var idx = 0
+            while (idx + 2 < pos.size) {
+                val ax = kotlin.math.abs(pos[idx])
+                val ay = kotlin.math.abs(pos[idx + 1])
+                val az = kotlin.math.abs(pos[idx + 2])
+                if (ax > hx) hx = ax
+                if (ay > hy) hy = ay
+                if (az > hz) hz = az
+                idx += 3
+            }
+            val silhouetteHalf = Vec3(hx, hy, hz)
+            return GlesDrawnObject(
+                localId = o.localId,
+                signature = sig,
+                faces = silhouetteBufs,
+                apps = listOf(null),
+                ownsFaces = false,
+                ownerAvatarLocalId = o.localId,
+                isGpuSkinned = false,
+                boneCount = 0,
+                isSelfAvatar = false,
+                geometryKind = "AvatarJellyDoll",
+                localHalfExtents = silhouetteHalf,
+            ).also {
+                it.appliedJellyDoll = true
+            }
+        }
         val avatarState = avatarTracker.stateFor(o.localId)
         val pose = avatarState?.pose ?: AvatarRig.computePose(o.scale.z)
         val skin = AvatarBodyMesh.SKIN
         val poseRev = avatarState?.poseRevision ?: -1L
-        val isSelfAv = o.localId == selfLocalId
         val vertexMorphs = if (isSelfAv) {
             avatarState?.cachedBodyMorphWeights ?: ClassicVertexMorphWeights.NEUTRAL
         } else {

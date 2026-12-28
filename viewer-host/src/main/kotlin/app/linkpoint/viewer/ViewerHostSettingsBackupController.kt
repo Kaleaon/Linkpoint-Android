@@ -25,8 +25,6 @@ import app.linkpoint.viewer.data.antiSpamEventThreshold
 import app.linkpoint.viewer.data.antiSpamIncludeOwnObjects
 import app.linkpoint.viewer.data.antiSpamNewlineCap
 import app.linkpoint.viewer.data.antiSpamWindowSeconds
-import app.linkpoint.viewer.data.appUpdatesChannelRevision
-import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.autoAcceptFriendTp
 import app.linkpoint.viewer.data.autoAwayOnBackground
 import app.linkpoint.viewer.data.autoAwayTimeoutSeconds
@@ -86,8 +84,6 @@ import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.highlightFriendsNameplates
 import app.linkpoint.viewer.data.hudToolbarLayoutSettings
 import app.linkpoint.viewer.data.importSettingsBackup
-import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
-import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
 import app.linkpoint.viewer.data.inputConfigRaw
 import app.linkpoint.viewer.data.inspectDebugSetting
 import app.linkpoint.viewer.data.inspectDebugSettings
@@ -111,14 +107,10 @@ import app.linkpoint.viewer.data.lodFactor
 import app.linkpoint.viewer.data.maxAvatarComplexity
 import app.linkpoint.viewer.data.maxDrawnObjects
 import app.linkpoint.viewer.data.maxTextureDimension
-import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
-import app.linkpoint.viewer.data.missedVoiceCallToneUri
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
-import app.linkpoint.viewer.data.notificationChannelRevision
 import app.linkpoint.viewer.data.notificationToneContentUris
-import app.linkpoint.viewer.data.notificationToneUri
 import app.linkpoint.viewer.data.notifyAppUpdates
 import app.linkpoint.viewer.data.notifyEventReminders
 import app.linkpoint.viewer.data.notifyGroupChat
@@ -155,7 +147,6 @@ import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
 import app.linkpoint.viewer.data.sendImTypingIndicators
 import app.linkpoint.viewer.data.sendLocalTypingIndicators
 import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
-import app.linkpoint.viewer.data.setNotificationToneUri
 import app.linkpoint.viewer.data.shadowResolutionScale
 import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
@@ -185,7 +176,6 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VSyncMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -195,7 +185,12 @@ import kotlinx.coroutines.launch
 class ViewerHostSettingsBackupController(
     private val host: ViewerHost,
 ) {
-    fun reloadPreferencesFromStore(syncActiveGrid: Boolean = false) {
+    fun reloadPreferencesFromStore(
+        syncActiveGrid: Boolean = false,
+        syncNotificationTones: Boolean = true,
+        targetToneChannelKey: String? = null,
+        previousPersistedTones: Map<String, String?>? = null,
+    ) {
         val prefs = host.prefs
 
         // Resolve custom grids and active grid scope before loading any grid-scoped preferences
@@ -221,6 +216,7 @@ class ViewerHostSettingsBackupController(
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
         host.compactDensityEnabled.value = prefs.compactDensityEnabled
+        host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
         host.compactGroupsSlot.value = prefs.compactGroupsSlot
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
@@ -367,7 +363,6 @@ class ViewerHostSettingsBackupController(
         host.doubleTapLandAction.value = prefs.doubleTapLandAction
         val reloadedHudLayout = prefs.hudOverlayLayoutSettings
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
-        host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
         host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings
         host.hudToolbarLayoutSettings.value = prefs.hudToolbarLayoutSettings
         val _ = host.multiHudState.setGlobalLayout(
@@ -477,7 +472,12 @@ class ViewerHostSettingsBackupController(
         host.notifyMissedVoiceCalls.value = prefs.notifyMissedVoiceCalls
         host.notifyAppUpdates.value = prefs.notifyAppUpdates
         host.keywordAlertConfig.value = prefs.loadKeywordAlertConfig()
-        syncNotificationTonesFromPrefs()
+        if (syncNotificationTones) {
+            host.toneRequestCoordinator.syncFromPrefs(
+                targetChannelKey = targetToneChannelKey,
+                previousPersistedTones = previousPersistedTones,
+            )
+        }
         host.rlvaEnabled.value = prefs.rlvaEnabled
         host.rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
         val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(activeGridScope)
@@ -609,273 +609,6 @@ class ViewerHostSettingsBackupController(
         )
     }
 
-    private fun syncNotificationTonesFromPrefs() {
-        val prefs = host.prefs
-        val defaultNotificationConstant = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI?.toString()
-        val defaultRingtoneConstant = android.provider.Settings.System.DEFAULT_RINGTONE_URI?.toString()
-
-        val previousTones = host.notificationToneUris.value
-        val rawReloadedTones = BackgroundNotificationChannel.entries.associateWith { ch ->
-            prefs.notificationToneUri(ch.channelId)
-        }
-        val optimisticReloadedTones = BackgroundNotificationChannel.entries.associateWith { ch ->
-            normalizeNotificationToneUri(
-                toneUri = rawReloadedTones[ch],
-                systemDefaultUri = defaultNotificationConstant,
-            )
-        }
-        host.notificationToneUris.value = optimisticReloadedTones
-        for (channel in BackgroundNotificationChannel.entries) {
-            val previousTone = normalizeNotificationToneUri(
-                toneUri = previousTones[channel],
-                systemDefaultUri = defaultNotificationConstant,
-            )
-            val optimisticNext = optimisticReloadedTones[channel]
-            if (previousTone != optimisticNext) {
-                val channelKey = channel.channelId
-                val rawTargetTone = rawReloadedTones[channel]
-                val seq = host.nextToneRequestSeq(channelKey)
-                host.enqueueToneRotation(channelKey) {
-                    val defaultNotificationUri = runCatching {
-                        android.media.RingtoneManager.getDefaultUri(
-                            android.media.RingtoneManager.TYPE_NOTIFICATION,
-                        )?.toString()
-                    }.getOrNull()
-                    val cleanPrevious = normalizeNotificationToneUri(
-                        toneUri = previousTone,
-                        systemDefaultUri = defaultNotificationUri,
-                    )
-                    val cleanNext = normalizeNotificationToneUri(
-                        toneUri = rawTargetTone,
-                        systemDefaultUri = defaultNotificationUri,
-                    )
-                    if (cleanPrevious == cleanNext) {
-                        if (host.isLatestToneRequest(channelKey, seq)) {
-                            host.notificationToneUris.update { it + (channel to cleanNext) }
-                        }
-                        return@enqueueToneRotation
-                    }
-                    val previousRevision = (
-                        host.notificationChannelRevisions.value[channel]
-                            ?: prefs.notificationChannelRevision(channel.channelId)
-                        ).coerceAtLeast(1)
-                    var persisted = false
-                    host.withToneRotationLock {
-                        if (host.isLatestToneRequest(channelKey, seq)) {
-                            prefs.setNotificationToneUri(channel.channelId, cleanNext)
-                            host.notificationToneUris.update { it + (channel to cleanNext) }
-                            persisted = true
-                        }
-                    }
-                    val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
-                        context = host.app,
-                        prefs = prefs,
-                        channel = channel,
-                        previousRevision = previousRevision,
-                        toneUri = cleanNext,
-                        rotateChannel = host.backgroundNotifications::rotateChannelTone,
-                        onDndOverrideLost = host::recordDndOverrideLostChannelIds,
-                    )
-                    host.notificationChannelRevisions.update { it + (channel to result.newRevision) }
-                    releaseReplacedToneGrant(
-                        persisted = persisted,
-                        cleanPrevious = cleanPrevious,
-                        cleanNext = cleanNext,
-                    )
-                }
-            }
-        }
-
-        val previousVoiceTone = normalizeNotificationToneUri(
-            toneUri = host.incomingVoiceCallRingtoneUri.value,
-            systemDefaultUri = defaultRingtoneConstant,
-        )
-        val rawReloadedVoiceTone = prefs.incomingVoiceCallRingtoneUri
-        val optimisticVoiceTone = normalizeNotificationToneUri(
-            toneUri = rawReloadedVoiceTone,
-            systemDefaultUri = defaultRingtoneConstant,
-        )
-        host.incomingVoiceCallRingtoneUri.value = optimisticVoiceTone
-        if (previousVoiceTone != optimisticVoiceTone) {
-            val channelKey = app.linkpoint.viewer.data.Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID
-            val seq = host.nextToneRequestSeq(channelKey)
-            host.enqueueToneRotation(channelKey) {
-                val defaultRingtoneUri = runCatching {
-                    android.media.RingtoneManager.getDefaultUri(
-                        android.media.RingtoneManager.TYPE_RINGTONE,
-                    )?.toString()
-                }.getOrNull()
-                val cleanPrevious = normalizeNotificationToneUri(
-                    toneUri = previousVoiceTone,
-                    systemDefaultUri = defaultRingtoneUri,
-                )
-                val cleanNext = normalizeNotificationToneUri(
-                    toneUri = rawReloadedVoiceTone,
-                    systemDefaultUri = defaultRingtoneUri,
-                )
-                if (cleanPrevious == cleanNext) {
-                    if (host.isLatestToneRequest(channelKey, seq)) {
-                        host.incomingVoiceCallRingtoneUri.value = cleanNext
-                    }
-                    return@enqueueToneRotation
-                }
-                val previousRevision = host.incomingVoiceCallChannelRevision.value
-                    .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-                var persisted = false
-                host.withToneRotationLock {
-                    if (host.isLatestToneRequest(channelKey, seq)) {
-                        prefs.incomingVoiceCallRingtoneUri = cleanNext
-                        host.incomingVoiceCallRingtoneUri.value = cleanNext
-                        persisted = true
-                    }
-                }
-                val result = NotificationChannelRotationCoordinator.rotateIncomingVoiceCallChannel(
-                    context = host.app,
-                    prefs = prefs,
-                    previousRevision = previousRevision,
-                    toneUri = cleanNext,
-                    onDndOverrideLost = host::recordDndOverrideLostChannelIds,
-                )
-                host.incomingVoiceCallChannelRevision.value = result.newRevision
-                releaseReplacedToneGrant(
-                    persisted = persisted,
-                    cleanPrevious = cleanPrevious,
-                    cleanNext = cleanNext,
-                )
-            }
-        }
-
-        val previousMissedVoiceTone = normalizeNotificationToneUri(
-            toneUri = host.missedVoiceCallToneUri.value,
-            systemDefaultUri = defaultNotificationConstant,
-        )
-        val rawReloadedMissedVoiceTone = prefs.missedVoiceCallToneUri
-        val optimisticMissedVoiceTone = normalizeNotificationToneUri(
-            toneUri = rawReloadedMissedVoiceTone,
-            systemDefaultUri = defaultNotificationConstant,
-        )
-        host.missedVoiceCallToneUri.value = optimisticMissedVoiceTone
-        if (previousMissedVoiceTone != optimisticMissedVoiceTone) {
-            val channelKey = app.linkpoint.viewer.data.Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID
-            val seq = host.nextToneRequestSeq(channelKey)
-            host.enqueueToneRotation(channelKey) {
-                val defaultNotificationUri = runCatching {
-                    android.media.RingtoneManager.getDefaultUri(
-                        android.media.RingtoneManager.TYPE_NOTIFICATION,
-                    )?.toString()
-                }.getOrNull()
-                val cleanPrevious = normalizeNotificationToneUri(
-                    toneUri = previousMissedVoiceTone,
-                    systemDefaultUri = defaultNotificationUri,
-                )
-                val cleanNext = normalizeNotificationToneUri(
-                    toneUri = rawReloadedMissedVoiceTone,
-                    systemDefaultUri = defaultNotificationUri,
-                )
-                if (cleanPrevious == cleanNext) {
-                    if (host.isLatestToneRequest(channelKey, seq)) {
-                        host.missedVoiceCallToneUri.value = cleanNext
-                    }
-                    return@enqueueToneRotation
-                }
-                val previousRevision = host.missedVoiceCallChannelRevision.value
-                    .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
-                var persisted = false
-                host.withToneRotationLock {
-                    if (host.isLatestToneRequest(channelKey, seq)) {
-                        prefs.missedVoiceCallToneUri = cleanNext
-                        host.missedVoiceCallToneUri.value = cleanNext
-                        persisted = true
-                    }
-                }
-                val result = NotificationChannelRotationCoordinator.rotateMissedVoiceCallChannel(
-                    context = host.app,
-                    prefs = prefs,
-                    previousRevision = previousRevision,
-                    toneUri = cleanNext,
-                    onDndOverrideLost = host::recordDndOverrideLostChannelIds,
-                )
-                host.missedVoiceCallChannelRevision.value = result.newRevision
-                releaseReplacedToneGrant(
-                    persisted = persisted,
-                    cleanPrevious = cleanPrevious,
-                    cleanNext = cleanNext,
-                )
-            }
-        }
-
-        val previousAppUpdatesTone = normalizeNotificationToneUri(
-            toneUri = host.appUpdatesToneUri.value,
-            systemDefaultUri = defaultNotificationConstant,
-        )
-        val rawReloadedAppUpdatesTone = prefs.appUpdatesToneUri
-        val optimisticAppUpdatesTone = normalizeNotificationToneUri(
-            toneUri = rawReloadedAppUpdatesTone,
-            systemDefaultUri = defaultNotificationConstant,
-        )
-        host.appUpdatesToneUri.value = optimisticAppUpdatesTone
-        if (previousAppUpdatesTone != optimisticAppUpdatesTone) {
-            val channelKey = app.linkpoint.viewer.data.Prefs.APP_UPDATES_TONE_CHANNEL_ID
-            val seq = host.nextToneRequestSeq(channelKey)
-            host.enqueueToneRotation(channelKey) {
-                val defaultNotificationUri = runCatching {
-                    android.media.RingtoneManager.getDefaultUri(
-                        android.media.RingtoneManager.TYPE_NOTIFICATION,
-                    )?.toString()
-                }.getOrNull()
-                val cleanPrevious = normalizeNotificationToneUri(
-                    toneUri = previousAppUpdatesTone,
-                    systemDefaultUri = defaultNotificationUri,
-                )
-                val cleanNext = normalizeNotificationToneUri(
-                    toneUri = rawReloadedAppUpdatesTone,
-                    systemDefaultUri = defaultNotificationUri,
-                )
-                if (cleanPrevious == cleanNext) {
-                    if (host.isLatestToneRequest(channelKey, seq)) {
-                        host.appUpdatesToneUri.value = cleanNext
-                    }
-                    return@enqueueToneRotation
-                }
-                val previousRevision = host.appUpdatesChannelRevision.value
-                    .coerceAtLeast(app.linkpoint.viewer.update.UpdateNotifications.DEFAULT_CHANNEL_REVISION)
-                var persisted = false
-                host.withToneRotationLock {
-                    if (host.isLatestToneRequest(channelKey, seq)) {
-                        prefs.appUpdatesToneUri = cleanNext
-                        host.appUpdatesToneUri.value = cleanNext
-                        persisted = true
-                    }
-                }
-                val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
-                    context = host.app,
-                    prefs = prefs,
-                    previousRevision = previousRevision,
-                    toneUri = cleanNext,
-                    onDndOverrideLost = host::recordDndOverrideLostChannelIds,
-                )
-                host.appUpdatesChannelRevision.value = result.newRevision
-                releaseReplacedToneGrant(
-                    persisted = persisted,
-                    cleanPrevious = cleanPrevious,
-                    cleanNext = cleanNext,
-                )
-            }
-        }
-    }
-
-    private fun releaseReplacedToneGrant(
-        persisted: Boolean,
-        cleanPrevious: String?,
-        cleanNext: String?,
-    ) {
-        if (cleanPrevious == cleanNext) return
-        val _ = host.safUriGrantReleaser.releaseIfUnreferenced(cleanPrevious)
-        if (!persisted) {
-            val _ = host.safUriGrantReleaser.releaseIfUnreferenced(cleanNext)
-        }
-    }
-
     fun exportSettingsBackupJson(
         categories: Set<SettingsCategory> = SettingsCategory.entries.toSet(),
     ): String {
@@ -890,18 +623,30 @@ class ViewerHostSettingsBackupController(
         document: SettingsBackupDocument,
         selectedCategories: Set<SettingsCategory>,
     ): SettingsImportResult {
-        host.advanceAllToneRequestSeqs()
-        val result = host.prefs.importSettingsBackup(
-            document = document,
-            selectedCategories = selectedCategories,
-            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
-        )
-        host.safUriGrantReleaser.registerRollbackHold(
-            token = result.rollbackSnapshot,
-            uris = result.rollbackSnapshot.notificationToneContentUris(),
-        )
+        val (result, previousPersistedTones) = host.withToneRotationLock {
+            val before = if (SettingsCategory.SOCIAL_AO in selectedCategories) {
+                host.toneRequestCoordinator.snapshotPersistedTones()
+            } else {
+                null
+            }
+            val imported = host.prefs.importSettingsBackup(
+                document = document,
+                selectedCategories = selectedCategories,
+                syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
+            )
+            host.safUriGrantReleaser.registerRollbackHold(
+                token = imported.rollbackSnapshot,
+                uris = imported.rollbackSnapshot.notificationToneContentUris(),
+            )
+            if (SettingsCategory.SOCIAL_AO in imported.appliedCategories) {
+                host.advanceAllToneRequestSeqs()
+            }
+            imported to before
+        }
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in result.appliedCategories,
+            syncNotificationTones = SettingsCategory.SOCIAL_AO in result.appliedCategories,
+            previousPersistedTones = previousPersistedTones,
         )
         host.bugReporter.recordBreadcrumb(
             "settings",
@@ -911,17 +656,30 @@ class ViewerHostSettingsBackupController(
     }
 
     fun resetSettingsCategories(categories: Set<SettingsCategory>): SettingsRollbackSnapshot {
-        host.advanceAllToneRequestSeqs()
-        val rollback = host.prefs.resetSettingsCategories(
-            categories = categories,
-            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
-        )
-        host.safUriGrantReleaser.registerRollbackHold(
-            token = rollback,
-            uris = rollback.notificationToneContentUris(),
-        )
+        val affectsTones = SettingsCategory.SOCIAL_AO in categories
+        val (rollback, previousPersistedTones) = host.withToneRotationLock {
+            val before = if (affectsTones) {
+                host.toneRequestCoordinator.snapshotPersistedTones()
+            } else {
+                null
+            }
+            val snapshot = host.prefs.resetSettingsCategories(
+                categories = categories,
+                syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
+            )
+            host.safUriGrantReleaser.registerRollbackHold(
+                token = snapshot,
+                uris = snapshot.notificationToneContentUris(),
+            )
+            if (affectsTones) {
+                host.advanceAllToneRequestSeqs()
+            }
+            snapshot to before
+        }
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in categories,
+            syncNotificationTones = affectsTones,
+            previousPersistedTones = previousPersistedTones,
         )
         host.bugReporter.recordBreadcrumb(
             "settings",
@@ -931,13 +689,26 @@ class ViewerHostSettingsBackupController(
     }
 
     fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) {
-        host.advanceAllToneRequestSeqs()
-        host.prefs.restoreSettingsRollback(
-            snapshot = snapshot,
-            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
-        )
+        val affectsTones = SettingsCategory.SOCIAL_AO in snapshot.categories
+        val previousPersistedTones = host.withToneRotationLock {
+            val before = if (affectsTones) {
+                host.toneRequestCoordinator.snapshotPersistedTones()
+            } else {
+                null
+            }
+            host.prefs.restoreSettingsRollback(
+                snapshot = snapshot,
+                syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
+            )
+            if (affectsTones) {
+                host.advanceAllToneRequestSeqs()
+            }
+            before
+        }
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in snapshot.categories,
+            syncNotificationTones = affectsTones,
+            previousPersistedTones = previousPersistedTones,
         )
         host.safUriGrantReleaser.releaseRollbackHold(snapshot)
         host.bugReporter.recordBreadcrumb(
@@ -958,19 +729,31 @@ class ViewerHostSettingsBackupController(
         key: String,
         value: TypedPrefValue,
     ): DebugSettingWriteResult {
-        host.advanceAllToneRequestSeqs()
-        val result = host.prefs.writeDebugSetting(
-            key = key,
-            value = value,
-            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
-        )
-        if (result is DebugSettingWriteResult.Success) {
-            host.safUriGrantReleaser.registerRollbackHold(
-                token = result.rollback,
-                uris = result.rollback.notificationToneContentUris(),
+        val toneChannelKey = host.toneRequestCoordinator.channelKeyForDebugPrefKey(key)
+        val (result, previousPersistedTones) = host.withToneRotationLock {
+            val before = toneChannelKey?.let { host.toneRequestCoordinator.snapshotPersistedTones(it) }
+            val written = host.prefs.writeDebugSetting(
+                key = key,
+                value = value,
+                syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
             )
+            if (written is DebugSettingWriteResult.Success) {
+                host.safUriGrantReleaser.registerRollbackHold(
+                    token = written.rollback,
+                    uris = written.rollback.notificationToneContentUris(),
+                )
+                if (toneChannelKey != null) {
+                    host.toneRequestCoordinator.advanceToneRequestSeq(toneChannelKey)
+                }
+            }
+            written to before
+        }
+        if (result is DebugSettingWriteResult.Success) {
             reloadPreferencesFromStore(
                 syncActiveGrid = result.category == SettingsCategory.GRIDS_NAVIGATION && result.key == "grid",
+                syncNotificationTones = toneChannelKey != null,
+                targetToneChannelKey = toneChannelKey,
+                previousPersistedTones = previousPersistedTones,
             )
             host.bugReporter.recordBreadcrumb(
                 "debug_settings",
@@ -981,18 +764,30 @@ class ViewerHostSettingsBackupController(
     }
 
     fun resetDebugSetting(key: String): DebugSettingResetResult {
-        host.advanceAllToneRequestSeqs()
-        val result = host.prefs.resetDebugSetting(
-            key = key,
-            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
-        )
-        if (result is DebugSettingResetResult.Success) {
-            host.safUriGrantReleaser.registerRollbackHold(
-                token = result.rollback,
-                uris = result.rollback.notificationToneContentUris(),
+        val toneChannelKey = host.toneRequestCoordinator.channelKeyForDebugPrefKey(key)
+        val (result, previousPersistedTones) = host.withToneRotationLock {
+            val before = toneChannelKey?.let { host.toneRequestCoordinator.snapshotPersistedTones(it) }
+            val reset = host.prefs.resetDebugSetting(
+                key = key,
+                syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
             )
+            if (reset is DebugSettingResetResult.Success) {
+                host.safUriGrantReleaser.registerRollbackHold(
+                    token = reset.rollback,
+                    uris = reset.rollback.notificationToneContentUris(),
+                )
+                if (toneChannelKey != null) {
+                    host.toneRequestCoordinator.advanceToneRequestSeq(toneChannelKey)
+                }
+            }
+            reset to before
+        }
+        if (result is DebugSettingResetResult.Success) {
             reloadPreferencesFromStore(
                 syncActiveGrid = result.category == SettingsCategory.GRIDS_NAVIGATION && result.key == "grid",
+                syncNotificationTones = toneChannelKey != null,
+                targetToneChannelKey = toneChannelKey,
+                previousPersistedTones = previousPersistedTones,
             )
             host.bugReporter.recordBreadcrumb(
                 "debug_settings",
@@ -1003,14 +798,24 @@ class ViewerHostSettingsBackupController(
     }
 
     fun restoreDebugSettingRollback(rollback: DebugSettingRollback): Boolean {
-        host.advanceAllToneRequestSeqs()
-        val restored = host.prefs.restoreDebugSettingRollback(
-            rollback = rollback,
-            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
-        )
+        val toneChannelKey = host.toneRequestCoordinator.channelKeyForDebugPrefKey(rollback.key)
+        val (restored, previousPersistedTones) = host.withToneRotationLock {
+            val before = toneChannelKey?.let { host.toneRequestCoordinator.snapshotPersistedTones(it) }
+            val applied = host.prefs.restoreDebugSettingRollback(
+                rollback = rollback,
+                syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
+            )
+            if (applied && toneChannelKey != null) {
+                host.toneRequestCoordinator.advanceToneRequestSeq(toneChannelKey)
+            }
+            applied to before
+        }
         if (restored) {
             reloadPreferencesFromStore(
                 syncActiveGrid = rollback.category == SettingsCategory.GRIDS_NAVIGATION && rollback.key == "grid",
+                syncNotificationTones = toneChannelKey != null,
+                targetToneChannelKey = toneChannelKey,
+                previousPersistedTones = previousPersistedTones,
             )
             host.bugReporter.recordBreadcrumb(
                 "debug_settings",

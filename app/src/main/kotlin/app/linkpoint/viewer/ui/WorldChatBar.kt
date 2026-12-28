@@ -608,6 +608,8 @@ fun WorldChatBar(
         ) {
             val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
             val chatFontSize by host.chatDisplayPrefs.chatFontSize.collectAsStateWithLifecycle()
+            val chatTextColors by host.chatDisplayPrefs.chatTextColors.collectAsStateWithLifecycle()
+            val friendIds = rememberFriendIds(host)
             WorldChatMiniFeed(
                 lines = recentLocalLines,
                 translationStates = translationStates,
@@ -623,6 +625,8 @@ fun WorldChatBar(
                     host.handleViewerUri(uri, sourceLabel = sender)
                 },
                 chatFontSize = chatFontSize,
+                chatTextColors = chatTextColors,
+                friendIds = friendIds,
             )
         }
 

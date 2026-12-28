@@ -203,6 +203,7 @@
     <string name="chat_im_compose_meta_friend_offline">Amigo · Sin conexión</string>
     <string name="chat_im_compose_meta_friend_online">Amigo · En línea</string>
     <string name="chat_im_compose_meta_nearby_resident">Residente cercano</string>
+    <string name="chat_im_compose_search_people_label">Buscar residentes</string>
     <string name="chat_im_compose_search_people_placeholder">Nombre de residente (mín. 2 caracteres)</string>
     <string name="chat_im_compose_searching">Buscando en el directorio de la red…</string>
     <string name="chat_im_compose_subtitle">Elige un amigo, un residente cercano o busca en el directorio de la red</string>
@@ -387,12 +388,17 @@
     <string name="inventory_filter_date_hours">Horas</string>
     <string name="inventory_filter_date_newer_than">Más reciente que</string>
     <string name="inventory_filter_date_older_than">Más antiguo que</string>
+    <string name="inventory_filter_empty_folders_always_show">Mostrar siempre</string>
+    <string name="inventory_filter_empty_folders_hide_empty">Ocultar vacías</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">Mostrar del sistema vacías</string>
+    <string name="inventory_filter_empty_folders_summary">Elige cómo aparecen las carpetas vacías al explorar o filtrar.</string>
     <string name="inventory_filter_links_hide">Ocultar enlaces</string>
     <string name="inventory_filter_links_only">Solo enlaces</string>
     <string name="inventory_filter_links_show">Mostrar enlaces</string>
     <string name="inventory_filter_more_types_helper">Seleccionar un tipo adicional borra el filtro de categoría.</string>
     <string name="inventory_filter_section_category">Categoría (selección única)</string>
     <string name="inventory_filter_section_date">Fecha</string>
+    <string name="inventory_filter_section_empty_folders">Carpetas vacías</string>
     <string name="inventory_filter_section_folder_sorting">Orden de carpetas</string>
     <string name="inventory_filter_section_links">Enlaces</string>
     <string name="inventory_filter_section_more_types">Más tipos (selección múltiple)</string>
@@ -1249,7 +1255,7 @@
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes caja, copias de contenido en una carpeta, luego limpia</string>
     <string name="social_info_save">Guardar</string>
     <string name="social_info_save_attachment">Guardar el acceso</string>
-    <string name="social_info_saved_to_inventory">Salvado al Inventario</string>
+    <string name="social_info_saved_to_inventory">Guardado en el inventario</string>
     <string name="social_info_search_loaded_folders_items">Buscar carpetas y elementos cargados…</string>
     <string name="social_info_search_results">Resultados de búsqueda</string>
     <string name="social_info_set_tag">Activar título</string>
@@ -2092,7 +2098,7 @@
         <item quantity="many">Llamada de grupo conectado · %1$d activo</item>
         <item quantity="other">Llamada de grupo conectado · %1$d activo</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">Voz lista (canal de paquete espacial)</string>
+    <string name="social_voice_status_ready_spatial">Voz lista (canal espacial de la parcela)</string>
     <string name="social_voice_status_ready_webrtc">Región soporta Voz WebRTC</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="one">Voz espacial conectada · %1$d activo</item>

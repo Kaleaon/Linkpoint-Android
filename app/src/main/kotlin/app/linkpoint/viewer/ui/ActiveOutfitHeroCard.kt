@@ -208,6 +208,7 @@ internal fun ActiveOutfitHeroCard(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 singleLine = true,
+                accessibilityLabel = stringResource(R.string.world_outfit_lookbook_search_cd),
                 placeholder = { Text(stringResource(R.string.outfits_search_placeholder)) },
                 leadingIcon = {
                     Icon(

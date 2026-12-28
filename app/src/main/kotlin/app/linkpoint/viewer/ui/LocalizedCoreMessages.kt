@@ -329,6 +329,8 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
 
     SessionNoticeReason.RlvaEditRestricted -> LocalizedStringSpec(R.string.core_notice_rlva_edit_restricted)
 
+    SessionNoticeReason.RlvaInventoryRestricted -> LocalizedStringSpec(R.string.world_rlva_inventory_locked_message)
+
     is SessionNoticeReason.RlvaSitDistanceExceeded ->
         LocalizedStringSpec(
             R.string.core_notice_rlva_sit_distance_exceeded,

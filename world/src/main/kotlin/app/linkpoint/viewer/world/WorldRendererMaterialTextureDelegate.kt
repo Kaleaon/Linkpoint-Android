@@ -1439,6 +1439,10 @@ internal class WorldRendererMaterialTextureDelegate(
                     batterySaverEnabled = effectiveBatterySaver,
                     governorTier = currentBudget.tier,
                 )
+                if (staticInstancePool.hasMember(o.localId)) {
+                    destroyAvatarSilhouetteResources(o.localId)
+                    return
+                }
                 val jellyCoreLitChanged = litMaterialSupported &&
                     d.appliedCoreLitGeneration.any { it != currentCoreLitGeneration }
                 val _ = AvatarSilhouetteLifecycle.transitionToJellyDoll(
@@ -1896,7 +1900,7 @@ internal class WorldRendererMaterialTextureDelegate(
         }
     }
 
-    private fun destroyAvatarSilhouetteResources(avatarLocalId: Long) {
+    internal fun destroyAvatarSilhouetteResources(avatarLocalId: Long) {
         with(host) {
             destroyAvatarSilhouetteOverlay(avatarLocalId)
             destroyLoadingAvatarSilhouetteMaterial(avatarLocalId)
@@ -1952,8 +1956,17 @@ internal class WorldRendererMaterialTextureDelegate(
 
     private fun destroyDrawnSkinningBuffer(d: Drawn) {
         with(host) {
+            val slice = d.skinningSlice
+            if (slice != null) {
+                d.skinningSlice = null
+                d.skinningBuffer = null
+                d.skinningBufferOffset = 0
+                avatarRenderer.releaseAttachmentSkinningSlice(slice)
+                return
+            }
             d.skinningBuffer?.let { sb ->
                 d.skinningBuffer = null
+                d.skinningBufferOffset = 0
                 engine.destroySkinningBuffer(sb)
             }
         }

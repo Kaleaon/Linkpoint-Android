@@ -155,20 +155,11 @@ class LookTokenAndControlContractTest {
     }
 
     private fun readAppSource(relPath: String): String {
-        val appDir = resolveAppDir()
-        val file = File(appDir, relPath)
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-            )
-
-            else -> listOf(file)
+        val file = File(resolveAppDir(), relPath)
+        if (file.name == "WorldScreen.kt" || file.name == "AppearancePicker.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
-        return files.joinToString("\n") {
-            KotlinPackageSourceLookup.readAppSource(it.relativeTo(appDir).invariantSeparatorsPath)
-        }
+        return KotlinPackageSourceLookup.readAppSource(relPath)
     }
 
     private fun loadSkinContractsRoot(): JsonObject {
@@ -1288,7 +1279,7 @@ class LookTokenAndControlContractTest {
         val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
         assertTrue("MoreScreens must use LocalLinkpointLook", more.contains("LocalLinkpointLook"))
 
-        val chatBar = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "WorldChatBar")
+        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
         assertTrue("WorldChatBar must use LocalLinkpointLook", chatBar.contains("LocalLinkpointLook"))
 
         val settingsStyle = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt")

@@ -163,6 +163,21 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
             stargateExpanded.titleBarFocusShape,
         )
 
+        val pipBoyExpanded = resolveChrome(LayoutPacks.PIP_BOY, isShaded = false)
+        assertEquals(DesktopHeaderStyle.TERMINAL_BAR, pipBoyExpanded.headerStyle)
+        assertTrue("PIP_BOY expanded must use monospace title", pipBoyExpanded.useMonospaceTitle)
+        assertEquals(RoundedCornerShape(2.dp), pipBoyExpanded.shape)
+        assertEquals(
+            RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            pipBoyExpanded.titleBarFocusShape,
+        )
+
+        val pipBoyShaded = resolveChrome(LayoutPacks.PIP_BOY, isShaded = true)
+        assertEquals(DesktopHeaderStyle.TERMINAL_BAR, pipBoyShaded.headerStyle)
+        assertTrue("PIP_BOY shaded must use monospace title", pipBoyShaded.useMonospaceTitle)
+        assertEquals(RoundedCornerShape(2.dp), pipBoyShaded.shape)
+        assertEquals(RoundedCornerShape(2.dp), pipBoyShaded.titleBarFocusShape)
+
         for (sharpPack in listOf(LayoutPacks.WIN95, LayoutPacks.BRUTALIST, LayoutPacks.SWISS, LayoutPacks.RULE_RAIL)) {
             assertEquals(
                 "${sharpPack.key} expanded must keep RectangleShape focus ring",

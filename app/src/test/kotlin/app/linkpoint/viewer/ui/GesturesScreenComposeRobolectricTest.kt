@@ -383,6 +383,28 @@ class GesturesScreenComposeRobolectricTest {
     }
 
     @Test
+    fun createUnavailableBannerShowsWhenCanCreateGestureFalse() {
+        val (active, inv) = sampleData()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GesturesScreenContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    canCreateGesture = false,
+                    filterDispatcher = filterDispatcher,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gestures_create_capability_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            "New gestures cannot be created yet — your gestures folder is not available.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun mutedBannerEnableButtonInvokesOnSetGesturesEnabledTrue() {
         val (active, inv) = sampleData()
         var enabledCallbackValue: Boolean? = null
