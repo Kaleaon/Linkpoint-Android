@@ -1341,6 +1341,8 @@ fun OfflineGridScreen(
     val localStatus by LocalGridRuntime.status.collectAsStateWithLifecycle()
     val activeGridCacheKey = host?.activeGridCacheKey?.collectAsStateWithLifecycle()?.value ?: "—"
     val activeGridLabel = host?.activeGridDisplayLabel?.collectAsStateWithLifecycle()?.value ?: activeGridCacheKey
+    val sessionState = host?.session?.state?.collectAsStateWithLifecycle()?.value ?: ConnectionState.DISCONNECTED
+    val isSessionConnected = sessionState != ConnectionState.DISCONNECTED
     val cacheOverview = host?.cacheOverview?.collectAsStateWithLifecycle()?.value
     val cacheOperationState = host?.cacheOperationState?.collectAsStateWithLifecycle()?.value ?: CacheOperationState.Idle
     val isCacheBusy = cacheOperationState is CacheOperationState.Running
@@ -1831,6 +1833,11 @@ fun OfflineGridScreen(
                 host?.clearAllCaches()
             },
             onDismiss = { confirmClearCurrentGrid = false },
+            isSessionConnected = isSessionConnected,
+            onConfirmAndRelog = {
+                confirmClearCurrentGrid = false
+                host?.clearCachesAndRelog(clearAllGrids = false)
+            },
             confirmTestTag = "offline_grid_clear_current_grid_confirm",
             dismissTestTag = "offline_grid_clear_current_grid_dismiss",
         )
@@ -1844,6 +1851,11 @@ fun OfflineGridScreen(
                 host?.clearAllGridCaches()
             },
             onDismiss = { confirmClearAllGrids = false },
+            isSessionConnected = isSessionConnected,
+            onConfirmAndRelog = {
+                confirmClearAllGrids = false
+                host?.clearCachesAndRelog(clearAllGrids = true)
+            },
             confirmTestTag = "offline_grid_clear_all_grids_confirm",
             dismissTestTag = "offline_grid_clear_all_grids_dismiss",
         )
@@ -1854,9 +1866,14 @@ fun OfflineGridScreen(
             target = target,
             host = host,
             customGrids = customGrids,
+            isSessionConnected = isSessionConnected,
             onConfirm = {
                 pendingClearGrid = null
                 host?.clearGridCache(target.gridKey)
+            },
+            onConfirmAndRelog = {
+                pendingClearGrid = null
+                host?.clearCachesAndRelog(clearAllGrids = false, targetGridKey = target.gridKey)
             },
             onDismiss = { pendingClearGrid = null },
         )
@@ -2114,7 +2131,9 @@ private fun OfflineGridClearGridDialog(
     target: GridCacheSummary,
     host: ViewerHost?,
     customGrids: List<Any>,
+    isSessionConnected: Boolean,
     onConfirm: () -> Unit,
+    onConfirmAndRelog: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val targetLabel = remember(target.gridKey, customGrids, host) {
@@ -2125,6 +2144,8 @@ private fun OfflineGridClearGridDialog(
         targetLabel = targetLabel,
         onConfirm = onConfirm,
         onDismiss = onDismiss,
+        isSessionConnected = isSessionConnected,
+        onConfirmAndRelog = onConfirmAndRelog,
         confirmTestTag = "offline_grid_clear_grid_confirm",
         dismissTestTag = "offline_grid_clear_grid_dismiss",
     )

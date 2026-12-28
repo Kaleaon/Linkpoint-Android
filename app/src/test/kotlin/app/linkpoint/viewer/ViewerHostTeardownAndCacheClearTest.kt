@@ -19,6 +19,7 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.setTosAccepted
 import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
@@ -27,7 +28,9 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -855,6 +858,181 @@ class ViewerHostTeardownAndCacheClearTest {
             assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilterStore.state.value)
             assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilter.value)
         } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    private fun sessionStateFlow(host: ViewerHost): MutableStateFlow<ConnectionState> {
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        return stateField.get(host.session) as MutableStateFlow<ConnectionState>
+    }
+
+    private fun retainedGrid(host: ViewerHost): Grid? {
+        val field = ViewerHost::class.java.getDeclaredField("retainedGrid").apply { isAccessible = true }
+        return field.get(host) as Grid?
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearCachesAndRelogOrdersLogoutBeforePurgeAndRelogsWhenCredentialsPresent() = runBlocking(Dispatchers.IO) {
+        val host = createHost("relog_order_and_credentials")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        val logoutGate = CompletableDeferred<Unit>()
+        try {
+            host.caches.textures.put("relog-order-key", ByteArray(1_024) { 0x11 })
+            assertNotNull(host.caches.textures.get("relog-order-key"))
+
+            val stateFlow = sessionStateFlow(host)
+            stateFlow.value = ConnectionState.CONNECTED
+            host.prefs.setTosAccepted(Grid.ADITI.key, true)
+            host.configureAutoReconnectContextForTesting(Grid.ADITI, "Relog Tester", "super-secret")
+            host.logoutJob = host.scope.launch {
+                logoutGate.await()
+                stateFlow.value = ConnectionState.DISCONNECTED
+            }
+
+            host.clearCachesAndRelog(clearAllGrids = false)
+            val _ = withTimeout(5_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Running }
+            }
+            // Give the coordinator coroutine time to block on logoutForHandoff() before releasing the gate.
+            delay(150L)
+            assertNotNull(
+                "Disk cache must not be purged before logout finishes",
+                host.caches.textures.get("relog-order-key"),
+            )
+
+            val _ = logoutGate.complete(Unit)
+            val finalState = withTimeout(10_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+
+            assertTrue("Expected Succeeded state, got $finalState", finalState is CacheOperationState.Succeeded)
+            assertTrue(
+                "Expected reconnecting status message, got $finalState",
+                (finalState as CacheOperationState.Succeeded).message.contains("Reconnecting"),
+            )
+            assertNull("Disk cache must be purged after logout finishes", host.caches.textures.get("relog-order-key"))
+            assertTrue(
+                "Expected relog to invoke login() when credentials and ToS are present",
+                host.loginUi.value is LoginUi.Working || retainedGrid(host)?.key == Grid.ADITI.key,
+            )
+        } finally {
+            val _ = logoutGate.complete(Unit)
+            host.cancelLogin()
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearCachesAndRelogLogoutTimeoutResetsTransientStatePurgesAndLandsOnLoginScreen() = runBlocking(Dispatchers.IO) {
+        val host = createHost("relog_logout_timeout")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        try {
+            host.caches.textures.put("relog-timeout-key", ByteArray(1_024) { 0x22 })
+            seedAllSixTransientUiFlows(host)
+
+            val stateFlow = sessionStateFlow(host)
+            stateFlow.value = ConnectionState.CONNECTED
+            host.prefs.setTosAccepted(Grid.ADITI.key, true)
+            host.configureAutoReconnectContextForTesting(Grid.ADITI, "Timeout Tester", "super-secret")
+            host.logoutJob = host.scope.launch {
+                awaitCancellation()
+            }
+
+            host.clearCachesAndRelog(clearAllGrids = false)
+            val finalState = withTimeout(15_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+
+            assertTrue("Expected Succeeded state after timeout fallback, got $finalState", finalState is CacheOperationState.Succeeded)
+            assertTrue(
+                "Expected timeout notice in status message, got $finalState",
+                (finalState as CacheOperationState.Succeeded).message.contains("timed out", ignoreCase = true),
+            )
+            assertNull("Cache must still be purged after logout timeout", host.caches.textures.get("relog-timeout-key"))
+            assertAllSixTransientUiFlowsCleared(host)
+            assertEquals("Must not auto-submit login() when logout timed out", LoginUi.Idle, host.loginUi.value)
+            assertNotNull("Expected status notice for login screen after timeout", host.lastDisconnectNotice.value)
+        } finally {
+            host.logoutJob?.cancel()
+            host.cancelLogin()
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearCachesAndRelogDoesNotAutoLoginWhenSecretBlankOrTosUnaccepted() = runBlocking(Dispatchers.IO) {
+        val host = createHost("relog_no_auto_login")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        try {
+            // Case 1: External grid with blank retainedSecret -> must route to login screen without auto-login.
+            host.caches.textures.put("relog-no-secret-key", ByteArray(1_024) { 0x33 })
+            host.prefs.setTosAccepted(Grid.ADITI.key, true)
+            host.configureAutoReconnectContextForTesting(Grid.ADITI, "No Secret Tester", "")
+
+            host.clearCachesAndRelog(clearAllGrids = false)
+            val stateNoSecret = withTimeout(10_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+            assertTrue("Expected Succeeded state, got $stateNoSecret", stateNoSecret is CacheOperationState.Succeeded)
+            assertNull(host.caches.textures.get("relog-no-secret-key"))
+            assertEquals("Must not auto-login with blank secret on external grid", LoginUi.Idle, host.loginUi.value)
+            assertEquals(Grid.ADITI.key, host.prefs.gridKey)
+            assertNotNull(host.lastDisconnectNotice.value)
+
+            // Case 2: External grid with secret present but ToS not accepted -> must not auto-login.
+            host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            host.lastDisconnectNotice.value = null
+            host.caches.textures.put("relog-no-tos-key", ByteArray(1_024) { 0x44 })
+            host.prefs.setTosAccepted(Grid.OSGRID.key, false)
+            host.configureAutoReconnectContextForTesting(Grid.OSGRID, "No Tos Tester", "secret-pass")
+
+            host.clearCachesAndRelog(clearAllGrids = true)
+            val stateNoTos = withTimeout(10_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+            assertTrue("Expected Succeeded state, got $stateNoTos", stateNoTos is CacheOperationState.Succeeded)
+            assertNull(host.caches.textures.get("relog-no-tos-key"))
+            assertEquals("Must not auto-login when ToS is not accepted", LoginUi.Idle, host.loginUi.value)
+            assertNotNull(host.lastDisconnectNotice.value)
+        } finally {
+            host.cancelLogin()
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearCachesAndRelogAutoRelogsOnLocalGridWithoutSecret() = runBlocking(Dispatchers.IO) {
+        val host = createHost("relog_local_grid")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        try {
+            host.caches.textures.put("relog-local-key", ByteArray(1_024) { 0x55 })
+            host.configureAutoReconnectContextForTesting(Grid.LOCAL, "Local Resident", "")
+
+            host.clearCachesAndRelog(clearAllGrids = false)
+            val finalState = withTimeout(10_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+
+            assertTrue("Expected Succeeded state, got $finalState", finalState is CacheOperationState.Succeeded)
+            assertTrue(
+                "Expected reconnecting status message for Grid.LOCAL, got $finalState",
+                (finalState as CacheOperationState.Succeeded).message.contains("Reconnecting"),
+            )
+            assertNull(host.caches.textures.get("relog-local-key"))
+            assertEquals(Grid.LOCAL.key, retainedGrid(host)?.key)
+        } finally {
+            host.cancelLogin()
             host.webViewStorage.backend = originalBackend
         }
     }
