@@ -12,6 +12,9 @@ import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.data.DuplicateAssetCopy
+import app.linkpoint.viewer.data.DuplicateAssetGroup
+import app.linkpoint.viewer.data.InventoryHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import kotlin.system.measureNanoTime
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryHygieneSheetRobolectricTest {
@@ -229,5 +233,252 @@ class InventoryHygieneSheetRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(megaId, jumpedFolder?.id)
+    }
+
+    @Test
+    fun buildDuplicateRetargetBatchesMatchesFindAllLinksAndDeduplicatesChainedLinks() {
+        val folders = baseFolders()
+        val outfitId = UUID.randomUUID()
+        val libSubId = UUID.randomUUID()
+        folders[outfitId] = InventoryFolder(outfitId, myOutfitsId, "Cyber", typeDefault = 47, version = 1)
+        folders[libSubId] = InventoryFolder(libSubId, libraryRootId, "Starter", typeDefault = -1, version = 1)
+
+        val sharedAsset = UUID.randomUUID()
+        val keepCopy = item(parentId = clothingId, name = "Visor", assetId = sharedAsset)
+        val surplusCopyA = item(parentId = receivedId, name = "Visor A", assetId = sharedAsset)
+        val surplusCopyB = item(parentId = objectsId, name = "Visor B", assetId = sharedAsset)
+
+        val directLinkA = item(
+            parentId = outfitId,
+            name = "Visor Direct A",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusCopyA.id,
+        )
+        val chainedLinkA = item(
+            parentId = objectsId,
+            name = "Visor Chained A",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = directLinkA.id,
+        )
+        val directLinkB = item(
+            parentId = outfitId,
+            name = "Visor Direct B",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusCopyB.id,
+        )
+        val cofLink = item(
+            parentId = cofId,
+            name = "Visor COF",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusCopyA.id,
+        )
+        val libLink = item(
+            parentId = libSubId,
+            name = "Visor Lib",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusCopyA.id,
+        )
+        val trashLink = item(
+            parentId = trashId,
+            name = "Visor Trash",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusCopyA.id,
+        )
+        val folderLink = item(
+            parentId = outfitId,
+            name = "Visor Folder Link",
+            assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+            assetId = surplusCopyA.id,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(keepCopy),
+                receivedId to listOf(surplusCopyA),
+                objectsId to listOf(surplusCopyB, chainedLinkA),
+                outfitId to listOf(directLinkA, directLinkB, folderLink),
+                cofId to listOf(cofLink),
+                libSubId to listOf(libLink),
+                trashId to listOf(trashLink),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        val report = InventoryHygieneScanner.scan(state = state, isCrawlComplete = true)
+        val selectedIds = setOf(surplusCopyA.id, surplusCopyB.id)
+        val actualBatches = buildDuplicateRetargetBatches(
+            inv = state,
+            groups = report.duplicateGroups,
+            selectedIds = selectedIds,
+        )
+
+        // Compare against reference InventoryLinkScanner.findAllLinks semantics.
+        val expectedLinkIds = selectedIds.flatMap { targetId ->
+            InventoryLinkScanner.findAllLinks(state, targetId)
+                .filter { it.isMutableInBulk && it.linkItem.assetType == InventoryLinkScanner.ASSET_LINK }
+                .map { it.linkItem.id }
+        }.toSet()
+
+        assertEquals(1, actualBatches.size)
+        val batch = actualBatches.single()
+        assertEquals(keepCopy.id, batch.replacementTarget.id)
+        assertEquals(expectedLinkIds, batch.links.map { it.id }.toSet())
+        assertEquals(setOf(directLinkA.id, chainedLinkA.id, directLinkB.id), batch.links.map { it.id }.toSet())
+
+        // Verify cross-copy deduplication when the same link appears on multiple selected copies in a group.
+        val sharedGroup = DuplicateAssetGroup(
+            assetId = sharedAsset,
+            displayName = keepCopy.name,
+            assetType = keepCopy.assetType,
+            copies = listOf(
+                DuplicateAssetCopy(
+                    item = keepCopy,
+                    folderBreadcrumb = "Clothing",
+                    canCopy = true,
+                    isWorn = false,
+                    isInUserProtectedFolder = false,
+                    reverseLinkCount = 0,
+                    outfitLinkCount = 0,
+                    isRecommendedKeep = true,
+                    isLockedFromTrash = false,
+                    isAutoSelectedForTrash = false,
+                ),
+                DuplicateAssetCopy(
+                    item = surplusCopyA,
+                    folderBreadcrumb = "Received Items",
+                    canCopy = true,
+                    isWorn = false,
+                    isInUserProtectedFolder = false,
+                    reverseLinkCount = 2,
+                    outfitLinkCount = 1,
+                    isRecommendedKeep = false,
+                    isLockedFromTrash = false,
+                    isAutoSelectedForTrash = true,
+                    retargetableLinks = listOf(directLinkA, chainedLinkA),
+                ),
+                DuplicateAssetCopy(
+                    item = surplusCopyB,
+                    folderBreadcrumb = "Objects",
+                    canCopy = true,
+                    isWorn = false,
+                    isInUserProtectedFolder = false,
+                    reverseLinkCount = 2,
+                    outfitLinkCount = 1,
+                    isRecommendedKeep = false,
+                    isLockedFromTrash = false,
+                    isAutoSelectedForTrash = true,
+                    retargetableLinks = listOf(chainedLinkA, directLinkB),
+                ),
+            ),
+            recommendedKeepItemId = keepCopy.id,
+            defaultSurplusItemIds = listOf(surplusCopyA.id, surplusCopyB.id),
+        )
+        val dedupedBatches = buildDuplicateRetargetBatches(
+            inv = state,
+            groups = listOf(sharedGroup),
+            selectedIds = selectedIds,
+        )
+        assertEquals(1, dedupedBatches.size)
+        assertEquals(
+            listOf(directLinkA.id, chainedLinkA.id, directLinkB.id),
+            dedupedBatches.single().links.map { it.id },
+        )
+    }
+
+    @Test
+    fun buildDuplicateRetargetBatchesScalesLinearlyOnLargeInventory() {
+        val folders = baseFolders()
+        val outfitId = UUID.randomUUID()
+        val bulkFolderId = UUID.randomUUID()
+        folders[outfitId] = InventoryFolder(outfitId, myOutfitsId, "Bulk Outfits", typeDefault = 47, version = 1)
+        folders[bulkFolderId] = InventoryFolder(bulkFolderId, objectsId, "Bulk Storage", typeDefault = -1, version = 1)
+
+        val duplicateGroupCount = 100
+        val totalItemTarget = 50_000
+        val clothingItems = ArrayList<InventoryItem>(duplicateGroupCount)
+        val receivedItems = ArrayList<InventoryItem>(duplicateGroupCount)
+        val outfitLinks = ArrayList<InventoryItem>(duplicateGroupCount)
+        val selectedSurplusIds = HashSet<UUID>(duplicateGroupCount)
+
+        for (i in 0 until duplicateGroupCount) {
+            val sharedAsset = UUID.randomUUID()
+            val keepCopy = item(parentId = clothingId, name = "Jacket $i", assetId = sharedAsset)
+            val surplusCopy = item(parentId = receivedId, name = "Jacket $i Copy", assetId = sharedAsset)
+            val linkToSurplus = item(
+                parentId = outfitId,
+                name = "Jacket $i Link",
+                assetType = InventoryLinkScanner.ASSET_LINK,
+                assetId = surplusCopy.id,
+            )
+            // Keep copy gets 2 links so surplusCopy is auto-selected for trash while still having a link.
+            val keepLink1 = item(
+                parentId = outfitId,
+                name = "Jacket $i Keep Link 1",
+                assetType = InventoryLinkScanner.ASSET_LINK,
+                assetId = keepCopy.id,
+            )
+            val keepLink2 = item(
+                parentId = outfitId,
+                name = "Jacket $i Keep Link 2",
+                assetType = InventoryLinkScanner.ASSET_LINK,
+                assetId = keepCopy.id,
+            )
+            val _ = clothingItems.add(keepCopy)
+            val _ = receivedItems.add(surplusCopy)
+            val _ = outfitLinks.add(linkToSurplus)
+            val _ = outfitLinks.add(keepLink1)
+            val _ = outfitLinks.add(keepLink2)
+            val _ = selectedSurplusIds.add(surplusCopy.id)
+        }
+
+        val fillerCount = totalItemTarget - clothingItems.size - receivedItems.size - outfitLinks.size
+        val fillerItems = ArrayList<InventoryItem>(fillerCount)
+        for (i in 0 until fillerCount) {
+            val _ = fillerItems.add(item(parentId = bulkFolderId, name = "Filler $i"))
+        }
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                clothingId to clothingItems,
+                receivedId to receivedItems,
+                outfitId to outfitLinks,
+                bulkFolderId to fillerItems,
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        val report = InventoryHygieneScanner.scan(state = state, isCrawlComplete = true)
+        assertEquals(duplicateGroupCount, report.duplicateGroups.size)
+
+        // Warmup call to exclude JIT overhead.
+        val warmup = buildDuplicateRetargetBatches(
+            inv = state,
+            groups = report.duplicateGroups,
+            selectedIds = selectedSurplusIds,
+        )
+        assertEquals(duplicateGroupCount, warmup.size)
+
+        var batches: List<DuplicateLinkRetargetBatch> = emptyList()
+        val elapsedNs = measureNanoTime {
+            batches = buildDuplicateRetargetBatches(
+                inv = state,
+                groups = report.duplicateGroups,
+                selectedIds = selectedSurplusIds,
+            )
+        }
+        val elapsedMs = elapsedNs / 1_000_000.0
+
+        assertEquals(duplicateGroupCount, batches.size)
+        assertEquals(duplicateGroupCount, batches.sumOf { it.links.size })
+        assertTrue(
+            "Expected O(G + M) retarget batch build on 50k inventory to finish well under 250ms, took ${elapsedMs}ms",
+            elapsedMs < 250.0,
+        )
     }
 }
