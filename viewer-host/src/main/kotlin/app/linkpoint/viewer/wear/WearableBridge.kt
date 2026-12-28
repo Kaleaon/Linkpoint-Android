@@ -258,6 +258,7 @@ object WearPresencePublisher {
     }
     var uiSoundsEnabledProvider: (Context) -> Boolean = ::readStoredUiSoundsEnabled
     var hapticFeedbackEnabledProvider: (Context) -> Boolean = ::readStoredHapticFeedbackEnabled
+    var paletteKeyProvider: (Context) -> String = ::readStoredPaletteKey
     var dataGateway: WearableDataGateway = PlayServicesWearableDataGateway
 
     /**
@@ -275,6 +276,16 @@ object WearPresencePublisher {
      * and haptic feedback preferences to any connected Wear OS watch.
      */
     fun publishAudioPreferencesUpdate(context: Context): Boolean {
+        val appContext = context.applicationContext ?: context
+        val latest = latestSnapshotProvider(appContext)
+        return publish(appContext, latest, forceImmediate = true)
+    }
+
+    /**
+     * Immediately pushes the latest presence snapshot together with the current phone theme
+     * palette key to any connected Wear OS watch.
+     */
+    fun publishPaletteUpdate(context: Context): Boolean {
         val appContext = context.applicationContext ?: context
         val latest = latestSnapshotProvider(appContext)
         return publish(appContext, latest, forceImmediate = true)
@@ -432,12 +443,14 @@ object WearPresencePublisher {
         val appLanguageTag = languageTagProvider(appContext)
         val uiSoundsEnabled = uiSoundsEnabledProvider(appContext)
         val hapticFeedbackEnabled = hapticFeedbackEnabledProvider(appContext)
+        val paletteKey = paletteKeyProvider(appContext)
         val dataMap = SessionPresenceDataMapCodec.toDataMap(
             snapshot = accepted,
             updatedAtMs = nowMs,
             appLanguageTag = appLanguageTag,
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey,
         )
         dataGateway.putPresenceData(
             context = appContext,
@@ -505,12 +518,14 @@ object WearPresencePublisher {
         val appLanguageTag = languageTagProvider(appContext)
         val uiSoundsEnabled = uiSoundsEnabledProvider(appContext)
         val hapticFeedbackEnabled = hapticFeedbackEnabledProvider(appContext)
+        val paletteKey = paletteKeyProvider(appContext)
         val dataMap = SessionPresenceDataMapCodec.toDataMap(
             snapshot = accepted,
             updatedAtMs = nowMs,
             appLanguageTag = appLanguageTag,
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey,
         )
         dataGateway.putPresenceData(
             context = appContext,
@@ -544,6 +559,7 @@ object WearPresencePublisher {
         languageTagProvider = { ctx -> AppLocaleController.readStoredTag(ctx) }
         uiSoundsEnabledProvider = ::readStoredUiSoundsEnabled
         hapticFeedbackEnabledProvider = ::readStoredHapticFeedbackEnabled
+        paletteKeyProvider = ::readStoredPaletteKey
         dataGateway = PlayServicesWearableDataGateway
         WearCompanionPublisher.resetForTesting()
     }
@@ -559,6 +575,12 @@ object WearPresencePublisher {
             .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
         prefs.getBoolean("haptic_feedback_enabled", true)
     }.getOrDefault(true)
+
+    private fun readStoredPaletteKey(context: Context): String = runCatching {
+        val prefs = (context.applicationContext ?: context)
+            .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getString("palette", "").orEmpty().trim()
+    }.getOrDefault("")
 
     fun ensureWatchConnectedOrProbe(context: Context): Boolean {
         if (!availabilityChecker.isWearableAvailable(context)) {

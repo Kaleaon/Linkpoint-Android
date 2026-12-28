@@ -85,6 +85,7 @@ class NavigationLayoutSettingsTest {
             defaultSettings.compactDestinationOrder(),
         )
         assertFalse(NavigationLayoutSettings.KEY_RADAR in defaultSettings.compactDestinationOrder())
+        assertTrue(NavigationLayoutSettings.KEY_INVENTORY in defaultSettings.compactDestinationOrder())
         assertFalse(NavigationLayoutSettings.KEY_GROUPS in defaultSettings.compactDestinationOrder())
     }
 

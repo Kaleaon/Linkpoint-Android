@@ -383,6 +383,7 @@ internal fun ViewerHost.loginImpl(
             )
             if (clearTransientForRelog) {
                 parcelAudio.resetMeteredAudioOverride()
+                clearInMemoryGroupNoticeDigest()
             }
             invalidateSessionPersistenceScope()
             activeSessionGridKey = grid.key

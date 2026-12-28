@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material3.Icon
@@ -209,7 +208,7 @@ fun AvatarHealthSheet(
         embeddedInSheet = embeddedInSheet,
         headerActions = {
             Icon(
-                imageVector = Icons.Filled.HealthAndSafety,
+                imageVector = LinkpointIcons.Status.HealthSafety,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(20.dp),

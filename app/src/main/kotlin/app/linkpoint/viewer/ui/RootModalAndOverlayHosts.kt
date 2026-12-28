@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -221,6 +222,29 @@ internal fun RootModalDialogs(
     UriClassifiedInspectorSheetHost(host)
     UriEventInspectorSheetHost(host)
     UriSpatialPinImportSheetHost(host)
+    val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
+    val pendingMove = (unpackProgress as? UnpackProgressState.Working)?.moveConfirmation
+    if (pendingMove != null) {
+        ThemedDialog(
+            title = stringResource(R.string.unpack_move_confirm_title),
+            onDismissRequest = { pendingMove.respond(false) },
+            modifier = Modifier.testTag("bulk_unpack_move_confirmation"),
+            dismissButton = {
+                ThemedButton(
+                    onClick = { pendingMove.respond(false) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) { Text(stringResource(R.string.action_cancel)) }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = { pendingMove.respond(true) },
+                    variant = ThemedButtonVariant.PRIMARY,
+                ) { Text(stringResource(R.string.unpack_move_confirm_cta)) }
+            },
+        ) {
+            Text(stringResource(R.string.unpack_move_confirm_body, pendingMove.itemCount))
+        }
+    }
 }
 
 @Composable
