@@ -9616,7 +9616,10 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         wf = json.loads(ruby_extract.stdout)
         self.assertIsNone(wf["jobs"]["pr-close-cleanup"].get("environment"))
         guard_job = wf["jobs"]["post-merge-push-guard"]
-        self.assertEqual(guard_job.get("environment"), "pr-automation")
+        self.assertEqual(
+            guard_job.get("environment"),
+            "${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'pr-automation' || '' }}",
+        )
         steps = guard_job["steps"]
 
         checkout = steps[0]
