@@ -4216,6 +4216,8 @@
     <string name="inventory_multi_select_done">Выйти из режима выбора</string>
     <string name="inventory_multi_select_select_all">Выбрать все</string>
     <string name="inventory_multi_select_toggle">Выбрать предметы</string>
+    <string name="inventory_mutation_busy_notice">Выполняется другое действие с инвентарём. Дождитесь его завершения.</string>
+    <string name="inventory_mutation_offline_notice">Соединение потеряно — переподключитесь, чтобы применить изменения.</string>
     <string name="inventory_nav_back_cd">Назад</string>
     <string name="inventory_nav_forward_cd">Вперед</string>
     <string name="inventory_nav_target_missing">Предыдущая папка больше недоступна.</string>
@@ -5755,6 +5757,14 @@
     <string name="outfits_diagnostics_section_title">Диагностика внешности</string>
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
+    <string name="outfits_favorites_action_add_cd">Добавить %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Прикрепить %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Открепить %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Удалить %1$s из избранного</string>
+    <string name="outfits_favorites_action_take_off_cd">Снять %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Надеть %1$s</string>
+    <string name="outfits_favorites_filter_label">Фильтровать избранную одежду</string>
+    <string name="outfits_favorites_status_dismiss_cd">Закрыть сообщение о состоянии</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="one">%1$d наряд</item>
         <item quantity="few">%1$d наряда</item>
@@ -6817,6 +6827,7 @@
     <string name="script_dialog_tab_history">История (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Открепить %1$s</string>
     <string name="service_action_disconnect">Отключиться</string>
+    <string name="service_action_disconnect_all">Отключить все</string>
     <string name="service_action_evacuate">Эвакуация</string>
     <string name="service_action_mute_audio">Отключить звук мира</string>
     <string name="service_action_mute_readout">Заглушить чтение</string>
@@ -7265,6 +7276,7 @@
     <string name="settings_cache_shared_outfit_lookbook_label">Миниатюры каталога образов</string>
     <string name="settings_cache_shared_performance_deck_label">Пульт выступления</string>
     <string name="settings_cache_shared_rent_leases_label">Договоры аренды</string>
+    <string name="settings_cache_shared_script_dialog_shortcuts_label">Быстрые действия диалогов скрипта</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Индекс журнала путешествий</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Миниатюры журнала путешествий</string>
     <string name="settings_cache_shared_spatial_pins_label">Пространственные метки</string>

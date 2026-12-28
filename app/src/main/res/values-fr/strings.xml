@@ -4106,6 +4106,8 @@
     <string name="inventory_multi_select_done">Mode de sélection de sortie</string>
     <string name="inventory_multi_select_select_all">Tout sélectionner</string>
     <string name="inventory_multi_select_toggle">Sélectionner des éléments</string>
+    <string name="inventory_mutation_busy_notice">Une autre action d’inventaire est en cours. Attendez qu’elle se termine.</string>
+    <string name="inventory_mutation_offline_notice">Déconnecté — reconnectez-vous pour appliquer les modifications.</string>
     <string name="inventory_nav_back_cd">Précédent</string>
     <string name="inventory_nav_forward_cd">Suivant</string>
     <string name="inventory_nav_target_missing">Le dossier précédent n\'est plus disponible.</string>
@@ -5590,6 +5592,14 @@
     <string name="outfits_diagnostics_section_title">Diagnostics d\'apparence</string>
     <string name="outfits_empty_contents">Aucun vêtement ni attachement dans cette tenue.</string>
     <string name="outfits_expand_contents_cd">Afficher le contenu de la tenue</string>
+    <string name="outfits_favorites_action_add_cd">Ajouter %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Attacher %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Détacher %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Retirer %1$s des favoris</string>
+    <string name="outfits_favorites_action_take_off_cd">Retirer %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Porter %1$s</string>
+    <string name="outfits_favorites_filter_label">Filtrer les tenues favorites</string>
+    <string name="outfits_favorites_status_dismiss_cd">Fermer le message d\'état</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="one">%1$d tenue</item>
         <item quantity="many">%1$d tenues</item>
@@ -6625,6 +6635,7 @@
     <string name="script_dialog_tab_history">Historique (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Désépingler %1$s</string>
     <string name="service_action_disconnect">Déconnecter</string>
+    <string name="service_action_disconnect_all">Tout déconnecter</string>
     <string name="service_action_evacuate">Évacuer</string>
     <string name="service_action_mute_audio">Couper l\'audio du monde</string>
     <string name="service_action_mute_readout">Couper la lecture</string>
@@ -7057,6 +7068,7 @@
     <string name="settings_cache_shared_outfit_lookbook_label">Miniatures du catalogue de tenues</string>
     <string name="settings_cache_shared_performance_deck_label">Pupitre de performance</string>
     <string name="settings_cache_shared_rent_leases_label">Baux de location</string>
+    <string name="settings_cache_shared_script_dialog_shortcuts_label">Raccourcis de dialogues de script</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Index du carnet de voyage</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniatures du carnet de voyage</string>
     <string name="settings_cache_shared_spatial_pins_label">Épingles spatiales</string>

@@ -3886,6 +3886,8 @@
     <string name="inventory_multi_select_done">出口の選択モード</string>
     <string name="inventory_multi_select_select_all">全て選択</string>
     <string name="inventory_multi_select_toggle">アイテムを選択</string>
+    <string name="inventory_mutation_busy_notice">別のインベントリ操作を実行中です。完了するまでお待ちください。</string>
+    <string name="inventory_mutation_offline_notice">切断されました — 変更を適用するには再接続してください。</string>
     <string name="inventory_nav_back_cd">戻る</string>
     <string name="inventory_nav_forward_cd">進む</string>
     <string name="inventory_nav_target_missing">前のフォルダは利用できなくなりました。</string>
@@ -5260,6 +5262,14 @@
     <string name="outfits_diagnostics_section_title">外観診断</string>
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
+    <string name="outfits_favorites_action_add_cd">%1$sを追加</string>
+    <string name="outfits_favorites_action_attach_cd">%1$sを装着</string>
+    <string name="outfits_favorites_action_detach_cd">%1$sを取り外す</string>
+    <string name="outfits_favorites_action_remove_cd">%1$sをお気に入りから削除</string>
+    <string name="outfits_favorites_action_take_off_cd">%1$sを脱ぐ</string>
+    <string name="outfits_favorites_action_wear_cd">%1$sを着用</string>
+    <string name="outfits_favorites_filter_label">お気に入りのウェアラブルを絞り込む</string>
+    <string name="outfits_favorites_status_dismiss_cd">ステータスメッセージを閉じる</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="other">%1$d件のアウトフィット</item>
     </plurals>
@@ -6241,6 +6251,7 @@
     <string name="script_dialog_tab_history">履歴（%1$d）</string>
     <string name="script_dialog_unpin_action_cd">%1$s のピン留めを解除</string>
     <string name="service_action_disconnect">切断</string>
+    <string name="service_action_disconnect_all">すべて切断</string>
     <string name="service_action_evacuate">避難</string>
     <string name="service_action_mute_audio">ワールド音声をミュート</string>
     <string name="service_action_mute_readout">読み上げをミュート</string>
@@ -6641,6 +6652,7 @@
     <string name="settings_cache_shared_outfit_lookbook_label">アウトフィットルックブックサムネイル</string>
     <string name="settings_cache_shared_performance_deck_label">パフォーマンスデッキ</string>
     <string name="settings_cache_shared_rent_leases_label">レンタル契約</string>
+    <string name="settings_cache_shared_script_dialog_shortcuts_label">スクリプトダイアログのショートカット</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
     <string name="settings_cache_shared_spatial_pins_label">空間ピン</string>

@@ -3996,6 +3996,8 @@
     <string name="inventory_multi_select_done">Ausstiegsauswahlmodus</string>
     <string name="inventory_multi_select_select_all">Alle auswählen</string>
     <string name="inventory_multi_select_toggle">Ausgewählte Positionen</string>
+    <string name="inventory_mutation_busy_notice">Eine andere Inventaraktion läuft bereits. Warte, bis sie abgeschlossen ist.</string>
+    <string name="inventory_mutation_offline_notice">Getrennt — verbinde dich erneut, um Änderungen anzuwenden.</string>
     <string name="inventory_nav_back_cd">Zurück</string>
     <string name="inventory_nav_forward_cd">Vorwärts</string>
     <string name="inventory_nav_target_missing">Der vorherige Ordner ist nicht mehr verfügbar.</string>
@@ -5425,6 +5427,14 @@
     <string name="outfits_diagnostics_section_title">Aussehensdiagnose</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <string name="outfits_favorites_action_add_cd">%1$s hinzufügen</string>
+    <string name="outfits_favorites_action_attach_cd">%1$s anhängen</string>
+    <string name="outfits_favorites_action_detach_cd">%1$s abnehmen</string>
+    <string name="outfits_favorites_action_remove_cd">%1$s aus Favoriten entfernen</string>
+    <string name="outfits_favorites_action_take_off_cd">%1$s ausziehen</string>
+    <string name="outfits_favorites_action_wear_cd">%1$s tragen</string>
+    <string name="outfits_favorites_filter_label">Lieblingskleidung filtern</string>
+    <string name="outfits_favorites_status_dismiss_cd">Statusmeldung schließen</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="one">%1$d Kleidungsset</item>
         <item quantity="other">%1$d Kleidungssets</item>
@@ -6433,6 +6443,7 @@
     <string name="script_dialog_tab_history">Verlauf (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">%1$s lösen</string>
     <string name="service_action_disconnect">Trennen</string>
+    <string name="service_action_disconnect_all">Alle trennen</string>
     <string name="service_action_evacuate">Evakuieren</string>
     <string name="service_action_mute_audio">Weltaudio stummschalten</string>
     <string name="service_action_mute_readout">Vorlesen stummschalten</string>
@@ -6849,6 +6860,7 @@
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit-Lookbook-Vorschaubilder</string>
     <string name="settings_cache_shared_performance_deck_label">Performance-Deck</string>
     <string name="settings_cache_shared_rent_leases_label">Mietverträge</string>
+    <string name="settings_cache_shared_script_dialog_shortcuts_label">Skriptdialog-Kurzbefehle</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Reisetagebuch-Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
     <string name="settings_cache_shared_spatial_pins_label">Räumliche Pins</string>

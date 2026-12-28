@@ -40,6 +40,7 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -608,7 +609,9 @@ internal fun ViewerHost.clearSessionNotifications() {
     backgroundNotifications.cancelPrimaryBackgroundNotifications()
 }
 
-internal fun ViewerHost.logoutImpl() {
+internal fun ViewerHost.logoutImpl() = performLogoutImpl(includeCompanions = false)
+
+internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     val signedOutScope = activeAccountKey()
     val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
     prefs.setLastLogoffEpochSec(signedOutScope, logoffEpochSec)
@@ -628,18 +631,34 @@ internal fun ViewerHost.logoutImpl() {
     clearSessionTransientStateImpl(userInitiated = true)
     invalidateSessionPersistenceScope()
     scheduleAppSearchClearAccount(signedOutScope)
+    if (includeCompanions) {
+        disconnectAllInProgress = true
+    }
     logoutJob = scope.launch {
-        withContext(Dispatchers.Main) {
-            parcelAudio.releaseMediaSession()
-            ViewerService.syncMediaNotification(
-                context = app,
-                mediaSession = null,
-                metadata = null,
-                isPlaying = false,
-                masterMuted = false,
-            )
+        try {
+            withContext(Dispatchers.Main) {
+                parcelAudio.releaseMediaSession()
+                ViewerService.syncMediaNotification(
+                    context = app,
+                    mediaSession = null,
+                    metadata = null,
+                    isPlaying = false,
+                    masterMuted = false,
+                )
+            }
+            if (includeCompanions) {
+                coroutineScope {
+                    val _ = launch { session.logout() }
+                    val _ = launch { companionSessionManager.disconnectAll() }
+                }
+            } else {
+                session.logout()
+            }
+        } finally {
+            if (includeCompanions) {
+                disconnectAllInProgress = false
+            }
         }
-        session.logout()
         stopSessionForegroundService()
         val resolvedCacheKey = GridCacheKey.fromGrid(resolveActiveGrid())
         if (resolvedCacheKey != caches.activeGridKey() ||
