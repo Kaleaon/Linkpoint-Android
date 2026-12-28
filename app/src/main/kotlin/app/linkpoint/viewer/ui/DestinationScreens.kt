@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -702,15 +703,16 @@ fun TransactionsScreen(
     val overlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding()
     val hasShellOverlayBottom = overlayBottom > 0.dp
     val screenPadding = look.densityTokens.screenPadding
+    val embeddedInFloater = LocalEmbeddedInFloater.current
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .testTag("transactions_screen"),
         maxWidth = 760.dp,
-        contentPadding = if (hasShellOverlayBottom) {
-            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
-        } else {
-            null
+        contentPadding = when {
+            embeddedInFloater -> PaddingValues(0.dp)
+            hasShellOverlayBottom -> PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            else -> null
         },
         contentModifier = Modifier.testTag("transactions_screen_content"),
     ) {
@@ -719,6 +721,7 @@ fun TransactionsScreen(
             subtitle = stringResource(R.string.dest_transactions_subtitle),
             accentColor = cs.primary,
             scrollableBody = false,
+            embeddedInFloater = embeddedInFloater,
             fillHeight = true,
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -1817,21 +1820,23 @@ fun GridConsoleScreen(
 
     val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
     val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+    val embeddedInFloater = LocalEmbeddedInFloater.current
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .testTag("grid_console_screen"),
         maxWidth = 760.dp,
-        contentPadding = if (hasShellOverlayBottom) {
-            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
-        } else {
-            null
+        contentPadding = when {
+            embeddedInFloater -> PaddingValues(0.dp)
+            hasShellOverlayBottom -> PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            else -> null
         },
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_grid_console_title),
             subtitle = pluralStringResource(R.plurals.dest_grid_console_subtitle, filtered.size, filtered.size),
             accentColor = cs.primary,
+            embeddedInFloater = embeddedInFloater,
             modifier = Modifier.fillMaxSize(),
         ) {
             val copiedNoticeTemplate = pluralStringResource(R.plurals.dest_grid_console_copied_notice, filtered.size, filtered.size)

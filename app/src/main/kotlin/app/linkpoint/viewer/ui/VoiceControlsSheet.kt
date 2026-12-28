@@ -58,6 +58,7 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -273,6 +274,7 @@ fun VoiceControlsSheet(
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
+    embeddedInFloater: Boolean = LocalEmbeddedInFloater.current,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -398,6 +400,7 @@ fun VoiceControlsSheet(
         onClose = onClose,
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        embeddedInFloater = embeddedInFloater,
         modifier = modifier.testTag("voice_controls_sheet"),
     ) {
         VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)

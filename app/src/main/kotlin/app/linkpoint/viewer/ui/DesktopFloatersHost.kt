@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -520,15 +521,17 @@ internal fun DesktopFloatersHost(
                                     titleBarExtraAction = titleBarExtraAction,
                                 ) {
                                     panelSaveableStateHolder.SaveableStateProvider(panelId) {
-                                        if (panelContentOverride != null) {
-                                            panelContentOverride(panelId)
-                                        } else {
-                                            DesktopFloaterPanelContent(
-                                                host = host,
-                                                panelId = panelId,
-                                                canOpenNewInventoryWindow = canOpenMoreInventoryWindows,
-                                                hasMultipleInventoryWindows = openInventoryFloaterCount > 1,
-                                            )
+                                        CompositionLocalProvider(LocalEmbeddedInFloater provides true) {
+                                            if (panelContentOverride != null) {
+                                                panelContentOverride(panelId)
+                                            } else {
+                                                DesktopFloaterPanelContent(
+                                                    host = host,
+                                                    panelId = panelId,
+                                                    canOpenNewInventoryWindow = canOpenMoreInventoryWindows,
+                                                    hasMultipleInventoryWindows = openInventoryFloaterCount > 1,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1004,7 +1007,7 @@ private fun DesktopFloaterAvatarAndEconomyContent(
             )
         }
 
-        DesktopFloaterContentTarget.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }
+        DesktopFloaterContentTarget.OBJECTS -> AreaSearchPanel(host = host)
 
         DesktopFloaterContentTarget.SEARCH -> GridSearchScreen(host)
 
@@ -1032,7 +1035,7 @@ private fun DesktopFloaterSystemAndToolsContent(
 
         DesktopFloaterContentTarget.GRID_CONSOLE -> GridConsoleScreen(host)
 
-        DesktopFloaterContentTarget.VOICE -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { VoiceControlsSheet(host = host) }
+        DesktopFloaterContentTarget.VOICE -> VoiceControlsSheet(host = host)
 
         else -> Box(
             modifier = Modifier
