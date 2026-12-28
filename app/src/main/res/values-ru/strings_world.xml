@@ -13,6 +13,7 @@
     <string name="alpha_body_map_disconnected_hint">Подключитесь к гриду, чтобы загрузить и надеть альфа-маски.</string>
     <string name="alpha_body_map_mirror_lr">Зеркало Л/П</string>
     <string name="alpha_body_map_no_channels">Нет скрытых зон</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Не удалось загрузить надетый альфа-слой. Повторите попытку или сохраните как новую копию.</string>
     <string name="alpha_body_map_preset_clear_all">Очистить всё</string>
     <string name="alpha_body_map_preset_hide_arms">Скрыть руки</string>
     <string name="alpha_body_map_preset_hide_feet">Скрыть стопы</string>
@@ -35,8 +36,10 @@
     <string name="alpha_body_map_saved_status">Сохранено и надето «%1$s»</string>
     <string name="alpha_body_map_title">Карта альфа-зон тела</string>
     <string name="alpha_body_map_undo_cd">Отменить</string>
+    <string name="alpha_body_map_upload_cached_channels">Уже загружено (повторно используется): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Каналы для загрузки: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Проверка стоимости загрузки…</string>
+    <string name="alpha_body_map_upload_cost_reused">Стоимость загрузки: L$0 (все каналы уже загружены)</string>
     <string name="alpha_body_map_upload_cost_summary">Стоимость загрузки: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Загрузка альфа-масок…</string>
     <string name="alpha_body_map_view_back">Сзади</string>

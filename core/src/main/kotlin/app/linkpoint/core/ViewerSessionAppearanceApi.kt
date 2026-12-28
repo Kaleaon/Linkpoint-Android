@@ -402,6 +402,7 @@ interface ViewerSessionAppearanceApi {
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         itemId: UUID? = null,
+        replaceExistingLayer: Boolean = true,
     ): WornWearable
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true)
     fun attachInventoryItemResult(

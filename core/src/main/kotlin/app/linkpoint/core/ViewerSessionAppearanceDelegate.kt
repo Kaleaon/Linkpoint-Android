@@ -259,7 +259,19 @@ internal class ViewerSessionAppearanceDelegate(
         targetFolderId: UUID?,
         nextOwnerMask: Int,
         itemId: UUID?,
-    ): WornWearable = with(session) { saveWearableAsCopyImpl(wearableType, wearable, newName, visualParams, targetFolderId, nextOwnerMask, itemId) }
+        replaceExistingLayer: Boolean,
+    ): WornWearable = with(session) {
+        saveWearableAsCopyImpl(
+            wearableType = wearableType,
+            wearable = wearable,
+            newName = newName,
+            visualParams = visualParams,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+            itemId = itemId,
+            replaceExistingLayer = replaceExistingLayer,
+        )
+    }
     override fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean) = with(session) { setLocalHoverHeightImpl(zMeters, syncToGrid) }
     override fun attachInventoryItemResult(
         item: InventoryItem,

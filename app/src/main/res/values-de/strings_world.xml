@@ -13,6 +13,7 @@
     <string name="alpha_body_map_disconnected_hint">Mit einem Grid verbinden, um Alpha-Masken hochzuladen und zu tragen.</string>
     <string name="alpha_body_map_mirror_lr">L/R spiegeln</string>
     <string name="alpha_body_map_no_channels">Keine Zonen ausgeblendet</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Das getragene Alpha-Kleidungsstück konnte nicht geladen werden. Versuche es erneut oder speichere als neue Kopie.</string>
     <string name="alpha_body_map_preset_clear_all">Alle zurücksetzen</string>
     <string name="alpha_body_map_preset_hide_arms">Arme ausblenden</string>
     <string name="alpha_body_map_preset_hide_feet">Füße ausblenden</string>
@@ -33,8 +34,10 @@
     <string name="alpha_body_map_saved_status">\"%1$s\" gespeichert und angezogen</string>
     <string name="alpha_body_map_title">Alpha-Körperkarte</string>
     <string name="alpha_body_map_undo_cd">Rückgängig</string>
+    <string name="alpha_body_map_upload_cached_channels">Bereits hochgeladen (wiederverwendet): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Hochzuladende Kanäle: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Upload-Gebühr wird geprüft…</string>
+    <string name="alpha_body_map_upload_cost_reused">Upload-Gebühr: L$0 (alle Kanäle bereits hochgeladen)</string>
     <string name="alpha_body_map_upload_cost_summary">Upload-Gebühr: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Alpha-Masken werden hochgeladen…</string>
     <string name="alpha_body_map_view_back">Hinten</string>

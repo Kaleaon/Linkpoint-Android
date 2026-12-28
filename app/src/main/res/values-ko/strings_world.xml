@@ -13,6 +13,7 @@
     <string name="alpha_body_map_disconnected_hint">알파 마스크를 업로드하고 착용하려면 그리드에 연결하세요.</string>
     <string name="alpha_body_map_mirror_lr">좌우 대칭</string>
     <string name="alpha_body_map_no_channels">숨긴 부위 없음</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">착용 중인 알파를 불러올 수 없습니다. 다시 시도하거나 새 사본으로 저장하세요.</string>
     <string name="alpha_body_map_preset_clear_all">모두 지우기</string>
     <string name="alpha_body_map_preset_hide_arms">팔 숨기기</string>
     <string name="alpha_body_map_preset_hide_feet">발 숨기기</string>
@@ -32,8 +33,10 @@
     <string name="alpha_body_map_saved_status">\"%1$s\" 저장 및 착용 완료</string>
     <string name="alpha_body_map_title">알파 바디 맵</string>
     <string name="alpha_body_map_undo_cd">실행 취소</string>
+    <string name="alpha_body_map_upload_cached_channels">이미 업로드됨(재사용): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">업로드 채널: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">업로드 비용 확인 중…</string>
+    <string name="alpha_body_map_upload_cost_reused">업로드 비용: L$0 (모든 채널이 이미 업로드됨)</string>
     <string name="alpha_body_map_upload_cost_summary">업로드 비용: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">알파 마스크 업로드 중…</string>
     <string name="alpha_body_map_view_back">뒷면</string>

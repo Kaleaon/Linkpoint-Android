@@ -3,8 +3,11 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.scene.WearableSaleInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -195,5 +198,83 @@ class SecondLifeAlphaZoneMapTest {
         assertEquals(WearableType.ALPHA, parsed.wearableType)
         assertEquals("Boots Feet Alpha", parsed.name)
         assertEquals(mapOf(AvatarTextureSlots.LOWER_ALPHA to uploadedLowerUuid), parsed.textures)
+    }
+
+    @Test
+    fun buildAlphaWearableMergesOntoExistingWearablePreservingMetadataAndUntouchedChannels() {
+        val existingUpperUuid = UUID.fromString("11111111-aaaa-bbbb-cccc-000000000001")
+        val existingLowerUuid = UUID.fromString("11111111-aaaa-bbbb-cccc-000000000002")
+        val existingHeadUuid = UUID.fromString("11111111-aaaa-bbbb-cccc-000000000003")
+        val updatedLowerUuid = UUID.fromString("22222222-aaaa-bbbb-cccc-000000000002")
+        val creatorId = UUID.fromString("cccccccc-1111-2222-3333-444444444444")
+        val ownerId = UUID.fromString("dddddddd-1111-2222-3333-444444444444")
+
+        val customPermissions = WearablePermissions(
+            baseMask = 0x7fffffffL,
+            ownerMask = 0x0008e000L,
+            groupMask = 0x00002000L,
+            everyoneMask = 0x00000000L,
+            nextOwnerMask = 0x00082000L,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            lastOwnerId = creatorId,
+            groupId = UUID.fromString("eeeeeeee-1111-2222-3333-444444444444"),
+        )
+        val customSaleInfo = WearableSaleInfo(saleType = "copy", salePrice = 75)
+        val existingParameters = mapOf(901 to 0.42f)
+        val existingWearable = LLWearable(
+            version = LLWearable.FORMAT_VERSION,
+            name = "Full Body Alpha",
+            description = "Creator original description",
+            permissions = customPermissions,
+            saleInfo = customSaleInfo,
+            typeCode = WearableType.ALPHA.code,
+            parameters = existingParameters,
+            textures = linkedMapOf(
+                AvatarTextureSlots.UPPER_ALPHA to existingUpperUuid,
+                AvatarTextureSlots.LOWER_ALPHA to existingLowerUuid,
+                AvatarTextureSlots.HEAD_ALPHA to existingHeadUuid,
+            ),
+        )
+
+        val merged = AlphaMaskRasterizer.buildAlphaWearable(
+            name = "Full Body Alpha",
+            uploadedTextureIdsByTeIndex = mapOf(AvatarTextureSlots.LOWER_ALPHA to updatedLowerUuid),
+            existingWearable = existingWearable,
+        )
+
+        assertEquals(customPermissions, merged.permissions)
+        assertEquals(customSaleInfo, merged.saleInfo)
+        assertEquals(existingParameters, merged.parameters)
+        assertEquals("Creator original description", merged.description)
+        assertEquals(
+            mapOf(
+                AvatarTextureSlots.UPPER_ALPHA to existingUpperUuid,
+                AvatarTextureSlots.LOWER_ALPHA to updatedLowerUuid,
+                AvatarTextureSlots.HEAD_ALPHA to existingHeadUuid,
+            ),
+            merged.textures,
+        )
+    }
+
+    @Test
+    fun channelMaskFingerprintTracksPerChannelChangesIndependently() {
+        val base = AlphaBodyMapState().applyPreset(AlphaQuickPreset.HIDE_TORSO)
+        val upperFp1 = base.channelMaskFingerprint(AlphaMaskChannel.UPPER)
+        val lowerFp1 = base.channelMaskFingerprint(AlphaMaskChannel.LOWER)
+
+        // Changing view or mirror flag does not change rasterized channel fingerprints.
+        val viewChanged = base.withView(AlphaBodyView.BACK).withMirrorLR(false)
+        assertEquals(upperFp1, viewChanged.channelMaskFingerprint(AlphaMaskChannel.UPPER))
+        assertEquals(lowerFp1, viewChanged.channelMaskFingerprint(AlphaMaskChannel.LOWER))
+
+        // Modifying a LOWER zone invalidates LOWER but keeps UPPER fingerprint stable.
+        val lowerEdited = base.toggleZone(AlphaBodyZone.FOOT_L)
+        assertEquals(upperFp1, lowerEdited.channelMaskFingerprint(AlphaMaskChannel.UPPER))
+        assertNotEquals(lowerFp1, lowerEdited.channelMaskFingerprint(AlphaMaskChannel.LOWER))
+
+        // Changing feather radius invalidates polygon channels.
+        val feathered = base.withFeatherPx(3)
+        assertNotEquals(upperFp1, feathered.channelMaskFingerprint(AlphaMaskChannel.UPPER))
     }
 }

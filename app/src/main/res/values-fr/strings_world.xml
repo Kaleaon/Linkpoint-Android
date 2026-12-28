@@ -13,6 +13,7 @@
     <string name="alpha_body_map_disconnected_hint">Connectez-vous à une grille pour importer et porter des masques alpha.</string>
     <string name="alpha_body_map_mirror_lr">Miroir G/D</string>
     <string name="alpha_body_map_no_channels">Aucune zone masquée</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Impossible de charger l\'alpha porté. Réessayez ou enregistrez une nouvelle copie.</string>
     <string name="alpha_body_map_preset_clear_all">Tout effacer</string>
     <string name="alpha_body_map_preset_hide_arms">Masquer bras</string>
     <string name="alpha_body_map_preset_hide_feet">Masquer pieds</string>
@@ -34,8 +35,10 @@
     <string name="alpha_body_map_saved_status">\"%1$s\" enregistré et équipé</string>
     <string name="alpha_body_map_title">Carte corporelle alpha</string>
     <string name="alpha_body_map_undo_cd">Annuler</string>
+    <string name="alpha_body_map_upload_cached_channels">Déjà importés (réutilisés) : %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Canaux à importer : %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Vérification des frais…</string>
+    <string name="alpha_body_map_upload_cost_reused">Frais d\'import : L$0 (tous les canaux sont déjà importés)</string>
     <string name="alpha_body_map_upload_cost_summary">Frais d\'import : L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Import des masques alpha…</string>
     <string name="alpha_body_map_view_back">Dos</string>

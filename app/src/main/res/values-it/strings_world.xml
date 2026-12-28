@@ -13,6 +13,7 @@
     <string name="alpha_body_map_disconnected_hint">Connettiti a una griglia per caricare e indossare maschere alpha.</string>
     <string name="alpha_body_map_mirror_lr">Specchia S/D</string>
     <string name="alpha_body_map_no_channels">Nessuna zona nascosta</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Impossibile caricare l\'alpha indossato. Riprova o salva come nuova copia.</string>
     <string name="alpha_body_map_preset_clear_all">Cancella tutto</string>
     <string name="alpha_body_map_preset_hide_arms">Nascondi braccia</string>
     <string name="alpha_body_map_preset_hide_feet">Nascondi piedi</string>
@@ -34,8 +35,10 @@
     <string name="alpha_body_map_saved_status">Salvata e indossata \"%1$s\"</string>
     <string name="alpha_body_map_title">Mappa corporea alpha</string>
     <string name="alpha_body_map_undo_cd">Annulla</string>
+    <string name="alpha_body_map_upload_cached_channels">Già caricati (riutilizzati): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Canali da caricare: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Verifica costo caricamento…</string>
+    <string name="alpha_body_map_upload_cost_reused">Costo caricamento: L$0 (tutti i canali già caricati)</string>
     <string name="alpha_body_map_upload_cost_summary">Costo caricamento: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Caricamento maschere alpha…</string>
     <string name="alpha_body_map_view_back">Retro</string>

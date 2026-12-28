@@ -98,6 +98,11 @@ import java.util.UUID
 
 private const val DEFAULT_ESTIMATED_TEXTURE_UPLOAD_FEE_LINDENS = 10
 
+private data class CachedAlphaChannelUpload(
+    val fingerprint: AlphaChannelMaskFingerprint,
+    val assetId: UUID,
+)
+
 /**
  * Interactive 2D anatomical body-zone map and Bakes on Mesh (BoM) alpha wearable generator sheet.
  *
@@ -125,17 +130,24 @@ internal fun AlphaBodyMapSheet(
     uploadTextureAction: suspend (String, ByteArray) -> UploadedAssetResult = { name, bytes ->
         host.session.uploadTexture(name = name, imageBytes = bytes)
     },
-    saveWearableAsCopyAction: suspend (LLWearable, String) -> WornWearable = { wearable, newName ->
+    saveWearableAsCopyAction: suspend (LLWearable, String, Boolean) -> WornWearable = { wearable, newName, replaceExistingLayer ->
         host.session.saveWearableAsCopy(
             wearableType = WearableType.ALPHA,
             wearable = wearable,
             newName = newName,
+            replaceExistingLayer = replaceExistingLayer,
         )
     },
     saveWearableInPlaceAction: suspend (LLWearable, UUID) -> UUID = { wearable, itemId ->
         host.session.saveWearableInPlace(
             wearableType = WearableType.ALPHA,
             wearable = wearable,
+            itemId = itemId,
+        )
+    },
+    fetchWornWearableAction: suspend (UUID) -> LLWearable? = { itemId ->
+        host.session.fetchWornWearable(
+            wearableType = WearableType.ALPHA,
             itemId = itemId,
         )
     },
@@ -171,10 +183,32 @@ internal fun AlphaBodyMapSheet(
     var quotedUnitFee by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
+    var uploadedChannelCache by remember {
+        mutableStateOf<Map<AlphaMaskChannel, CachedAlphaChannelUpload>>(emptyMap())
+    }
 
     val defaultWearableName = stringResource(R.string.alpha_body_map_default_name)
     val modifiedChannels = remember(state.hiddenZones, state.hiddenFullChannels) {
         state.modifiedChannels()
+    }
+    val validCachedUploads = remember(
+        uploadedChannelCache,
+        modifiedChannels,
+        state.hiddenZones,
+        state.hiddenFullChannels,
+        state.featherPx,
+    ) {
+        val result = LinkedHashMap<AlphaMaskChannel, UUID>()
+        for (channel in modifiedChannels) {
+            val cached = uploadedChannelCache[channel]
+            if (cached != null && cached.fingerprint == state.channelMaskFingerprint(channel)) {
+                result[channel] = cached.assetId
+            }
+        }
+        result
+    }
+    val uncachedModifiedChannels = remember(modifiedChannels, validCachedUploads) {
+        modifiedChannels.filterNot { it in validCachedUploads }
     }
     val activePreset = remember(state.hiddenZones, state.hiddenFullChannels) {
         state.activePresetOrNull()
@@ -182,6 +216,12 @@ internal fun AlphaBodyMapSheet(
 
     // Off-main-thread rasterization & live client-side BoM alpha preview
     LaunchedEffect(state.hiddenZones, state.hiddenFullChannels, state.featherPx) {
+        val prunedCache = uploadedChannelCache.filter { (channel, cached) ->
+            channel in modifiedChannels && cached.fingerprint == state.channelMaskFingerprint(channel)
+        }
+        if (prunedCache.size != uploadedChannelCache.size) {
+            uploadedChannelCache = prunedCache
+        }
         if (modifiedChannels.isEmpty()) {
             updatingPreview = false
             onClearAlphaPreviewMasks()
@@ -204,6 +244,7 @@ internal fun AlphaBodyMapSheet(
     // Always restore prior avatar appearance & evict temporary preview textures on dismiss
     DisposableEffect(Unit) {
         onDispose {
+            uploadedChannelCache = emptyMap()
             onClearAlphaPreviewMasks()
         }
     }
@@ -217,12 +258,23 @@ internal fun AlphaBodyMapSheet(
             }
         }
     }
+    val cachedChannelSummaryText = remember(validCachedUploads, context) {
+        validCachedUploads.keys.joinToString(separator = " • ") { channel ->
+            context.getString(channel.labelRes())
+        }
+    }
+    val uncachedChannelSummaryText = remember(uncachedModifiedChannels, context) {
+        uncachedModifiedChannels.joinToString(separator = " • ") { channel ->
+            context.getString(channel.labelRes())
+        }
+    }
 
     val isPreviewLoading = updatingPreview || modifiedChannels.any { it.teIndex in loadingPreviewSlots }
 
     ThemedBottomSheet(
         onDismissRequest = {
             if (!saving) {
+                uploadedChannelCache = emptyMap()
                 onClearAlphaPreviewMasks()
                 onDismiss()
             }
@@ -252,6 +304,7 @@ internal fun AlphaBodyMapSheet(
                     ThemedIconButton(
                         enabled = !saving,
                         onClick = {
+                            uploadedChannelCache = emptyMap()
                             onClearAlphaPreviewMasks()
                             onDismiss()
                         },
@@ -635,13 +688,17 @@ internal fun AlphaBodyMapSheet(
                         overwriteWornAlpha = false
                         quotedUnitFee = null
                         showConfirmSaveDialog = true
-                        scope.launch {
-                            checkingQuote = true
-                            try {
-                                val quote = requestUploadQuoteAction("alpha_mask_quote")
-                                quotedUnitFee = quote?.uploadPrice
-                            } finally {
-                                checkingQuote = false
+                        if (uncachedModifiedChannels.isEmpty()) {
+                            checkingQuote = false
+                        } else {
+                            scope.launch {
+                                checkingQuote = true
+                                try {
+                                    val quote = requestUploadQuoteAction("alpha_mask_quote")
+                                    quotedUnitFee = quote?.uploadPrice
+                                } finally {
+                                    checkingQuote = false
+                                }
                             }
                         }
                     },
@@ -672,7 +729,7 @@ internal fun AlphaBodyMapSheet(
     // Upload cost confirmation & wearable persistence dialog
     if (showConfirmSaveDialog) {
         val unitFee = quotedUnitFee ?: DEFAULT_ESTIMATED_TEXTURE_UPLOAD_FEE_LINDENS
-        val totalFee = unitFee * modifiedChannels.size
+        val totalFee = unitFee * uncachedModifiedChannels.size
         ThemedDialog(
             title = stringResource(R.string.alpha_body_map_confirm_title),
             onDismissRequest = {
@@ -686,34 +743,74 @@ internal fun AlphaBodyMapSheet(
                     onClick = {
                         val chosenName = wearableNameDraft.trim().ifBlank { defaultWearableName }.take(63)
                         val targetOverwrite = if (overwriteWornAlpha) modifiableWornAlpha else null
+                        val saveState = state
+                        val channelsForSave = saveState.modifiedChannels()
                         showConfirmSaveDialog = false
                         saving = true
                         saveError = null
                         scope.launch {
                             try {
-                                val encodedByChannel = withContext(previewDispatcher) {
-                                    AlphaMaskRasterizer.encodeModifiedMasksToJ2k(
-                                        state = state,
-                                        size = AlphaMaskRasterizer.DEFAULT_UPLOAD_SIZE,
-                                    )
+                                val existingWearable = if (targetOverwrite != null) {
+                                    val fetched = fetchWornWearableAction(targetOverwrite.itemId)
+                                    if (fetched == null) {
+                                        saveError = context.getString(R.string.alpha_body_map_overwrite_fetch_failed)
+                                        return@launch
+                                    }
+                                    fetched
+                                } else {
+                                    null
                                 }
-                                val uploadedByTeIndex = LinkedHashMap<Int, UUID>(encodedByChannel.size)
-                                for ((channel, j2kBytes) in encodedByChannel) {
-                                    val texName = "${chosenName.take(45)}_${channel.name.lowercase()}"
-                                    val uploaded = uploadTextureAction(texName, j2kBytes)
-                                    uploadedByTeIndex[channel.teIndex] = uploaded.assetId
+                                val fingerprintsByChannel = channelsForSave.associateWith { channel ->
+                                    saveState.channelMaskFingerprint(channel)
+                                }
+                                val currentCache = uploadedChannelCache
+                                val channelsToUpload = channelsForSave.filterTo(LinkedHashSet()) { channel ->
+                                    val cached = currentCache[channel]
+                                    cached == null || cached.fingerprint != fingerprintsByChannel[channel]
+                                }
+                                val encodedByChannel = if (channelsToUpload.isEmpty()) {
+                                    emptyMap()
+                                } else {
+                                    withContext(previewDispatcher) {
+                                        AlphaMaskRasterizer.encodeModifiedMasksToJ2k(
+                                            state = saveState,
+                                            size = AlphaMaskRasterizer.DEFAULT_UPLOAD_SIZE,
+                                            channels = channelsToUpload,
+                                        )
+                                    }
+                                }
+                                val uploadedByTeIndex = LinkedHashMap<Int, UUID>(channelsForSave.size)
+                                for (channel in channelsForSave) {
+                                    val fingerprint = fingerprintsByChannel.getValue(channel)
+                                    val cached = uploadedChannelCache[channel]
+                                    if (cached != null && cached.fingerprint == fingerprint) {
+                                        uploadedByTeIndex[channel.teIndex] = cached.assetId
+                                    } else {
+                                        val j2kBytes = encodedByChannel.getValue(channel)
+                                        val texName = "${chosenName.take(45)}_${channel.name.lowercase()}"
+                                        val uploaded = uploadTextureAction(texName, j2kBytes)
+                                        uploadedChannelCache = uploadedChannelCache + (
+                                            channel to CachedAlphaChannelUpload(
+                                                fingerprint = fingerprint,
+                                                assetId = uploaded.assetId,
+                                            )
+                                            )
+                                        uploadedByTeIndex[channel.teIndex] = uploaded.assetId
+                                    }
                                 }
                                 val ownerId = host.session.selfId ?: WearablePermissions.NULL_UUID
                                 val wearable = AlphaMaskRasterizer.buildAlphaWearable(
                                     name = chosenName,
                                     uploadedTextureIdsByTeIndex = uploadedByTeIndex,
                                     ownerId = ownerId,
+                                    existingWearable = existingWearable,
                                 )
                                 if (targetOverwrite != null) {
                                     val _ = saveWearableInPlaceAction(wearable, targetOverwrite.itemId)
                                 } else {
-                                    val _ = saveWearableAsCopyAction(wearable, chosenName)
+                                    val _ = saveWearableAsCopyAction(wearable, chosenName, false)
                                 }
+                                uploadedChannelCache = emptyMap()
                                 onClearAlphaPreviewMasks()
                                 onSaved(chosenName)
                                 onDismiss()
@@ -766,6 +863,17 @@ internal fun AlphaBodyMapSheet(
                     color = cs.onSurface,
                     modifier = Modifier.testTag("alpha_body_map_confirm_channels"),
                 )
+                if (validCachedUploads.isNotEmpty()) {
+                    Text(
+                        text = stringResource(
+                            R.string.alpha_body_map_upload_cached_channels,
+                            cachedChannelSummaryText,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("alpha_body_map_confirm_cached_channels"),
+                    )
+                }
                 if (checkingQuote) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -779,12 +887,17 @@ internal fun AlphaBodyMapSheet(
                         )
                     }
                 } else {
-                    Text(
-                        text = stringResource(
+                    val costText = if (uncachedModifiedChannels.isEmpty()) {
+                        stringResource(R.string.alpha_body_map_upload_cost_reused)
+                    } else {
+                        stringResource(
                             R.string.alpha_body_map_upload_cost_summary,
                             totalFee,
-                            channelSummaryText,
-                        ),
+                            uncachedChannelSummaryText,
+                        )
+                    }
+                    Text(
+                        text = costText,
                         style = MaterialTheme.typography.labelLarge,
                         color = cs.primary,
                         modifier = Modifier.testTag("alpha_body_map_confirm_cost"),

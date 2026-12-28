@@ -13,6 +13,7 @@
     <string name="alpha_body_map_disconnected_hint">グリッドに接続してアルファマスクをアップロード・着用してください。</string>
     <string name="alpha_body_map_mirror_lr">左右対称</string>
     <string name="alpha_body_map_no_channels">非表示の部位なし</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">装着中のアルファを読み込めませんでした。再試行するか新しいコピーとして保存してください。</string>
     <string name="alpha_body_map_preset_clear_all">すべて解除</string>
     <string name="alpha_body_map_preset_hide_arms">腕を隠す</string>
     <string name="alpha_body_map_preset_hide_feet">足を隠す</string>
@@ -32,8 +33,10 @@
     <string name="alpha_body_map_saved_status">「%1$s」を保存して着用しました</string>
     <string name="alpha_body_map_title">アルファボディマップ</string>
     <string name="alpha_body_map_undo_cd">元に戻す</string>
+    <string name="alpha_body_map_upload_cached_channels">アップロード済み（再利用）: %1$s</string>
     <string name="alpha_body_map_upload_channels_label">アップロード対象: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">アップロード料金を確認中…</string>
+    <string name="alpha_body_map_upload_cost_reused">アップロード料金: L$0（すべてのチャンネルがアップロード済み）</string>
     <string name="alpha_body_map_upload_cost_summary">アップロード料金: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">アルファマスクをアップロード中…</string>
     <string name="alpha_body_map_view_back">背面</string>

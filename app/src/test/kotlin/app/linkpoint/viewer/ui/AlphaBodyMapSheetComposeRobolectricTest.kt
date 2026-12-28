@@ -5,24 +5,49 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.WornWearablesStore
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -30,6 +55,84 @@ class AlphaBodyMapSheetComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private var activeCircuit: Circuit? = null
+
+    @After
+    fun tearDown() {
+        activeCircuit?.close()
+        activeCircuit = null
+        testScope.cancel()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun configureConnectedSessionWithModifiableAlpha(
+        session: ViewerSession,
+        wornAlphaItemId: UUID,
+        wornAlphaAssetId: UUID,
+        wornAlphaName: String = "Body Alpha",
+    ) {
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        (stateField.get(session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+
+        val agentId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000001")
+        val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        agentField.isAccessible = true
+        agentField.set(session, agentId)
+
+        val sessionField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
+        sessionField.isAccessible = true
+        sessionField.set(session, UUID.randomUUID())
+
+        val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+        circuitField.isAccessible = true
+        activeCircuit?.close()
+        activeCircuit = Circuit(
+            scope = testScope,
+            remote = InetSocketAddress("127.0.0.1", 9000),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuitField.set(session, activeCircuit)
+
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000000005")
+        val invItem = InventoryItem(
+            id = wornAlphaItemId,
+            parentId = folderId,
+            name = wornAlphaName,
+            assetType = 5,
+            invType = 18,
+            description = "Existing alpha",
+            assetId = wornAlphaAssetId,
+            flags = WearableType.ALPHA.code,
+            creatorId = agentId,
+            ownerId = agentId,
+            baseMask = InventoryItem.PERM_ALL,
+            ownerMask = InventoryItem.PERM_ALL,
+        )
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+        invField.isAccessible = true
+        (invField.get(session) as MutableStateFlow<InventoryState>).value = InventoryState(
+            items = mapOf(folderId to listOf(invItem)),
+        )
+
+        val wornStoreField = ViewerSession::class.java.getDeclaredField("wornWearablesStore")
+        wornStoreField.isAccessible = true
+        val store = wornStoreField.get(session) as WornWearablesStore
+        val _ = store.replaceFromServer(
+            mapOf(
+                WearableType.ALPHA to listOf(
+                    WornWearable(
+                        wearableType = WearableType.ALPHA,
+                        itemId = wornAlphaItemId,
+                        assetId = wornAlphaAssetId,
+                        name = wornAlphaName,
+                    ),
+                ),
+            ),
+        )
+    }
 
     @Test
     fun bomLayerManagerExposesBothAlphaBodyMapAndSketchpadButtons() {
@@ -106,5 +209,358 @@ class AlphaBodyMapSheetComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue("Expected ephemeral previews to clear on close", clearCount.get() > clearsBeforeClose)
         assertEquals(1, dismissCount.get())
+    }
+
+    @Test
+    fun overwriteModeFetchesExistingWearableBeforeUploadingAndMergesUntouchedChannels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val wornAlphaItemId = UUID.fromString("aaaa5555-0000-4000-8000-000000000001")
+        val wornAlphaAssetId = UUID.fromString("bbbb5555-0000-4000-8000-000000000001")
+        val existingUpperUuid = UUID.fromString("11111111-5555-4000-8000-000000000001")
+        val uploadedLowerUuid = UUID.fromString("22222222-5555-4000-8000-000000000002")
+        configureConnectedSessionWithModifiableAlpha(app.host.session, wornAlphaItemId, wornAlphaAssetId, "Body Alpha")
+
+        val customPermissions = WearablePermissions(
+            baseMask = 0x7fffffffL,
+            ownerMask = 0x0008e000L,
+            groupMask = 0x00002000L,
+            everyoneMask = 0L,
+            nextOwnerMask = 0x00082000L,
+            creatorId = UUID.fromString("cccccccc-5555-4000-8000-000000000001"),
+            ownerId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000001"),
+            lastOwnerId = UUID.fromString("cccccccc-5555-4000-8000-000000000001"),
+            groupId = WearablePermissions.NULL_UUID,
+        )
+        val customSaleInfo = WearableSaleInfo(saleType = "copy", salePrice = 50)
+        val existingWearable = LLWearable(
+            version = LLWearable.FORMAT_VERSION,
+            name = "Body Alpha",
+            description = "Original description",
+            permissions = customPermissions,
+            saleInfo = customSaleInfo,
+            typeCode = WearableType.ALPHA.code,
+            parameters = mapOf(123 to 0.5f),
+            textures = mapOf(AvatarTextureSlots.UPPER_ALPHA to existingUpperUuid),
+        )
+
+        val callOrder = mutableListOf<String>()
+        var savedWearable: LLWearable? = null
+        var savedItemId: UUID? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                    requestUploadQuoteAction = { AssetUploadQuote(uploadPrice = 10) },
+                    fetchWornWearableAction = { itemId ->
+                        callOrder += "fetch:$itemId"
+                        existingWearable
+                    },
+                    uploadTextureAction = { name, _ ->
+                        callOrder += "upload:$name"
+                        UploadedAssetResult(assetId = uploadedLowerUuid, itemId = UUID.randomUUID())
+                    },
+                    saveWearableInPlaceAction = { wearable, itemId ->
+                        callOrder += "saveInPlace:$itemId"
+                        savedWearable = wearable
+                        savedItemId = itemId
+                        UUID.randomUUID()
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("alpha_body_map_preset_hide_feet").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_mode_overwrite").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(3, callOrder.size)
+        assertEquals("fetch:$wornAlphaItemId", callOrder[0])
+        assertTrue("Expected texture upload after fetch, got $callOrder", callOrder[1].startsWith("upload:"))
+        assertEquals("saveInPlace:$wornAlphaItemId", callOrder[2])
+
+        assertEquals(wornAlphaItemId, savedItemId)
+        val wearable = savedWearable
+        assertNotNull(wearable)
+        assertEquals(customPermissions, wearable!!.permissions)
+        assertEquals(customSaleInfo, wearable.saleInfo)
+        assertEquals(mapOf(123 to 0.5f), wearable.parameters)
+        assertEquals("Original description", wearable.description)
+        assertEquals(
+            mapOf(
+                AvatarTextureSlots.UPPER_ALPHA to existingUpperUuid,
+                AvatarTextureSlots.LOWER_ALPHA to uploadedLowerUuid,
+            ),
+            wearable.textures,
+        )
+    }
+
+    @Test
+    fun overwriteModeFailsClosedWithoutUploadingWhenFetchReturnsNull() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val wornAlphaItemId = UUID.fromString("aaaa6666-0000-4000-8000-000000000001")
+        val wornAlphaAssetId = UUID.fromString("bbbb6666-0000-4000-8000-000000000001")
+        configureConnectedSessionWithModifiableAlpha(app.host.session, wornAlphaItemId, wornAlphaAssetId, "Body Alpha")
+
+        val uploadCount = AtomicInteger(0)
+        val saveInPlaceCount = AtomicInteger(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                    requestUploadQuoteAction = { AssetUploadQuote(uploadPrice = 10) },
+                    fetchWornWearableAction = { null },
+                    uploadTextureAction = { _, _ ->
+                        val _ = uploadCount.incrementAndGet()
+                        UploadedAssetResult(assetId = UUID.randomUUID(), itemId = UUID.randomUUID())
+                    },
+                    saveWearableInPlaceAction = { _, _ ->
+                        val _ = saveInPlaceCount.incrementAndGet()
+                        UUID.randomUUID()
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("alpha_body_map_preset_hide_feet").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_mode_overwrite").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Must not upload textures when worn alpha fetch fails", 0, uploadCount.get())
+        assertEquals("Must not save wearable when worn alpha fetch fails", 0, saveInPlaceCount.get())
+        composeRule.onNodeWithTag("alpha_body_map_error").assertIsDisplayed()
+    }
+
+    @Test
+    fun newCopyModeInvokesStackingSaveAndRetryCachesUploadedChannelsWithUpdatedFeeQuote() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val wornAlphaItemId = UUID.fromString("aaaa7777-0000-4000-8000-000000000001")
+        val wornAlphaAssetId = UUID.fromString("bbbb7777-0000-4000-8000-000000000001")
+        configureConnectedSessionWithModifiableAlpha(app.host.session, wornAlphaItemId, wornAlphaAssetId, "Body Alpha")
+
+        val upperUploadedAssetId = UUID.fromString("11111111-7777-4000-8000-000000000001")
+        val lowerUploadedAssetId = UUID.fromString("22222222-7777-4000-8000-000000000002")
+        val uploadedNames = mutableListOf<String>()
+        var failLowerOnce = true
+        var capturedReplaceExistingLayer: Boolean? = null
+        var capturedWearable: LLWearable? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                    requestUploadQuoteAction = { AssetUploadQuote(uploadPrice = 10) },
+                    uploadTextureAction = { name, _ ->
+                        uploadedNames += name
+                        if (name.endsWith("_lower") && failLowerOnce) {
+                            failLowerOnce = false
+                            throw IOException("Simulated lower channel upload failure")
+                        }
+                        val assetId = if (name.endsWith("_upper")) upperUploadedAssetId else lowerUploadedAssetId
+                        UploadedAssetResult(assetId = assetId, itemId = UUID.randomUUID())
+                    },
+                    saveWearableAsCopyAction = { wearable, newName, replaceExistingLayer ->
+                        capturedWearable = wearable
+                        capturedReplaceExistingLayer = replaceExistingLayer
+                        WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), newName)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Hide Torso modifies two channels: UPPER and LOWER.
+        composeRule.onNodeWithTag("alpha_body_map_preset_hide_torso").performClick()
+        composeRule.waitForIdle()
+
+        // Attempt 1: dialog quotes L$20 for both channels.
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_cost").assertTextContains("L$20", substring = true)
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+
+        // Upper succeeded, Lower failed -> error displayed, Upper cached.
+        assertEquals(2, uploadedNames.size)
+        assertTrue(uploadedNames[0].endsWith("_upper"))
+        assertTrue(uploadedNames[1].endsWith("_lower"))
+        composeRule.onNodeWithTag("alpha_body_map_error").assertIsDisplayed()
+
+        // Attempt 2: dialog shows Upper already uploaded and quotes only L$10 for Lower.
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_cached_channels")
+            .assertIsDisplayed()
+            .assertTextContains("Upper Alpha", substring = true)
+        composeRule.onNodeWithTag("alpha_body_map_confirm_cost")
+            .assertTextContains("L$10", substring = true)
+            .assertTextContains("Lower Alpha", substring = true)
+
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+
+        // Retry uploaded ONLY lower (total 3 uploads, not 4) and reused upperUploadedAssetId.
+        assertEquals(3, uploadedNames.size)
+        assertTrue(uploadedNames[2].endsWith("_lower"))
+        assertFalse("New Copy must request stacking mode (replaceExistingLayer = false)", capturedReplaceExistingLayer!!)
+        assertEquals(
+            mapOf(
+                AvatarTextureSlots.UPPER_ALPHA to upperUploadedAssetId,
+                AvatarTextureSlots.LOWER_ALPHA to lowerUploadedAssetId,
+            ),
+            capturedWearable?.textures,
+        )
+    }
+
+    @Test
+    fun retryAfterWearableSaveFailureReusesAllCachedChannelsWithZeroFeeQuote() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val wornAlphaItemId = UUID.fromString("aaaa8888-0000-4000-8000-000000000001")
+        val wornAlphaAssetId = UUID.fromString("bbbb8888-0000-4000-8000-000000000001")
+        configureConnectedSessionWithModifiableAlpha(app.host.session, wornAlphaItemId, wornAlphaAssetId, "Body Alpha")
+
+        val lowerAssetId = UUID.fromString("22222222-8888-4000-8000-000000000002")
+        val uploadCount = AtomicInteger(0)
+        var failSaveOnce = true
+        var savedWearable: LLWearable? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                    requestUploadQuoteAction = { AssetUploadQuote(uploadPrice = 10) },
+                    uploadTextureAction = { _, _ ->
+                        val _ = uploadCount.incrementAndGet()
+                        UploadedAssetResult(assetId = lowerAssetId, itemId = UUID.randomUUID())
+                    },
+                    saveWearableAsCopyAction = { wearable, newName, _ ->
+                        if (failSaveOnce) {
+                            failSaveOnce = false
+                            throw IOException("Simulated wearable save failure")
+                        }
+                        savedWearable = wearable
+                        WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), newName)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("alpha_body_map_preset_hide_feet").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, uploadCount.get())
+        composeRule.onNodeWithTag("alpha_body_map_error").assertIsDisplayed()
+
+        // Retry: all channels are cached -> dialog quotes L$0 and performs 0 additional texture uploads.
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_cached_channels")
+            .assertIsDisplayed()
+            .assertTextContains("Lower Alpha", substring = true)
+        composeRule.onNodeWithTag("alpha_body_map_confirm_cost").assertTextContains("L$0", substring = true)
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Retry after wearable save failure must not re-upload textures", 1, uploadCount.get())
+        assertEquals(mapOf(AvatarTextureSlots.LOWER_ALPHA to lowerAssetId), savedWearable?.textures)
+    }
+
+    @Test
+    fun modifyingCachedChannelInvalidatesOnlyThatChannelAndRequotesFee() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val wornAlphaItemId = UUID.fromString("aaaa9999-0000-4000-8000-000000000001")
+        val wornAlphaAssetId = UUID.fromString("bbbb9999-0000-4000-8000-000000000001")
+        configureConnectedSessionWithModifiableAlpha(app.host.session, wornAlphaItemId, wornAlphaAssetId, "Body Alpha")
+
+        val uploadedNames = mutableListOf<String>()
+        var failSaveOnce = true
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                    requestUploadQuoteAction = { AssetUploadQuote(uploadPrice = 10) },
+                    uploadTextureAction = { name, _ ->
+                        uploadedNames += name
+                        UploadedAssetResult(assetId = UUID.randomUUID(), itemId = UUID.randomUUID())
+                    },
+                    saveWearableAsCopyAction = { _, newName, _ ->
+                        if (failSaveOnce) {
+                            failSaveOnce = false
+                            throw IOException("Simulated wearable save failure")
+                        }
+                        WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), newName)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Hide Feet (LOWER) + Eyes (EYES), then fail wearable save so both LOWER and EYES are cached.
+        composeRule.onNodeWithTag("alpha_body_map_preset_hide_feet").performClick()
+        composeRule.onNodeWithTag("alpha_body_map_channel_eyes").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, uploadedNames.size)
+
+        // Change LOWER mask from Hide Feet to Hide Legs -> LOWER cache is invalidated, EYES remains cached.
+        composeRule.onNodeWithTag("alpha_body_map_preset_hide_legs").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_cached_channels")
+            .assertIsDisplayed()
+            .assertTextContains("Eyes Alpha", substring = true)
+        composeRule.onNodeWithTag("alpha_body_map_confirm_cost")
+            .assertTextContains("L$10", substring = true)
+            .assertTextContains("Lower Alpha", substring = true)
+
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+
+        // Only LOWER was re-uploaded; EYES was reused.
+        assertEquals(3, uploadedNames.size)
+        assertTrue(uploadedNames[2].endsWith("_lower"))
     }
 }

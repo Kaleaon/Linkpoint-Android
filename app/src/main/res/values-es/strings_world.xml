@@ -13,6 +13,7 @@
     <string name="alpha_body_map_disconnected_hint">Conéctate a una red para subir y vestir máscaras alfa.</string>
     <string name="alpha_body_map_mirror_lr">Espejo I/D</string>
     <string name="alpha_body_map_no_channels">Sin zonas ocultas</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">No se pudo cargar el alfa puesto. Reintenta o guárdalo como una copia nueva.</string>
     <string name="alpha_body_map_preset_clear_all">Limpiar todo</string>
     <string name="alpha_body_map_preset_hide_arms">Ocultar brazos</string>
     <string name="alpha_body_map_preset_hide_feet">Ocultar pies</string>
@@ -34,8 +35,10 @@
     <string name="alpha_body_map_saved_status">Guardado y equipado \"%1$s\"</string>
     <string name="alpha_body_map_title">Mapa corporal alfa</string>
     <string name="alpha_body_map_undo_cd">Deshacer</string>
+    <string name="alpha_body_map_upload_cached_channels">Ya subidos (reutilizados): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Canales a subir: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Consultando tarifa de subida…</string>
+    <string name="alpha_body_map_upload_cost_reused">Tarifa de subida: L$0 (todos los canales ya están subidos)</string>
     <string name="alpha_body_map_upload_cost_summary">Tarifa de subida: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Subiendo máscaras alfa…</string>
     <string name="alpha_body_map_view_back">Espalda</string>

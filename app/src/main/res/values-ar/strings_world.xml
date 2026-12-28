@@ -13,6 +13,7 @@
     <string name="alpha_body_map_disconnected_hint">اتصل بشبكة لرفع وارتداء أقنعة ألفا.</string>
     <string name="alpha_body_map_mirror_lr">تناظر يسار/يمين</string>
     <string name="alpha_body_map_no_channels">لا توجد مناطق مخفية</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">تعذر تحميل طبقة ألفا المرتداة. أعد المحاولة أو احفظها كنسخة جديدة.</string>
     <string name="alpha_body_map_preset_clear_all">مسح الكل</string>
     <string name="alpha_body_map_preset_hide_arms">إخفاء الذراعين</string>
     <string name="alpha_body_map_preset_hide_feet">إخفاء القدمين</string>
@@ -37,8 +38,10 @@
     <string name="alpha_body_map_saved_status">تم حفظ وارتداء \"%1$s\"</string>
     <string name="alpha_body_map_title">خريطة ألفا للجسم</string>
     <string name="alpha_body_map_undo_cd">تراجع</string>
+    <string name="alpha_body_map_upload_cached_channels">تم الرفع مسبقاً (إعادة استخدام): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">القنوات المطلوب رفعها: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">جارٍ التحقق من رسوم الرفع…</string>
+    <string name="alpha_body_map_upload_cost_reused">رسوم الرفع: &#x2066;L$&#x2069;0 (تم رفع جميع القنوات مسبقاً)</string>
     <string name="alpha_body_map_upload_cost_summary">رسوم الرفع: &#x2066;L$&#x2069;%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">جارٍ رفع أقنعة ألفا…</string>
     <string name="alpha_body_map_view_back">خلف</string>

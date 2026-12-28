@@ -12,6 +12,7 @@
     <string name="alpha_body_map_disconnected_hint">Connect to a grid to upload and wear alpha masks.</string>
     <string name="alpha_body_map_mirror_lr">Mirror L/R</string>
     <string name="alpha_body_map_no_channels">No zones hidden</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Could not load the worn alpha wearable. Retry or save as a new copy.</string>
     <string name="alpha_body_map_preset_clear_all">Clear All</string>
     <string name="alpha_body_map_preset_hide_arms">Hide Arms</string>
     <string name="alpha_body_map_preset_hide_feet">Hide Feet</string>
@@ -32,8 +33,10 @@
     <string name="alpha_body_map_saved_status">Saved and equipped \"%1$s\"</string>
     <string name="alpha_body_map_title">Alpha Body Map</string>
     <string name="alpha_body_map_undo_cd">Undo</string>
+    <string name="alpha_body_map_upload_cached_channels">Already uploaded (reused): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Channels to upload: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Checking upload fee…</string>
+    <string name="alpha_body_map_upload_cost_reused">Upload fee: L$0 (all channels already uploaded)</string>
     <string name="alpha_body_map_upload_cost_summary">Upload fee: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Uploading alpha masks…</string>
     <string name="alpha_body_map_view_back">Back</string>

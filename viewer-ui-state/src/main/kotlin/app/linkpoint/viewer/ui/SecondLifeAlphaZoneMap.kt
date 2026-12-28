@@ -483,6 +483,23 @@ data class AlphaBodyMapState(
         return result
     }
 
+    /** Deterministic fingerprint of the rasterized mask inputs for [channel]. */
+    fun channelMaskFingerprint(channel: AlphaMaskChannel): AlphaChannelMaskFingerprint = if (channel.isFullChannelOnly) {
+        AlphaChannelMaskFingerprint(
+            channel = channel,
+            hiddenZonesInChannel = emptySet(),
+            isFullChannelHidden = channel in hiddenFullChannels,
+            featherPx = 0,
+        )
+    } else {
+        AlphaChannelMaskFingerprint(
+            channel = channel,
+            hiddenZonesInChannel = hiddenZones.filterTo(LinkedHashSet()) { it.channel == channel },
+            isFullChannelHidden = false,
+            featherPx = featherPx,
+        )
+    }
+
     /** Return the matching [AlphaQuickPreset] if the current hidden selection equals that preset. */
     fun activePresetOrNull(): AlphaQuickPreset? {
         if (hiddenFullChannels.isNotEmpty()) return null
@@ -584,6 +601,14 @@ data class AlphaBodyMapState(
         const val MAX_HISTORY_DEPTH: Int = 50
     }
 }
+
+/** Deterministic mask fingerprint for a single [AlphaMaskChannel] used for upload cache reuse. */
+data class AlphaChannelMaskFingerprint(
+    val channel: AlphaMaskChannel,
+    val hiddenZonesInChannel: Set<AlphaBodyZone>,
+    val isFullChannelHidden: Boolean,
+    val featherPx: Int,
+)
 
 /**
  * Pure-Kotlin off-main-thread rasterizer and v22 `LLWearable` builder for BoM alpha masks.
@@ -687,15 +712,17 @@ object AlphaMaskRasterizer {
     }
 
     /**
-     * Encode only the modified channels in [state] to ISO 15444-1 `.j2c` JPEG2000 codestreams
-     * keyed by [AlphaMaskChannel]. Unmodified channels are omitted to minimize upload fees.
+     * Encode only the modified channels in [state] (optionally restricted to [channels]) to
+     * ISO 15444-1 `.j2c` JPEG2000 codestreams keyed by [AlphaMaskChannel]. Unmodified channels
+     * are omitted to minimize upload fees.
      */
     fun encodeModifiedMasksToJ2k(
         state: AlphaBodyMapState,
         size: Int = DEFAULT_UPLOAD_SIZE,
+        channels: Set<AlphaMaskChannel> = state.modifiedChannels(),
     ): Map<AlphaMaskChannel, ByteArray> {
         val dim = resolvePowerOfTwoSize(size)
-        val modified = state.modifiedChannels()
+        val modified = state.modifiedChannels().filterTo(LinkedHashSet()) { it in channels }
         if (modified.isEmpty()) return emptyMap()
         val result = LinkedHashMap<AlphaMaskChannel, ByteArray>(modified.size)
         for (channel in modified) {
@@ -719,14 +746,17 @@ object AlphaMaskRasterizer {
     }
 
     /**
-     * Build a canonical v22 [LLWearable] of type [WearableType.ALPHA] containing only the
-     * uploaded texture UUIDs in [uploadedTextureIdsByTeIndex], leaving unmodified alpha slots unset.
+     * Build a canonical v22 [LLWearable] of type [WearableType.ALPHA].
+     *
+     * When [existingWearable] is provided, [uploadedTextureIdsByTeIndex] is merged on top of
+     * [existingWearable.textures] so untouched channels, permissions, sale settings, and
+     * parameters are preserved.
      */
     fun buildAlphaWearable(
         name: String,
         uploadedTextureIdsByTeIndex: Map<Int, UUID>,
         ownerId: UUID = WearablePermissions.NULL_UUID,
-        description: String = "Generated with Linkpoint Alpha Body Map",
+        description: String? = null,
         existingWearable: LLWearable? = null,
     ): LLWearable {
         val validAlphaIndices = AlphaMaskChannel.entries.mapTo(HashSet()) { it.teIndex }
@@ -737,16 +767,20 @@ object AlphaMaskRasterizer {
             }
         }
         val cleanName = name.trim().ifBlank { "Custom Alpha Mask" }.take(63)
-        val cleanDesc = description.trim().take(127)
         if (existingWearable != null) {
+            val mergedTextures = LinkedHashMap<Int, UUID>(existingWearable.textures.size + cleanTextures.size)
+            mergedTextures.putAll(existingWearable.textures)
+            mergedTextures.putAll(cleanTextures)
+            val cleanDesc = (description ?: existingWearable.description).trim().take(127)
             return existingWearable.copy(
                 version = LLWearable.FORMAT_VERSION,
                 name = cleanName,
                 description = cleanDesc,
                 typeCode = WearableType.ALPHA.code,
-                textures = cleanTextures,
+                textures = mergedTextures,
             )
         }
+        val cleanDesc = (description ?: "Generated with Linkpoint Alpha Body Map").trim().take(127)
         return LLWearable(
             version = LLWearable.FORMAT_VERSION,
             name = cleanName,
