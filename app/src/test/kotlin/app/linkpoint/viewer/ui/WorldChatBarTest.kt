@@ -1068,6 +1068,23 @@ class WorldChatBarTest {
             sampleBorder,
             worldChatBarSurfaceBorder(NavChrome.BRUTALIST, glassEnabled = true, border = sampleBorder),
         )
+        for (frostedChrome in listOf(
+            NavChrome.LIQUID_GLASS,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.PSP_XMB,
+        )) {
+            assertEquals(
+                "$frostedChrome chat bar must retain Surface border in High Contrast even when glass is enabled",
+                sampleBorder,
+                worldChatBarSurfaceBorder(
+                    navChrome = frostedChrome,
+                    glassEnabled = true,
+                    border = sampleBorder,
+                    highContrast = true,
+                ),
+            )
+        }
     }
 
     @Test
@@ -1846,6 +1863,70 @@ class WorldChatBarTest {
                 assertTrue(focusedNoGlass.applySurfaceTreatment)
                 assertNull(focusedNoGlass.contentColor)
                 assertNull(focusedNoGlass.liquidGlassBorderColor)
+            }
+        }
+    }
+
+    @Test
+    fun frostedChatBarFallsBackToOpaqueHighContrastSurfaceAndBordersAcrossAllFrostedChromes() {
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+
+        for (palette in listOf(lightPalette, darkPalette)) {
+            for (pack in frostedPacks) {
+                val colorScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = true)
+                val standardLook = LookResolver.resolve(pack, colorScheme, extra, highContrast = false)
+                val highContrastLook = LookResolver.resolve(pack, colorScheme, extra, highContrast = true)
+
+                for (inputFocused in listOf(false, true)) {
+                    // Explicit highContrast = true parameter gates frosted styling even if look.highContrast is false.
+                    val explicitHcConfig = resolveWorldChatBarSurfaceConfig(
+                        navChrome = pack.navChrome,
+                        look = standardLook,
+                        inputFocused = inputFocused,
+                        glassEnabled = true,
+                        colorScheme = colorScheme,
+                        extra = extra,
+                        highContrast = true,
+                    )
+                    val expectedExplicitBorder = standardLook.borderStroke(
+                        color = if (inputFocused) standardLook.inputFocusedBorder else standardLook.inputUnfocusedBorder,
+                    )
+                    assertEquals(standardLook.inputShape, explicitHcConfig.shape)
+                    assertEquals(standardLook.panelSurface.copy(alpha = 1f), explicitHcConfig.containerColor)
+                    assertEquals(1f, explicitHcConfig.containerColor.alpha, 0.0001f)
+                    assertEquals(expectedExplicitBorder, explicitHcConfig.border)
+                    assertTrue(explicitHcConfig.applySurfaceTreatment)
+                    assertNull(explicitHcConfig.contentColor)
+                    assertNull(explicitHcConfig.liquidGlassBorderColor)
+
+                    // look.highContrast = true also gates frosted styling even when highContrast parameter defaults to false.
+                    val lookHcConfig = resolveWorldChatBarSurfaceConfig(
+                        navChrome = pack.navChrome,
+                        look = highContrastLook,
+                        inputFocused = inputFocused,
+                        glassEnabled = true,
+                        colorScheme = colorScheme,
+                        extra = extra,
+                    )
+                    val expectedLookBorder = highContrastLook.borderStroke(
+                        color = if (inputFocused) highContrastLook.inputFocusedBorder else highContrastLook.inputUnfocusedBorder,
+                    )
+                    assertEquals(highContrastLook.inputShape, lookHcConfig.shape)
+                    assertEquals(highContrastLook.panelSurface.copy(alpha = 1f), lookHcConfig.containerColor)
+                    assertEquals(1f, lookHcConfig.containerColor.alpha, 0.0001f)
+                    assertEquals(expectedLookBorder, lookHcConfig.border)
+                    assertTrue(lookHcConfig.applySurfaceTreatment)
+                    assertNull(lookHcConfig.contentColor)
+                    assertNull(lookHcConfig.liquidGlassBorderColor)
+                }
             }
         }
     }
