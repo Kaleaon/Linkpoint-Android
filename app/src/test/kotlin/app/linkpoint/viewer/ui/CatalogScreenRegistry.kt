@@ -5,16 +5,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,11 +29,15 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
@@ -124,9 +132,28 @@ data class FormFactorMatrixConfig(
     val palette: PaletteDef = Palettes.ALL.first(),
     val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     val imeBottomDp: Float = 0f,
+    val statusBarTopDp: Float = 0f,
+    val navigationBarBottomDp: Float = 0f,
+    val displayCutoutTopDp: Float = 0f,
+    val displayCutoutStartDp: Float = 0f,
+    val displayCutoutEndDp: Float = 0f,
     val checkMidWordWrap: Boolean = viewportWidthDp < 360f || fontScale >= 1.5f,
     val hingeBoundsPx: HingeBoundsPx? = null,
-)
+) {
+    val activeTopInsetDp: Float
+        get() = maxOf(statusBarTopDp, displayCutoutTopDp)
+
+    val activeBottomInsetDp: Float
+        get() = maxOf(navigationBarBottomDp, imeBottomDp)
+
+    val hasDispatchedWindowInsets: Boolean
+        get() = imeBottomDp > 0f ||
+            statusBarTopDp > 0f ||
+            navigationBarBottomDp > 0f ||
+            displayCutoutTopDp > 0f ||
+            displayCutoutStartDp > 0f ||
+            displayCutoutEndDp > 0f
+}
 
 /**
  * Central registry of all 23 canonical screens synced from `linkpoint-design/docs/screen-catalog.json`
@@ -1640,9 +1667,50 @@ object CatalogScreenRegistry {
             }
         }
 
-        // Observe WindowInsets.ime so Compose's WindowInsetsHolder attaches its
-        // OnApplyWindowInsetsListener to hostView before tests dispatch synthetic IME insets.
+        // Observe system bar, display cutout, and IME insets so Compose's WindowInsetsHolder
+        // attaches its OnApplyWindowInsetsListener to hostView before synthetic insets dispatch.
+        val _ = WindowInsets.statusBars
+        val _ = WindowInsets.navigationBars
+        val _ = WindowInsets.displayCutout
         val _ = WindowInsets.ime
+
+        val hostView = LocalView.current
+        val statusBarTopPx = with(baseDensity) { config.statusBarTopDp.dp.roundToPx() }
+        val navBarBottomPx = with(baseDensity) { config.navigationBarBottomDp.dp.roundToPx() }
+        val cutoutTopPx = with(baseDensity) { config.displayCutoutTopDp.dp.roundToPx() }
+        val cutoutStartPx = with(baseDensity) { config.displayCutoutStartDp.dp.roundToPx() }
+        val cutoutEndPx = with(baseDensity) { config.displayCutoutEndDp.dp.roundToPx() }
+        val imeBottomPx = with(baseDensity) { config.imeBottomDp.dp.roundToPx() }
+        val hasInsets = config.hasDispatchedWindowInsets
+        DisposableEffect(
+            hostView,
+            statusBarTopPx,
+            navBarBottomPx,
+            cutoutTopPx,
+            cutoutStartPx,
+            cutoutEndPx,
+            imeBottomPx,
+            config.layoutDirection,
+        ) {
+            if (hasInsets) {
+                val insets = buildWindowInsetsCompat(
+                    density = baseDensity.density,
+                    statusBarTopDp = config.statusBarTopDp,
+                    navigationBarBottomDp = config.navigationBarBottomDp,
+                    displayCutoutTopDp = config.displayCutoutTopDp,
+                    displayCutoutStartDp = config.displayCutoutStartDp,
+                    displayCutoutEndDp = config.displayCutoutEndDp,
+                    imeBottomDp = config.imeBottomDp,
+                    layoutDirection = config.layoutDirection,
+                )
+                val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+            }
+            onDispose {
+                if (hasInsets) {
+                    val _ = ViewCompat.dispatchApplyWindowInsets(hostView, clearedWindowInsetsCompat())
+                }
+            }
+        }
 
         CompositionLocalProvider(
             LocalDensity provides effectiveDensity,
@@ -1883,6 +1951,51 @@ object CatalogScreenRegistry {
             }
         }
     }
+
+    /**
+     * Builds a [WindowInsetsCompat] carrying status bar, navigation bar, display cutout, and IME
+     * insets for deterministic Robolectric form-factor matrix tests.
+     */
+    fun buildWindowInsetsCompat(
+        density: Float,
+        statusBarTopDp: Float = 0f,
+        navigationBarBottomDp: Float = 0f,
+        displayCutoutTopDp: Float = 0f,
+        displayCutoutStartDp: Float = 0f,
+        displayCutoutEndDp: Float = 0f,
+        imeBottomDp: Float = 0f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ): WindowInsetsCompat {
+        val statusBarTopPx = (statusBarTopDp * density).toInt().coerceAtLeast(0)
+        val navBarBottomPx = (navigationBarBottomDp * density).toInt().coerceAtLeast(0)
+        val cutoutTopPx = (displayCutoutTopDp * density).toInt().coerceAtLeast(0)
+        val cutoutStartPx = (displayCutoutStartDp * density).toInt().coerceAtLeast(0)
+        val cutoutEndPx = (displayCutoutEndDp * density).toInt().coerceAtLeast(0)
+        val cutoutLeftPx = if (layoutDirection == LayoutDirection.Rtl) cutoutEndPx else cutoutStartPx
+        val cutoutRightPx = if (layoutDirection == LayoutDirection.Rtl) cutoutStartPx else cutoutEndPx
+        val imeBottomPx = (imeBottomDp * density).toInt().coerceAtLeast(0)
+
+        return WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBarTopPx, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBarBottomPx))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(cutoutLeftPx, cutoutTopPx, cutoutRightPx, 0),
+            )
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+            .build()
+    }
+
+    /**
+     * Builds a cleared [WindowInsetsCompat] resetting status bars, navigation bars, display cutout,
+     * and IME to [Insets.NONE] so inset state never leaks across test cases.
+     */
+    fun clearedWindowInsetsCompat(): WindowInsetsCompat = WindowInsetsCompat.Builder()
+        .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.NONE)
+        .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.NONE)
+        .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.NONE)
+        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+        .build()
 
     /**
      * Evaluates structured layout invariants for a single matrix cell via [LayoutInvariantChecker].
