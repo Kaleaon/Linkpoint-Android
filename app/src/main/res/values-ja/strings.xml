@@ -2960,10 +2960,10 @@
     <string name="uri_object_im_owner_label">所有者</string>
     <string name="uri_object_im_teleport_cta">テレポート</string>
     <string name="uri_object_im_view_owner">プロフィール</string>
-    <string name="uri_parcel_inspector_loading">積み荷の小包の細部…</string>
+    <string name="uri_parcel_inspector_loading">区画の詳細を読み込み中…</string>
     <string name="uri_parcel_inspector_no_description">説明はありません。</string>
     <string name="uri_parcel_inspector_title">パーセル情報</string>
-    <string name="uri_parcel_inspector_unavailable">小包の詳細は読み込められません。</string>
+    <string name="uri_parcel_inspector_unavailable">区画の詳細を読み込めませんでした。</string>
     <string name="uri_routine_confirm_body">%1$s から起動されたこのルーチンを実行する前に確認してください:</string>
     <string name="uri_routine_confirm_run">ルーチンを実行</string>
     <string name="uri_routine_confirm_steps_header">ステップ (%1$d)</string>

@@ -997,6 +997,10 @@
     <string name="settings_chat_behavior_subtitle_typing">Indicatori di digitazione</string>
     <string name="settings_chat_display_preview_label">Anteprima dal vivo</string>
     <string name="settings_chat_display_preview_message">Benvenuto a Linden Village! Ci vediamo alla fontana.</string>
+    <string name="settings_chat_display_preview_objects_message">Fai clic sulla panchina per sederti e rilassarti.</string>
+    <string name="settings_chat_display_preview_owner_say_message">Scansione radar completata: 14 residenti nelle vicinanze.</string>
+    <string name="settings_chat_display_preview_system_message">Sei entrato a Linden Village.</string>
+    <string name="settings_chat_display_preview_system_sender">Sistema</string>
     <string name="settings_chat_display_section_title">Visualizzazione chat</string>
     <string name="settings_chat_font_size_huge">Enorme</string>
     <string name="settings_chat_font_size_label">Dimensione carattere chat</string>
@@ -1012,6 +1016,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Disattivato — non trasmettere lo stato di digitazione ai residenti vicini nella chat locale</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Attivo — trasmetti lo stato di digitazione ai residenti vicini nella chat locale</string>
     <string name="settings_chat_send_local_typing_indicators_title">Invia stato di digitazione in chat locale</string>
+    <string name="settings_chat_text_colors_reset">Ripristina predefiniti del tema</string>
+    <string name="settings_chat_text_colors_source_friends">Amici</string>
+    <string name="settings_chat_text_colors_source_group">Gruppo</string>
+    <string name="settings_chat_text_colors_source_im">Messaggi privati</string>
+    <string name="settings_chat_text_colors_source_objects">Oggetti</string>
+    <string name="settings_chat_text_colors_source_others">Altri</string>
+    <string name="settings_chat_text_colors_source_own">Propri</string>
+    <string name="settings_chat_text_colors_source_owner_say">Messaggio proprietario</string>
+    <string name="settings_chat_text_colors_source_system">Sistema</string>
+    <string name="settings_chat_text_colors_swatch_cd">Colore predefinito %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">Predefinito del tema</string>
+    <string name="settings_chat_text_colors_title">Colori testo chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacchetti offline scaricati</string>
     <string name="settings_chat_translation_follow_app_language_summary">Segui la lingua dell\'app (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduci automaticamente in linea sul dispositivo i messaggi di chat locale in arrivo in lingua straniera</string>
@@ -1036,6 +1052,56 @@
     <string name="settings_chat_translation_title">Traduzione chat sul dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Chiedi conferma prima di scaricare modelli di traduzione offline (~30 MB) su rete cellulare o a consumo</string>
     <string name="settings_chat_translation_wifi_only_title">Download pacchetti lingua solo su Wi-Fi</string>
+    <string name="settings_clear_history_button">Cancella cronologia</string>
+    <string name="settings_clear_history_cancel">Annulla</string>
+    <string name="settings_clear_history_cat_chat_logs">Registri chat e IM</string>
+    <string name="settings_clear_history_cat_linden_tx">Cronologia transazioni Linden</string>
+    <string name="settings_clear_history_cat_saved_passwords">Password salvate</string>
+    <string name="settings_clear_history_cat_search_index">Indice di ricerca di sistema</string>
+    <string name="settings_clear_history_cat_teleports">Cronologia teletrasporti</string>
+    <string name="settings_clear_history_cat_web_cookies">Cookie Web e multimediali</string>
+    <string name="settings_clear_history_clearing">Cancellazione…</string>
+    <string name="settings_clear_history_close_cd">Chiudi Cancella cronologia</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">Cancella %1$d categoria</item>
+        <item quantity="many">Cancella %1$d categorie</item>
+        <item quantity="other">Cancella %1$d categorie</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Cancella selezionati</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d profilo</item>
+        <item quantity="many">%1$,d profili</item>
+        <item quantity="other">%1$,d profili</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d voce</item>
+        <item quantity="many">%1$,d voci</item>
+        <item quantity="other">%1$,d voci</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d elemento</item>
+        <item quantity="many">%1$,d elementi</item>
+        <item quantity="other">%1$,d elementi</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d posizione</item>
+        <item quantity="many">%1$,d posizioni</item>
+        <item quantity="other">%1$,d posizioni</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d messaggio</item>
+        <item quantity="many">%1$,d messaggi</item>
+        <item quantity="other">%1$,d messaggi</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Grid attiva (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Tutte le grid</string>
+    <string name="settings_clear_history_sheet_subtitle">Le cache di texture e mesh 3D rimangono intatte.</string>
+    <string name="settings_clear_history_sub_active_account">Account attivo</string>
+    <string name="settings_clear_history_sub_saved_passwords">Tutte le grid · deselezionato per impostazione predefinita</string>
+    <string name="settings_clear_history_sub_web_cookies">Browser e media della parcella</string>
+    <string name="settings_clear_history_summary">Cancella selettivamente teletrasporti, indice di ricerca, registri chat, cookie o password salvate senza svuotare le cache 3D.</string>
+    <string name="settings_clear_history_summary_done">Cancellato: %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Cancella cronologia</string>
     <string name="settings_compact_density_summary_off">Spaziatura predefinita del layout — attiva per margini e spaziature degli elenchi più compatti in tutti i layout</string>
     <string name="settings_compact_density_summary_on">Attivato — margini e spaziature degli elenchi più compatti in tutti i layout mantenendo aree di tocco di 48dp</string>
     <string name="settings_compact_density_title">Modalità densità compatta</string>
@@ -2184,13 +2250,26 @@
     <string name="settings_music_beat_haptics_summary_off">Disattivata — gli stream musicali della parcella non attivano vibrazioni ritmiche</string>
     <string name="settings_music_beat_haptics_summary_on">Attivata — i bassi della musica della parcella pulsano su telefono o gamepad in primo piano</string>
     <string name="settings_music_beat_haptics_title">Aptica musicale reattiva al ritmo</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Barra compatta impostata su %1$d spazio</item>
+        <item quantity="many">Barra compatta impostata su %1$d spazi</item>
+        <item quantity="other">Barra compatta impostata su %1$d spazi</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">%1$s nascosto dalla navigazione</string>
     <string name="settings_nav_layout_announce_moved">%1$s spostato alla posizione %2$d</string>
     <string name="settings_nav_layout_announce_preset">Applicato il preset di layout di navigazione %1$s</string>
+    <string name="settings_nav_layout_announce_reset_restored">Layout di navigazione precedente ripristinato</string>
     <string name="settings_nav_layout_announce_shown">%1$s mostrato nella navigazione</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Scambio annullato per %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Seleziona un\'altra destinazione da scambiare con %1$s</string>
     <string name="settings_nav_layout_announce_swapped">Scambiati %1$s e %2$s</string>
+    <string name="settings_nav_layout_compact_preview_title">Anteprima barra compatta</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d spazio</item>
+        <item quantity="many">%1$d spazi</item>
+        <item quantity="other">%1$d spazi</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Spazi barra compatta</string>
     <string name="settings_nav_layout_description">Riordina, scambia o nascondi le destinazioni di navigazione. Mondo 3D e Altro (Impostazioni) restano raggiungibili per il ripristino.</string>
     <string name="settings_nav_layout_destinations_title">Destinazioni</string>
     <string name="settings_nav_layout_hide_cd">Nascondi %1$s</string>
@@ -2217,6 +2296,7 @@
     <string name="settings_nav_layout_status_hidden">Nascosto</string>
     <string name="settings_nav_layout_status_protected">Obbligatorio · sempre raggiungibile</string>
     <string name="settings_nav_layout_status_rail_only">Binario ampio e overflow</string>
+    <string name="settings_nav_layout_status_swap_source">Selezionato per scambio · scegli un\'altra destinazione</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annulla scambio per %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Scambia %1$s con %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Scambia %1$s con un\'altra destinazione</string>
@@ -2824,7 +2904,7 @@
     <string name="settings_search_keywords_maturity">maturità classificazione generale moderato adulto account teletrasporto età</string>
     <string name="settings_search_keywords_navigation_layout">navigazione schede barra riordina scambia nascondi layout preset compatto binario</string>
     <string name="settings_search_keywords_notifications">notifiche avvisi messaggi gruppo voce fumetti suono radar canali</string>
-    <string name="settings_search_keywords_security">sicurezza biometria impronta pagamento sblocca account</string>
+    <string name="settings_search_keywords_security">sicurezza biometria impronta pagamento sblocca account privacy cancella cronologia cookie trascrizioni</string>
     <string name="settings_search_placeholder">Cerca impostazioni (es. Maturità, Notifiche, RLVa)</string>
     <string name="settings_search_reset_action">Reimposta ricerca</string>
     <string name="settings_security_biometric_account_summary_off">Spento — gli account salvati vengono compilati e cambiati senza conferma biometrica</string>

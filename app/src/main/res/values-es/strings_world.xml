@@ -2999,7 +2999,7 @@
     <string name="world_eep_editor_apply_to_region">Aplicar a la Región</string>
     <string name="world_eep_editor_confirm_apply">Aplicar</string>
     <string name="world_eep_editor_confirm_cancel">Cancelar</string>
-    <string name="world_eep_editor_confirm_parcel_body">Sobreescribir el entorno EEP para el paquete \"%1$s\"? Otros residentes en este paquete verán inmediatamente este cambio.</string>
+    <string name="world_eep_editor_confirm_parcel_body">¿Sobrescribir el entorno EEP de la parcela \"%1$s\"? Otros residentes en esta parcela verán este cambio de inmediato.</string>
     <string name="world_eep_editor_confirm_parcel_title">¿Aplicar a Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Sobreescribir el entorno EEP para la región \"%1$s\"? Todos los residentes en esta región verán inmediatamente este cambio.</string>
     <string name="world_eep_editor_confirm_region_title">¿Aplicar a la Región?</string>
@@ -5258,7 +5258,7 @@
     <string name="world_sound_stream_unsupported_url">URL de stream no compatible (debe ser http:// o https://)</string>
     <string name="world_sound_streaming_media">Medios de transmisión: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(solo textura, sin URL)</string>
-    <string name="world_sound_this_parcel_has_no_media">Este paquete no tiene corriente de medios.</string>
+    <string name="world_sound_this_parcel_has_no_media">Esta parcela no tiene transmisión multimedia.</string>
     <string name="world_sound_track_copy">Copiar canción</string>
     <string name="world_sound_track_copy_cd">Copiar %1$s</string>
     <string name="world_sound_track_search">Buscar canción</string>

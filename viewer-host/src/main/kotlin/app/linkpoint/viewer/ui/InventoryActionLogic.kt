@@ -626,7 +626,16 @@ object InventoryActionLogic {
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
         systemFoldersToTop: Boolean = false,
         alwaysSortFoldersByName: Boolean = true,
-    ): List<InventoryFolder> = directChildrenImpl(state = state, folderId = folderId, locale = locale, sortOrder = sortOrder, systemFoldersToTop = systemFoldersToTop, alwaysSortFoldersByName = alwaysSortFoldersByName)
+        emptyFolderVisibility: EmptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
+    ): List<InventoryFolder> = directChildrenImpl(
+        state = state,
+        folderId = folderId,
+        locale = locale,
+        sortOrder = sortOrder,
+        systemFoldersToTop = systemFoldersToTop,
+        alwaysSortFoldersByName = alwaysSortFoldersByName,
+        emptyFolderVisibility = emptyFolderVisibility,
+    )
 
     /** Sorts [items] using per-pass locale collation (`Collator.SECONDARY`). */
     fun sortItemsByOrder(

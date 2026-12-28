@@ -41,7 +41,7 @@
     <string name="commerce_buy_land_rejected">土地购买被冻结:%1$s</string>
     <string name="commerce_buy_land_sale_price">销售价格</string>
     <string name="commerce_buy_land_select_group">选择合格组</string>
-    <string name="commerce_buy_land_sent">L$ %1$s的发端包裹购买申请.</string>
+    <string name="commerce_buy_land_sent">已发送金额为 L$ %1$s 的地块购买请求。</string>
     <string name="commerce_buy_land_shortfall">余额不足:短于L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s − %2$s平米2</string>
     <string name="commerce_buy_land_title">买地</string>

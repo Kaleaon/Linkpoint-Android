@@ -3180,7 +3180,7 @@
     <string name="uri_object_im_owner_label">Propriétaire</string>
     <string name="uri_object_im_teleport_cta">Téléporter</string>
     <string name="uri_object_im_view_owner">Profil</string>
-    <string name="uri_parcel_inspector_loading">Chargement des détails du colis…</string>
+    <string name="uri_parcel_inspector_loading">Chargement des détails de la parcelle…</string>
     <string name="uri_parcel_inspector_no_description">Pas de description.</string>
     <string name="uri_parcel_inspector_title">Informations sur les parcelles</string>
     <string name="uri_parcel_inspector_unavailable">Les détails de la parcelle n\'ont pas pu être chargés.</string>

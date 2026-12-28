@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.BuildSelectionEvaluation
 import app.linkpoint.core.scene.BuildSelectionFilterEvaluator
 import app.linkpoint.core.scene.BuildSelectionRejectReason
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
@@ -274,7 +275,11 @@ internal fun WorldScreenState.WorldRendererPickEffects(
         }
         renderer.onWorldDoubleTap = { targetPos ->
             val action = host.doubleTapLandAction.value
-            if (action != DoubleTapLandAction.NONE && host.session.state.value == ConnectionState.CONNECTED) {
+            if (
+                renderer.cameraRig.mode != CameraMode.MOUSELOOK &&
+                action != DoubleTapLandAction.NONE &&
+                host.session.state.value == ConnectionState.CONNECTED
+            ) {
                 when (action) {
                     DoubleTapLandAction.LOCAL_TELEPORT -> {
                         val teleported = host.session.teleportLocal(targetPos.x, targetPos.y, targetPos.z)

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.awaitFirst
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -394,7 +395,7 @@ class ViewerHostServerDmIncrementalMergeTest {
             host.networkMonitor.setOnlineStatus(true)
 
             val expectedTotalHistorical = 1 + 1 + (peerCount * msgsPerPeer) // 1 local + 1 local-only IM + 60 server DMs
-            val onlineGuard = launch(Dispatchers.Default) {
+            val onlineGuard = launch(liveIoTestDispatcher()) {
                 host.networkMonitor.isOnline.collect { online ->
                     if (!online) host.networkMonitor.setOnlineStatus(true)
                 }

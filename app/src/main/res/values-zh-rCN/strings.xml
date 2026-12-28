@@ -2960,7 +2960,7 @@
     <string name="uri_object_im_owner_label">所有者</string>
     <string name="uri_object_im_teleport_cta">传送</string>
     <string name="uri_object_im_view_owner">资料</string>
-    <string name="uri_parcel_inspector_loading">正在装入包裹细节…</string>
+    <string name="uri_parcel_inspector_loading">正在加载地块详情…</string>
     <string name="uri_parcel_inspector_no_description">无所描述.</string>
     <string name="uri_parcel_inspector_title">路径信息</string>
     <string name="uri_parcel_inspector_unavailable">无法装入 Parcel 细节 。</string>
