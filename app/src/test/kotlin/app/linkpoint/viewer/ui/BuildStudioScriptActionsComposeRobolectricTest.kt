@@ -23,8 +23,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ObjectInspectInfo

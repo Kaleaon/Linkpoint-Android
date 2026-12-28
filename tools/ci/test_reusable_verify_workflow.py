@@ -977,7 +977,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         self.assertEqual(
             ci_concurrency.get("cancel-in-progress"),
-            "${{ github.event_name == 'pull_request' }}",
+            "${{ github.event_name != 'workflow_dispatch' }}",
         )
         self.assertNotIn(
             "prune-superseded-caches",
@@ -4881,12 +4881,13 @@ fi
             "import-build-compile must still run when unrelated fast-wave jobs are skipped",
         )
 
-        # 4. ci.yml cancel-in-progress cancels only superseded PR runs.
+        # 4. ci.yml cancel-in-progress cancels superseded PR/main/merge-group
+        # runs; only manual workflow_dispatch finishes (CI trim, Dec 27, 2026).
         ci_wf = _load_workflow(CI_YML)
         ci_cancel_expr = str((ci_wf.get("concurrency") or {}).get("cancel-in-progress") or "")
         self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="pull_request", ref="refs/pull/42/merge"))
-        self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
-        self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
+        self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
+        self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="workflow_dispatch", ref="refs/heads/main"))
 
     def test_app_build_guards_arm64_instrumentation_and_benchmark_task_graphs_dry_run(

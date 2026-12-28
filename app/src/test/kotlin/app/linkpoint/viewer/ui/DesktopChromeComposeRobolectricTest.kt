@@ -5943,6 +5943,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopWorkspaceShell_liquidGlassRendersFloatingCapsulesAndControlsInGlassAndOpaqueFallbackModes() {
         var glassEnabled by mutableStateOf(true)
         var capturedOverlayInsetsTop = 0.dp
@@ -5961,38 +5962,37 @@ class DesktopChromeComposeRobolectricTest {
         }
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
-                LinkpointTheme(
-                    palette = Palettes.byKey("liquid_glass"),
-                    layout = LayoutPacks.LIQUID_GLASS,
-                ) {
-                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
-                        LinkpointNavChromeShell(
-                            navChrome = NavChrome.LIQUID_GLASS,
-                            state = makeDesktopState(
-                                desktopChrome = DesktopChromeState(
-                                    enabled = true,
-                                    clockText = "14:25",
-                                    floaters = floaters,
-                                    camHudActive = true,
-                                    onSendNearbyChat = {
-                                        sentMessages += it
-                                        SlashCommandDispatchResult.ChatSent
-                                    },
-                                    onFloaterPillClick = { floaterClicks += it },
-                                    onToggleCamHud = { camHudClicks++ },
-                                ),
+            LinkpointTheme(
+                palette = Palettes.byKey("liquid_glass"),
+                layout = LayoutPacks.LIQUID_GLASS,
+                glassEffectsEnabled = glassEnabled,
+            ) {
+                Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LIQUID_GLASS,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                camHudActive = true,
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
+                                onFloaterPillClick = { floaterClicks += it },
+                                onToggleCamHud = { camHudClicks++ },
                             ),
-                        ) {
-                            val insets = LocalShellOverlayInsets.current
-                            capturedOverlayInsetsTop = insets.calculateTopPadding()
-                            capturedOverlayInsetsBottom = insets.calculateBottomPadding()
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("desktop_liquid_glass_full_bleed_content"),
-                            )
-                        }
+                        ),
+                    ) {
+                        val insets = LocalShellOverlayInsets.current
+                        capturedOverlayInsetsTop = insets.calculateTopPadding()
+                        capturedOverlayInsetsBottom = insets.calculateBottomPadding()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("desktop_liquid_glass_full_bleed_content"),
+                        )
                     }
                 }
             }
@@ -6054,9 +6054,37 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf("radar"), floaterClicks)
         assertEquals(1, camHudClicks)
 
-        // Switch to glassEnabled = false (opaque high-contrast fallback) and confirm geometry & interactivity remain intact
+        // Active shader glass suppresses drop shadows on floating capsules
+        assertEquals(
+            "Active Liquid Glass menu bar must suppress drop shadow",
+            0f,
+            nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+        assertEquals(
+            "Active Liquid Glass taskbar must suppress drop shadow",
+            0f,
+            nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+
+        // Switch to glassEnabled = false (opaque fallback) and confirm geometry, elevation & interactivity
         composeRule.runOnIdle { glassEnabled = false }
         composeRule.waitForIdle()
+
+        val expectedFallbackShadowPx = with(composeRule.density) { 6.dp.toPx() }
+        assertEquals(
+            "Liquid Glass fallback menu bar must restore 6.dp drop shadow",
+            expectedFallbackShadowPx,
+            nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+        assertEquals(
+            "Liquid Glass fallback taskbar must restore 6.dp drop shadow",
+            expectedFallbackShadowPx,
+            nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
+            0.01f,
+        )
 
         val fallbackMenuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         val fallbackTaskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
@@ -7081,6 +7109,7 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun orbitalHudDesktopShellRetainsFloatingFrostedCapsuleOverlayAndInsets() {
+        var glassEnabled by mutableStateOf(true)
         var capturedOverlayInsetsTop = 0.dp
         var capturedOverlayInsetsBottom = 0.dp
 
@@ -7093,32 +7122,31 @@ class DesktopChromeComposeRobolectricTest {
         }
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
-                LinkpointTheme(
-                    palette = Palettes.byKey("orbital_dark"),
-                    layout = LayoutPacks.ORBITAL,
-                ) {
-                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
-                        LinkpointNavChromeShell(
-                            navChrome = NavChrome.ORBITAL_HUD,
-                            state = makeDesktopState(
-                                desktopChrome = DesktopChromeState(
-                                    enabled = true,
-                                    clockText = "14:25",
-                                    floaters = floaters,
-                                    camHudActive = true,
-                                ),
+            LinkpointTheme(
+                palette = Palettes.byKey("orbital_dark"),
+                layout = LayoutPacks.ORBITAL,
+                glassEffectsEnabled = glassEnabled,
+            ) {
+                Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                camHudActive = true,
                             ),
-                        ) {
-                            val insets = LocalShellOverlayInsets.current
-                            capturedOverlayInsetsTop = insets.calculateTopPadding()
-                            capturedOverlayInsetsBottom = insets.calculateBottomPadding()
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("desktop_orbital_full_bleed_content"),
-                            )
-                        }
+                        ),
+                    ) {
+                        val insets = LocalShellOverlayInsets.current
+                        capturedOverlayInsetsTop = insets.calculateTopPadding()
+                        capturedOverlayInsetsBottom = insets.calculateBottomPadding()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("desktop_orbital_full_bleed_content"),
+                        )
                     }
                 }
             }
@@ -7157,6 +7185,138 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(
             RoundedCornerShape(999.dp),
             resolveDesktopTaskbarControlShape(orbitalLook, RectangleShape),
+        )
+
+        assertEquals(
+            "Active ORBITAL_HUD menu bar must suppress drop shadow",
+            0f,
+            nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+        assertEquals(
+            "Active ORBITAL_HUD taskbar must suppress drop shadow",
+            0f,
+            nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+
+        composeRule.runOnIdle { glassEnabled = false }
+        composeRule.waitForIdle()
+
+        val expectedOrbitalShadowPx = with(composeRule.density) { 4.dp.toPx() }
+        assertEquals(
+            "ORBITAL_HUD fallback menu bar must restore 4.dp drop shadow",
+            expectedOrbitalShadowPx,
+            nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+        assertEquals(
+            "ORBITAL_HUD fallback taskbar must restore 4.dp drop shadow",
+            expectedOrbitalShadowPx,
+            nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun frostedCapsuleDesktopBars_restoreFallbackShadowElevationInHighContrast() {
+        var activePack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var activePaletteKey by mutableStateOf("liquid_glass")
+        var activeNavChrome by mutableStateOf(NavChrome.LIQUID_GLASS)
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(activePaletteKey),
+                layout = activePack,
+                glassEffectsEnabled = true,
+                highContrastOverride = highContrast,
+            ) {
+                Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeNavChrome,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = defaultDesktopFloaters(),
+                            ),
+                        ),
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Active Liquid Glass menu bar must suppress drop shadow before High Contrast",
+            0f,
+            nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+        assertEquals(
+            "Active Liquid Glass taskbar must suppress drop shadow before High Contrast",
+            0f,
+            nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+
+        val expectedLiquidGlassPx = with(composeRule.density) { 6.dp.toPx() }
+        assertEquals(
+            "High Contrast Liquid Glass menu bar must restore 6.dp drop shadow",
+            expectedLiquidGlassPx,
+            nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+        assertEquals(
+            "High Contrast Liquid Glass taskbar must restore 6.dp drop shadow",
+            expectedLiquidGlassPx,
+            nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.ORBITAL
+            activePaletteKey = "orbital_dark"
+            activeNavChrome = NavChrome.ORBITAL_HUD
+            highContrast = false
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Active ORBITAL_HUD menu bar must suppress drop shadow before High Contrast",
+            0f,
+            nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+        assertEquals(
+            "Active ORBITAL_HUD taskbar must suppress drop shadow before High Contrast",
+            0f,
+            nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+
+        val expectedOrbitalPx = with(composeRule.density) { 4.dp.toPx() }
+        assertEquals(
+            "High Contrast ORBITAL_HUD menu bar must restore 4.dp drop shadow",
+            expectedOrbitalPx,
+            nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
+            0.01f,
+        )
+        assertEquals(
+            "High Contrast ORBITAL_HUD taskbar must restore 4.dp drop shadow",
+            expectedOrbitalPx,
+            nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
+            0.01f,
         )
     }
 
@@ -8152,6 +8312,11 @@ class DesktopChromeComposeRobolectricTest {
             host.setDesktopFloatersEnabled(previousFloatersEnabled)
             host.layoutPackController.updateState { previousLayout }
         }
+    }
+
+    private fun nodeShadowElevations(tag: String): List<Float> {
+        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+        return extractModifierShadowElevations(node.layoutInfo.getModifierInfo().map { it.modifier })
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

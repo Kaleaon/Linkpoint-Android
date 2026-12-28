@@ -668,8 +668,6 @@ private fun LslScriptEditorDialogContent(
         itemId = itemId,
         isConnected = isConnected,
     )
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsViewScript = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canViewScript()
     }

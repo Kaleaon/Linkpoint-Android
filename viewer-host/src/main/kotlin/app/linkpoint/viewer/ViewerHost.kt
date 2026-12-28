@@ -158,7 +158,6 @@ import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.SculptFetcher
-import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBuildConflictResolution
@@ -454,42 +453,7 @@ class ViewerHost(
             prefs: Prefs,
             currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
             currentAppVersion: String = RenderBackendProbe.currentAppVersionToken(),
-        ): FilamentGraphicsApi? {
-            val attempt = RenderBackendProbe.interruptedRenderAttempt(
-                marker = prefs.renderAttemptMarker,
-                persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
-            )
-            val revertedApi = when {
-                attempt == null -> null
-
-                attempt.usedVulkan -> {
-                    RenderBackendProbe.recordVulkanAutoFallback(
-                        prefs = prefs,
-                        currentFingerprint = currentFingerprint,
-                        currentAppVersion = currentAppVersion,
-                        category = VulkanAutoFallbackLatchCategory.NATIVE_CRASH,
-                        detail = RenderBackendProbe.VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL,
-                    )
-                    prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
-                    if (attempt.apiPreference == FilamentGraphicsApi.VULKAN ||
-                        FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey) == FilamentGraphicsApi.VULKAN
-                    ) {
-                        prefs.filamentGraphicsApiKey = FilamentGraphicsApi.AUTO.key
-                    }
-                    null
-                }
-
-                else -> {
-                    prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
-                    prefs.renderCrashRecoveryNotice = RenderBackendProbe.encodeCrashRecoveryNotice(attempt.apiPreference)
-                    attempt.apiPreference
-                }
-            }
-            if (prefs.renderAttemptMarker.isNotEmpty()) {
-                prefs.renderAttemptMarker = ""
-            }
-            return revertedApi
-        }
+        ): FilamentGraphicsApi? = recoverInterruptedRenderAttemptImpl(prefs, currentFingerprint, currentAppVersion)
     }
 
     internal val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
@@ -3984,23 +3948,7 @@ class ViewerHost(
      */
     fun filterLocalAttachmentObjectProperties(
         allProperties: Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value,
-    ): Map<UUID, ObjectPropertiesInfo> {
-        if (allProperties.isEmpty()) return emptyMap()
-        val selfAvatar = session.selfId?.let { session.scene.findByFullId(it) } ?: return emptyMap()
-        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
-        val hudAttachments = session.scene.wornHudCandidates(selfAvatar.localId)
-        if (bodyAttachments.isEmpty() && hudAttachments.isEmpty()) return emptyMap()
-        val filtered = LinkedHashMap<UUID, ObjectPropertiesInfo>(bodyAttachments.size + hudAttachments.size)
-        for (obj in bodyAttachments) {
-            val fullId = obj.fullId ?: continue
-            allProperties[fullId]?.let { filtered[fullId] = it }
-        }
-        for (obj in hudAttachments) {
-            val fullId = obj.fullId ?: continue
-            allProperties[fullId]?.let { filtered[fullId] = it }
-        }
-        return filtered
-    }
+    ): Map<UUID, ObjectPropertiesInfo> = filterLocalAttachmentObjectPropertiesImpl(allProperties)
 
     /**
      * Scoped flow of [ObjectPropertiesInfo] containing only entries for the local avatar's live
@@ -4026,39 +3974,7 @@ class ViewerHost(
     fun resolveSelfAvatarComplexity(
         rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value,
         localAttachmentProps: Map<UUID, ObjectPropertiesInfo>? = null,
-    ): AvatarComplexityReport? {
-        val selfId = session.selfId
-        val selfAvatar = selfId?.let { session.scene.findByFullId(it) }
-        if (selfAvatar == null) {
-            return rendererReport
-        }
-        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
-        if (rendererReport != null &&
-            rendererReport.localId == selfAvatar.localId &&
-            rendererReport.attachmentCount == bodyAttachments.size
-        ) {
-            return rendererReport
-        }
-        val resolvedProps = localAttachmentProps ?: filterLocalAttachmentObjectProperties()
-        return AvatarComplexity.evaluate(
-            avatar = selfAvatar,
-            bodyAttachments = bodyAttachments,
-            triangleLookup = { obj ->
-                val sculpt = obj.sculpt
-                if (sculpt != null && sculpt.kind == SculptKind.MESH) {
-                    meshes.peekTriangleCount(sculpt.assetId) ?: AvatarComplexity.defaultTriangleEstimate(obj)
-                } else {
-                    AvatarComplexity.defaultTriangleEstimate(obj)
-                }
-            },
-            maxComplexity = maxAvatarComplexity.value,
-            isSelf = true,
-            nameLookup = { obj ->
-                obj.fullId?.let { resolvedProps[it]?.name }
-                    ?: session.objectPropertiesFor(obj.localId, obj.fullId)?.name
-            },
-        )
-    }
+    ): AvatarComplexityReport? = resolveSelfAvatarComplexityImpl(rendererReport, localAttachmentProps)
 
     fun registerActiveWorldRenderEngine(engine: WorldRenderEngine?) {
         val previous = _activeWorldRenderEngine.value

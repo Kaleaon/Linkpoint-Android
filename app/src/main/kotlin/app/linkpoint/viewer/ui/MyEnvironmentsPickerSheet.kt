@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -180,9 +182,19 @@ fun MyEnvironmentsPickerSheet(
         modifier = Modifier.testTag("my_environments_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val localCompactScroll = !hostUnifiedScroll && rememberImeVisible()
+        val unifiedScroll = hostUnifiedScroll || localCompactScroll
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (localCompactScroll) {
+                        Modifier.verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
                 .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -271,6 +283,7 @@ fun MyEnvironmentsPickerSheet(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             if (visibleItems.isEmpty()) {
                 val isFiltered = query.isNotBlank() || activeFilter != MyEnvironmentsFilter.ALL
                 LinkpointStateBlock(
@@ -308,14 +321,25 @@ fun MyEnvironmentsPickerSheet(
                     } else {
                         null
                     },
-                    scrollable = false,
+                    // Bounded (non-unified) hosts: weight lets the empty
+                    // block shrink/scroll instead of squeezing the Use
+                    // Shared button below to zero height on compact or
+                    // large-font viewports. Unified hosts already scroll
+                    // as one column, where weight would be unbounded.
+                    scrollable = !unifiedScroll,
                     primaryActionTestTag = "my_environments_clear_filter",
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (!unifiedScroll) {
+                                Modifier.weight(1f, fill = false)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("my_environments_empty"),
                 )
             } else {
-                val unifiedScroll = LocalCompactChromeUnifiedScroll.current
                 val renderEnvironmentItem: @Composable (InventoryItem) -> Unit = { item ->
                     val resolved = inv.resolveItem(item)
                     val cached = resolved.assetId?.let { host.session.settingsAssets.peek(it) }
