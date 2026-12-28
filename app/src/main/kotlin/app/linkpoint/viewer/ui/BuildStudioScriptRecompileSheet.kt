@@ -13,8 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
@@ -49,6 +48,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -65,6 +67,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+
+internal fun recompileLogMaxHeight(windowHeight: Dp): Dp = if (windowHeight < 480.dp) 160.dp else 320.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,7 +187,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
         ),
         closeTestTag = "contents_scripts_recompile_close",
         closeContentDescription = stringResource(R.string.world_build_studio_scripts_recompile_close_cd),
-        scrollableBody = false,
+        scrollableBody = true,
         modifier = Modifier.testTag("contents_scripts_recompile_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -301,13 +305,14 @@ internal fun BuildStudioBulkScriptRecompileSheet(
                     target = selectedTarget,
                 )
             }
+            val maxLogHeight = recompileLogMaxHeight(rememberWindowHeightDp())
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 320.dp)
+                    .heightIn(max = maxLogHeight)
                     .testTag("contents_scripts_recompile_log"),
             ) {
                 Column(
@@ -336,63 +341,52 @@ internal fun BuildStudioBulkScriptRecompileSheet(
                     Text(stringResource(R.string.world_build_studio_scripts_recompile_cancel))
                 }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
-                    if (currentProgress == null) {
-                        ThemedButton(
+                val actions = if (currentProgress == null) {
+                    listOf(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_build_studio_scripts_recompile_cancel),
                             onClick = onDismiss,
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("contents_scripts_recompile_cancel"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_scripts_recompile_cancel))
-                        }
-                        ThemedButton(
-                            enabled = isConnected,
+                            testTag = "contents_scripts_recompile_cancel",
+                        ),
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_build_studio_scripts_recompile_start),
                             onClick = { startRecompile() },
+                            enabled = isConnected,
                             variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("contents_scripts_recompile_start"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_scripts_recompile_start))
-                        }
-                    } else {
-                        ThemedButton(
-                            enabled = isConnected,
+                            testTag = "contents_scripts_recompile_start",
+                        ),
+                    )
+                } else {
+                    listOf(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_build_studio_scripts_recompile_all),
                             onClick = { startRecompile() },
+                            enabled = isConnected,
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("contents_scripts_recompile_start"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_scripts_recompile_all))
-                        }
-                        ThemedButton(
+                            testTag = "contents_scripts_recompile_start",
+                        ),
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_build_studio_scripts_recompile_done),
                             onClick = onDismiss,
                             variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("contents_scripts_recompile_done"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_scripts_recompile_done))
-                        }
-                    }
+                            testTag = "contents_scripts_recompile_done",
+                        ),
+                    )
                 }
+                AdaptiveCardActionBar(
+                    actions = actions,
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
+internal fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val targetLabel = when (row.target) {
@@ -416,6 +410,9 @@ private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
 
             BulkScriptRecompileSkipReason.LANGUAGE_MISMATCH ->
                 stringResource(R.string.world_build_studio_scripts_recompile_status_skipped_language)
+
+            BulkScriptRecompileSkipReason.EXPERIENCE_UNAUTHORIZED ->
+                stringResource(R.string.world_build_studio_scripts_recompile_status_skipped_experience_unauthorized)
 
             BulkScriptRecompileSkipReason.NO_MODIFY_PERMISSION,
             null,
@@ -451,14 +448,14 @@ private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
         ) {
             when (row.state) {
                 BulkScriptRecompileItemState.COMPILED -> Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = LinkpointIcons.Status.CheckCircle,
                     contentDescription = null,
                     tint = cs.secondary,
                     modifier = Modifier.size(20.dp),
                 )
 
                 BulkScriptRecompileItemState.FAILED -> Icon(
-                    imageVector = Icons.Filled.ErrorOutline,
+                    imageVector = LinkpointIcons.Status.ErrorOutline,
                     contentDescription = null,
                     tint = cs.error,
                     modifier = Modifier.size(20.dp),

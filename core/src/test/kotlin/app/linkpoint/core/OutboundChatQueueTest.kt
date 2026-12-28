@@ -457,6 +457,44 @@ class OutboundChatQueueTest {
     }
 
     @Test
+    fun groupReadinessChangingMidScanCannotLetLaterMessageOvertakeEarlierMessage() {
+        val queue = OutboundChatQueue()
+        val slowGroupId = UUID.randomUUID()
+        val settlingGroupId = UUID.randomUUID()
+        val independentGroupId = UUID.randomUUID()
+        val slow = queue.enqueue(OutboundChatTarget.GroupChat(slowGroupId), "Slow")!!
+        val first = queue.enqueue(OutboundChatTarget.GroupChat(settlingGroupId, "Old display name"), "First")!!
+        val second = queue.enqueue(OutboundChatTarget.GroupChat(settlingGroupId, "New display name"), "Second")!!
+        val independent = queue.enqueue(OutboundChatTarget.GroupChat(independentGroupId), "Independent")!!
+
+        var groupReady = false
+        val sent = mutableListOf<String>()
+        val report = queue.flush(
+            isItemReady = { entry ->
+                when ((entry.target as OutboundChatTarget.GroupChat).groupId) {
+                    slowGroupId -> false
+
+                    settlingGroupId -> {
+                        // Model HTTP session startup settling immediately after the first
+                        // readiness check observed false, before the second is inspected.
+                        val wasReady = groupReady
+                        groupReady = true
+                        wasReady
+                    }
+
+                    else -> true
+                }
+            },
+        ) { sent += it.text }
+
+        assertEquals(listOf(independent.clientId, first.clientId, second.clientId), report.sentIds)
+        assertEquals(listOf("Independent", "First", "Second"), sent)
+        assertEquals(1, report.deferredCount)
+        assertEquals(listOf(slow.clientId), queue.pendingMessages.value.map { it.clientId })
+        assertEquals(QueuedChatStatus.PENDING, queue.pendingMessages.value.single().status)
+    }
+
+    @Test
     fun flushDefersRegionTaggedLocalChatWhenCurrentRegionIsNullOrBlankWhileFlushingOtherTargets() {
         var seq = 0
         val queue = OutboundChatQueue(
@@ -642,5 +680,31 @@ class OutboundChatQueueTest {
         assertEquals(1, queue.pendingMessages.value.size)
         assertEquals(QueuedChatStatus.FAILED, queue.pendingMessages.value.single().status)
         assertEquals(endedMsg.clientId, queue.pendingMessages.value.single().clientId)
+    }
+
+    @Test
+    fun drainAllIfPreservesQueueWhenPredicateIsFalseAndDrainsInFifoOrderWhenTrue() {
+        val queue = OutboundChatQueue(clock = { 9_000L })
+        val accountId = UUID.randomUUID()
+        val first = queue.enqueue(
+            target = OutboundChatTarget.ConferenceChat(UUID.randomUUID(), "Sync"),
+            text = "First",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val second = queue.enqueue(
+            target = OutboundChatTarget.LocalChat(regionName = "Ahern"),
+            text = "Second",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+
+        val skipped = queue.drainAllIf { false }
+        assertTrue(skipped.isEmpty())
+        assertEquals(listOf(first.clientId, second.clientId), queue.pendingMessages.value.map { it.clientId })
+
+        val drained = queue.drainAllIf { true }
+        assertEquals(listOf(first.clientId, second.clientId), drained.map { it.clientId })
+        assertTrue(queue.pendingMessages.value.isEmpty())
     }
 }

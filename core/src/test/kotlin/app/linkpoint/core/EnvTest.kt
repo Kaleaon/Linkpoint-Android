@@ -274,8 +274,12 @@ class EnvTest {
         val bomUpper = "ae2de45c-d252-50b8-5c6e-19f39ce79317"
         val sky = Env.normalizeSky(
             mapOf(
-                "cloud_id" to bomUpper, "bloom_id" to bomUpper, "sun_id" to bomUpper,
-                "moon_id" to bomUpper, "rainbow_id" to bomUpper, "halo_id" to bomUpper,
+                "cloud_id" to bomUpper,
+                "bloom_id" to bomUpper,
+                "sun_id" to bomUpper,
+                "moon_id" to bomUpper,
+                "rainbow_id" to bomUpper,
+                "halo_id" to bomUpper,
             ),
         )
         assertEquals(Env.DEFAULT_SKY.cloudId, sky.cloudId)

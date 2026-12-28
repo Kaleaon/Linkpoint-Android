@@ -1,15 +1,20 @@
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
+import app.linkpoint.buildlogic.configureUnitTestMethodTimeoutWatchdog
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
+import app.linkpoint.buildlogic.resolveConfiguredUnitTestMethodTimeoutSeconds
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.time.Duration
 
 plugins {
     id("linkpoint.build-logic")
+    id("linkpoint.git-hooks")
+    id("linkpoint.spotless")
     alias(libs.plugins.kotlin.jvm)
     application
 }
@@ -19,7 +24,7 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
-tasks.withType<JavaCompile> { options.release.set(17) }
+tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 
 kotlin {
     compilerOptions {
@@ -29,7 +34,7 @@ kotlin {
     }
 }
 
-val hasCoreTestFixtures = rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+val hasCoreTestFixtures = isolated.rootProject.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 
 dependencies {
     if (hasCoreTestFixtures) {
@@ -56,6 +61,11 @@ val configuredMockgridTestForkEvery =
         moduleProp = "linkpoint.mockgridTestForkEvery",
         defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
     )
+val mockgridUnitTestMethodTimeoutSeconds =
+    resolveConfiguredUnitTestMethodTimeoutSeconds(
+        providers = providers,
+        defaultSeconds = DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+    )
 val mockgridTestMaxHeapSize =
     providers
         .gradleProperty("linkpoint.mockgridTestMaxHeapSize")
@@ -77,6 +87,10 @@ tasks.test {
     maxHeapSize = mockgridTestMaxHeapSize
     configureAdaptiveMaxParallelForks(this, configuredMockgridTestMaxParallelForks, mockgridTestDefaultMaxForksCap)
     timeout.set(Duration.ofMinutes(5))
+    configureUnitTestMethodTimeoutWatchdog(
+        test = this,
+        thresholdSeconds = mockgridUnitTestMethodTimeoutSeconds,
+    )
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
         exceptionFormat = TestExceptionFormat.FULL

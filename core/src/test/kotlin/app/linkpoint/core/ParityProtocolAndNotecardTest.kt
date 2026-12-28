@@ -105,6 +105,7 @@ class ParityProtocolAndNotecardTest {
         val info = parsed.items[0]
         assertEquals(objId, info.objectId)
         assertEquals(creatorId, info.creatorId)
+        assertEquals(1_700_000_000L, info.creationDate)
         assertEquals("Retro Sign", info.name)
         assertEquals("Glowing shop sign", info.description)
         assertEquals("Read Me", info.touchName)

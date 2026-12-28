@@ -131,6 +131,7 @@ class LslPreprocessorTest {
             UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837"),
             UUID.fromString("8dcd4a48-2d37-4909-9f78-f7a9eb4ef903"),
             UUID.fromString("5a9f4a74-30f2-821c-b88d-70499d3e7183"),
+            UUID.fromString("c228d1cf-4b5d-4ba8-84f4-899a0796aa97"),
         )) {
             val item = InventoryItem(
                 id = UUID.randomUUID(),
@@ -152,7 +153,10 @@ class LslPreprocessorTest {
             var fetchCalls = 0
             val resolver = InventoryLslIncludeResolver(
                 inventoryProvider = { inventory },
-                fetchAssetText = { fetchCalls++; "integer X = 1;" },
+                fetchAssetText = {
+                    fetchCalls++
+                    "integer X = 1;"
+                },
             )
             val result = resolver.resolveInclude("masked.lsl")
             assertTrue(result is LslIncludeResult.Error)
