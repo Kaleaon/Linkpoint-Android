@@ -1134,7 +1134,7 @@ internal fun InviteGroupMemberDialog(
             } else {
                 Column(
                     modifier = Modifier.selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 ) {
                     candidates.forEach { (id, name) ->
                         val isSelected = selectedInvitee?.first == id

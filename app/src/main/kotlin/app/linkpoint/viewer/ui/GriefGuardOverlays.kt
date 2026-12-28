@@ -427,13 +427,18 @@ internal fun GriefGuardQuarantineTraySheet(
                 )
             }
         } else {
-            for (incident in griefGuardState.incidents) {
-                GriefGuardIncidentCard(
-                    incident = incident,
-                    onRestore = { onRestoreIncident(incident.targetId) },
-                    onPromotePermanent = { onPromotePermanent(incident) },
-                    onReportAbuse = { onReportAbuse(incident) },
-                )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            ) {
+                for (incident in griefGuardState.incidents) {
+                    GriefGuardIncidentCard(
+                        incident = incident,
+                        onRestore = { onRestoreIncident(incident.targetId) },
+                        onPromotePermanent = { onPromotePermanent(incident) },
+                        onReportAbuse = { onReportAbuse(incident) },
+                    )
+                }
             }
         }
     }

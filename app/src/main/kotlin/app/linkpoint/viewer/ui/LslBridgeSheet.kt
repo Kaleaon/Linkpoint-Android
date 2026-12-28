@@ -130,9 +130,10 @@ fun LslBridgeControlsContent(
     var showSetupGuide by rememberSaveable { mutableStateOf(false) }
     var copiedFeedback by rememberSaveable { mutableStateOf(false) }
 
+    val controlExtraSpacing = (density.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         if (showEnableToggle) {
             ThemedSwitchRow(
@@ -144,7 +145,9 @@ fun LslBridgeControlsContent(
                 },
                 checked = config.enabled,
                 onCheckedChange = onSetEnabled,
-                modifier = Modifier.testTag("lsl_bridge_enable_toggle"),
+                modifier = Modifier
+                    .padding(bottom = controlExtraSpacing)
+                    .testTag("lsl_bridge_enable_toggle"),
             )
         }
 
@@ -155,9 +158,7 @@ fun LslBridgeControlsContent(
                 .testTag("lsl_bridge_status_card"),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Row(
@@ -225,73 +226,83 @@ fun LslBridgeControlsContent(
         }
 
         if (config.enabled) {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top = controlExtraSpacing,
+                        bottom = if (showSetupGuide) controlExtraSpacing else 0.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            val flightAssistSummary = when {
-                !rlvaCanFly -> stringResource(R.string.lsl_bridge_flight_assist_rlva_blocked)
-                status.flightAssistBoostActive -> stringResource(R.string.lsl_bridge_flight_assist_active_summary)
-                else -> stringResource(R.string.lsl_bridge_flight_assist_summary)
+                val flightAssistSummary = when {
+                    !rlvaCanFly -> stringResource(R.string.lsl_bridge_flight_assist_rlva_blocked)
+                    status.flightAssistBoostActive -> stringResource(R.string.lsl_bridge_flight_assist_active_summary)
+                    else -> stringResource(R.string.lsl_bridge_flight_assist_summary)
+                }
+                ThemedSwitchRow(
+                    title = stringResource(R.string.lsl_bridge_flight_assist_title),
+                    summary = flightAssistSummary,
+                    checked = config.flightAssistEnabled,
+                    onCheckedChange = onSetFlightAssist,
+                    enabled = rlvaCanFly,
+                    modifier = Modifier.testTag("lsl_bridge_flight_assist_toggle"),
+                )
+
+                val moveLockSummary = when {
+                    status.moveLockTemporarilyReleased -> stringResource(R.string.lsl_bridge_movelock_paused_summary)
+                    status.moveLockActive -> stringResource(R.string.lsl_bridge_movelock_active_summary)
+                    else -> stringResource(R.string.lsl_bridge_movelock_summary)
+                }
+                ThemedSwitchRow(
+                    title = stringResource(R.string.lsl_bridge_movelock_title),
+                    summary = moveLockSummary,
+                    checked = config.moveLockEnabled,
+                    onCheckedChange = onSetMoveLock,
+                    modifier = Modifier.testTag("lsl_bridge_movelock_toggle"),
+                )
+
+                ThemedSwitchRow(
+                    title = stringResource(R.string.lsl_bridge_movelock_autorelease_title),
+                    summary = stringResource(R.string.lsl_bridge_movelock_autorelease_summary),
+                    checked = config.moveLockAutoRelease,
+                    onCheckedChange = onSetMoveLockAutoRelease,
+                    enabled = config.moveLockEnabled,
+                    modifier = Modifier.testTag("lsl_bridge_movelock_autorelease_toggle"),
+                )
+
+                AdaptiveCompactActionRow(
+                    spacing = density.compactSpacing,
+                    primaryAction = { buttonModifier ->
+                        ThemedButton(
+                            onClick = onReconnect,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = buttonModifier
+                                .testTag("lsl_bridge_reconnect_button"),
+                        ) {
+                            Text(stringResource(R.string.lsl_bridge_reconnect_button))
+                        }
+                    },
+                    secondaryAction = { buttonModifier ->
+                        ThemedButton(
+                            onClick = { showSetupGuide = !showSetupGuide },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = buttonModifier
+                                .testTag("lsl_bridge_setup_guide_toggle"),
+                        ) {
+                            Text(
+                                if (showSetupGuide) {
+                                    stringResource(R.string.lsl_bridge_hide_setup_guide)
+                                } else {
+                                    stringResource(R.string.lsl_bridge_show_setup_guide)
+                                },
+                            )
+                        }
+                    },
+                )
             }
-            ThemedSwitchRow(
-                title = stringResource(R.string.lsl_bridge_flight_assist_title),
-                summary = flightAssistSummary,
-                checked = config.flightAssistEnabled,
-                onCheckedChange = onSetFlightAssist,
-                enabled = rlvaCanFly,
-                modifier = Modifier.testTag("lsl_bridge_flight_assist_toggle"),
-            )
-
-            val moveLockSummary = when {
-                status.moveLockTemporarilyReleased -> stringResource(R.string.lsl_bridge_movelock_paused_summary)
-                status.moveLockActive -> stringResource(R.string.lsl_bridge_movelock_active_summary)
-                else -> stringResource(R.string.lsl_bridge_movelock_summary)
-            }
-            ThemedSwitchRow(
-                title = stringResource(R.string.lsl_bridge_movelock_title),
-                summary = moveLockSummary,
-                checked = config.moveLockEnabled,
-                onCheckedChange = onSetMoveLock,
-                modifier = Modifier.testTag("lsl_bridge_movelock_toggle"),
-            )
-
-            ThemedSwitchRow(
-                title = stringResource(R.string.lsl_bridge_movelock_autorelease_title),
-                summary = stringResource(R.string.lsl_bridge_movelock_autorelease_summary),
-                checked = config.moveLockAutoRelease,
-                onCheckedChange = onSetMoveLockAutoRelease,
-                enabled = config.moveLockEnabled,
-                modifier = Modifier.testTag("lsl_bridge_movelock_autorelease_toggle"),
-            )
-
-            AdaptiveCompactActionRow(
-                spacing = density.compactSpacing,
-                primaryAction = { buttonModifier ->
-                    ThemedButton(
-                        onClick = onReconnect,
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = buttonModifier
-                            .testTag("lsl_bridge_reconnect_button"),
-                    ) {
-                        Text(stringResource(R.string.lsl_bridge_reconnect_button))
-                    }
-                },
-                secondaryAction = { buttonModifier ->
-                    ThemedButton(
-                        onClick = { showSetupGuide = !showSetupGuide },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = buttonModifier
-                            .testTag("lsl_bridge_setup_guide_toggle"),
-                    ) {
-                        Text(
-                            if (showSetupGuide) {
-                                stringResource(R.string.lsl_bridge_hide_setup_guide)
-                            } else {
-                                stringResource(R.string.lsl_bridge_show_setup_guide)
-                            },
-                        )
-                    }
-                },
-            )
 
             if (showSetupGuide) {
                 ThemedCard(
@@ -300,9 +311,7 @@ fun LslBridgeControlsContent(
                         .testTag("lsl_bridge_setup_guide_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.lsl_bridge_setup_guide_title))

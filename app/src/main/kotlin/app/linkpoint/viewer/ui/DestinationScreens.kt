@@ -729,6 +729,7 @@ fun TransactionsScreen(
                 bottom = 8.dp,
             )
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -739,11 +740,14 @@ fun TransactionsScreen(
                 } else {
                     PaddingValues()
                 },
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             ) {
                 if (!isConnected) {
                     item(key = "reconnecting_banner") {
-                        SimulatorReconnectingBanner(testTag = "transactions_reconnecting_banner")
+                        SimulatorReconnectingBanner(
+                            modifier = Modifier.padding(bottom = controlExtraSpacing),
+                            testTag = "transactions_reconnecting_banner",
+                        )
                     }
                 }
                 item(key = "hero_card") {
@@ -827,6 +831,7 @@ fun TransactionsScreen(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(vertical = controlExtraSpacing)
                             .worldTextInputFocus(host.worldInput)
                             .testTag("transactions_search_input"),
                     )
@@ -835,7 +840,9 @@ fun TransactionsScreen(
                     item(key = "status_banner") {
                         ThemedInlineStatusBanner(
                             message = banner.message,
-                            modifier = Modifier.testTag("transactions_status_banner"),
+                            modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("transactions_status_banner"),
                             tone = if (banner.isError) {
                                 StatusBadgeTone.ERROR
                             } else {

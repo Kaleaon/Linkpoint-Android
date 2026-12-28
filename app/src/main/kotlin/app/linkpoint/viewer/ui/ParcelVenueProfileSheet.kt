@@ -185,9 +185,7 @@ fun ParcelVenueProfileSheet(
                 .testTag("venue_profile_summary_card"),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(densityTokens.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 VenueProfileSummaryRow(
@@ -376,9 +374,7 @@ internal fun ParcelVenueQuickPrefsCard(
             .testTag("quick_prefs_venue_profile_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(

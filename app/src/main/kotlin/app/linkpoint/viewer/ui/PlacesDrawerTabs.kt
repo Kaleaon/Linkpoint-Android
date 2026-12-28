@@ -268,17 +268,23 @@ internal fun ColumnScope.PlacesFavoritesTabContent(
             }
         }
     } else {
+        val look = LocalLinkpointLook.current
+        val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("places_favorites_list"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             item(key = "places_favorites_quick_header") {
-                headerContent()
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = headerExtraBottomSpace)) {
+                    headerContent()
+                }
             }
             item(key = "places_favorites_controls") {
-                controlsRow()
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = headerExtraBottomSpace)) {
+                    controlsRow()
+                }
             }
             if (favorites.isEmpty()) {
                 item(key = "places_favorites_empty") {
@@ -711,17 +717,23 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
             }
         }
     } else {
+        val look = LocalLinkpointLook.current
+        val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("places_landmarks_list"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             item(key = "places_landmarks_quick_header") {
-                headerContent()
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = headerExtraBottomSpace)) {
+                    headerContent()
+                }
             }
             item(key = "places_landmarks_filter_row") {
-                filterRow()
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = headerExtraBottomSpace)) {
+                    filterRow()
+                }
             }
             if (isSearchingLandmarks) {
                 if (filteredLandmarks.isEmpty()) {
@@ -787,14 +799,18 @@ internal fun ColumnScope.PlacesHistoryTabContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
+    val look = LocalLinkpointLook.current
+    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
     LazyColumn(
         modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
             .fillMaxWidth()
             .testTag("places_history_list"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         item(key = "places_history_quick_header") {
-            headerContent()
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = headerExtraBottomSpace)) {
+                headerContent()
+            }
         }
         item(key = "places_history_search") {
             ThemedTextField(
@@ -802,6 +818,7 @@ internal fun ColumnScope.PlacesHistoryTabContent(
                 onValueChange = onHistorySearchQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = headerExtraBottomSpace)
                     .worldTextInputFocus(host.worldInput)
                     .testTag("places_history_search"),
                 accessibilityLabel = stringResource(R.string.world_teleport_history_search_cd),

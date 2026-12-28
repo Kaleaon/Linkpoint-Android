@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,10 +43,19 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.StarterAvatarCategory
 import app.linkpoint.core.model.StarterOutfitEntry
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexitySeverity
+import app.linkpoint.core.scene.GriefGuardAnomalyKind
+import app.linkpoint.core.scene.GriefGuardIncident
+import app.linkpoint.core.scene.GriefGuardIncidentDetail
+import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.LslBridgeConfig
+import app.linkpoint.core.tools.LslBridgeConnectionState
+import app.linkpoint.core.tools.LslBridgeStatusSnapshot
 import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
+import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -861,6 +871,316 @@ class PressCardStackSpacingComposeRobolectricTest {
         assertTrue(
             "Expected non-Press chat inspector cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
             abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun profileSelectableEntryListStacksFlushOnPressAndPreservesListSpacingOnDefault() {
+        val entries = listOf("pick_a" to "Caledon Oxbridge", "pick_b" to "Ahern Plaza")
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ProfileSelectableEntryList(
+                    state = AsyncLoadState.Loaded(entries),
+                    loadingLabel = "Loading",
+                    emptyMessage = "Empty",
+                    errorMessage = "Error",
+                    testTagPrefix = "profile_picks",
+                    isOwnProfile = false,
+                    deleteContentDescription = "Delete",
+                    isSelected = { false },
+                    itemLabel = { it.second },
+                    itemTestTag = { "profile_pick_${it.first}" },
+                    deleteTestTag = { "profile_pick_delete_${it.first}" },
+                    onRetry = {},
+                    onSelect = {},
+                    onDelete = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressCardA = composeRule.onNodeWithTag("profile_pick_pick_a").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressCardB = composeRule.onNodeWithTag("profile_pick_pick_b").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap = pressCardB.top.value - pressCardA.bottom.value
+        assertTrue("Expected 0dp gap between profile summary cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultCardA = composeRule.onNodeWithTag("profile_pick_pick_a").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultCardB = composeRule.onNodeWithTag("profile_pick_pick_b").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultCardB.top.value - defaultCardA.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press profile summary cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun transactionsInsightsSectionStacksCardsFlushOnPressAndPreservesRowGap() {
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                TransactionsInsightsSection(
+                    expanded = true,
+                    onToggleExpanded = {},
+                    todayInflow = 1200,
+                    sevenDayInflow = 4500,
+                    thirtyDayInflow = 9800,
+                    todayOutflow = 400,
+                    sevenDayOutflow = 1500,
+                    thirtyDayOutflow = 3200,
+                    dailyCapLinden = 1000,
+                    topPayers = listOf(TopPayerTotal(name = "Alice Vance", totalInflow = 1200, count = 2)),
+                    topRecipients = listOf(TopRecipientTotal(name = "Bob Sterling", totalOutflow = 400, count = 1)),
+                    hasNotices = true,
+                    compactCardPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    onOpenGuardrails = {},
+                    onRequestClearHistory = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressToday = composeRule.onNodeWithTag("transactions_today_net_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressSevenDay = composeRule.onNodeWithTag("transactions_7d_net_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressBudget = composeRule.onNodeWithTag("transactions_daily_budget_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressPayers = composeRule.onNodeWithTag("transactions_top_payers_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressRecipients = composeRule.onNodeWithTag("transactions_top_recipients_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        val pressHorizontalGap = pressSevenDay.left.value - pressToday.right.value
+        assertTrue(
+            "Expected horizontal Row gap between metric cards to remain positive on Press, actual=$pressHorizontalGap dp",
+            pressHorizontalGap >= 5f,
+        )
+        val pressGap1 = pressPayers.top.value - pressBudget.bottom.value
+        val pressGap2 = pressRecipients.top.value - pressPayers.bottom.value
+        assertTrue("Expected 0dp gap between budget and top payers cards on Press, actual=$pressGap1 dp", abs(pressGap1) <= 1f)
+        assertTrue("Expected 0dp gap between top payers and top recipients cards on Press, actual=$pressGap2 dp", abs(pressGap2) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultBudget = composeRule.onNodeWithTag("transactions_daily_budget_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultPayers = composeRule.onNodeWithTag("transactions_top_payers_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultPayers.top.value - defaultBudget.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press insights cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun griefGuardQuarantineTrayStacksIncidentsFlushOnPressAndPreservesListSpacingOnDefault() {
+        val incidents = listOf(
+            GriefGuardIncident(
+                id = 1L,
+                targetId = UUID.fromString("00000000-0000-4000-8000-000000000701"),
+                targetType = AssetBlacklistType.OBJECT,
+                objectName = "Particle Emitter A",
+                reason = GriefGuardAnomalyKind.PARTICLE_FLOOD,
+                detail = GriefGuardIncidentDetail.ParticleFlood(spriteCount = 4200),
+                timestampMs = 1_700_000_002_000L,
+                regionName = "Ahern",
+            ),
+            GriefGuardIncident(
+                id = 2L,
+                targetId = UUID.fromString("00000000-0000-4000-8000-000000000702"),
+                targetType = AssetBlacklistType.OBJECT,
+                objectName = "Particle Emitter B",
+                reason = GriefGuardAnomalyKind.PARTICLE_FLOOD,
+                detail = GriefGuardIncidentDetail.ParticleFlood(spriteCount = 3100),
+                timestampMs = 1_700_000_001_000L,
+                regionName = "Ahern",
+            ),
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                GriefGuardQuarantineTraySheet(
+                    panicShield = GriefPanicShieldState(active = false),
+                    griefGuardState = GriefGuardState(incidents = incidents),
+                    onSetPanicShieldActive = {},
+                    onRestoreIncident = {},
+                    onPromotePermanent = {},
+                    onReportAbuse = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressCard1 = composeRule.onNodeWithTag("grief_guard_incident_card_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressCard2 = composeRule.onNodeWithTag("grief_guard_incident_card_2").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap = pressCard2.top.value - pressCard1.bottom.value
+        assertTrue("Expected 0dp gap between Grief Guard incident cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultCard1 = composeRule.onNodeWithTag("grief_guard_incident_card_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultCard2 = composeRule.onNodeWithTag("grief_guard_incident_card_2").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultCard2.top.value - defaultCard1.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press Grief Guard incident cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun lslBridgeControlsRenderFlushMarginsOnPressAndSingleCardPaddingOnDefault() {
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        val config = LslBridgeConfig(enabled = true)
+        val status = LslBridgeStatusSnapshot(
+            enabled = true,
+            connectionState = LslBridgeConnectionState.CONNECTED,
+            bridgeChannel = -123456,
+            bridgeObjectName = "Linkpoint Bridge",
+            bridgeVersion = "1.0",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                LslBridgeControlsContent(
+                    config = config,
+                    status = status,
+                    rlvaCanFly = true,
+                    showEnableToggle = true,
+                    onSetEnabled = {},
+                    onSetFlightAssist = {},
+                    onSetMoveLock = {},
+                    onSetMoveLockAutoRelease = {},
+                    onReconnect = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressStatusCard = composeRule.onNodeWithTag("lsl_bridge_status_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressStatusText = composeRule.onNodeWithTag("lsl_bridge_status_text", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pressStartInset = pressStatusText.left.value - pressStatusCard.left.value
+        assertTrue(
+            "Expected flush 0dp start margin inside lsl_bridge_status_card on Press, actual=$pressStartInset dp",
+            abs(pressStartInset) <= 1f,
+        )
+
+        val pressToggle = composeRule.onNodeWithTag("lsl_bridge_enable_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val toggleToCardGap = pressStatusCard.top.value - pressToggle.bottom.value
+        assertTrue(
+            "Expected preserved separation between enable toggle and status card on Press, actual=$toggleToCardGap dp",
+            toggleToCardGap >= 5f,
+        )
+
+        val _ = composeRule.onNodeWithTag("lsl_bridge_setup_guide_toggle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val pressGuideCard = composeRule.onNodeWithTag("lsl_bridge_setup_guide_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressCopyBtn = composeRule.onNodeWithTag("lsl_bridge_copy_script_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pressGuideStartInset = pressCopyBtn.left.value - pressGuideCard.left.value
+        assertTrue(
+            "Expected flush 0dp start margin inside lsl_bridge_setup_guide_card on Press, actual=$pressGuideStartInset dp",
+            abs(pressGuideStartInset) <= 1f,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultStatusCard = composeRule.onNodeWithTag("lsl_bridge_status_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultStatusText = composeRule.onNodeWithTag("lsl_bridge_status_text", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val defaultStartInset = defaultStatusText.left.value - defaultStatusCard.left.value
+        val singlePadding = LookResolver.densityTokensFor(LayoutPacks.DEFAULT).cardPadding.value
+        assertTrue(
+            "Expected single card padding (~$singlePadding dp, not doubled) inside lsl_bridge_status_card on Default, actual=$defaultStartInset dp",
+            defaultStartInset in (singlePadding - 2f)..(singlePadding + 4f),
+        )
+    }
+
+    @Test
+    fun parcelVenueProfileCardsRenderFlushMarginsOnPressAndSingleCardPaddingOnDefault() {
+        val host = createHost("press_venue_profile_margins_test")
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ParcelVenueProfileSheet(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressSummaryCard = composeRule.onNodeWithTag("venue_profile_summary_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGraphicsValue = composeRule.onNodeWithTag("venue_profile_value_graphics", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pressEndInset = pressSummaryCard.right.value - pressGraphicsValue.right.value
+        assertTrue(
+            "Expected flush 0dp end margin inside venue_profile_summary_card on Press, actual=$pressEndInset dp",
+            abs(pressEndInset) <= 1f,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultSummaryCard = composeRule.onNodeWithTag("venue_profile_summary_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGraphicsValue = composeRule.onNodeWithTag("venue_profile_value_graphics", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val defaultEndInset = defaultSummaryCard.right.value - defaultGraphicsValue.right.value
+        val singlePadding = LookResolver.densityTokensFor(LayoutPacks.DEFAULT).cardPadding.value
+        assertTrue(
+            "Expected single card padding (~$singlePadding dp, not doubled) inside venue_profile_summary_card on Default, actual=$defaultEndInset dp",
+            defaultEndInset in (singlePadding - 2f)..(singlePadding + 4f),
+        )
+    }
+
+    @Test
+    fun parcelVenueQuickPrefsCardRendersFlushMarginsOnPressAndSingleCardPaddingOnDefault() {
+        val host = createHost("press_venue_quick_prefs_margins_test")
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ParcelVenueQuickPrefsCard(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressCard = composeRule.onNodeWithTag("quick_prefs_venue_profile_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressStatus = composeRule.onNodeWithTag("quick_prefs_venue_profile_status", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pressEndInset = pressCard.right.value - pressStatus.right.value
+        assertTrue(
+            "Expected flush 0dp end margin inside quick_prefs_venue_profile_card on Press, actual=$pressEndInset dp",
+            abs(pressEndInset) <= 1f,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultCard = composeRule.onNodeWithTag("quick_prefs_venue_profile_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultStatus = composeRule.onNodeWithTag("quick_prefs_venue_profile_status", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val defaultEndInset = defaultCard.right.value - defaultStatus.right.value
+        val singlePadding = LookResolver.densityTokensFor(LayoutPacks.DEFAULT).cardPadding.value
+        assertTrue(
+            "Expected single card padding (~$singlePadding dp, not doubled) inside quick_prefs_venue_profile_card on Default, actual=$defaultEndInset dp",
+            defaultEndInset in (singlePadding - 2f)..(singlePadding + 4f),
         )
     }
 }

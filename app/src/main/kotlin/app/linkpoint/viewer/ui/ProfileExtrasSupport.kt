@@ -329,7 +329,7 @@ internal fun <T> ProfileSelectableEntryList(
     ) { loadedItems ->
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             for (item in loadedItems) {
                 ThemedSurface(

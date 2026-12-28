@@ -1359,7 +1359,7 @@ fun NotecardEditorDialog(
                 if (attachments.isNotEmpty()) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                     ) {
                         attachments.forEachIndexed { index, embedded ->
                             ThemedCard(

@@ -2141,83 +2141,88 @@ private fun ScriptDialogHistoryList(
                     .testTag("script_dialog_history_empty"),
             )
         } else {
-            entries.forEachIndexed { index, entry ->
-                val outcomeLabel = when (entry.outcome) {
-                    ScriptDialogHistoryOutcome.SELECTED -> stringResource(
-                        R.string.script_dialog_history_outcome_selected,
-                        entry.selectedResponse.orEmpty(),
-                    )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            ) {
+                entries.forEachIndexed { index, entry ->
+                    val outcomeLabel = when (entry.outcome) {
+                        ScriptDialogHistoryOutcome.SELECTED -> stringResource(
+                            R.string.script_dialog_history_outcome_selected,
+                            entry.selectedResponse.orEmpty(),
+                        )
 
-                    ScriptDialogHistoryOutcome.REPLIED -> stringResource(R.string.script_dialog_history_outcome_replied)
+                        ScriptDialogHistoryOutcome.REPLIED -> stringResource(R.string.script_dialog_history_outcome_replied)
 
-                    ScriptDialogHistoryOutcome.DISMISSED -> stringResource(R.string.script_dialog_history_outcome_dismissed)
+                        ScriptDialogHistoryOutcome.DISMISSED -> stringResource(R.string.script_dialog_history_outcome_dismissed)
 
-                    ScriptDialogHistoryOutcome.SUPERSEDED -> stringResource(R.string.script_dialog_history_outcome_superseded)
-                }
-                ThemedSurface(
-                    shape = look.cardShape,
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerHigh,
-                    contentColor = cs.onSurface,
-                    border = look.borderStroke(color = cs.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("script_dialog_history_item_$index"),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(look.densityTokens.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                        ScriptDialogHistoryOutcome.SUPERSEDED -> stringResource(R.string.script_dialog_history_outcome_superseded)
+                    }
+                    ThemedSurface(
+                        shape = look.cardShape,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerHigh,
+                        contentColor = cs.onSurface,
+                        border = look.borderStroke(color = cs.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("script_dialog_history_item_$index"),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier.padding(look.densityTokens.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                         ) {
-                            Text(
-                                text = entry.objectName.ifBlank { objectFallback },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(look.densityTokens.itemSpacing))
-                            ThemedSurface(
-                                shape = look.badgeShape,
-                                role = ThemedSurfaceRole.BADGE,
-                                containerColor = cs.surfaceContainerLowest,
-                                contentColor = cs.onSurfaceVariant,
-                                useDefaultBorder = look.usesWireframeHudChrome,
-                                modifier = Modifier.testTag("script_dialog_history_outcome_$index"),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = outcomeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = look.densityTokens.itemSpacing, vertical = 2.dp),
+                                    text = entry.objectName.ifBlank { objectFallback },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(look.densityTokens.itemSpacing))
+                                ThemedSurface(
+                                    shape = look.badgeShape,
+                                    role = ThemedSurfaceRole.BADGE,
+                                    containerColor = cs.surfaceContainerLowest,
+                                    contentColor = cs.onSurfaceVariant,
+                                    useDefaultBorder = look.usesWireframeHudChrome,
+                                    modifier = Modifier.testTag("script_dialog_history_outcome_$index"),
+                                ) {
+                                    Text(
+                                        text = outcomeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = look.densityTokens.itemSpacing, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                            if (entry.message.isNotBlank()) {
+                                Text(
+                                    text = entry.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                        }
-                        if (entry.message.isNotBlank()) {
-                            Text(
-                                text = entry.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            ThemedButton(
-                                onClick = { onReopen(entry) },
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("script_dialog_history_reopen_$index"),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
                             ) {
-                                Text(stringResource(R.string.script_dialog_history_reopen))
+                                ThemedButton(
+                                    onClick = { onReopen(entry) },
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("script_dialog_history_reopen_$index"),
+                                ) {
+                                    Text(stringResource(R.string.script_dialog_history_reopen))
+                                }
                             }
                         }
                     }

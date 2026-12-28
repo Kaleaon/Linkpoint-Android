@@ -1345,56 +1345,61 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
         )
 
         else -> {
-            for (group in publicGroups) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .audioClickable(role = Role.Button) {
-                            inspectedGroup = group
-                        }
-                        .testTag("profile_group_item_${group.groupId}"),
-                ) {
-                    Row(
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+            ) {
+                for (group in publicGroups) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .defaultMinSize(minHeight = 56.dp)
+                            .audioClickable(role = Role.Button) {
+                                inspectedGroup = group
+                            }
+                            .testTag("profile_group_item_${group.groupId}"),
                     ) {
-                        ProfileTexturePreview(
-                            host = host,
-                            textureId = group.insigniaId,
-                            contentDescription = group.groupName,
-                            isAvatarPortrait = false,
-                            previewSize = 44.dp,
-                            modifier = Modifier.size(44.dp),
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = group.groupName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            ProfileTexturePreview(
+                                host = host,
+                                textureId = group.insigniaId,
+                                contentDescription = group.groupName,
+                                isAvatarPortrait = false,
+                                previewSize = 44.dp,
+                                modifier = Modifier.size(44.dp),
                             )
-                            Text(
-                                text = stringResource(R.string.social_profile_groups_tap_to_inspect),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            ) {
+                                Text(
+                                    text = group.groupName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(R.string.social_profile_groups_tap_to_inspect),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ChevronRight,
+                                contentDescription = null,
+                                tint = cs.onSurfaceVariant,
                             )
                         }
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                        )
                     }
                 }
             }
