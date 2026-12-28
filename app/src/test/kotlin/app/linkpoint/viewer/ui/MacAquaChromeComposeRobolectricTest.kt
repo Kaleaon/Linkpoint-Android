@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.MacAquaCheckboxColors
@@ -455,8 +456,8 @@ class MacAquaChromeComposeRobolectricTest {
                     composeRule.onNodeWithTag("login_card_shell_header").assertDoesNotExist()
                     val bodyBounds = composeRule.onNodeWithTag("login_card_shell_body").getUnclippedBoundsInRoot()
                     assertEquals(
-                        "Expected body top inset of 18.dp with no stray header divider when headerContent is null",
-                        18f,
+                        "Expected body top inset of 22.dp with no stray header divider when headerContent is null",
+                        22f,
                         (bodyBounds.top - shellBounds.top).value,
                         1.5f,
                     )
@@ -684,6 +685,7 @@ class MacAquaChromeComposeRobolectricTest {
                     val cs = MaterialTheme.colorScheme
                     val lp = LocalLinkpoint.current
                     val stateTokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+                    val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
                     capturedSwitch = resolveMacAquaSwitchColors(
                         resolved = look,
                         colorScheme = cs,
@@ -691,16 +693,17 @@ class MacAquaChromeComposeRobolectricTest {
                         switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
                         checked = checked,
                         glassEnabled = glassEnabled,
+                        policy = policy,
                     )
                     capturedCheckbox = resolveMacAquaCheckboxColors(
                         colorScheme = cs,
                         specularHighlight = lp.specularHighlight,
-                        glassEnabled = glassEnabled,
+                        policy = policy,
                     )
                     capturedRadio = resolveMacAquaRadioColors(
                         colorScheme = cs,
                         specularHighlight = lp.specularHighlight,
-                        glassEnabled = glassEnabled,
+                        policy = policy,
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth(),

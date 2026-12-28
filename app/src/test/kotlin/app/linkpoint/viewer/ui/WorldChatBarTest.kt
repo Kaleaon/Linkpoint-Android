@@ -5,7 +5,10 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
@@ -38,6 +41,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.macAquaGelColorStops
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import kotlinx.coroutines.CoroutineScope
@@ -99,27 +103,21 @@ class WorldChatBarTest {
         assertEquals(LocalChatRange.SAY, LocalChatRange.WHISPER.next())
     }
 
+    private fun readUiPackageSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+
+    private fun readUiDeclaration(symbol: String): String = KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", symbol)
+
+    private fun readAppTestSource(relPath: String): String {
+        if (File(relPath).name == "WorldScreen.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        }
+        return KotlinPackageSourceLookup.readAppSource(relPath)
+    }
+
     @Test
     fun worldScreenWiresBottomChatBarWithKeyboardFocusAndSendSupport() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                    File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                    File(file.parentFile, "WorldViewportFocus.kt"),
-                    File(file.parentFile, "WorldDockedOverlayBand.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val worldScreen = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val worldScreen = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val chatBar = readUiPackageSource()
 
         assertTrue("WorldScreen must render WorldChatBar", worldScreen.contains("WorldChatBar("))
         assertTrue("WorldChatBar must be anchored at BottomCenter", worldScreen.contains(".align(Alignment.BottomCenter)"))
@@ -402,21 +400,7 @@ class WorldChatBarTest {
 
     @Test
     fun stopSlashCommandRoutesThroughHostStopWalkToWaypoint() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val chatBar = readUiPackageSource()
         assertTrue(
             "dispatchChatOrSlashCommand(host, ...) must wire onStopAutoPilot to host.stopWalkToWaypoint",
             chatBar.contains("onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) }"),
@@ -429,22 +413,8 @@ class WorldChatBarTest {
 
     @Test
     fun compactPhoneChatBarProvidesAtLeast180DpInputWidthAndKeepsRangeChannelLabels() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val worldScreen = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val chatBar = readUiPackageSource()
+        val worldScreen = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         assertTrue("WorldChatBar must expose compactLayout parameter", chatBar.contains("compactLayout: Boolean = false"))
         assertTrue("WorldChatBar must preserve world_chat_range_toggle", chatBar.contains("testTag(\"world_chat_range_toggle\")"))
         assertTrue("WorldChatBar must preserve world_chat_channel_label", chatBar.contains("testTag(\"world_chat_channel_label\")"))
@@ -481,23 +451,9 @@ class WorldChatBarTest {
 
     @Test
     fun worldChatBarWiresVoiceDictationControlsAndManifestQuery() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val manifest = read("src/main/AndroidManifest.xml")
-        val settings = read("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+        val chatBar = readUiPackageSource()
+        val manifest = readAppTestSource("src/main/AndroidManifest.xml")
+        val settings = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
 
         assertTrue("WorldChatBar must create ChatVoiceDictationController", chatBar.contains("ChatVoiceDictationController("))
         assertTrue("WorldChatBar must gate mic button on recognition availability", chatBar.contains("isRecognitionAvailable("))
@@ -688,26 +644,14 @@ class WorldChatBarTest {
 
     @Test
     fun worldChatBarWiresUnreadBadgeOverlayStripReducedMotionAndTalkBackDeduplication() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val chatBar = readUiPackageSource()
+        val worldChatBarBlock = readUiDeclaration("WorldChatBar")
+        val miniFeed = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatMiniFeed.kt")
         val stringsWorld = readAppLocaleCatalogText("src/main/res/values/strings_world.xml")
 
         assertTrue("WorldChatBar must collect unreadLocalChat", chatBar.contains("host.session.unreadLocalChat.collectAsStateWithLifecycle()"))
-        assertFalse("WorldChatBar must not collect aggregate chatUnreadState at root", "host.session.chatUnreadState" in chatBar)
-        assertFalse("WorldChatBar must not allocate full-history localLines list", "val localLines =" in chatBar)
+        assertFalse("WorldChatBar must not collect aggregate chatUnreadState at root", "host.session.chatUnreadState" in worldChatBarBlock)
+        assertFalse("WorldChatBar must not allocate full-history localLines list", "val localLines =" in worldChatBarBlock)
         assertTrue("WorldChatBar must call markLocalChatRead()", chatBar.contains("host.session.markLocalChatRead()"))
         assertTrue("WorldChatBar must format unread badge with formatShellBadgeCount", chatBar.contains("formatShellBadgeCount("))
         assertTrue("WorldChatBar must check rememberReducedMotionEnabled()", chatBar.contains("rememberReducedMotionEnabled()"))
@@ -715,10 +659,11 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must expose world_chat_history_unread_badge tag", chatBar.contains("testTag(\"world_chat_history_unread_badge\")"))
 
         // Verify TalkBack deduplication: NearbyChatOverlayStrip must never attach a live region.
-        val stripStart = chatBar.indexOf("private fun NearbyChatOverlayStrip(")
-        val miniFeedStart = chatBar.indexOf("private fun WorldChatMiniFeed(")
-        assertTrue("NearbyChatOverlayStrip must exist", stripStart >= 0 && miniFeedStart > stripStart)
-        val stripBody = chatBar.substring(stripStart, miniFeedStart)
+        assertTrue(
+            "WorldChatMiniFeed must exist in WorldChatMiniFeed.kt",
+            miniFeed.contains("fun WorldChatMiniFeed("),
+        )
+        val stripBody = readUiDeclaration("NearbyChatOverlayStrip")
         assertFalse("NearbyChatOverlayStrip must not use linkpointPoliteStatus", stripBody.contains("linkpointPoliteStatus"))
         assertFalse("NearbyChatOverlayStrip must not use linkpointAssertiveAlert", stripBody.contains("linkpointAssertiveAlert"))
         assertFalse("NearbyChatOverlayStrip must not set liveRegion", stripBody.contains("liveRegion"))
@@ -1480,7 +1425,26 @@ class WorldChatBarTest {
                         glassEnabled,
                         toastPolicy.useShaderBackdrop,
                     )
-                    assertEquals("$tag toast tier $ageFromNewest border", pillBorder, toastPolicy.surfaceBorder)
+                    val suppliedBorder = requireNotNull(pillBorder)
+                    val contrastToken = look.borderStroke(
+                        color = (suppliedBorder.brush as SolidColor).value,
+                        width = suppliedBorder.width,
+                        containerColor = pillContainerColor,
+                        clampOpaque = true,
+                    )
+                    val displayedBackground = pillContainerColor.compositeOver(cs.surface)
+                    val expectedBorder = look.borderStroke(
+                        color = (contrastToken.brush as SolidColor).value,
+                        width = contrastToken.width,
+                        containerColor = displayedBackground,
+                        clampOpaque = true,
+                    )
+                    assertEquals("$tag toast tier $ageFromNewest border", expectedBorder, toastPolicy.surfaceBorder)
+                    val renderedColor = (requireNotNull(toastPolicy.surfaceBorder).brush as SolidColor).value
+                    assertTrue(
+                        "$tag toast tier $ageFromNewest rendered border must meet 3.0:1 contrast",
+                        ColorContrast.compositedContrastRatio(renderedColor, displayedBackground) >= ColorContrast.WCAG_AA_CHROME,
+                    )
                 }
 
                 // WCAG 2.2 AA contrast verification against both base and peak-glossed panelSurface.
@@ -1687,19 +1651,36 @@ class WorldChatBarTest {
                     borderAlpha = 0.55f,
                 ),
             )
-            assertNotNull(
-                "Non-Stargate nearby chat toast must retain its border",
-                resolveNearbyChatToastBorder(
-                    pack = LayoutPacks.DEFAULT,
-                    look = stargateLook,
-                    borderAlpha = 0.55f,
-                ),
+            for (borderedPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.SKEUOMORPH)) {
+                val borderedScheme = buildLinkpointColorScheme(palette, borderedPack)
+                val borderedLook = LookResolver.resolve(
+                    borderedPack,
+                    borderedScheme,
+                    buildLinkpointExtraColors(palette, borderedPack),
+                )
+                assertNotNull(
+                    "${borderedPack.key} nearby chat toast must retain its border",
+                    resolveNearbyChatToastBorder(
+                        pack = borderedPack,
+                        look = borderedLook,
+                        borderAlpha = 0.55f,
+                    ),
+                )
+            }
+            // DEFAULT is now M3 Expressive, with an intentional borderless tonal treatment.
+            val defaultPack = LayoutPacks.DEFAULT
+            val defaultScheme = buildLinkpointColorScheme(palette, defaultPack)
+            val defaultLook = LookResolver.resolve(
+                defaultPack,
+                defaultScheme,
+                buildLinkpointExtraColors(palette, defaultPack),
             )
-            assertNotNull(
-                "Skeuomorph nearby chat toast must retain its border",
+            assertEquals(NavChrome.M3_EXPRESSIVE, defaultPack.navChrome)
+            assertNull(
+                "M3 Expressive nearby chat toast must remain borderless",
                 resolveNearbyChatToastBorder(
-                    pack = LayoutPacks.SKEUOMORPH,
-                    look = stargateLook,
+                    pack = defaultPack,
+                    look = defaultLook,
                     borderAlpha = 0.55f,
                 ),
             )
@@ -2247,6 +2228,40 @@ class WorldChatBarTest {
                             "${palette.key}/${pack.key} glassEnabled=$glassEnabled Aqua toast sender contrast ($senderRatio) < 4.5:1 against $bg",
                             senderRatio >= ColorContrast.WCAG_AA_TEXT,
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun macAquaDarkGlassToastContrastCoversActualShaderStopsOverBrightViewport() {
+        val palette = Palettes.ALL.single { it.key == "liquid_glass_dark" }
+        val pack = LayoutPacks.MAC_AQUA
+        val scheme = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack, scheme)
+        val look = LookResolver.resolve(pack, scheme, extra)
+        val textColors = resolveNearbyChatToastColors(scheme, look, extra, glassEnabled = true)
+
+        fun composite(foreground: Color, background: Color): Color = Color(
+            red = foreground.red * foreground.alpha + background.red * (1f - foreground.alpha),
+            green = foreground.green * foreground.alpha + background.green * (1f - foreground.alpha),
+            blue = foreground.blue * foreground.alpha + background.blue * (1f - foreground.alpha),
+            alpha = 1f,
+        )
+
+        for (alpha in listOf(0.88f, 0.80f, 0.72f)) {
+            val gel = resolveNearbyChatToastAquaGelStyle(look.panelSurface.copy(alpha = alpha), scheme, extra)
+            val stops = macAquaGelColorStops(gel.base, gel.highlight, glassEnabled = true)
+            for (viewport in listOf(Color.Black, Color.White)) {
+                for ((_, body) in stops.bodyStops) {
+                    val base = composite(body, viewport)
+                    for (overlay in stops.specularStops + stops.bottomBounceStops) {
+                        val background = composite(overlay, base)
+                        for (foreground in listOf(textColors.body, textColors.sender)) {
+                            val ratio = ColorContrast.contrastRatio(foreground, background)
+                            assertTrue("Actual gel stop contrast $ratio < 4.5:1 (alpha=$alpha)", ratio >= 4.5)
+                        }
                     }
                 }
             }

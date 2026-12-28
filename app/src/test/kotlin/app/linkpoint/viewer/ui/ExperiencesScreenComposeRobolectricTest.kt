@@ -3,10 +3,16 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -18,7 +24,9 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AgentExperiencesState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperienceSummary
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -218,5 +226,76 @@ class ExperiencesScreenComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("Skyrail Transit").assertIsDisplayed()
+    }
+
+    @Test
+    fun experiencesScreenRendersInlineErrorBannerAndTitledLcarsDetailSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val expId = UUID.fromString("22222222-3333-4444-5555-666666667777")
+        val summary = ExperienceSummary(
+            experienceId = expId,
+            name = "Orbital Relay",
+            ownerName = "Starfleet Linden",
+            description = "Inter-region relay network",
+            maturity = 21,
+            slurl = "secondlife://Orbital/64/64/30",
+        )
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (stateField.get(host.session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+
+        val expField = ViewerSession::class.java.getDeclaredField("_agentExperiences")
+        expField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (expField.get(host.session) as MutableStateFlow<AgentExperiencesState>).value = AgentExperiencesState(
+            allowedIds = listOf(expId),
+            blockedIds = emptyList(),
+            summaries = mapOf(expId to summary),
+            loaded = true,
+            capabilitiesAvailable = true,
+            canManage = true,
+            error = "simulated capability error",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                Box(Modifier.fillMaxSize()) {
+                    ExperiencesScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Inline error banner uses ThemedInlineStatusBanner with assertive live region and retry action.
+        val _ = composeRule.onNodeWithTag("experiences_error_banner")
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Assertive,
+                ),
+            )
+        val _ = composeRule.onNodeWithTag("experiences_retry_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Tapping an experience row opens the titled ThemedBottomSheet with LCARS heading and close button.
+        val _ = composeRule.onNodeWithTag("experience_inspect_$expId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("experience_detail_sheet").assertIsDisplayed()
+        val detailTitle = app.getString(R.string.experiences_detail_title).uppercase()
+        assertTrue(
+            "Expected titled ThemedBottomSheet LCARS heading for Experience Details",
+            composeRule.onAllNodes(isHeading() and hasText(detailTitle)).fetchSemanticsNodes().isNotEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("experience_detail_close")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("experience_detail_sheet").assertDoesNotExist()
     }
 }

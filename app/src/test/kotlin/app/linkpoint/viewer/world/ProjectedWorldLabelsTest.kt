@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugEntry
@@ -40,58 +41,20 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Locale
 import java.util.UUID
 
 class ProjectedWorldLabelsTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(
-            File(relPath),
-            File("app", relPath),
-            File("../world", relPath),
-            File("world", relPath),
-            File("../viewer-data", relPath),
-            File("viewer-data", relPath),
-            File("../media-audio", relPath),
-            File("media-audio", relPath),
-            File("../viewer-host", relPath),
-            File("viewer-host", relPath),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(
+        *(
+            if (moduleDir == "world" && packageName == "app.linkpoint.viewer.world.gles") {
+                arrayOf("world" to "app.linkpoint.viewer.world.gles", "world" to "app.linkpoint.viewer.world")
+            } else {
+                arrayOf(moduleDir to packageName)
+            }
+            ),
+    )
 
     @Test
     fun `projectWorldPoint projects center, right, up, and rejects behind camera`() {
@@ -394,17 +357,17 @@ class ProjectedWorldLabelsTest {
 
     @Test
     fun `dual-backend parity, overlay layering, RLVa enforcement, and QuickPrefs toggles are wired`() {
-        val engine = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt")
-        val filament = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val coordinator = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedProjectedWorldLabelCoordinator.kt")
-        val screen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportLabelsAndReticle.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateHost.kt")
-        val quickPrefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
-        val prefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val engine = loadPackage("world", "app.linkpoint.viewer.world")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val coordinator = loadPackage("world", "app.linkpoint.viewer.world.shared")
+        val screen = loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val quickPrefs = loadPackage("app", "app.linkpoint.viewer.ui")
+        val prefs = loadPackage("viewer-data", "app.linkpoint.viewer.data")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(engine.contains("val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>"))
         assertTrue(filament.contains("SharedProjectedWorldLabelCoordinator"))

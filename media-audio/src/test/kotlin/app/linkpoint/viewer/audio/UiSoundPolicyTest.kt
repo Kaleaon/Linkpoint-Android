@@ -4,12 +4,18 @@ import android.app.NotificationManager
 import android.content.SharedPreferences
 import android.media.AudioManager
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.uiSoundsCameraAndUiOn
+import app.linkpoint.viewer.data.uiSoundsChatOn
+import app.linkpoint.viewer.data.uiSoundsImAndGroupsOn
+import app.linkpoint.viewer.data.uiSoundsInventoryAndCommerceOn
+import app.linkpoint.viewer.data.uiSoundsWorldEventsOn
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -30,53 +36,58 @@ import kotlin.math.abs
 class UiSoundPolicyTest {
 
     @Test
-    fun allElevenUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
-        assertEquals(11, UiSoundEffect.entries.size)
+    fun allUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
+        assertEquals(14, UiSoundEffect.entries.size)
         assertEquals(5, UiSoundCategory.entries.size)
-        val engine = LocalUiSounds(
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-            settings = MutableStateFlow(AudioSettings()),
-            policyCoordinator = UiAudioPolicyCoordinator(
-                policyGate = SystemAudioPolicyGate(
-                    object : SystemAudioPolicyGate.PolicyBridge {
-                        override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
-                        override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
-                        override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
-                        override fun isSoundEffectsEnabled(): Boolean = true
-                    },
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val engine = LocalUiSounds(
+                scope = scope,
+                settings = MutableStateFlow(AudioSettings()),
+                policyCoordinator = UiAudioPolicyCoordinator(
+                    policyGate = SystemAudioPolicyGate(
+                        object : SystemAudioPolicyGate.PolicyBridge {
+                            override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
+                            override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+                            override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+                            override fun isSoundEffectsEnabled(): Boolean = true
+                        },
+                    ),
+                    audioFocusCoordinator = AppAudioFocusCoordinator(
+                        object : AppAudioFocusCoordinator.FocusBridge {
+                            override fun requestVoiceFocus(
+                                token: Long,
+                                onFocusChange: (Int) -> Unit,
+                            ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+                            override fun abandonVoiceFocus(token: Long) = Unit
+
+                            override fun requestMediaFocus(
+                                token: Long,
+                                onFocusChange: (Int) -> Unit,
+                            ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+                            override fun abandonMediaFocus(token: Long) = Unit
+                        },
+                    ),
+                    isAppInForeground = { true },
+                    isVoiceActive = { false },
                 ),
-                audioFocusCoordinator = AppAudioFocusCoordinator(
-                    object : AppAudioFocusCoordinator.FocusBridge {
-                        override fun requestVoiceFocus(
-                            token: Long,
-                            onFocusChange: (Int) -> Unit,
-                        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-
-                        override fun abandonVoiceFocus(token: Long) = Unit
-
-                        override fun requestMediaFocus(
-                            token: Long,
-                            onFocusChange: (Int) -> Unit,
-                        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-
-                        override fun abandonMediaFocus(token: Long) = Unit
-                    },
-                ),
-                isAppInForeground = { true },
-                isVoiceActive = { false },
-            ),
-        )
-        assertEquals(1, LocalUiSounds.CHANNELS)
-        for (effect in UiSoundEffect.entries) {
-            val pcm = engine.synthesize(effect, volume = 0.7f)
-            assertTrue("$effect must synthesize non-empty PCM", pcm.isNotEmpty())
-            val expectedFrames = (LocalUiSounds.SAMPLE_RATE * LocalUiSounds.durationMsFor(effect) / 1_000L).toInt()
-            assertTrue(
-                "$effect PCM should match mono frame count (expected ~$expectedFrames, got ${pcm.size})",
-                abs(pcm.size - expectedFrames) <= 10,
             )
-            val peak = pcm.maxOf { abs(it.toInt()) }
-            assertTrue("$effect PCM must have audible non-zero peak (was $peak)", peak > 50)
+            assertEquals(1, LocalUiSounds.CHANNELS)
+            for (effect in UiSoundEffect.entries) {
+                val pcm = engine.synthesize(effect, volume = 0.7f)
+                assertTrue("$effect must synthesize non-empty PCM", pcm.isNotEmpty())
+                val expectedFrames = (LocalUiSounds.SAMPLE_RATE * LocalUiSounds.durationMsFor(effect) / 1_000L).toInt()
+                assertTrue(
+                    "$effect PCM should match mono frame count (expected ~$expectedFrames, got ${pcm.size})",
+                    abs(pcm.size - expectedFrames) <= 10,
+                )
+                val peak = pcm.maxOf { abs(it.toInt()) }
+                assertTrue("$effect PCM must have audible non-zero peak (was $peak)", peak > 50)
+            }
+        } finally {
+            scope.cancel()
         }
     }
 
@@ -123,7 +134,8 @@ class UiSoundPolicyTest {
         now += 5_000L
         assertFalse(policy.shouldPlay(UiSoundEffect.IM_RECEIVED, AudioSettings(uiSoundsOn = false)))
         assertFalse(policy.shouldPlay(UiSoundEffect.GROUP_NOTICE, AudioSettings(imAndGroupSoundsOn = false)))
-        assertFalse(policy.shouldPlay(UiSoundEffect.PAYMENT, AudioSettings(inventoryAndCommerceSoundsOn = false)))
+        assertFalse(policy.shouldPlay(UiSoundEffect.MONEY_INCREASE, AudioSettings(inventoryAndCommerceSoundsOn = false)))
+        assertFalse(policy.shouldPlay(UiSoundEffect.MONEY_DECREASE, AudioSettings(inventoryAndCommerceSoundsOn = false)))
         assertFalse(policy.shouldPlay(UiSoundEffect.INVENTORY_UNPACKED, AudioSettings(inventoryAndCommerceSoundsOn = false)))
         assertFalse(policy.shouldPlay(UiSoundEffect.FRIEND_ONLINE, AudioSettings(worldEventSoundsOn = false)))
         assertFalse(policy.shouldPlay(UiSoundEffect.ALERT, AudioSettings(worldEventSoundsOn = false)))
@@ -453,6 +465,8 @@ class UiSoundPolicyTest {
             sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
             advanceUntilIdle()
             assertEquals(1, pool.playedStreamIds.size)
+            assertEquals(0, focusCoordinator.activeUiChimeLeases)
+            val playingStream = pool.playedStreamIds.single()
 
             // Direct playInteraction() during AUDIOFOCUS_LOSS_TRANSIENT is suppressed immediately.
             nowMs += 1_000L
@@ -460,6 +474,7 @@ class UiSoundPolicyTest {
             sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
             advanceUntilIdle()
             assertEquals(1, pool.playedStreamIds.size)
+            assertTrue("An already playing lease-free cue must stop on pause", playingStream in pool.stoppedStreamIds)
 
             // Queue-time race: cue is dispatched while focus is gained, but AUDIOFOCUS_LOSS_TRANSIENT
             // arrives before audioWorkQueue executes SoundPool.play().
@@ -467,11 +482,12 @@ class UiSoundPolicyTest {
             nowMs += 1_000L
             sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
             focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            // Recovery before the queued cue reaches SoundPool must not replay that old tap.
+            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
             advanceUntilIdle()
             assertEquals(1, pool.playedStreamIds.size)
 
             // After AUDIOFOCUS_GAIN, subsequent interaction cues play normally.
-            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
             nowMs += 1_000L
             sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
             advanceUntilIdle()
@@ -656,6 +672,7 @@ class UiSoundPolicyTest {
         private val nextSampleId = AtomicInteger(1)
         private val nextStreamId = AtomicInteger(100)
         val playedStreamIds = CopyOnWriteArrayList<Int>()
+        val stoppedStreamIds = CopyOnWriteArrayList<Int>()
 
         override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
             this.listener = listener
@@ -675,7 +692,9 @@ class UiSoundPolicyTest {
             return streamId
         }
 
-        override fun stop(streamId: Int) = Unit
+        override fun stop(streamId: Int) {
+            val _ = stoppedStreamIds.add(streamId)
+        }
 
         override fun release() = Unit
     }

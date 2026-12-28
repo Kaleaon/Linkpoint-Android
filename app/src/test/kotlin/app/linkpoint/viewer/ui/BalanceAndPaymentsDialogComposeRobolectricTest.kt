@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -62,11 +63,15 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
     }
 
     private fun reflectBalanceReplySequenceFlow(app: TestLinkpointApp): MutableStateFlow<Long> {
-        val field = app.host.session.javaClass.getDeclaredField("_balanceReplySequence").apply {
+        val socialField = app.host.session.javaClass.getDeclaredField("socialState").apply {
+            isAccessible = true
+        }
+        val socialState = checkNotNull(socialField.get(app.host.session))
+        val field = socialState.javaClass.getDeclaredField("_balanceReplySequence").apply {
             isAccessible = true
         }
         @Suppress("UNCHECKED_CAST")
-        return field.get(app.host.session) as MutableStateFlow<Long>
+        return field.get(socialState) as MutableStateFlow<Long>
     }
 
     @Test
@@ -195,8 +200,10 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("balance_dialog_buy_l_button")
             .assertIsDisplayed()
+            .assertIsEnabled()
         val _ = composeRule.onNodeWithTag("balance_dialog_history_button")
             .assertIsDisplayed()
+            .assertIsEnabled()
         val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
             .performScrollToKey("balance_open_transactions_button")
         composeRule.waitForIdle()

@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -25,10 +24,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -235,7 +235,7 @@ internal fun RadarElevationBadge(
         }
 
         deltaMeters > 0 -> {
-            containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY)
+            containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY)
             val effectiveBg = ColorContrast.compositeOver(containerColor, parentSurface)
             borderColor = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = cs.outlineVariant,
@@ -355,22 +355,47 @@ internal fun RadarDistanceChip(
         colorScheme = cs,
         linkpointColors = lp,
     )
+    val roundedMeters = RadarAccessibility.displayRoundedMeters(distanceMeters)
+    val bandLabel = stringResource(
+        if (roundedMeters == null) {
+            R.string.system_dialog_unknown_fallback
+        } else {
+            when (distanceBand) {
+                RadarDistanceBand.WHISPER -> R.string.radar_band_whisper
+                RadarDistanceBand.CHAT -> R.string.radar_band_chat
+                RadarDistanceBand.SHOUT -> R.string.radar_band_shout
+                RadarDistanceBand.OUT_OF_RANGE -> R.string.radar_band_far
+            }
+        },
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        modifier = modifier.testTag("radar_distance_chip"),
+        modifier = modifier
+            .testTag("radar_distance_chip")
+            .semantics { stateDescription = bandLabel },
         shape = MaterialTheme.shapes.small,
         containerColor = chipColors.containerColor,
         borderColor = chipColors.borderColor,
     ) {
-        Text(
-            text = RadarAccessibility.displayRoundedMeters(distanceMeters)
-                ?.let { "${it}m" } ?: "—",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = chipColors.textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Column(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = roundedMeters?.let { "${it}m" } ?: "—",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = chipColors.textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = bandLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = chipColors.textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -380,6 +405,7 @@ internal fun RadarMarkerIcon(
     color: Color,
     outlineColor: Color,
     modifier: Modifier = Modifier,
+    filled: Boolean = true,
 ) {
     Canvas(modifier = modifier.size(16.dp)) {
         val c = Offset(size.width / 2f, size.height / 2f)
@@ -393,7 +419,11 @@ internal fun RadarMarkerIcon(
                     lineTo(c.x - r, c.y)
                     close()
                 }
-                drawPath(diamond, color = color)
+                if (filled) {
+                    drawPath(diamond, color = color)
+                } else {
+                    drawPath(diamond, color = outlineColor, style = Stroke(width = 1.75f))
+                }
             }
 
             RadarMarkerKind.BLOCKED -> {
@@ -528,7 +558,7 @@ internal fun RadarModerationBar(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val barBg = cs.subtleContainerTint(ContainerTone.ERROR)
+    val barBg = cs.themedSubtleContainerTint(ContainerTone.ERROR)
     val headerColor = ColorContrast.ensureMinContrast(
         fg = cs.error,
         bg = cs.surfaceContainerLow,
@@ -552,7 +582,7 @@ internal fun RadarModerationBar(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Gavel,
+                    imageVector = LinkpointIcons.System.Moderation,
                     contentDescription = null,
                     tint = headerColor,
                     modifier = Modifier.size(14.dp),

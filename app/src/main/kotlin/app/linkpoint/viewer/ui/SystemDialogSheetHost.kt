@@ -25,11 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,7 +82,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -103,8 +100,8 @@ import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -281,7 +278,12 @@ fun AutoPilotFloatingChip(
         border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
     ) {
         Row(
-            modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = LocalLinkpointDensity.current.compactSpacing,
+                top = LocalLinkpointDensity.current.microSpacing,
+                bottom = LocalLinkpointDensity.current.microSpacing,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -301,13 +303,16 @@ fun AutoPilotFloatingChip(
             ThemedButton(
                 onClick = onStop,
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                contentPadding = PaddingValues(
+                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
             ) {
-                Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Icon(LinkpointIcons.Media.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_people_stop))
             }
         }
@@ -378,18 +383,36 @@ fun SystemDialogSheetHost(
     val active = queue.firstOrNull()
     if (active == null) {
         if (scriptDialogMacroReplay is ScriptDialogMacroReplayState.Running) {
-            Box(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                ScriptDialogMacroReplayBanner(
-                    replayState = scriptDialogMacroReplay,
-                    onCancel = { session.cancelScriptDialogMacroReplay() },
-                    onDismissStatus = { session.clearScriptDialogMacroReplayStatus() },
-                    modifier = Modifier.widthIn(max = 560.dp),
-                )
+            val horizontalPad = LocalLinkpointDensity.current.screenPadding
+            val verticalPad = LocalLinkpointDensity.current.menuItemVerticalPadding
+            HingeSafeOverlayFrame(
+                modifier = modifier,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                paneContentAlignment = Alignment.BottomCenter,
+                paneTestTag = "system_dialog_macro_replay_hinge_pane",
+            ) { overlayMetrics ->
+                val effectiveMaxWidth = if (overlayMetrics.isConstrained) {
+                    minOf(
+                        560.dp,
+                        (overlayMetrics.paneWidthDp - horizontalPad * 2).coerceAtLeast(0.dp),
+                    )
+                } else {
+                    560.dp
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = verticalPad),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    ScriptDialogMacroReplayBanner(
+                        replayState = scriptDialogMacroReplay,
+                        onCancel = { session.cancelScriptDialogMacroReplay() },
+                        onDismissStatus = { session.clearScriptDialogMacroReplayStatus() },
+                        modifier = Modifier.widthIn(max = effectiveMaxWidth),
+                    )
+                }
             }
         }
         return
@@ -1026,7 +1049,7 @@ private fun SimulatorAlertSheetContent(
         } else {
             stringResource(R.string.system_dialog_category_simulator_alert)
         },
-        icon = Icons.Filled.NotificationsActive,
+        icon = LinkpointIcons.Comms.Notifications,
         queueSize = queueSize,
         onClose = onDismiss,
         modifier = modifier,
@@ -1092,9 +1115,9 @@ private fun OfferSheetContent(
     }
 
     val (categoryLabel, icon) = when (offer) {
-        is PendingOffer.Lure -> stringResource(R.string.system_dialog_category_teleport_lure) to Icons.Filled.Place
+        is PendingOffer.Lure -> stringResource(R.string.system_dialog_category_teleport_lure) to LinkpointIcons.World.LocationPlace
 
-        is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_category_teleport_request) to Icons.Filled.Place
+        is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_category_teleport_request) to LinkpointIcons.World.LocationPlace
 
         is PendingOffer.Friend -> stringResource(R.string.system_dialog_category_friendship_offer) to LinkpointIcons.Avatar.NearbyGroup
 
@@ -1112,11 +1135,11 @@ private fun OfferSheetContent(
         is PendingOffer.ConferenceInvitation -> stringResource(R.string.system_dialog_category_conference_invitation) to LinkpointIcons.Avatar.NearbyGroup
     }
 
-    val displaySender = if (hideNames && offer !is PendingOffer.InventoryOffer) {
-        stringResource(R.string.system_dialog_anonymous_resident)
-    } else {
-        offer.fromName.ifBlank { "—" }
-    }
+    val displaySender = resolveOfferDisplaySender(
+        offer = offer,
+        hideNames = hideNames,
+        anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident),
+    )
 
     SystemDialogSheetContainer(
         categoryLabel = categoryLabel,
@@ -1166,7 +1189,7 @@ private fun OfferSheetContent(
                         Text(
                             text = assetTypeLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 2.dp),
                         )
                     }
                 }
@@ -1214,7 +1237,10 @@ private fun OfferSheetContent(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        ),
                     )
                 }
                 if (offer.text.isNotBlank()) {
@@ -1379,7 +1405,7 @@ internal fun ScriptPermissionSheetContent(
 
     SystemDialogSheetContainer(
         categoryLabel = stringResource(R.string.system_dialog_category_script_permission),
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         queueSize = queueSize,
         onClose = { host.session.ignoreScriptPermission(prompt) },
         modifier = modifier,
@@ -1440,7 +1466,7 @@ internal fun ScriptPermissionSheetContent(
                     .testTag("script_permission_block_object"),
             ) {
                 Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.system_dialog_block_object))
             }
             ThemedButton(
@@ -1540,7 +1566,7 @@ internal fun ExperiencePermissionSheetContent(
 
     SystemDialogSheetContainer(
         categoryLabel = stringResource(R.string.system_dialog_category_experience_permission),
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         queueSize = queueSize,
         onClose = { submitDecision(ExperiencePermissionDecision.IGNORE) },
         modifier = modifier,
@@ -1746,8 +1772,8 @@ private fun ScriptDialogSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("script_dialog_control_bar"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedSegmentedSelector(
@@ -1779,9 +1805,9 @@ private fun ScriptDialogSheetContent(
                 ThemedSurface(
                     shape = look.chipShape,
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.tertiaryContainer.copy(alpha = 0.28f) else cs.surfaceContainerHigh,
+                    containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.themedSubtleContainerTint(ContainerTone.TERTIARY) else cs.surfaceContainerHigh,
                     contentColor = activeRecordingColors?.content ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
-                    border = look.borderStroke(color = if (activeRecording != null) cs.tertiary else cs.outlineVariant.copy(alpha = 0.6f)),
+                    border = look.borderStroke(color = if (activeRecording != null) cs.tertiary else cs.outlineVariant),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(look.chipShape)
@@ -1802,9 +1828,9 @@ private fun ScriptDialogSheetContent(
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = look.densityTokens.controlHorizontalPadding, vertical = look.densityTokens.controlVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
                     ) {
                         Box(
                             modifier = Modifier
@@ -1833,14 +1859,14 @@ private fun ScriptDialogSheetContent(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
                 contentColor = cs.onSurface,
-                border = look.borderStroke(color = cs.tertiary.copy(alpha = 0.55f)),
+                border = look.borderStroke(color = cs.tertiary),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("script_dialog_recording_panel"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(look.densityTokens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
                 ) {
                     val stepCount = activeRecording.steps.size
                     Text(
@@ -1877,9 +1903,9 @@ private fun ScriptDialogSheetContent(
                         )
                         ThemedFlowActionRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalSpacing = 8.dp,
-                            verticalSpacing = 8.dp,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            horizontalSpacing = look.densityTokens.itemSpacing,
+                            verticalSpacing = look.densityTokens.itemSpacing,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing, Alignment.End),
                         ) {
                             ThemedButton(
                                 onClick = {
@@ -2026,7 +2052,7 @@ private fun ScriptDialogSheetContent(
                         .testTag("script_dialog_block_object"),
                 ) {
                     Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         if (objectMuted) {
                             stringResource(R.string.system_dialog_unblock_object)
@@ -2053,7 +2079,7 @@ private fun ScriptDialogSheetContent(
                             .testTag("script_dialog_block_owner"),
                     ) {
                         Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             if (ownerMuted) {
                                 stringResource(R.string.system_dialog_unblock_owner)
@@ -2107,7 +2133,7 @@ private fun ScriptDialogHistoryList(
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(vertical = 12.dp)
+                    .padding(vertical = look.densityTokens.listSpacing)
                     .testTag("script_dialog_history_empty"),
             )
         } else {
@@ -2129,14 +2155,14 @@ private fun ScriptDialogHistoryList(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerHigh,
                     contentColor = cs.onSurface,
-                    border = look.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+                    border = look.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("script_dialog_history_item_$index"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(look.densityTokens.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -2151,7 +2177,7 @@ private fun ScriptDialogHistoryList(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(look.densityTokens.itemSpacing))
                             ThemedSurface(
                                 shape = look.badgeShape,
                                 role = ThemedSurfaceRole.BADGE,
@@ -2163,7 +2189,7 @@ private fun ScriptDialogHistoryList(
                                 Text(
                                     text = outcomeLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = look.densityTokens.itemSpacing, vertical = 2.dp),
                                 )
                             }
                         }

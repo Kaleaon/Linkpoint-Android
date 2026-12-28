@@ -3,6 +3,9 @@ package app.linkpoint.viewer.audio
 import android.app.NotificationManager
 import android.media.AudioManager
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.AlertEventClassifier
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -12,7 +15,6 @@ import app.linkpoint.viewer.toNotificationChannel
 import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -742,11 +744,15 @@ class LocalUiSoundsTest {
         assertEquals(queriesAfterFirst, bridgeQueries.get())
         assertEquals(1, pool.playCalls.size)
 
-        // After 35 ms window elapses, tick queries policy once and plays.
+        // After the 35 ms window elapses, dispatch checks policy before queueing playback.
         now = 1_035L
         sounds.playInteraction(UiInteractionSound.SLIDER_DETENT, NavChrome.PIP_BOY)
-        scope.runCurrent()
         assertEquals(queriesAfterFirst + 1, bridgeQueries.get())
+        assertEquals(1, pool.playCalls.size)
+
+        // Queued playback rechecks policy before emitting the second cue.
+        scope.runCurrent()
+        assertEquals(queriesAfterFirst + 2, bridgeQueries.get())
         assertEquals(2, pool.playCalls.size)
         sounds.release()
     }
@@ -966,10 +972,7 @@ class LocalUiSoundsTest {
             localUiSoundsSrc.contains("CONTENT_TYPE_SONIFICATION"),
         )
 
-        val viewerHostSrc = resolveFile(
-            "../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-        ).readText()
+        val viewerHostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ViewerHost must pass ui_sounds cache directory to LocalUiSounds",
@@ -1011,8 +1014,10 @@ class LocalUiSoundsTest {
         assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.CHAT_MESSAGE))
         assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, LocalUiSounds.notificationChannelFor(UiSoundEffect.OFFER_RECEIVED))
         assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_ONLINE))
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_OFFLINE))
         assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.ALERT))
-        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.PAYMENT))
+        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.MONEY_INCREASE))
+        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.MONEY_DECREASE))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.INVENTORY_UNPACKED))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.TELEPORT))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.SNAPSHOT_SHUTTER))
@@ -1110,7 +1115,7 @@ class LocalUiSoundsTest {
         // Non-notification effects stay on procedural SoundPool even when all 5 channels have custom URIs.
         bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
         clock.advance(500L)
-        assertTrue(sounds.play(UiSoundEffect.PAYMENT))
+        assertTrue(sounds.play(UiSoundEffect.MONEY_INCREASE))
         assertTrue(sounds.play(UiSoundEffect.TELEPORT))
         assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
         testScope.advanceUntilIdle()
@@ -1497,7 +1502,7 @@ class LocalUiSoundsTest {
             autoCompleteOnLoad = true,
             onLoad = { loadedLatch.countDown() },
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.7f))
         val sounds = LocalUiSounds(
             scope = scope,
@@ -1505,7 +1510,7 @@ class LocalUiSoundsTest {
             cacheDir = dir,
             poolFactory = { pool },
             clockMs = { 1_000L },
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             synthesizer = LocalUiSounds::synthesize,
         )
 
@@ -1520,11 +1525,13 @@ class LocalUiSoundsTest {
             UiSoundEffect.CHAT_MESSAGE to UiSoundCooldownBucket.LOCAL_CHAT,
             UiSoundEffect.GROUP_NOTICE to UiSoundCooldownBucket.IM_AND_GROUPS,
             UiSoundEffect.OFFER_RECEIVED to UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
-            UiSoundEffect.PAYMENT to UiSoundCooldownBucket.DEBIT_ALERT,
+            UiSoundEffect.MONEY_INCREASE to UiSoundCooldownBucket.DEBIT_ALERT,
+            UiSoundEffect.MONEY_DECREASE to UiSoundCooldownBucket.VIP_FRIEND_IM,
             UiSoundEffect.INVENTORY_UNPACKED to UiSoundCooldownBucket.EVENT_REMINDER,
             UiSoundEffect.TELEPORT to UiSoundCooldownBucket.WORLD_EVENTS,
             UiSoundEffect.SNAPSHOT_SHUTTER to UiSoundCooldownBucket.CAMERA_AND_UI,
             UiSoundEffect.FRIEND_ONLINE to UiSoundCooldownBucket.MCP_APPROVAL,
+            UiSoundEffect.FRIEND_OFFLINE to UiSoundCooldownBucket.RADAR_ALERT,
             UiSoundEffect.ALERT to UiSoundCooldownBucket.ALERT,
             UiSoundEffect.KEYWORD_ALERT to UiSoundCooldownBucket.KEYWORD_ALERT,
         )
@@ -2825,6 +2832,85 @@ class LocalUiSoundsTest {
     }
 
     @Test
+    fun `cold replay remains invalidatable during tone lookup and never opens a new window`() = withTempDir { dir ->
+        for (scenario in listOf("stop", "replace", "cold again", "expired")) {
+            val dispatcher = StandardTestDispatcher()
+            val testScope = TestScope(dispatcher)
+            val tasks = ArrayList<Runnable>()
+            val policyGate = SystemAudioPolicyGate(
+                SystemAudioPolicyGate.AndroidPolicyBridge(
+                    audioModeProvider = { AudioManager.MODE_NORMAL },
+                    ringerModeProvider = { AudioManager.RINGER_MODE_NORMAL },
+                    interruptionFilterProvider = { NotificationManager.INTERRUPTION_FILTER_ALL },
+                    soundEffectsEnabledProvider = { true },
+                    clockMs = { testScope.testScheduler.currentTime },
+                    ttlMs = 2_000L,
+                    refreshExecutor = Executor { runnable ->
+                        val _ = tasks.add(runnable)
+                    },
+                    sdkInt = Build.VERSION_CODES.S,
+                ),
+            )
+            val coordinator = UiAudioPolicyCoordinator(
+                policyGate = policyGate,
+                audioFocusCoordinator = AppAudioFocusCoordinator(FakeSystemAudioBridge()),
+                isAppInForeground = { true },
+                isVoiceActive = { false },
+            )
+            val effects = mutableListOf<UiSoundEffect>()
+            var lookups = 0
+            var elapsedOffsetMs = 0L
+            lateinit var sounds: LocalUiSounds
+            sounds = LocalUiSounds(
+                scope = testScope,
+                settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.8f)),
+                cacheDir = dir,
+                policyCoordinator = coordinator,
+                clockMs = { testScope.testScheduler.currentTime + elapsedOffsetMs },
+                ioDispatcher = dispatcher,
+                eventSink = { effect, _ -> effects += effect },
+                notificationToneProvider = {
+                    lookups++
+                    if (lookups == 2) {
+                        when (scenario) {
+                            "stop" -> sounds.stop()
+
+                            "replace" -> {
+                                val _ = sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
+                            }
+
+                            "cold again" -> policyGate.invalidateCachedState()
+
+                            "expired" -> elapsedOffsetMs = LocalUiSounds.DEFAULT_COLD_START_REPLAY_WINDOW_MS + 1L
+                        }
+                    }
+                    null
+                },
+            )
+            try {
+                assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+                testScope.runCurrent()
+                assertEquals(1, tasks.size)
+                testScope.advanceTimeBy(100L)
+                tasks.removeAt(0).run()
+                testScope.runCurrent()
+                // A second policy refresh may happen, but the old cue must not replay again.
+                for (task in tasks.toList()) task.run()
+                testScope.runCurrent()
+                assertEquals(scenario, 2, lookups)
+                assertEquals(
+                    scenario,
+                    if (scenario == "replace") listOf(UiSoundEffect.TELEPORT) else emptyList<UiSoundEffect>(),
+                    effects,
+                )
+            } finally {
+                sounds.release()
+                testScope.runCurrent()
+            }
+        }
+    }
+
+    @Test
     fun `cancels deferred cold-start cue on timeout background stop voice focus or blocked OS policy`() = withTempDir { dir ->
         val dispatcher = StandardTestDispatcher()
         val testScope = TestScope(dispatcher)
@@ -3545,5 +3631,51 @@ class LocalUiSoundsTest {
         testScope.runCurrent()
         assertEquals(stopsAfterRelease, pool.stoppedStreams.size)
         assertEquals(abandonsAfterRelease, bridge.focusAbandonCount)
+    }
+
+    @Test
+    fun `background before queued alert playback stops its evicted interaction stream too`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = MutableStateFlow(AudioSettings()),
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        for (effect in listOf(UiSoundEffect.TELEPORT, UiSoundEffect.ALERT, UiSoundEffect.KEYWORD_ALERT)) {
+            assertTrue(sounds.play(effect))
+            testScope.advanceUntilIdle()
+            clock.advance(1_000L)
+        }
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        testScope.advanceUntilIdle()
+        clock.advance(1_000L)
+        pool.playCalls.clear()
+        pool.stoppedStreams.clear()
+
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        testScope.runCurrent()
+        assertEquals(3, pool.playCalls.size)
+        val allActiveStreamIds = pool.playCalls.map { it.streamId }
+
+        // The urgent alert reserves the interaction slot, but no native stop or play has run.
+        assertTrue(sounds.play(UiSoundEffect.KEYWORD_ALERT))
+        assertTrue(pool.stoppedStreams.isEmpty())
+        sounds.onAppBackgrounded()
+        testScope.runCurrent()
+
+        assertEquals(3, pool.playCalls.size)
+        assertEquals(allActiveStreamIds.sorted(), pool.stoppedStreams.sorted())
+        sounds.release()
+        testScope.runCurrent()
     }
 }

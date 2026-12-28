@@ -9,6 +9,7 @@ import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -16,6 +17,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +43,23 @@ class ShellErgonomicsAndA11yContractTest {
     }
 
     private fun uiFile(name: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$name").readText()
+
+    private fun shellChromeSources(): String = listOf(
+        "ShellChromePrimitives.kt",
+        "ShellCyberpunkTelemetry.kt",
+        "ShellTabLabelsAndBadges.kt",
+        "ShellBookBottomDockChrome.kt",
+        "ShellNavigationRails.kt",
+        "ShellHeaderFrames.kt",
+        "ShellMetroCompactChrome.kt",
+    ).joinToString("\n", transform = ::uiFile)
+
+    private fun rootShellSources(): String = listOf(
+        "Root.kt",
+        "RootNavigationEffects.kt",
+        "RootModalAndOverlayHosts.kt",
+        "RootDestinationRouting.kt",
+    ).joinToString("\n", transform = ::uiFile)
 
     private fun sliceFunction(
         src: String,
@@ -494,7 +513,11 @@ class ShellErgonomicsAndA11yContractTest {
         val conferenceId = UUID.randomUUID()
 
         assertEquals(
-            mapOf(NavDestination.CHAT to 0, NavDestination.FRIENDS to 0),
+            mapOf(
+                NavDestination.CHAT to 0,
+                NavDestination.FRIENDS to 0,
+                NavDestination.GROUPS to 0,
+            ),
             resolveShellDestinationBadges(
                 chatUnread = ChatUnreadState(),
                 unreadNotices = 0,
@@ -510,7 +533,11 @@ class ShellErgonomicsAndA11yContractTest {
                 conferenceCounts = mapOf(conferenceId to 5),
             )
         assertEquals(
-            mapOf(NavDestination.CHAT to 15, NavDestination.FRIENDS to 6),
+            mapOf(
+                NavDestination.CHAT to 15,
+                NavDestination.FRIENDS to 6,
+                NavDestination.GROUPS to 4,
+            ),
             resolveShellDestinationBadges(
                 chatUnread = unreadState,
                 unreadNotices = 4,
@@ -520,7 +547,11 @@ class ShellErgonomicsAndA11yContractTest {
 
         // Negative values are defensively clamped to zero.
         assertEquals(
-            mapOf(NavDestination.CHAT to 0, NavDestination.FRIENDS to 0),
+            mapOf(
+                NavDestination.CHAT to 0,
+                NavDestination.FRIENDS to 0,
+                NavDestination.GROUPS to 0,
+            ),
             resolveShellDestinationBadges(
                 chatUnread = ChatUnreadState(localCount = -2),
                 unreadNotices = -3,
@@ -531,7 +562,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun shellChromePrimitives_enforcesThemeTokensSemanticsAndScrollability() {
-        val primitivesSrc = uiFile("ShellChromePrimitives.kt")
+        val primitivesSrc = shellChromeSources()
         val stringsShellXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_shell.xml").readText()
 
         val requiredPrimitivesTokens =
@@ -582,7 +613,11 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun allTwentyOneShells_shareStateContractTokensTopBarBannerHeadingsScrollableRailsBadgesAndLocalizedLabels() {
-        val rootSrc = uiFile("Root.kt")
+        val rootSrc = rootShellSources()
+        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootLcarsSrc = uiFile("RootLcarsShell.kt")
+        val rootLcarsSectionsSrc = uiFile("LcarsSplitFrameSections.kt")
+        val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
         val designPackSrc = uiFile("DesignPackShells.kt")
         val classicSrc = uiFile("ClassicAppShells.kt")
@@ -602,16 +637,16 @@ class ShellErgonomicsAndA11yContractTest {
         }
         assertTrue(Regex("""val chromeState\s*=\s*ShellChromeState\(""").containsMatchIn(rootSrc))
 
-        val rootShellNames =
+        val rootShellEntries =
             listOf(
-                "private fun PolishedGlassShell(",
-                "private fun TerminalWireframeShell(",
-                "private fun LcarsSplitFrameShell(",
-                "private fun MetroPivotShell(",
-                "private fun RuleAndRailShell(",
-                "private fun PressEditorialShell(",
-                "private fun OrbitalHudShell(",
-                "private fun CompactDockShell(",
+                rootNavSrc to "internal fun PolishedGlassShell(",
+                rootNavSrc to "internal fun TerminalWireframeShell(",
+                rootLcarsSrc to "internal fun LcarsSplitFrameShell(",
+                rootNavSrc to "internal fun MetroPivotShell(",
+                rootNavSrc to "internal fun RuleAndRailShell(",
+                rootNavSrc to "internal fun PressEditorialShell(",
+                rootOrbitalSrc to "internal fun OrbitalHudShell(",
+                rootNavSrc to "internal fun CompactDockShell(",
             )
         val canonicalPackShellNames =
             listOf(
@@ -638,7 +673,14 @@ class ShellErgonomicsAndA11yContractTest {
 
         val allShellBodies =
             buildList {
-                rootShellNames.forEach { add(it to sliceFunction(rootSrc, it)) }
+                rootShellEntries.forEach { (src, sig) ->
+                    val body = if (sig == "internal fun LcarsSplitFrameShell(") {
+                        sliceFunction(src, sig) + "\n" + rootLcarsSectionsSrc
+                    } else {
+                        sliceFunction(src, sig)
+                    }
+                    add(sig to body)
+                }
                 canonicalPackShellNames.forEach { add(it to sliceFunction(canonicalPackSrc, it)) }
                 designPackShellNames.forEach { add(it to sliceFunction(designPackSrc, it)) }
                 classicShellNames.forEach { add(it to sliceFunction(classicSrc, it)) }
@@ -665,8 +707,8 @@ class ShellErgonomicsAndA11yContractTest {
             }
             val usesSharpBevelChrome = sig == "internal fun Win95ClassicShell("
             assertTrue(
-                "$sig must apply look.panelBorder, layout.borderWidth, or bevel3DFrame on chrome frames",
-                "panelBorder" in body || "borderWidth" in body || (usesSharpBevelChrome && "bevel3DFrame" in body),
+                "$sig must apply look.panelBorder, look.controlBorderWidth, layout.borderWidth, or bevel3DFrame on chrome frames",
+                "panelBorder" in body || "controlBorderWidth" in body || "borderWidth" in body || (usesSharpBevelChrome && "bevel3DFrame" in body),
             )
             assertTrue(
                 "$sig must apply look.cardElevation or look.shadowPolicy on chrome frames",
@@ -769,7 +811,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun splitCockpitReopenHeaderVoiceAndShellChromeContractsHold() {
-        val rootSrc = uiFile("Root.kt")
+        val rootSrc = rootShellSources()
         val designPackSrc = uiFile("DesignPackShells.kt")
         val classicSrc = uiFile("ClassicAppShells.kt")
 
@@ -786,13 +828,13 @@ class ShellErgonomicsAndA11yContractTest {
             reopenBlock.contains("minWidth = 48.dp, minHeight = 48.dp"),
         )
 
-        // 2. HeaderActionIcons exposes global voice status button and overflow entry backed by host.session.voice.
-        val headerFn = sliceFunction(rootSrc, "internal fun HeaderActionIcons(")
+        // 2. HeaderActionIcons exposes unified global Sound button backed by host.session.voice & audioSettings.
+        val headerActionsSrc = uiFile("RootHeaderActions.kt")
+        val headerFn = sliceFunction(headerActionsSrc, "internal fun HeaderActionIcons(")
         assertTrue("HeaderActionIcons must read host.session.voice", headerFn.contains("host.session.voice"))
-        assertTrue("HeaderActionIcons must expose topbar_voice_status_button", headerFn.contains("topbar_voice_status_button"))
-        assertTrue("HeaderActionIcons must expose topbar_voice_status_menu_item", headerFn.contains("topbar_voice_status_menu_item"))
-        assertTrue("HeaderActionIcons must open VoiceControlsSheet", headerFn.contains("VoiceControlsSheet("))
-        assertTrue("HeaderActionIcons must gate voice status on host != null", headerFn.contains("if (host != null)"))
+        assertTrue("HeaderActionIcons must expose topbar_sound_button", headerFn.contains("topbar_sound_button"))
+        assertTrue("HeaderActionIcons must open UnifiedSoundSheetDialog", headerFn.contains("UnifiedSoundSheetDialog("))
+        assertTrue("HeaderActionIcons must gate sound control on host != null", headerFn.contains("if (host != null)"))
 
         // 3. PipBoyConsoleShell hides the bottom telemetry bar on wide rail layouts and docks telemetry into the left rail.
         val pipBoyBody = sliceFunction(designPackSrc, "internal fun PipBoyConsoleShell(")
@@ -835,8 +877,11 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun shellBottomBarInsetOrderingPackRulesWideRailsAndParcelAudioBarContractsHold() {
-        val primitivesSrc = uiFile("ShellChromePrimitives.kt")
-        val rootSrc = uiFile("Root.kt")
+        val primitivesSrc = shellChromeSources()
+        val rootSrc = rootShellSources()
+        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootLcarsSrc = uiFile("RootLcarsShell.kt")
+        val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
         val designPackSrc = uiFile("DesignPackShells.kt")
         val classicSrc = uiFile("ClassicAppShells.kt")
@@ -863,11 +908,11 @@ class ShellErgonomicsAndA11yContractTest {
                 designPackSrc to "internal fun PipBoyConsoleShell(",
                 designPackSrc to "internal fun StargateCommandShell(",
                 designPackSrc to "internal fun M3ExpressiveShell(",
-                rootSrc to "private fun TerminalWireframeShell(",
-                rootSrc to "private fun MetroPivotShell(",
-                rootSrc to "private fun RuleAndRailShell(",
-                rootSrc to "private fun PressEditorialShell(",
-                rootSrc to "private fun CompactDockShell(",
+                rootNavSrc to "internal fun TerminalWireframeShell(",
+                rootNavSrc to "internal fun MetroPivotShell(",
+                rootNavSrc to "internal fun RuleAndRailShell(",
+                rootNavSrc to "internal fun PressEditorialShell(",
+                rootNavSrc to "internal fun CompactDockShell(",
             )
         val badHeightBeforePadRegex =
             Regex("""heightIn\s*\(\s*min\s*=\s*dockBarHeight\s*\)[\s\S]{0,120}safeBottomBarPadding\s*\(\s*\)""")
@@ -895,8 +940,8 @@ class ShellErgonomicsAndA11yContractTest {
                 "bevel3DFrame(" !in skeuoBody &&
                 "applySurfaceTreatment = true" in skeuoBody,
         )
-        val orbitalBody = sliceFunction(rootSrc, "private fun OrbitalHudShell(")
-        val polishedBody = sliceFunction(rootSrc, "private fun PolishedGlassShell(")
+        val orbitalBody = sliceFunction(rootOrbitalSrc, "internal fun OrbitalHudShell(")
+        val polishedBody = sliceFunction(rootNavSrc, "internal fun PolishedGlassShell(")
         val macAquaBody = sliceFunction(classicSrc, "internal fun MacAquaShell(")
         val pspXmbBody = sliceFunction(classicSrc, "internal fun PspXmbShell(")
         assertTrue(
@@ -913,7 +958,7 @@ class ShellErgonomicsAndA11yContractTest {
         )
 
         // 4. LcarsSplitFrameShell keeps IME padding on the content body and uses panelGap instead of hardcoded 3.dp.
-        val lcarsBody = sliceFunction(rootSrc, "private fun LcarsSplitFrameShell(")
+        val lcarsBody = sliceFunction(rootLcarsSrc, "internal fun LcarsSplitFrameShell(")
         assertFalse(
             "LcarsSplitFrameShell must not union WindowInsets.ime on its outer frame",
             "WindowInsets.ime" in lcarsBody,
@@ -965,7 +1010,7 @@ class ShellErgonomicsAndA11yContractTest {
             ).find(rootSrc) != null,
         )
         for ((src, sig) in listOf(
-            rootSrc to "private fun PolishedGlassShell(",
+            rootNavSrc to "internal fun PolishedGlassShell(",
             designPackSrc to "internal fun M3ExpressiveShell(",
             classicSrc to "internal fun Win95ClassicShell(",
         )) {
@@ -982,10 +1027,10 @@ class ShellErgonomicsAndA11yContractTest {
                 designPackSrc to "internal fun PipBoyConsoleShell(",
                 designPackSrc to "internal fun StargateCommandShell(",
                 designPackSrc to "internal fun LiquidGlassShell(",
-                rootSrc to "private fun TerminalWireframeShell(",
-                rootSrc to "private fun RuleAndRailShell(",
-                rootSrc to "private fun PressEditorialShell(",
-                rootSrc to "private fun OrbitalHudShell(",
+                rootNavSrc to "internal fun TerminalWireframeShell(",
+                rootNavSrc to "internal fun RuleAndRailShell(",
+                rootNavSrc to "internal fun PressEditorialShell(",
+                rootOrbitalSrc to "internal fun OrbitalHudShell(",
             )
         val hardcodedSubRuleRegex =
             Regex("""(BorderStroke|\.border)\s*\(\s*(0\.5|1|1\.25|1\.5)\.dp\b""")
@@ -1053,7 +1098,7 @@ class ShellErgonomicsAndA11yContractTest {
 
         // 10. OrbitalHudShell propagates capsule cornerRadius and uses a WCAG-clamped primary border without
         //     unreachable chromeBorder fallbacks, while DecoratedChromeSurface suppresses shader rim when border != null.
-        val decoratedChromeBody = sliceFunction(primitivesSrc, "private fun DecoratedChromeSurface(")
+        val decoratedChromeBody = sliceFunction(primitivesSrc, "internal fun DecoratedChromeSurface(")
         assertTrue(
             "DecoratedChromeSurface must forward cornerRadius, clamp RectangleShape to 0.dp, suppress shader rim when border != null or rectangular, and opt out of ThemedSurface default borders and surface treatment",
             "val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius" in decoratedChromeBody &&
@@ -1074,7 +1119,7 @@ class ShellErgonomicsAndA11yContractTest {
             "OrbitalHudShell must pass cornerLarge for canopy, navIndicatorRadius.topStart for dock, and unified WCAG primary accent border",
             "cornerRadius = state.layout.cornerLarge" in orbitalBody &&
                 "cornerRadius = state.layout.navIndicatorRadius.topStart" in orbitalBody &&
-                "resolveOrbitalCapsuleBorderColor(cs)" in orbitalBody &&
+                "resolveOrbitalCapsuleBorderColor(cs, highContrast = look.highContrast)" in orbitalBody &&
                 "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
                 "chromeBorder ?:" !in orbitalBody,
         )
@@ -1082,7 +1127,7 @@ class ShellErgonomicsAndA11yContractTest {
         // 11. PressEditorialShell omits the 4-sided container border on ShellBottomBarContainer,
         //     keeps its single top editorial rule derived from chromeRuleWidth/borderWidth, and
         //     tints active compact tab icons and labels with cs.primary.
-        val pressBody = sliceFunction(rootSrc, "private fun PressEditorialShell(")
+        val pressBody = sliceFunction(rootNavSrc, "internal fun PressEditorialShell(")
         assertNull(
             "PressEditorialShell ShellBottomBarContainer must omit border = so only the top editorial divider renders",
             Regex("""ShellBottomBarContainer\s*\([^)]*\bborder\s*=""").find(pressBody),
@@ -1112,7 +1157,7 @@ class ShellErgonomicsAndA11yContractTest {
         // 12. TerminalWireframeShell omits border = chromeBorder on ShellBottomBarContainer (rendering only the
         //     single top ThemedHorizontalDivider), enforces toolbarHeightDp on ShellTopBarFrame, and uppercases
         //     the bracketed header title when state.layout.uppercaseHeaders is enabled.
-        val terminalBody = sliceFunction(rootSrc, "private fun TerminalWireframeShell(")
+        val terminalBody = sliceFunction(rootNavSrc, "internal fun TerminalWireframeShell(")
         assertFalse(
             "TerminalWireframeShell must omit border = chromeBorder on ShellBottomBarContainer",
             "border = chromeBorder" in terminalBody,
@@ -1197,6 +1242,51 @@ class ShellErgonomicsAndA11yContractTest {
     }
 
     @Test
+    fun orbitalActiveNavPillBorderColor_meetsWcagChromeContrastAgainstPrimaryContainerAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val regressionPalettes = setOf(
+            "retro_os",
+            "cassette",
+            "bauhaus",
+            "midcentury",
+            "lcars",
+            "paper",
+            "lcars_tng",
+        )
+        var checkedRegressions = 0
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val highContrastLook = LookResolver.resolve(
+                layout = LayoutPacks.ORBITAL,
+                colorScheme = scheme,
+                extra = extra,
+                highContrast = true,
+            )
+            val primaryContainer = scheme.opaqueContainerColors(ContainerTone.PRIMARY).container
+            val activeBorder = resolveOrbitalActiveNavPillBorderColor(scheme, look)
+            val ratioVsPrimaryContainer = ColorContrast.compositedContrastRatio(activeBorder, primaryContainer)
+            assertTrue(
+                "Orbital active nav pill border contrast vs primaryContainer for palette '${palette.key}' " +
+                    "was $ratioVsPrimaryContainer (expected >= ${ColorContrast.WCAG_AA_CHROME})",
+                ratioVsPrimaryContainer >= ColorContrast.WCAG_AA_CHROME,
+            )
+            val highContrastBorder = resolveOrbitalActiveNavPillBorderColor(scheme, highContrastLook)
+            val highContrastRatio = ColorContrast.compositedContrastRatio(highContrastBorder, primaryContainer)
+            assertTrue(
+                "Orbital high-contrast active nav pill border contrast vs primaryContainer for palette '${palette.key}' " +
+                    "was $highContrastRatio (expected >= ${LookResolver.HIGH_CONTRAST_CHROME_FLOOR})",
+                highContrastRatio >= LookResolver.HIGH_CONTRAST_CHROME_FLOOR,
+            )
+            if (palette.key in regressionPalettes) {
+                checkedRegressions++
+            }
+        }
+        assertEquals(regressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
     fun m3ExpressiveShell_bodySheetShapeIsRectangleForWorldAndRoundedForNonWorld() {
         val m3Layout = LayoutPacks.byKey("m3_expressive")
         val expectedRounded = RoundedCornerShape(topStart = m3Layout.cornerLarge, topEnd = m3Layout.cornerLarge)
@@ -1277,6 +1367,12 @@ class ShellErgonomicsAndA11yContractTest {
     fun everyShellRenderingCompactRailHeader_wiresMergedHeaderChromeBudget() {
         val shellFiles = listOf(
             "Root.kt",
+            "RootNavigationEffects.kt",
+            "RootModalAndOverlayHosts.kt",
+            "RootDestinationRouting.kt",
+            "RootNavChromeShells.kt",
+            "RootLcarsShell.kt",
+            "RootOrbitalShell.kt",
             "ClassicAppShells.kt",
             "CanonicalPackShells.kt",
             "DesignPackShells.kt",
@@ -1290,7 +1386,11 @@ class ShellErgonomicsAndA11yContractTest {
             var match = shellDeclRegex.find(src)
             while (match != null) {
                 val shellName = match.groupValues[1]
-                val body = sliceFunction(src, match.value)
+                val body = if (fileName == "RootLcarsShell.kt" && shellName == "LcarsSplitFrameShell") {
+                    sliceFunction(src, match.value) + "\n" + uiFile("LcarsSplitFrameSections.kt")
+                } else {
+                    sliceFunction(src, match.value)
+                }
                 if ("ShellCompactRailHeaderSection(" in body) {
                     auditedShells += "$fileName:$shellName"
                     val hasBaseHeader = "baseHeaderHeight =" in body
@@ -1316,7 +1416,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun adaptiveRailOverflowAndCyberpunkAccent_enforceFocusRingFocusGroupAndWcagContrast() {
-        val primitivesSrc = uiFile("ShellChromePrimitives.kt")
+        val primitivesSrc = shellChromeSources()
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
 
         val overflowButtonBody = sliceFunction(primitivesSrc, "private fun AdaptiveRailOverflowButton(")

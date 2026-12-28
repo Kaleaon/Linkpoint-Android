@@ -2,22 +2,20 @@ package app.linkpoint.viewer.audio
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.Ringtone
-import android.media.RingtoneManager
 import android.media.SoundPool
-import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.net.toUri
+import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.BackgroundNotificationChannel
-import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.uiPackAudioThemeEnabled
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,55 +39,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
-
-enum class UiSoundCategory {
-    CHAT,
-    IM_AND_GROUPS,
-    INVENTORY_AND_COMMERCE,
-    WORLD_EVENTS,
-    CAMERA_AND_UI,
-}
-
-enum class UiSoundEffect(val category: UiSoundCategory) {
-    IM_RECEIVED(UiSoundCategory.IM_AND_GROUPS),
-    CHAT_MESSAGE(UiSoundCategory.CHAT),
-    GROUP_NOTICE(UiSoundCategory.IM_AND_GROUPS),
-    OFFER_RECEIVED(UiSoundCategory.INVENTORY_AND_COMMERCE),
-    PAYMENT(UiSoundCategory.INVENTORY_AND_COMMERCE),
-    INVENTORY_UNPACKED(UiSoundCategory.INVENTORY_AND_COMMERCE),
-    TELEPORT(UiSoundCategory.WORLD_EVENTS),
-    SNAPSHOT_SHUTTER(UiSoundCategory.CAMERA_AND_UI),
-    FRIEND_ONLINE(UiSoundCategory.WORLD_EVENTS),
-    ALERT(UiSoundCategory.WORLD_EVENTS),
-    KEYWORD_ALERT(UiSoundCategory.WORLD_EVENTS),
-}
-
-/**
- * Adapter around Android's [SoundPool] for deterministic JVM testing without native audio bindings.
- */
-interface UiSoundPoolHandle {
-    fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit)
-    fun load(path: String): Int
-    fun unload(sampleId: Int): Boolean
-    fun play(sampleId: Int, leftVolume: Float, rightVolume: Float): Int
-    fun stop(streamId: Int)
-    fun release()
-}
-
-/**
- * Adapter around Android's system-delegated [Ringtone] playback for custom foreground notification
- * tones, enabling deterministic JVM unit testing without native media bindings.
- */
-interface UiCustomTonePlayer {
-    fun setVolume(leftVolume: Float, rightVolume: Float)
-    fun setOnCompletionListener(listener: () -> Unit)
-    fun setOnErrorListener(listener: (what: Int, extra: Int) -> Boolean)
-    fun prepare(uri: String)
-    fun start()
-    fun isPlaying(): Boolean = true
-    fun stop()
-    fun release()
-}
 
 /**
  * Pure-Kotlin procedural local UI & viewer feedback sound engine.
@@ -115,6 +64,7 @@ class LocalUiSounds constructor(
     private val eventSink: ((UiSoundEffect, Float) -> Unit)? = null,
     private val notificationToneProvider: (BackgroundNotificationChannel) -> String? = { null },
     private val customTonePlayerFactory: (() -> UiCustomTonePlayer)? = null,
+    private val soundAssetPlayer: UiSoundAssetPlayer? = null,
 ) {
     constructor(
         context: Context,
@@ -126,6 +76,8 @@ class LocalUiSounds constructor(
         policyGate: SystemAudioPolicyGate = SystemAudioPolicyGate(context),
         audioFocusCoordinator: AppAudioFocusCoordinator = AppAudioFocusCoordinator(context),
         notificationToneProvider: (BackgroundNotificationChannel) -> String? = { null },
+        soundFetcher: SoundFetcher? = null,
+        stagedSoundDirProvider: (() -> File)? = null,
     ) : this(
         scope = scope,
         settings = settings,
@@ -143,6 +95,13 @@ class LocalUiSounds constructor(
         synthesizer = ::synthesize,
         notificationToneProvider = notificationToneProvider,
         customTonePlayerFactory = { AndroidUiCustomTonePlayer(context.applicationContext) },
+        soundAssetPlayer = soundFetcher?.let { fetcher ->
+            AndroidUiSoundAssetPlayer(
+                scope = scope,
+                sounds = fetcher,
+                stagedDirProvider = stagedSoundDirProvider ?: { File(cacheDir, "sl_assets") },
+            )
+        },
     )
 
     private data class ActiveStream(
@@ -205,6 +164,8 @@ class LocalUiSounds constructor(
             val userInitiated: Boolean,
         ) : DeferredColdStartCue
     }
+
+    private data class DeferredReplay(val token: Long, val deadlineMs: Long)
 
     private data class InteractionPlayDispatch(
         val pool: UiSoundPoolHandle,
@@ -269,6 +230,9 @@ class LocalUiSounds constructor(
     private val pendingInteractions = HashMap<CueCacheKey, Boolean>()
     private val lastPlayedMs = EnumMap<UiSoundCooldownBucket, Long>(UiSoundCooldownBucket::class.java)
     private val activeStreams = ArrayList<ActiveStream>(MAX_UI_STREAMS)
+
+    // Reserved for eviction but still playing natively until the serialized worker stops them.
+    private val pendingInteractionStops = LinkedHashSet<Int>()
     private val inFlightTokens = ArrayList<InFlightToken>(MAX_UI_STREAMS)
     private val focusReleaseJobs = HashSet<FocusReleaseEntry>()
     private val cueCache = ConcurrentHashMap<CueCacheKey, ShortArray>()
@@ -292,6 +256,15 @@ class LocalUiSounds constructor(
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
         bypassDnd: Boolean = false,
+    ): Boolean = playInternal(effect, userInitiated, channel, cooldownBucket, bypassDnd, replay = null)
+
+    private fun playInternal(
+        effect: UiSoundEffect,
+        userInitiated: Boolean,
+        channel: BackgroundNotificationChannel?,
+        cooldownBucket: UiSoundCooldownBucket,
+        bypassDnd: Boolean,
+        replay: DeferredReplay?,
     ): Boolean {
         val effectiveChannel = channel ?: notificationChannelFor(effect)
         val normalizedTone = effectiveChannel?.let {
@@ -302,7 +275,7 @@ class LocalUiSounds constructor(
         val vol = resolveEffectVolume(effect, userInitiated)
         if (!isAllowedByPolicy(effect, vol, userInitiated, bypassDnd = bypassDnd)) {
             val coordinator = policyCoordinator
-            if (coordinator != null && coordinator.canDeferWhilePolicyCold(vol)) {
+            if (replay == null && coordinator != null && coordinator.canDeferWhilePolicyCold(vol)) {
                 return scheduleDeferredColdStartCue(
                     DeferredColdStartCue.Effect(
                         effect = effect,
@@ -315,33 +288,77 @@ class LocalUiSounds constructor(
             }
             return false
         }
-        cancelDeferredColdStartCue()
+        if (replay == null) cancelDeferredColdStartCue()
         val sink = eventSink
         if (sink != null) {
-            if (synchronized(lock) { released }) return false
+            val nowMs = clockMs()
+            if (synchronized(lock) { !canAdmitReplayLocked(replay, nowMs) }) return false
             sink(effect, vol)
             return true
         }
 
-        if (normalizedTone != null && customTonePlayerFactory != null) {
-            return dispatchCustomTone(
-                uri = normalizedTone,
-                effect = effect,
-                cooldownBucket = cooldownBucket,
-                volume = vol,
-                userInitiated = userInitiated,
-                bypassDnd = bypassDnd,
-            )
+        val customUuid = settings.value.customSoundUuidFor(effect)
+        if (customUuid != null && soundAssetPlayer != null) {
+            if (dispatchSlSoundAsset(customUuid, effect, normalizedTone, cooldownBucket, vol, userInitiated, bypassDnd, replay)) {
+                return true
+            }
         }
+        return playFallbackToneOrProcedural(effect, normalizedTone, cooldownBucket, vol, userInitiated, bypassDnd, replay)
+    }
 
-        return playProcedural(
+    private fun playFallbackToneOrProcedural(
+        effect: UiSoundEffect,
+        normalizedTone: String?,
+        cooldownBucket: UiSoundCooldownBucket,
+        vol: Float,
+        userInitiated: Boolean,
+        bypassDnd: Boolean,
+        replay: DeferredReplay?,
+        bypassCooldown: Boolean = false,
+    ): Boolean {
+        if (normalizedTone != null && customTonePlayerFactory != null) {
+            return dispatchCustomTone(normalizedTone, effect, cooldownBucket, vol, userInitiated, bypassDnd, replay)
+        }
+        return playProcedural(effect, cooldownBucket, vol, userInitiated, bypassCooldown, bypassDnd, replay)
+    }
+
+    private fun dispatchSlSoundAsset(
+        soundId: java.util.UUID,
+        effect: UiSoundEffect,
+        normalizedTone: String?,
+        cooldownBucket: UiSoundCooldownBucket,
+        volume: Float,
+        userInitiated: Boolean,
+        bypassDnd: Boolean,
+        replay: DeferredReplay?,
+    ): Boolean {
+        val player = soundAssetPlayer ?: return false
+        val nowMs = clockMs()
+        val prevLast = synchronized(lock) {
+            if (!canAdmitReplayLocked(replay, nowMs)) return false
+            val prev = lastPlayedMs[cooldownBucket]
+            if (prev != null && nowMs - prev < cooldownMsFor(effect)) return false
+            lastPlayedMs[cooldownBucket] = nowMs
+            prev
+        }
+        return player.tryPlayWithFocus(
+            soundId = soundId,
             effect = effect,
-            cooldownBucket = cooldownBucket,
-            volume = vol,
+            volume = volume,
             userInitiated = userInitiated,
-            bypassCooldown = false,
             bypassDnd = bypassDnd,
+            policyCoordinator = policyCoordinator,
+            onFallback = {
+                synchronized(lock) { val _ = lastPlayedMs.remove(cooldownBucket) }
+                val _ = playFallbackToneOrProcedural(effect, normalizedTone, cooldownBucket, volume, userInitiated, bypassDnd, replay = null, bypassCooldown = true)
+            },
+            onDeniedOrNotStarted = { synchronized(lock) { rollbackCooldownLocked(cooldownBucket, nowMs, prevLast) } },
         )
+    }
+
+    /** Preloads configured custom Second Life UI sound UUIDs into disk and memory caches off-thread. */
+    fun preloadConfiguredSounds(cfg: AudioSettings = settings.value) {
+        soundAssetPlayer?.preload(cfg.customUiSoundUuids.values)
     }
 
     private fun playProcedural(
@@ -351,13 +368,14 @@ class LocalUiSounds constructor(
         userInitiated: Boolean,
         bypassCooldown: Boolean,
         bypassDnd: Boolean = false,
+        replay: DeferredReplay? = null,
     ): Boolean {
         val nowMs = clockMs()
         var playDispatch: PlayDispatch? = null
         var shouldStage = false
 
         synchronized(lock) {
-            if (released) return false
+            if (!canAdmitReplayLocked(replay, nowMs)) return false
             if (!bypassCooldown) {
                 val prev = lastPlayedMs[cooldownBucket]
                 if (prev != null && nowMs - prev < cooldownMsFor(effect)) return false
@@ -402,6 +420,7 @@ class LocalUiSounds constructor(
 
         val dispatch = playDispatch
         if (dispatch != null) {
+            enqueueEvictionCleanup(dispatch)
             audioWorkQueue.enqueue {
                 val _ = executePlayUnlocked(dispatch)
             }
@@ -420,6 +439,7 @@ class LocalUiSounds constructor(
         volume: Float,
         userInitiated: Boolean,
         bypassDnd: Boolean = false,
+        replay: DeferredReplay? = null,
     ): Boolean {
         val nowMs = clockMs()
         val previousLastPlayedMs: Long?
@@ -429,7 +449,7 @@ class LocalUiSounds constructor(
         val priorTone: ActiveCustomTone?
         val priorLoadJob: Job?
         synchronized(lock) {
-            if (released) return false
+            if (!canAdmitReplayLocked(replay, nowMs)) return false
             val prev = lastPlayedMs[cooldownBucket]
             if (prev != null && nowMs - prev < cooldownMsFor(effect)) return false
             previousLastPlayedMs = prev
@@ -640,6 +660,21 @@ class LocalUiSounds constructor(
 
             started = true
             player.start()
+            val detachedDuringStart = synchronized(lock) {
+                activeCustomTone !== active ||
+                    !isCustomToneCurrentLocked(toneId, expectedBgGen, bypassDnd, expectedNonBypassGen)
+            }
+            if (detachedDuringStart || active.cleanedUp.get()) {
+                finished.set(true)
+                val _ = detachActiveCustomTone(expectedId = toneId)
+                val alreadyCleaned = active.cleanedUp.get()
+                releaseCustomToneUnlocked(active)
+                if (alreadyCleaned) {
+                    val _ = runCatching { player.stop() }
+                    val _ = runCatching { player.release() }
+                }
+                return
+            }
         } catch (ce: CancellationException) {
             finished.set(true)
             if (!started) {
@@ -780,10 +815,10 @@ class LocalUiSounds constructor(
     private fun resolveEffectVolume(
         effect: UiSoundEffect,
         userInitiated: Boolean,
-    ): Float = if (userInitiated || effect == UiSoundEffect.KEYWORD_ALERT) {
+    ): Float = if (userInitiated) {
         settings.value.effectiveUiVolume
     } else {
-        settings.value.effectiveCategoryVolume(effect.category)
+        settings.value.effectiveEffectVolume(effect)
     }
 
     /**
@@ -809,6 +844,7 @@ class LocalUiSounds constructor(
         navChrome: NavChrome,
         userInitiated: Boolean,
         checkRateLimiter: Boolean,
+        replay: DeferredReplay? = null,
     ) {
         val cfg = settings.value
         val vol = cfg.effectiveUiInteractionVolume
@@ -817,7 +853,7 @@ class LocalUiSounds constructor(
         if (checkRateLimiter && !rateLimiter.shouldEmit(sound, nowMs)) return
         if (!isInteractionAllowedByPolicy(vol, userInitiated)) {
             val coordinator = policyCoordinator
-            if (coordinator != null && coordinator.canDeferWhilePolicyCold(vol)) {
+            if (replay == null && coordinator != null && coordinator.canDeferWhilePolicyCold(vol)) {
                 val _ = scheduleDeferredColdStartCue(
                     DeferredColdStartCue.Interaction(
                         sound = sound,
@@ -828,12 +864,13 @@ class LocalUiSounds constructor(
             }
             return
         }
-        cancelDeferredColdStartCue()
+        if (replay == null) cancelDeferredColdStartCue()
         val profile = resolveUiAudioProfile(navChrome, cfg.uiPackAudioThemeEnabled)
         val sink = interactionSink
         if (sink != null) {
-            if (synchronized(lock) { released }) return
             val pcm = getOrSynthesizeInteractionPcm(sound, profile)
+            val admissionMs = clockMs()
+            if (synchronized(lock) { !canAdmitReplayLocked(replay, admissionMs) }) return
             sink(pcm, vol)
             return
         }
@@ -843,8 +880,9 @@ class LocalUiSounds constructor(
         var shouldStage = false
         var poolForUnload: UiSoundPoolHandle? = null
         var samplesToUnload: List<Int> = emptyList()
+        val admissionMs = clockMs()
         synchronized(lock) {
-            if (released) return
+            if (!canAdmitReplayLocked(replay, admissionMs)) return
             val prevProfile = activeInteractionProfile
             if (prevProfile != null && prevProfile != profile) {
                 poolForUnload = pool
@@ -938,8 +976,8 @@ class LocalUiSounds constructor(
             stopInternal(invalidatePolicyCache = false, cancelDeferredColdStart = false)
             return
         }
-        if (coordinator.allowsActiveUiChime(bypassDnd = false)) return
-        if (coordinator.allowsActiveUiChime(bypassDnd = true)) {
+        if (coordinator.allowsActiveUiChime(bypassDnd = false, refreshIfCold = false)) return
+        if (coordinator.allowsActiveUiChime(bypassDnd = true, refreshIfCold = false)) {
             stopNonBypassPlayback()
             return
         }
@@ -951,6 +989,7 @@ class LocalUiSounds constructor(
         val token: Long
         val previousJob: Job?
         val startFocusRev = coordinator.voiceOrRingtoneFocusRevision.value
+        val deadlineMs = clockMs() + DEFAULT_COLD_START_REPLAY_WINDOW_MS
         synchronized(lock) {
             if (released) return false
             previousJob = deferredColdStartJob
@@ -977,7 +1016,7 @@ class LocalUiSounds constructor(
                 clearDeferredColdStartCueIfToken(token)
                 return@launch
             }
-            replayDeferredColdStartCue(token = token)
+            replayDeferredColdStartCue(DeferredReplay(token, deadlineMs))
         }
         val cancelImmediately = synchronized(lock) {
             if (released || deferredColdStartToken != token) {
@@ -1001,39 +1040,47 @@ class LocalUiSounds constructor(
         return true
     }
 
-    private fun replayDeferredColdStartCue(
-        token: Long,
-    ) {
+    // Admission is checked while holding the same lock used by stop, replacement and
+    // the actual dispatch machinery.  No policy, provider, or playback IPC is done here.
+    private fun canAdmitReplayLocked(replay: DeferredReplay?, nowMs: Long): Boolean = !released && (
+        replay == null ||
+            (deferredColdStartToken == replay.token && deferredColdStartCue != null && nowMs <= replay.deadlineMs)
+        )
+
+    private fun replayDeferredColdStartCue(replay: DeferredReplay) {
+        val nowMs = clockMs()
         val cue = synchronized(lock) {
-            if (released || deferredColdStartToken != token) {
-                null
-            } else {
-                val pending = deferredColdStartCue
-                deferredColdStartCue = null
-                deferredColdStartJob = null
-                pending
-            }
-        } ?: return
+            if (canAdmitReplayLocked(replay, nowMs)) deferredColdStartCue else null
+        }
+        try {
+            when (cue) {
+                is DeferredColdStartCue.Effect -> {
+                    val _ = playInternal(
+                        effect = cue.effect,
+                        userInitiated = cue.userInitiated,
+                        channel = cue.channel,
+                        cooldownBucket = cue.cooldownBucket,
+                        bypassDnd = cue.bypassDnd,
+                        replay = replay,
+                    )
+                }
 
-        when (cue) {
-            is DeferredColdStartCue.Effect -> {
-                val _ = play(
-                    effect = cue.effect,
-                    userInitiated = cue.userInitiated,
-                    channel = cue.channel,
-                    cooldownBucket = cue.cooldownBucket,
-                    bypassDnd = cue.bypassDnd,
-                )
-            }
+                is DeferredColdStartCue.Interaction -> {
+                    playInteractionInternal(
+                        sound = cue.sound,
+                        navChrome = cue.navChrome,
+                        userInitiated = cue.userInitiated,
+                        checkRateLimiter = false,
+                        replay = replay,
+                    )
+                }
 
-            is DeferredColdStartCue.Interaction -> {
-                playInteractionInternal(
-                    sound = cue.sound,
-                    navChrome = cue.navChrome,
-                    userInitiated = cue.userInitiated,
-                    checkRateLimiter = false,
-                )
+                null -> Unit
             }
+        } finally {
+            // Keep the token and cue live through dispatch admission so stop/newer cues
+            // can invalidate them even during the out-of-lock policy/URI lookup.
+            clearDeferredColdStartCueIfToken(replay.token)
         }
     }
 
@@ -1090,6 +1137,8 @@ class LocalUiSounds constructor(
                     streamIterator.remove()
                 }
             }
+            val _ = stoppedStreams.addAll(pendingInteractionStops)
+            pendingInteractionStops.clear()
             streamsToStop = stoppedStreams
 
             val _ = pendingEffects.values.removeAll { !it.bypassDnd }
@@ -1165,6 +1214,15 @@ class LocalUiSounds constructor(
         }
     }
 
+    /** Wait for already queued audio IPC, including asynchronous focus abandonment. */
+    suspend fun awaitQueuedAudioWork() {
+        val barrier = CompletableDeferred<Unit>()
+        audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+            val _ = barrier.complete(Unit)
+        }
+        barrier.await()
+    }
+
     /**
      * Stops active UI chimes, cancels pending playbacks and focus-release timers, and abandons
      * transient audio focus immediately when the app transitions to the background.
@@ -1189,8 +1247,9 @@ class LocalUiSounds constructor(
             customToneSeq++
             invalidateInFlightTokensLocked(nonBypassOnly = false)
             activePool = pool
-            streamsToStop = activeStreams.map { it.streamId }
+            streamsToStop = activeStreams.map { it.streamId } + pendingInteractionStops
             activeStreams.clear()
+            pendingInteractionStops.clear()
             pendingEffects.clear()
             pendingInteractions.clear()
             jobsToCancel = focusReleaseJobs.map { it.job }
@@ -1211,6 +1270,7 @@ class LocalUiSounds constructor(
 
         deferredJobToCancel?.cancel()
         customLoadToCancel?.cancel()
+        soundAssetPlayer?.stop()
         for (job in jobsToCancel) {
             job.cancel()
         }
@@ -1259,8 +1319,9 @@ class LocalUiSounds constructor(
             invalidateInFlightTokensLocked(nonBypassOnly = false)
             activePool = pool
             pool = null
-            streamsToStop = activeStreams.map { it.streamId }
+            streamsToStop = activeStreams.map { it.streamId } + pendingInteractionStops
             activeStreams.clear()
+            pendingInteractionStops.clear()
             jobsToCancel = focusReleaseJobs.map { it.job }
             focusReleaseJobs.clear()
             customToneToStop = activeCustomTone
@@ -1355,27 +1416,38 @@ class LocalUiSounds constructor(
         val activePool: UiSoundPoolHandle?
         val streamsToStop: List<Int>
         val focusReleasesToCancel: List<FocusReleaseEntry>
+        val customToneToStop: ActiveCustomTone?
+        val customLoadToCancel: Job?
         synchronized(lock) {
             if (released) return false
             cueCache.clear()
             if (onlyWhenIdle) {
                 pruneExpiredStreamsLocked(clockMs())
                 val busy = activeStreams.isNotEmpty() ||
+                    pendingInteractionStops.isNotEmpty() ||
                     inFlightPlays > 0 ||
                     pendingEffects.isNotEmpty() ||
                     pendingInteractions.isNotEmpty() ||
                     loadingEffects.isNotEmpty() ||
-                    loadingInteractions.isNotEmpty()
+                    loadingInteractions.isNotEmpty() ||
+                    activeCustomTone != null ||
+                    customToneLoad != null
                 if (busy) return false
             }
             backgroundGeneration++
+            customToneSeq++
             invalidateInFlightTokensLocked(nonBypassOnly = false)
             activePool = pool
             pool = null
-            streamsToStop = activeStreams.map { it.streamId }
+            streamsToStop = activeStreams.map { it.streamId } + pendingInteractionStops
             activeStreams.clear()
+            pendingInteractionStops.clear()
             focusReleasesToCancel = focusReleaseJobs.toList()
             focusReleaseJobs.clear()
+            customToneToStop = activeCustomTone
+            activeCustomTone = null
+            customLoadToCancel = customToneLoad?.job
+            customToneLoad = null
             sampleIds.clear()
             sampleToEffect.clear()
             interactionSampleIds.clear()
@@ -1389,11 +1461,11 @@ class LocalUiSounds constructor(
             pendingInteractions.clear()
             activeInteractionProfile = null
         }
-        for (entry in focusReleasesToCancel) {
-            entry.job.cancel()
-        }
-        if (activePool != null || focusReleasesToCancel.isNotEmpty()) {
+        customLoadToCancel?.cancel()
+        focusReleasesToCancel.forEach { it.job.cancel() }
+        if (activePool != null || focusReleasesToCancel.isNotEmpty() || customToneToStop != null) {
             audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                customToneToStop?.let(::releaseCustomToneUnlocked)
                 if (activePool != null) {
                     for (streamId in streamsToStop) {
                         val _ = runCatching { activePool.stop(streamId) }
@@ -1719,6 +1791,7 @@ class LocalUiSounds constructor(
         val pendingPlay = playDispatch
         val pendingInteraction = interactionDispatch
         if (pendingPlay != null || pendingInteraction != null) {
+            pendingPlay?.let(::enqueueEvictionCleanup)
             audioWorkQueue.enqueue {
                 val _ = pendingPlay?.let { executePlayUnlocked(it) }
                 pendingInteraction?.let { executeInteractionPlayUnlocked(it) }
@@ -1799,6 +1872,7 @@ class LocalUiSounds constructor(
         val activeInteractionIndex = activeStreams.indexOfFirst { it.isInteraction }
         if (activeInteractionIndex >= 0) {
             val evicted = activeStreams.removeAt(activeInteractionIndex)
+            val _ = pendingInteractionStops.add(evicted.streamId)
             return AlertSlotReservation.Reserved(evictedStreamId = evicted.streamId)
         }
         val inFlightInteractionIndex = inFlightTokens.indexOfFirst { it.active && it.isInteraction }
@@ -1865,7 +1939,26 @@ class LocalUiSounds constructor(
         }
     }
 
+    private fun enqueueEvictionCleanup(dispatch: PlayDispatch) {
+        if (dispatch.evictedStreamId == null) return
+        // Cleanup must outlive the alert that reserved the slot (focus failure, stop, scope cancellation).
+        audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+            drainInteractionStopsUnlocked(dispatch.pool)
+        }
+    }
+
+    private fun drainInteractionStopsUnlocked(activePool: UiSoundPoolHandle) {
+        val stops = synchronized(lock) {
+            if (pool !== activePool) return
+            pendingInteractionStops.toList().also { pendingInteractionStops.clear() }
+        }
+        for (streamId in stops) {
+            val _ = runCatching { activePool.stop(streamId) }
+        }
+    }
+
     private fun executePlayUnlocked(dispatch: PlayDispatch): Boolean {
+        drainInteractionStopsUnlocked(dispatch.pool)
         val staleBeforeFocus = synchronized(lock) {
             if (
                 released ||
@@ -1917,9 +2010,8 @@ class LocalUiSounds constructor(
             return false
         }
 
-        dispatch.evictedStreamId?.let { evictedStreamId ->
-            val _ = runCatching { dispatch.pool.stop(evictedStreamId) }
-        }
+        // Another alert may have reserved an eviction while focus was being obtained.
+        drainInteractionStopsUnlocked(dispatch.pool)
 
         val streamId = runCatching {
             dispatch.pool.play(dispatch.sampleId, dispatch.volume, dispatch.volume)
@@ -1971,6 +2063,7 @@ class LocalUiSounds constructor(
     }
 
     private fun executeInteractionPlayUnlocked(dispatch: InteractionPlayDispatch) {
+        drainInteractionStopsUnlocked(dispatch.pool)
         val staleBeforePlay = synchronized(lock) {
             if (
                 !dispatch.inFlightToken.active ||
@@ -2179,74 +2272,6 @@ class LocalUiSounds constructor(
         }
     }
 
-    internal class AndroidUiCustomTonePlayer internal constructor(
-        private val context: Context,
-        private val isUriReadable: (Context, Uri) -> Boolean = NotificationToneUriValidator::isReadable,
-        private val ringtoneLookup: (Context, Uri) -> Ringtone? = { ctx, uri ->
-            RingtoneManager.getRingtone(ctx, uri)
-        },
-    ) : UiCustomTonePlayer {
-        private val appContext = context.applicationContext ?: context
-
-        @Volatile
-        private var ringtone: Ringtone? = null
-        private var volume: Float = 1f
-
-        override fun setVolume(leftVolume: Float, rightVolume: Float) {
-            val scalar = ((leftVolume + rightVolume) * 0.5f).coerceIn(0f, 1f)
-            volume = scalar
-            val _ = runCatching { ringtone?.volume = scalar }
-        }
-
-        override fun setOnCompletionListener(listener: () -> Unit) {
-            // Ringtone does not expose a completion callback; LocalUiSounds polls isPlaying().
-        }
-
-        override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Boolean) {
-            // Ringtone surfaces resolution/playback errors synchronously via exceptions or null lookup.
-        }
-
-        override fun prepare(uri: String) {
-            val normalized = Prefs.normalizeNotificationToneUri(uri)
-            if (normalized == null || Prefs.isSilentNotificationTone(normalized)) {
-                throw IllegalArgumentException("Invalid or silent custom tone URI: $uri")
-            }
-            val parsedUri = normalized.toUri()
-            if (!isUriReadable(appContext, parsedUri)) {
-                throw SecurityException("Custom tone URI is not readable: $uri")
-            }
-            val resolved = ringtoneLookup(appContext, parsedUri)
-                ?: throw IllegalStateException("RingtoneManager returned null for URI: $uri")
-            resolved.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            resolved.isLooping = false
-            resolved.volume = volume
-            ringtone = resolved
-        }
-
-        override fun start() {
-            val active = ringtone ?: throw IllegalStateException("Ringtone not prepared")
-            active.play()
-        }
-
-        override fun isPlaying(): Boolean = runCatching { ringtone?.isPlaying == true }.getOrDefault(false)
-
-        override fun stop() {
-            val active = ringtone ?: return
-            val _ = runCatching { active.stop() }
-        }
-
-        override fun release() {
-            val active = ringtone
-            ringtone = null
-            if (active != null) {
-                val _ = runCatching { active.stop() }
-            }
-        }
-    }
-
     companion object {
         const val TAG = "LocalUiSounds"
         const val SAMPLE_RATE = 44_100
@@ -2277,15 +2302,18 @@ class LocalUiSounds constructor(
             UiSoundEffect.OFFER_RECEIVED -> BackgroundNotificationChannel.INVENTORY_OFFERS
 
             UiSoundEffect.FRIEND_ONLINE,
+            UiSoundEffect.FRIEND_OFFLINE,
             UiSoundEffect.ALERT,
             -> BackgroundNotificationChannel.WORLD_ALERTS
 
             UiSoundEffect.KEYWORD_ALERT -> BackgroundNotificationChannel.KEYWORD_ALERTS
 
-            UiSoundEffect.PAYMENT,
+            UiSoundEffect.MONEY_INCREASE,
+            UiSoundEffect.MONEY_DECREASE,
             UiSoundEffect.INVENTORY_UNPACKED,
             UiSoundEffect.TELEPORT,
             UiSoundEffect.SNAPSHOT_SHUTTER,
+            UiSoundEffect.HEALTH_REDUCTION,
             -> null
         }
 
@@ -2307,11 +2335,14 @@ class LocalUiSounds constructor(
             UiSoundEffect.IM_RECEIVED -> 200L
             UiSoundEffect.GROUP_NOTICE -> 200L
             UiSoundEffect.OFFER_RECEIVED -> 200L
-            UiSoundEffect.PAYMENT -> 200L
+            UiSoundEffect.MONEY_INCREASE -> 200L
+            UiSoundEffect.MONEY_DECREASE -> 200L
             UiSoundEffect.INVENTORY_UNPACKED -> 250L
             UiSoundEffect.FRIEND_ONLINE -> 250L
+            UiSoundEffect.FRIEND_OFFLINE -> 250L
             UiSoundEffect.ALERT -> 250L
             UiSoundEffect.KEYWORD_ALERT -> 200L
+            UiSoundEffect.HEALTH_REDUCTION -> 250L
             UiSoundEffect.TELEPORT -> 300L
         }
 
@@ -2320,29 +2351,35 @@ class LocalUiSounds constructor(
             UiSoundEffect.CHAT_MESSAGE -> 45L
             UiSoundEffect.GROUP_NOTICE -> 260L
             UiSoundEffect.OFFER_RECEIVED -> 280L
-            UiSoundEffect.PAYMENT -> 205L
+            UiSoundEffect.MONEY_INCREASE -> 205L
+            UiSoundEffect.MONEY_DECREASE -> 205L
             UiSoundEffect.INVENTORY_UNPACKED -> 340L
             UiSoundEffect.TELEPORT -> 420L
             UiSoundEffect.SNAPSHOT_SHUTTER -> 75L
             UiSoundEffect.FRIEND_ONLINE -> 230L
+            UiSoundEffect.FRIEND_OFFLINE -> 230L
             UiSoundEffect.ALERT -> 160L
             UiSoundEffect.KEYWORD_ALERT -> 240L
+            UiSoundEffect.HEALTH_REDUCTION -> 180L
         }
 
         fun synthesize(effect: UiSoundEffect): ShortArray = synthesizeWithGain(effect, UNIT_BASE_GAIN)
 
         private fun synthesizeWithGain(effect: UiSoundEffect, gain: Float): ShortArray = when (effect) {
-            UiSoundEffect.IM_RECEIVED -> twoToneChime(587.33, 880.0, 0.11, 0.18, gain)
-            UiSoundEffect.CHAT_MESSAGE -> singleTone(740.0, 0.045, gain * 0.55f, decay = 48.0)
-            UiSoundEffect.GROUP_NOTICE -> twoToneChime(659.25, 987.77, 0.10, 0.16, gain * 0.85f)
-            UiSoundEffect.OFFER_RECEIVED -> chordSweep(doubleArrayOf(523.25, 659.25, 783.99), 0.28, gain * 0.85f)
-            UiSoundEffect.PAYMENT -> twoToneChime(1046.50, 1567.98, 0.065, 0.14, gain * 0.8f)
-            UiSoundEffect.INVENTORY_UNPACKED -> chordSweep(doubleArrayOf(440.0, 554.37, 659.25, 880.0), 0.34, gain * 0.8f)
-            UiSoundEffect.TELEPORT -> chordSweep(doubleArrayOf(392.0, 493.88, 587.33, 783.99), 0.42, gain * 0.75f)
-            UiSoundEffect.SNAPSHOT_SHUTTER -> shutterClick(gain)
-            UiSoundEffect.FRIEND_ONLINE -> twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
-            UiSoundEffect.ALERT -> singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
-            UiSoundEffect.KEYWORD_ALERT -> twoToneChime(880.0, 1318.51, 0.09, 0.15, gain * 0.9f)
+            UiSoundEffect.IM_RECEIVED -> UiSoundWaveforms.twoToneChime(587.33, 880.0, 0.11, 0.18, gain)
+            UiSoundEffect.CHAT_MESSAGE -> UiSoundWaveforms.singleTone(740.0, 0.045, gain * 0.55f, decay = 48.0)
+            UiSoundEffect.GROUP_NOTICE -> UiSoundWaveforms.twoToneChime(659.25, 987.77, 0.10, 0.16, gain * 0.85f)
+            UiSoundEffect.OFFER_RECEIVED -> UiSoundWaveforms.chordSweep(doubleArrayOf(523.25, 659.25, 783.99), 0.28, gain * 0.85f)
+            UiSoundEffect.MONEY_INCREASE -> UiSoundWaveforms.twoToneChime(1046.50, 1567.98, 0.065, 0.14, gain * 0.8f)
+            UiSoundEffect.MONEY_DECREASE -> UiSoundWaveforms.twoToneChime(987.77, 659.25, 0.065, 0.14, gain * 0.78f)
+            UiSoundEffect.INVENTORY_UNPACKED -> UiSoundWaveforms.chordSweep(doubleArrayOf(440.0, 554.37, 659.25, 880.0), 0.34, gain * 0.8f)
+            UiSoundEffect.TELEPORT -> UiSoundWaveforms.chordSweep(doubleArrayOf(392.0, 493.88, 587.33, 783.99), 0.42, gain * 0.75f)
+            UiSoundEffect.SNAPSHOT_SHUTTER -> UiSoundWaveforms.shutterClick(gain)
+            UiSoundEffect.FRIEND_ONLINE -> UiSoundWaveforms.twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
+            UiSoundEffect.FRIEND_OFFLINE -> UiSoundWaveforms.twoToneChime(659.25, 440.0, 0.09, 0.14, gain * 0.72f)
+            UiSoundEffect.ALERT -> UiSoundWaveforms.singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
+            UiSoundEffect.KEYWORD_ALERT -> UiSoundWaveforms.twoToneChime(880.0, 1318.51, 0.09, 0.15, gain * 0.9f)
+            UiSoundEffect.HEALTH_REDUCTION -> UiSoundWaveforms.twoToneChime(330.0, 220.0, 0.08, 0.10, gain * 0.9f)
         }
 
         fun interactionDurationMsFor(sound: UiInteractionSound): Long = when (sound) {
@@ -2476,73 +2513,6 @@ class LocalUiSounds constructor(
         private fun writeShortLe(buf: ByteArray, offset: Int, value: Int) {
             buf[offset] = (value and 0xFF).toByte()
             buf[offset + 1] = ((value ushr 8) and 0xFF).toByte()
-        }
-
-        private fun singleTone(freqHz: Double, durSec: Double, gain: Float, decay: Double = 22.0): ShortArray {
-            val frames = (SAMPLE_RATE * durSec).toInt().coerceAtLeast(1)
-            val out = ShortArray(frames)
-            for (i in 0 until frames) {
-                val t = i.toDouble() / SAMPLE_RATE
-                val env = exp(-decay * t) * minOf(1.0, t / 0.004)
-                val s = (sin(2.0 * PI * freqHz * t) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-                out[i] = s
-            }
-            return out
-        }
-
-        private fun twoToneChime(f1: Double, f2: Double, d1: Double, d2: Double, gain: Float): ShortArray {
-            val n1 = (SAMPLE_RATE * d1).toInt()
-            val n2 = (SAMPLE_RATE * d2).toInt()
-            val out = ShortArray(n1 + n2)
-            for (i in 0 until n1) {
-                val t = i.toDouble() / SAMPLE_RATE
-                val env = exp(-14.0 * t) * minOf(1.0, t / 0.005)
-                val s = (sin(2.0 * PI * f1 * t) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-                out[i] = s
-            }
-            for (i in 0 until n2) {
-                val t = i.toDouble() / SAMPLE_RATE
-                val env = exp(-12.0 * t) * minOf(1.0, t / 0.005)
-                val s = (sin(2.0 * PI * f2 * t) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-                out[n1 + i] = s
-            }
-            return out
-        }
-
-        private fun chordSweep(freqs: DoubleArray, durSec: Double, gain: Float): ShortArray {
-            val frames = (SAMPLE_RATE * durSec).toInt()
-            val out = ShortArray(frames)
-            for (i in 0 until frames) {
-                val t = i.toDouble() / SAMPLE_RATE
-                val env = exp(-4.8 * t) * minOf(1.0, t / 0.015)
-                var sum = 0.0
-                for (k in freqs.indices) {
-                    val onset = k * 0.035
-                    if (t >= onset) {
-                        val lt = t - onset
-                        sum += sin(2.0 * PI * freqs[k] * lt) * exp(-4.0 * lt)
-                    }
-                }
-                val s = ((sum / freqs.size) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-                out[i] = s
-            }
-            return out
-        }
-
-        private fun shutterClick(gain: Float): ShortArray {
-            val frames = (SAMPLE_RATE * 0.075).toInt()
-            val out = ShortArray(frames)
-            var rng = 0x5A17C311
-            for (i in 0 until frames) {
-                val t = i.toDouble() / SAMPLE_RATE
-                rng = rng * 1664525 + 1013904223
-                val noise = ((rng ushr 16) and 0xFFFF) / 32768.0 - 1.0
-                val click1 = exp(-180.0 * t)
-                val click2 = if (t > 0.032) exp(-160.0 * (t - 0.032)) else 0.0
-                val s = (noise * (click1 + click2 * 0.8) * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-                out[i] = s
-            }
-            return out
         }
 
         /**

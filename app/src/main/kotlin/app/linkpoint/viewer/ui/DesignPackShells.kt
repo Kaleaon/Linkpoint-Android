@@ -39,9 +39,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -65,7 +63,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.SimTelemetry
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.localizedShortLabel
@@ -74,11 +71,13 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -87,12 +86,12 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -194,11 +193,13 @@ internal fun PipBoyConsoleShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val pipBoyContrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+    val highContrast = LocalHighContrastEnabled.current
+    val pipBoyContrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val crtEnabled = LocalCrtEffectsEnabled.current
@@ -217,9 +218,15 @@ internal fun PipBoyConsoleShell(
         selectedDestination = state.selectedDestination,
     )
     val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
+    // A compact-height wide tabletop suppresses the rail, so its old wide bottom bar was the
+    // only non-World telemetry outlet. Keep the restored navigation dock and make telemetry
+    // available on demand below the compact header rather than permanently shrinking the body.
+    val useCompactNonWorldTelemetry = state.isWide && !compactPolicy.useStartRail &&
+        collapseHeaderToSingleLine && !isCompactWorldMode
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
     var worldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
+    var compactNonWorldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
     var floatingTelemetryHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val effectiveFontScale = currentEffectiveFontScale()
@@ -251,8 +258,12 @@ internal fun PipBoyConsoleShell(
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     dividerThickness = chromeRuleWidth,
                     fontScale = effectiveFontScale,
+                    itemCount = state.navLayout.wideItems.size,
                 )
             )
+        val useFloatingTelemetry = isCompactWorldMode ||
+            (!dockTelemetryInRail && compactPolicy.useStartRail &&
+                state.selectedDestination == NavDestination.WORLD)
         Row(Modifier.fillMaxSize()) {
             if (compactPolicy.useStartRail) {
                 val railBudget = resolvePipBoyRailChromeBudget(
@@ -269,12 +280,12 @@ internal fun PipBoyConsoleShell(
                         .background(cs.surface)
                         .shadow(chromeElevation, RectangleShape)
                         .testTag("shell_pipboy_rail"),
-                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
                         vertical = railVerticalPadding,
-                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
                     ),
                     baseGap = railBaseGap,
+                    itemCount = state.navLayout.wideItems.size,
                     baseItemHeight = 48.dp,
                     baseHeaderHeight = railBudget.baseHeaderHeight,
                     minHeaderHeight = railBudget.minHeaderHeight,
@@ -284,7 +295,7 @@ internal fun PipBoyConsoleShell(
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
                         ShellCompactRailHeaderSection(state = state)
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
                     }
                     Text(
                         text = stringResource(R.string.shell_design_pack_pip_os),
@@ -293,9 +304,9 @@ internal fun PipBoyConsoleShell(
                         color = cs.primary,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
                     val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-                    NavDestination.ALL_ITEMS.forEach { dest ->
+                    state.navLayout.wideItems.forEach { dest ->
                         val active = state.isDestinationActive(dest)
                         Box(
                             modifier = Modifier
@@ -345,7 +356,7 @@ internal fun PipBoyConsoleShell(
                     if (dockTelemetryInRail) {
                         ThemedHorizontalDivider(
                             thickness = chromeRuleWidth,
-                            color = cs.primary.copy(alpha = 0.7f),
+                            color = pipBoyContrastTokens.sectionDivider,
                         )
                         PipBoyRailTelemetryBlock(
                             session = state.host.session,
@@ -378,8 +389,8 @@ internal fun PipBoyConsoleShell(
                         ShellHeaderWithBottomRule(
                             overlayRule = collapseHeaderToSingleLine,
                             rule = {
-                                // Relocate read-only telemetry beneath the header when not docked in the rail.
-                                if (!dockTelemetryInRail && !collapseHeaderToSingleLine) {
+                                // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
+                                if (!dockTelemetryInRail && !useFloatingTelemetry && !collapseHeaderToSingleLine) {
                                     PipBoyTelemetryStrip(
                                         session = state.host.session,
                                         balance = state.balance,
@@ -389,7 +400,7 @@ internal fun PipBoyConsoleShell(
                                         modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                                     )
                                 }
-                                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
                             },
                         ) {
                             ShellHeaderRow(
@@ -399,21 +410,28 @@ internal fun PipBoyConsoleShell(
                                     state
                                 },
                                 titleText = "[ ${state.title} ]",
+                                titleSemanticText = state.title,
                                 subtitleText = state.subtitle.uppercase(),
                                 titleStyle = MaterialTheme.typography.titleMedium,
                                 titleColor = cs.primary,
                                 titleFontWeight = FontWeight.Bold,
                                 trailingActions = {
-                                    if (isCompactWorldMode) {
+                                    if (useFloatingTelemetry) {
                                         PipBoyWorldTelemetryToggleButton(
                                             expanded = worldTelemetryExpanded,
                                             borderWidth = chromeRuleWidth,
                                             onToggle = { worldTelemetryExpanded = !worldTelemetryExpanded },
                                         )
+                                    } else if (useCompactNonWorldTelemetry) {
+                                        PipBoyWorldTelemetryToggleButton(
+                                            expanded = compactNonWorldTelemetryExpanded,
+                                            borderWidth = chromeRuleWidth,
+                                            onToggle = { compactNonWorldTelemetryExpanded = !compactNonWorldTelemetryExpanded },
+                                        )
                                     }
                                     val headerScale = currentEffectiveFontScale()
                                     val headerActionState = if (
-                                        isCompactWorldMode &&
+                                        (useFloatingTelemetry || useCompactNonWorldTelemetry) &&
                                         headerScale >= PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD &&
                                         !state.isUltraCompactWidth
                                     ) {
@@ -431,6 +449,19 @@ internal fun PipBoyConsoleShell(
                                 ),
                             )
                         }
+                        if (useCompactNonWorldTelemetry && compactNonWorldTelemetryExpanded) {
+                            // Unlike the World HUD overlay, the non-World strip occupies measured
+                            // top-bar space only while expanded, so it cannot cover body controls.
+                            PipBoyTelemetryStrip(
+                                session = state.host.session,
+                                balance = state.balance,
+                                crtEnabled = crtEnabled,
+                                borderWidth = chromeRuleWidth,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
+                            )
+                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                        }
                     }
                 },
                 bottomBar = {
@@ -439,6 +470,7 @@ internal fun PipBoyConsoleShell(
                     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                     val currentDestination by rememberUpdatedState(state.selectedDestination)
                     val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
+                    val currentNavLayout by rememberUpdatedState(state.navLayout)
                     val swipeThresholdPx = with(density) { 48.dp.toPx() }
                     val isCompactDockScrollable = rememberShouldScrollCompactNavBar()
                     val compactDockMinHeight = if (isCompactWorldMode) {
@@ -455,7 +487,6 @@ internal fun PipBoyConsoleShell(
                         modifier = Modifier
                             .semantics { isTraversalGroup = true }
                             .linkpointFocusable()
-                            // ui-audio-quiet: D-pad dock stepping delegates to destination selection callback
                             .onKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) {
                                     false
@@ -466,8 +497,8 @@ internal fun PipBoyConsoleShell(
                                         else -> 0
                                     }
                                     if (step != 0) {
-                                        val compact = currentDestination.compactSelection()
-                                        val target = stepCompactDestination(compact, step)
+                                        val compact = currentNavLayout.compactSelectionFor(currentDestination)
+                                        val target = stepCompactDestination(compact, step, currentNavLayout.compactItems)
                                         if (target != compact) {
                                             currentOnSelect(target)
                                         }
@@ -508,8 +539,8 @@ internal fun PipBoyConsoleShell(
                                                 }
                                                 if (step != 0) {
                                                     handledSwipe = true
-                                                    val currentCompact = currentDestination.compactSelection()
-                                                    val target = stepCompactDestination(currentCompact, step)
+                                                    val currentCompact = currentNavLayout.compactSelectionFor(currentDestination)
+                                                    val target = stepCompactDestination(currentCompact, step, currentNavLayout.compactItems)
                                                     if (target != currentCompact) {
                                                         currentOnSelect(target)
                                                     }
@@ -521,26 +552,30 @@ internal fun PipBoyConsoleShell(
                             ),
                     ) {
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
+                            items = state.navLayout.compactItems,
+                            selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             overflowFadeColor = cs.surface,
                             modifier = Modifier.drawBehind {
                                 val stroke = chromeRuleWidth.toPx()
                                 drawLine(
-                                    color = borderColor.copy(alpha = 0.75f),
+                                    color = pipBoyContrastTokens.sectionDivider,
                                     start = Offset(0f, stroke / 2f),
                                     end = Offset(size.width, stroke / 2f),
                                     strokeWidth = stroke,
                                 )
                             },
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                            contentPadding = PaddingValues(horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                             verticalAlignment = Alignment.Top,
                             minScrollItemWidth = 56.dp,
+                            overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.4.sp,
+                            ),
+                            overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
                         ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             Box(
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -594,7 +629,10 @@ internal fun PipBoyConsoleShell(
                     }
                 },
                 content = {
-                    if (isCompactWorldMode) {
+                    if (useFloatingTelemetry) {
+                        val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+                            viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
+                        )
                         val floatingTelemetryInsetDp = if (worldTelemetryExpanded) {
                             with(density) { floatingTelemetryHeightPx.toDp() }
                         } else {
@@ -617,7 +655,14 @@ internal fun PipBoyConsoleShell(
                             if (worldTelemetryExpanded) {
                                 Column(
                                     modifier = Modifier
-                                        .align(Alignment.TopCenter)
+                                        .align(if (bookLeadingPaneWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
+                                        .then(
+                                            if (bookLeadingPaneWidthDp != null) {
+                                                Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .fillMaxWidth()
                                         .onSizeChanged { floatingTelemetryHeightPx = it.height }
                                         .background(cs.hudOverlaySurface(state.look)),
@@ -632,7 +677,7 @@ internal fun PipBoyConsoleShell(
                                     )
                                     ThemedHorizontalDivider(
                                         thickness = chromeRuleWidth,
-                                        color = cs.primary.copy(alpha = 0.7f),
+                                        color = pipBoyContrastTokens.sectionDivider,
                                     )
                                 }
                             }
@@ -670,14 +715,18 @@ private fun PipBoyWorldTelemetryToggleButton(
     val toggleDescription = stringResource(
         if (expanded) R.string.shell_pipboy_telemetry_hide else R.string.shell_pipboy_telemetry_show,
     )
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .linkpointFocusRing(interactionSource, shape = buttonShape)
             .semantics {
                 contentDescription = toggleDescription
             }
             .audioToggleable(
                 value = expanded,
+                interactionSource = interactionSource,
+                indication = ripple(),
                 role = Role.Button,
                 hapticEffect = { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF },
                 onValueChange = { onToggle() },
@@ -689,7 +738,13 @@ private fun PipBoyWorldTelemetryToggleButton(
             modifier = Modifier
                 .size(36.dp)
                 .clip(buttonShape)
-                .background(if (expanded) activeColors.container else cs.subtleContainerTint(ContainerTone.PRIMARY))
+                .background(
+                    if (expanded) {
+                        activeColors.container
+                    } else {
+                        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = LocalHighContrastEnabled.current)
+                    },
+                )
                 .themedBorder(color = cs.primary, width = borderWidth, shape = buttonShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -708,42 +763,20 @@ private fun PipBoyWorldTelemetryToggleButton(
     }
 }
 
-/**
- * Pure helper that advances or rewinds a compact [NavDestination] within [items] (clamped to bounds),
- * projecting wide-only destinations through [NavDestination.compactSelection] first.
- */
-internal fun stepCompactDestination(
-    current: NavDestination,
-    step: Int,
-    items: List<NavDestination> = NavDestination.COMPACT_ITEMS,
-): NavDestination {
-    if (items.isEmpty() || step == 0) return current
-    val compactCurrent = current.compactSelection()
-    val currentIndex = items.indexOf(compactCurrent)
-    if (currentIndex < 0) return items.first()
-    val targetIndex = (currentIndex + step).coerceIn(0, items.lastIndex)
-    return items[targetIndex]
-}
-
-internal const val PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD: Float = 1.35f
-internal val PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD: Dp = 360.dp
 private const val PIPBOY_LINK_GAUGE_BAR_COUNT: Int = 8
-
-internal fun shouldUsePipBoyTwoRowTelemetryGrid(
-    maxWidth: Dp,
-    effectiveFontScale: Float,
-): Boolean = effectiveFontScale >= PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD ||
-    maxWidth < PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD
 
 @Composable
 private fun collectPipBoyCoordinates(session: ViewerSession): String {
+    val initialCoordinates = remember(session) {
+        formatPipBoyCoordinates(session.agentPosition.value)
+    }
     val coordinatesFlow = remember(session) {
         session.agentPosition
             .map(::formatPipBoyCoordinates)
             .distinctUntilChanged()
     }
     val coordinates by coordinatesFlow.collectAsStateWithLifecycle(
-        initialValue = formatPipBoyCoordinates(session.agentPosition.value),
+        initialValue = initialCoordinates,
     )
     return coordinates
 }
@@ -853,43 +886,6 @@ private fun PipBoyTelemetryStrip(
     }
 }
 
-internal fun formatPipBoyBalanceValue(balance: String): String = balance
-    .filterNot(LocaleFormatters::isDirectionalMark)
-    .trim()
-    .removePrefix("L$")
-    .trim()
-    .ifBlank { "—" }
-
-internal fun formatPipBoyCoordinates(position: Vec3?): String {
-    if (position == null) return "—"
-    if (!position.x.isFinite() || !position.y.isFinite() || !position.z.isFinite()) return "—"
-    return "${position.x.roundToInt()},${position.y.roundToInt()},${position.z.roundToInt()}"
-}
-
-internal fun resolvePipBoyLinkGaugeBars(
-    status: PresenceStatus,
-    simTelemetry: SimTelemetry,
-): Int {
-    val baseBars = when (status) {
-        PresenceStatus.ONLINE -> 8
-        PresenceStatus.AWAY, PresenceStatus.BUSY -> 5
-    }
-    if (!simTelemetry.hasLiveSample) return baseBars
-    val lossPenalty = when {
-        simTelemetry.packetLossRatio >= 0.15f -> 4
-        simTelemetry.packetLossRatio >= 0.05f -> 2
-        simTelemetry.packetLossRatio > 0.02f -> 1
-        else -> 0
-    }
-    val fps = simTelemetry.simFps
-    val fpsPenalty = when {
-        fps == null -> 0
-        fps < 20f -> 3
-        fps < 35f -> 1
-        else -> 0
-    }
-    return (baseBars - lossPenalty - fpsPenalty).coerceIn(1, 8)
-}
 
 @Composable
 private fun PipBoyRailTelemetryBlock(
@@ -921,6 +917,7 @@ private fun PipBoyRailTelemetryBlock(
             simTelemetry = simTelemetry,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
+            stacked = true,
         )
         PipBoyTelemetryCell(
             label = "L$",
@@ -955,7 +952,10 @@ private fun PipBoyTelemetryCell(
         value
     }
     val cellDescription = stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
-    val cellBackground = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
+    val highContrast = LocalHighContrastEnabled.current
+    val cellBackground = remember(cs, highContrast) {
+        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+    }
     val cellModifier = modifier
         .background(cellBackground, cellShape)
         .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
@@ -1025,17 +1025,22 @@ private fun PipBoyLinkGaugeCell(
     simTelemetry: SimTelemetry,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
+    stacked: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+    val highContrast = LocalHighContrastEnabled.current
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
-    val cellBackground = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
+    val cellBackground = remember(cs, highContrast) {
+        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+    }
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     val linkLabel = stringResource(R.string.shell_design_pack_link)
     val filledBars = resolvePipBoyLinkGaugeBars(status, simTelemetry)
@@ -1056,30 +1061,56 @@ private fun PipBoyLinkGaugeCell(
             .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = linkLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = cs.primary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f),
-            )
+        if (stacked) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = linkLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = linkLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                )
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         Row(
             modifier = Modifier
@@ -1104,7 +1135,7 @@ private fun PipBoyLinkGaugeCell(
 }
 
 /**
- * Exhaustive 7-sector SGC chevron mapping for all 12 [NavDestination] entries in [StargateCommandShell].
+ * Exhaustive 7-sector SGC chevron mapping for all 13 [NavDestination] entries in [StargateCommandShell].
  */
 internal enum class StargateChevronSector(
     val chevronIndex: Int,
@@ -1127,7 +1158,7 @@ internal enum class StargateChevronSector(
 
         fun forDestination(destination: NavDestination): StargateChevronSector = when (destination) {
             NavDestination.CHAT -> COMMS
-            NavDestination.FRIENDS, NavDestination.RADAR -> CONTACTS
+            NavDestination.FRIENDS, NavDestination.RADAR, NavDestination.GROUPS -> CONTACTS
             NavDestination.MAP, NavDestination.PARCEL -> CARTOGRAPHY
             NavDestination.WORLD -> GATE_ROOM
             NavDestination.INVENTORY, NavDestination.OUTFITS -> ARMORY
@@ -1137,51 +1168,12 @@ internal enum class StargateChevronSector(
     }
 }
 
-private val STARGATE_RAIL_HEADER_LABEL_HEIGHT = 20.dp
-private val STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT = 44.dp
-
-/**
- * Fixed vertical chrome budget passed from [StargateCommandShell] to [ScrollableShellRail] so
- * [computeFitRailMetrics] accounts for the `SGC` label, horizontal divider(s), uncounted `Column`
- * gaps, and, when compact landscape mode merges the top bar into the rail, the 48dp
- * [ShellCompactRailHeaderSection].
- */
-@Immutable
-internal data class StargateRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-internal fun resolveStargateRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dividerThickness: Dp,
-): StargateRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + STARGATE_RAIL_HEADER_LABEL_HEIGHT
-        StargateRailChromeBudget(
-            baseHeaderHeight = mergedHeaderHeight,
-            minHeaderHeight = mergedHeaderHeight,
-            extraFixedHeight = safeDivider * 2 + safeGap * 3,
-        )
-    } else {
-        StargateRailChromeBudget(
-            baseHeaderHeight = STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT,
-            minHeaderHeight = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
-            extraFixedHeight = safeDivider + safeGap,
-        )
-    }
-}
-
 private val STARGATE_COMPACT_INLINE_MIN_WIDTH: Dp = 480.dp
 private val STARGATE_COMPACT_INLINE_WIDE_WIDTH: Dp = 600.dp
-private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 76.dp
-private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 64.dp
+private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 112.dp
+private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 92.dp
 private val STARGATE_COMPACT_INLINE_STRIP_HEIGHT: Dp = 10.dp
-private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 4.dp
+private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 6.dp
 private val STARGATE_FULL_STRIP_HEIGHT: Dp = 10.dp
 
 internal enum class StargateHeaderChevronMode {
@@ -1202,11 +1194,11 @@ internal data class StargateHeaderChevronLayout(
  * and compact-height viewports, matching the tiered degradation model in
  * [resolveDesktopMenuStargateTelemetryLayout]:
  * - Normal height (`!collapseHeaderToSingleLine`): full-width 10dp strip + locked-sector readout.
- * - Compact height with effective width >= 480dp: compact 64-76dp x 10dp inline strip inside the
+ * - Compact height with effective width >= 480dp: compact 92-112dp x 10dp inline strip inside the
  *   single-line header row (keeping total header height <= 48dp and omitting the text readout).
  * - Compact height with effective width < 480dp (narrow phones or elevated font scale >= 1.5x):
- *   slim 4dp full-width hairline strip above the single-line header row so title and actions keep
- *   full horizontal width.
+ *   6dp full-width compact strip with 3dp vertical clearance above the single-line header row so
+ *   title and actions keep full horizontal width without border collisions.
  */
 internal fun resolveStargateHeaderChevronLayout(
     collapseHeaderToSingleLine: Boolean,
@@ -1295,12 +1287,12 @@ internal fun StargateCommandShell(
                     .background(cs.surfaceContainerLow)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_stargate_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
-                    horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                    vertical = LocalLinkpointDensity.current.listSpacing,
+                    horizontal = LocalLinkpointDensity.current.compactSpacing,
                 ),
                 baseGap = railBaseGap,
+                itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
@@ -1320,6 +1312,15 @@ internal fun StargateCommandShell(
                     letterSpacing = 2.sp,
                     color = stargateColors.labelColor,
                 )
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    StargateChevronStrip(
+                        activeSector = activeSector,
+                        destinationLabel = destinationLabel,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(STARGATE_RAIL_CHEVRON_STRIP_HEIGHT),
+                    )
+                }
                 ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 val railTabChromeColors = resolveStargateTabChromeColors(
@@ -1328,7 +1329,7 @@ internal fun StargateCommandShell(
                     inactiveSurface = cs.surfaceContainer,
                     outerSurface = cs.surfaceContainerLow,
                 )
-                NavDestination.ALL_ITEMS.forEach { dest ->
+                state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
@@ -1434,17 +1435,41 @@ internal fun StargateCommandShell(
                                 destinationLabel = destinationLabel,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                                    .padding(
+                                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                                        vertical = 3.dp,
+                                    )
                                     .height(chevronLayout.stripHeight),
                             )
                         }
 
-                        StargateHeaderChevronMode.COMPACT_INLINE -> Unit
+                        StargateHeaderChevronMode.COMPACT_INLINE -> {
+                            Spacer(Modifier.height(2.dp))
+                        }
                     }
-                    val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
-                        "$sectorLabelUpper · ${state.subtitle.uppercase(Locale.getDefault())}"
-                    } else {
-                        sectorLabelUpper
+                    val headerSubtitle = when (chevronLayout.mode) {
+                        StargateHeaderChevronMode.FULL_ROW -> {
+                            if (state.subtitle.isNotBlank()) {
+                                state.subtitle.trim().uppercase(Locale.getDefault())
+                            } else {
+                                ""
+                            }
+                        }
+
+                        StargateHeaderChevronMode.COMPACT_HAIRLINE,
+                        StargateHeaderChevronMode.COMPACT_INLINE,
+                        -> {
+                            val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
+                                "$sectorLabelUpper · ${state.subtitle.trim().uppercase(Locale.getDefault())}"
+                            } else {
+                                sectorLabelUpper
+                            }
+                            stringResource(
+                                R.string.shell_design_pack_chevron,
+                                activeSector.chevronNumber,
+                                chevronSectorSubtitle,
+                            )
+                        }
                     }
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
@@ -1452,11 +1477,7 @@ internal fun StargateCommandShell(
                     ) {
                         ShellHeaderRow(
                             state = state,
-                            subtitleText = stringResource(
-                                R.string.shell_design_pack_chevron,
-                                activeSector.chevronNumber,
-                                chevronSectorSubtitle,
-                            ),
+                            subtitleText = headerSubtitle,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = stargateColors.labelColor,
                             titleFontWeight = FontWeight.Bold,
@@ -1502,17 +1523,19 @@ internal fun StargateCommandShell(
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                     AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
-                        // guardrail-allow-literal-content-padding: layout pack density clamp bounds
+                        items = state.navLayout.compactItems,
+                        selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        overflowFadeColor = cs.surfaceContainerLow,
+                        overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
                     ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
+                        val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                         val dockTabChromeColors = resolveStargateTabChromeColors(
                             colorScheme = cs,
@@ -1535,7 +1558,10 @@ internal fun StargateCommandShell(
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
-                                .padding(vertical = LocalLinkpointDensity.current.compactSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                .padding(
+                                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.compactSpacing else 2.dp,
+                                )
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1670,57 +1696,24 @@ internal fun resolveStargateTabChromeColors(
 internal val LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET: Dp = 10.dp
 
 /**
- * Explicit vertical chrome budget for [LiquidGlassShell]'s floating start rail so
- * [computeFitRailMetrics] accounts for the conditional 48dp [ShellCompactRailHeaderSection],
- * divider thickness, and extra `Column` gap when the top header is merged into the rail.
- */
-@Immutable
-internal data class LiquidGlassRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-internal fun resolveLiquidGlassRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dividerThickness: Dp,
-): LiquidGlassRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    return if (mergeHeaderIntoRail) {
-        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
-        // extraFixedHeight adds the divider thickness and its 1 remaining uncounted Column gap.
-        LiquidGlassRailChromeBudget(
-            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            extraFixedHeight = safeDivider + safeGap,
-        )
-    } else {
-        LiquidGlassRailChromeBudget(
-            baseHeaderHeight = 0.dp,
-            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
-            extraFixedHeight = 0.dp,
-        )
-    }
-}
-
-/**
- * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) divider color for [LiquidGlassShell]'s
- * landscape start rail, using [ResolvedLook.liquidGlassRimBorder] under active frosted glass and
- * a contrast-verified divider over opaque `surfaceContainerHigh` when glass effects are disabled.
+ * Resolves a WCAG 2.2 AA non-text contrast (>= [minRatio], defaulting to [ResolvedLook.chromeFloor])
+ * divider color for frosted/glass start rails, using [ResolvedLook.liquidGlassRimBorder] under
+ * active frosted glass and a contrast-verified divider over opaque [surfaceColor] when glass
+ * effects are disabled or downgraded (such as in High Contrast mode).
  */
 internal fun resolveLiquidGlassRailDividerColor(
     colorScheme: ColorScheme,
     look: ResolvedLook,
     glassEnabled: Boolean,
-): Color = if (glassEnabled) {
+    surfaceColor: Color = colorScheme.surfaceContainerHigh,
+    minRatio: Double = look.chromeFloor,
+): Color = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
     look.liquidGlassRimBorder
 } else {
     ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
-        bg = colorScheme.surfaceContainerHigh.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        bg = surfaceColor.copy(alpha = 1f),
+        minRatio = minRatio,
     )
 }
 
@@ -1752,6 +1745,7 @@ internal fun LiquidGlassShell(
     val imeVisible = rememberImeVisible()
     val density = LocalDensity.current
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
+    val glassRimWidth = if (look.highContrast) look.controlBorderWidth else chromeRuleWidth
     val chromeElevation = resolveShellChromeElevation(
         shadowPolicy = look.shadowPolicy,
         cardElevation = look.cardElevation,
@@ -1760,7 +1754,7 @@ internal fun LiquidGlassShell(
     )
     val glassContainerShape = RoundedCornerShape(layout.cornerLarge)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val collapseHeader = compactPolicy.collapseHeaderToSingleLine || state.isUltraCompactWidth
+    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
     val dockPillRadius = 999.dp
     val dockPillShape = RoundedCornerShape(dockPillRadius)
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
@@ -1774,10 +1768,28 @@ internal fun LiquidGlassShell(
     val useStartRail = compactPolicy.useStartRail || useBookCompactRail
     val showBottomDock = !compactPolicy.hideBottomBar && !useBookCompactRail && !imeVisible
     val bookDockWidthDp = if (!useStartRail) bookLeadingPaneWidthDp else null
+    val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
+        outerHorizontalMarginDp = panelGap,
+        bookDockWidthDp = bookDockWidthDp,
+        viewportWidthDp = state.viewportWidthDp,
+    )
     val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
-        windowWidthDp = bookDockWidthDp,
+        windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
     )
+    val liquidBarHorizontalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)
+    val liquidInterTabSpacing = (listSpacing * 0.25f).coerceIn(2.dp, 4.dp)
+    val liquidTabHorizontalPadding = 2.dp
+    val liquidItemCount = state.navLayout.compactItems.size.coerceAtLeast(1)
+    val liquidEqualSlotWidthDp = (
+        dockAvailableWidthDp - liquidBarHorizontalPadding * 2 -
+            liquidInterTabSpacing * (liquidItemCount - 1)
+        ) / liquidItemCount
+    // Inner capsule width trips the compact scroll threshold at a 360dp
+    // viewport even when every label fits an equal slot; keep the six-tab
+    // bar fully visible when labels fit. Book posture keeps threshold scroll.
+    val liquidPreferNonScrollWhenLabelsFit = bookDockWidthDp == null &&
+        liquidEqualSlotWidthDp >= LocalLinkpointDensity.current.minTouchTarget
 
     val mergedHeaderErrorBannerActive = if (compactPolicy.mergeHeaderIntoRail) {
         rememberErrorRecoveryBannerActive(state.host)
@@ -1814,16 +1826,18 @@ internal fun LiquidGlassShell(
         )
     }
 
-    var coveredSafeAreaSides: WindowInsetsSides? = null
-    if (topOverlayInsetDp > 0.dp) {
-        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
-    }
-    if (bottomOverlayInsetDp > 0.dp) {
-        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
-    }
-    if (startOverlayInsetDp > 0.dp) {
-        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
-    }
+    val isHorizontalSplit = state.isSplitCockpitOpen &&
+        (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
+    val topCoversLeadingPaneOnly = bookLeadingPaneWidthDp != null ||
+        (isHorizontalSplit && useStartRail)
+    val bottomCoversLeadingPaneOnly = bookDockWidthDp != null
+    val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
+        hasTopOverlayInset = topOverlayInsetDp > 0.dp,
+        hasBottomOverlayInset = bottomOverlayInsetDp > 0.dp,
+        hasStartOverlayInset = startOverlayInsetDp > 0.dp,
+        topCoversLeadingPaneOnly = topCoversLeadingPaneOnly,
+        bottomCoversLeadingPaneOnly = bottomCoversLeadingPaneOnly,
+    )
     val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
 
     var uncoveredSafeAreaSides: WindowInsetsSides = WindowInsetsSides.End
@@ -1898,7 +1912,7 @@ internal fun LiquidGlassShell(
                             cornerRadius = layout.cornerLarge,
                             alpha = 0.78f,
                             refractionStrength = 1.0f,
-                            rimWidth = chromeRuleWidth,
+                            rimWidth = glassRimWidth,
                         )
                         .clip(glassContainerShape)
                         .testTag("shell_liquid_glass_rail"),
@@ -1919,13 +1933,13 @@ internal fun LiquidGlassShell(
                         ScrollableShellRail(
                             modifier = Modifier.fillMaxWidth(),
                             applySystemBarPadding = false,
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
-                                vertical = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
-                                horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                                vertical = LocalLinkpointDensity.current.listSpacing,
+                                horizontal = LocalLinkpointDensity.current.microSpacing,
                             ),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             baseGap = railBaseGap,
+                            itemCount = state.navLayout.wideItems.size,
                             baseItemHeight = 64.dp,
                             baseHeaderHeight = railBudget.baseHeaderHeight,
                             minHeaderHeight = railBudget.minHeaderHeight,
@@ -1946,7 +1960,7 @@ internal fun LiquidGlassShell(
                                     modifier = Modifier.testTag("shell_liquid_glass_rail_header_divider"),
                                 )
                             }
-                            NavDestination.ALL_ITEMS.forEach { dest ->
+                            state.navLayout.wideItems.forEach { dest ->
                                 val active = state.isDestinationActive(dest)
                                 val itemModifier = Modifier
                                     .fillMaxWidth()
@@ -2010,18 +2024,18 @@ internal fun LiquidGlassShell(
         if (compactPolicy.mergeHeaderIntoRail) {
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = !compactPolicy.useStartRail && mergedHeaderErrorBannerActive,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .then(if (compactPolicy.useStartRail) Modifier.padding(start = startOverlayInsetDp) else Modifier)
-                    .onSizeChanged { mergedErrorBannerHeightPx = it.height }
-                    .then(
-                        if (compactPolicy.useStartRail && mergedHeaderErrorBannerActive) {
-                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
-                        } else {
-                            Modifier
-                        },
-                    ),
+                applyStatusBarsPadding = false,
+                modifier = Modifier.bookLeadingPaneOverlayHost(
+                    boxScope = this,
+                    bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                    bookAlignment = Alignment.TopStart,
+                    defaultAlignment = Alignment.TopCenter,
+                    startOffsetDp = if (useStartRail) startOverlayInsetDp else 0.dp,
+                    verticalSafeAreaSide = WindowInsetsSides.Top,
+                    applySafeAreaPadding = mergedHeaderErrorBannerActive,
+                    startEdgeCovered = useStartRail,
+                    onSizeChanged = { mergedErrorBannerHeightPx = it.height },
+                ),
             ) {}
         } else {
             val useBookLeadingTopChrome = bookLeadingPaneWidthDp != null
@@ -2032,24 +2046,18 @@ internal fun LiquidGlassShell(
             }
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = !useStartRail && !useBookLeadingTopChrome,
-                modifier = Modifier
-                    .align(if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter)
-                    .then(
-                        when {
-                            useStartRail -> Modifier.padding(start = startOverlayInsetDp)
-                            bookLeadingPaneWidthDp != null -> Modifier.widthIn(max = bookLeadingPaneWidthDp)
-                            else -> Modifier
-                        },
-                    )
-                    .onSizeChanged { topBarHeightPx = it.height }
-                    .then(
-                        when {
-                            useStartRail -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
-                            useBookLeadingTopChrome -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
-                            else -> Modifier
-                        },
-                    ),
+                applyStatusBarsPadding = false,
+                modifier = Modifier.bookLeadingPaneOverlayHost(
+                    boxScope = this,
+                    bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                    bookAlignment = Alignment.TopStart,
+                    defaultAlignment = Alignment.TopCenter,
+                    startOffsetDp = if (useStartRail) startOverlayInsetDp else 0.dp,
+                    verticalSafeAreaSide = WindowInsetsSides.Top,
+                    applySafeAreaPadding = true,
+                    startEdgeCovered = useStartRail,
+                    onSizeChanged = { topBarHeightPx = it.height },
+                ),
             ) {
                 Box(
                     modifier = Modifier
@@ -2087,7 +2095,7 @@ internal fun LiquidGlassShell(
                                 cornerRadius = layout.cornerLarge,
                                 alpha = 0.80f,
                                 refractionStrength = 1.0f,
-                                rimWidth = chromeRuleWidth,
+                                rimWidth = glassRimWidth,
                             )
                             .clip(glassContainerShape)
                             .testTag("shell_liquid_glass_topbar"),
@@ -2127,20 +2135,27 @@ internal fun LiquidGlassShell(
         }
 
         // Floating snackbar host positioned cleanly above the floating bottom dock, navigation bar, or IME
-        val snackbarHorizontalSides = if (startOverlayInsetDp > 0.dp) {
-            WindowInsetsSides.End
-        } else {
-            WindowInsetsSides.Horizontal
-        }
-        val snackbarWindowInsets = safeSnackbarInsets()
+        val snackbarHorizontalSides = resolveBookLeadingPaneHorizontalSafeAreaSides(
+            bookLeadingPaneClamped = bookLeadingPaneWidthDp != null,
+            startEdgeCovered = startOverlayInsetDp > 0.dp,
+        )
+        val baseSnackbarInsets = safeSnackbarInsets()
             .only(WindowInsetsSides.Bottom)
             .union(WindowInsets(bottom = bottomOverlayInsetDp))
-            .union(safeAreaChromeInsets().only(snackbarHorizontalSides))
+        val snackbarWindowInsets = if (snackbarHorizontalSides != null) {
+            baseSnackbarInsets.union(safeAreaChromeInsets().only(snackbarHorizontalSides))
+        } else {
+            baseSnackbarInsets
+        }
         LinkpointSnackbarHost(
             hostState = state.snack,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = startOverlayInsetDp),
+            modifier = Modifier.bookLeadingPaneOverlayHost(
+                boxScope = this,
+                bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                bookAlignment = Alignment.BottomStart,
+                defaultAlignment = Alignment.BottomCenter,
+                startOffsetDp = startOverlayInsetDp,
+            ),
             windowInsets = snackbarWindowInsets,
         )
 
@@ -2181,7 +2196,7 @@ internal fun LiquidGlassShell(
                             cornerRadius = dockPillRadius,
                             alpha = 0.82f,
                             refractionStrength = 1.1f,
-                            rimWidth = chromeRuleWidth,
+                            rimWidth = glassRimWidth,
                         )
                         .clip(dockPillShape)
                         .testTag("shell_liquid_glass_dock"),
@@ -2194,22 +2209,25 @@ internal fun LiquidGlassShell(
                         refractionStrength = 1.1f,
                     ) {
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
+                            items = state.navLayout.compactItems,
+                            selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                                vertical = if (state.isUltraCompactWidth) 0.dp else 4.dp,
+                                horizontal = liquidBarHorizontalPadding,
+                                vertical = if (state.isUltraCompactWidth) 0.dp else LocalLinkpointDensity.current.microSpacing,
                             ),
-                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
+                            horizontalArrangement = Arrangement.spacedBy(liquidInterTabSpacing),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                             forceScroll = forceScrollBookDock,
+                            availableWidthDp = dockAvailableWidthDp,
                             overflowFadeColor = cs.surfaceContainerHigh,
                             surfaceTreatment = look.surfaceTreatment,
                             overflowChevronInset = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET,
                             overflowChevronTint = look.liquidGlassForeground,
+                            overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            overflowTabHorizontalPadding = liquidTabHorizontalPadding,
+                            preferNonScrollWhenLabelsFit = liquidPreferNonScrollWhenLabelsFit,
                         ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             Column(
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -2227,7 +2245,7 @@ internal fun LiquidGlassShell(
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
-                                    .padding(vertical = if (state.isUltraCompactWidth) 0.dp else LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                    .padding(vertical = if (state.isUltraCompactWidth) 0.dp else LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else liquidTabHorizontalPadding)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -2269,10 +2287,11 @@ internal fun resolveM3ExpressiveBodySheetShape(
 internal fun resolveM3ExpressiveSelectedNavLabelColor(
     onSurface: Color,
     containerColor: Color,
+    highContrast: Boolean = false,
 ): Color = ColorContrast.ensureMinContrast(
     fg = onSurface,
     bg = containerColor,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
+    minRatio = ColorContrast.textFloor(highContrast),
 )
 
 internal fun resolveM3ExpressiveScrolledTopBarColor(
@@ -2281,44 +2300,6 @@ internal fun resolveM3ExpressiveScrolledTopBarColor(
     colorScheme.surfaceContainer
 } else {
     colorScheme.surfaceContainerHigh
-}
-
-private val M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT = 4.dp
-
-/**
- * Fixed vertical chrome budget passed from [M3ExpressiveShell] to [AdaptiveM3NavigationRail] so
- * [computeFitRailMetrics] accounts for the conditional 48dp [ShellCompactRailHeaderSection],
- * [ThemedHorizontalDivider], and extra `Column` gap when the top header merges into the rail.
- */
-@Immutable
-internal data class M3ExpressiveRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-internal fun resolveM3ExpressiveRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dividerThickness: Dp,
-): M3ExpressiveRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    return if (mergeHeaderIntoRail) {
-        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
-        // extraFixedHeight adds the baseline buffer, divider thickness, and the 1 remaining uncounted Column gap.
-        M3ExpressiveRailChromeBudget(
-            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            extraFixedHeight = M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT + safeDivider + safeGap,
-        )
-    } else {
-        M3ExpressiveRailChromeBudget(
-            baseHeaderHeight = 0.dp,
-            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
-            extraFixedHeight = M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT,
-        )
-    }
 }
 
 /**
@@ -2345,14 +2326,25 @@ internal fun M3ExpressiveShell(
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val chromeTonalElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardTonalElevation)
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
-    val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+    val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+        cs.onSurface,
+        cs.surfaceContainer,
+        highContrast = look.highContrast,
+    )
     val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
         cs.onPrimaryContainer,
         cs.primaryContainer,
+        highContrast = look.highContrast,
     )
-    val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
+    val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+        cs.onSurface,
+        cs.surfaceContainerHigh,
+        highContrast = look.highContrast,
+    )
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(
+        rememberTopAppBarState(initialHeightOffsetLimit = -1f),
+    )
     val scrolledTopBarColor = resolveM3ExpressiveScrolledTopBarColor(cs)
     val topBarContainerColor = lerp(
         cs.surfaceContainerLow,
@@ -2385,6 +2377,7 @@ internal fun M3ExpressiveShell(
                 packGeometry = packGeometry,
                 baseGap = railBaseGap,
                 topSpacerHeight = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
+                itemCount = state.navLayout.wideItems.size,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
@@ -2396,9 +2389,8 @@ internal fun M3ExpressiveShell(
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
-                NavDestination.ALL_ITEMS.forEach { dest ->
+                state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
-                    val interactionSource = remember { MutableInteractionSource() }
                     AdaptiveM3NavigationRailItem(
                         selected = active,
                         destination = dest,
@@ -2436,9 +2428,7 @@ internal fun M3ExpressiveShell(
                         indicatorShape = navShape,
                         selectedTextColor = selectedRailTextColor,
                         unselectedTextColor = cs.onSurfaceVariant,
-                        interactionSource = interactionSource,
                         modifier = Modifier
-                            .shellTabFocusRing(interactionSource, navShape)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     )
@@ -2462,9 +2452,7 @@ internal fun M3ExpressiveShell(
                         .background(topBarContainerColor)
                         .testTag("shell_m3_expressive_top_bar"),
                 ) {
-                    val collapseHeader = compactPolicy.collapseHeaderToSingleLine ||
-                        currentEffectiveFontScale() >= 1.5f ||
-                        state.isUltraCompactWidth
+                    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                     ShellHeaderRow(
                         state = state,
                         titleStyle = if (collapseHeader) {
@@ -2487,7 +2475,21 @@ internal fun M3ExpressiveShell(
                 val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                     viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                 )
-                if (rememberShouldScrollCompactNavBar() || bookLeadingPaneWidthDp != null) {
+                val m3AvailableWidthDp = bookLeadingPaneWidthDp
+                    ?: state.viewportWidthDp?.takeIf { it > 0.dp }
+                    ?: LocalCompactNavBarAvailableWidth.current
+                    ?: rememberCompactNavBarAvailableWidthDp()
+                val m3NeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
+                    items = state.navLayout.compactItems,
+                    labelStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    casing = ShellTabLabelCasing.DEFAULT,
+                    barHorizontalPadding = 0.dp,
+                    interTabSpacing = 0.dp,
+                    tabHorizontalPadding = 4.dp,
+                    availableWidthDp = m3AvailableWidthDp,
+                )
+                if (rememberShouldScrollCompactNavBar() || bookLeadingPaneWidthDp != null || m3NeedsOverflowScroll) {
+                    val tabContainerShape = look.cardShape
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
@@ -2497,25 +2499,24 @@ internal fun M3ExpressiveShell(
                         modifier = Modifier.testTag("shell_m3_expressive_dock"),
                     ) {
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
+                            items = state.navLayout.compactItems,
+                            selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             forceScroll = true,
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
-                                vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 8.dp),
+                                horizontal = LocalLinkpointDensity.current.listSpacing,
+                                vertical = LocalLinkpointDensity.current.compactSpacing,
                             ),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                             minScrollItemWidth = 64.dp,
                         ) { dest, itemModifier, _ ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             Column(
                                 modifier = itemModifier
                                     .defaultMinSize(minWidth = 64.dp, minHeight = 52.dp)
-                                    .clip(navShape)
+                                    .clip(tabContainerShape)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = navShape,
+                                        shape = tabContainerShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
                                     .semantics { selected = active }
@@ -2560,9 +2561,8 @@ internal fun M3ExpressiveShell(
                             .heightIn(min = dockBarHeight)
                             .testTag("shell_m3_expressive_dock"),
                     ) {
-                        NavDestination.COMPACT_ITEMS.forEach { dest ->
-                            val active = state.selectedDestination.compactSelection() == dest
-                            val interactionSource = remember { MutableInteractionSource() }
+                        state.navLayout.compactItems.forEach { dest ->
+                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             ThemedNavigationBarItem(
                                 selected = active,
                                 onClick = { state.onSelectDestination(dest) },
@@ -2590,10 +2590,8 @@ internal fun M3ExpressiveShell(
                                     unselectedIconColor = cs.onSurfaceVariant,
                                     unselectedTextColor = cs.onSurfaceVariant,
                                 ),
-                                interactionSource = interactionSource,
                                 playInteractionSound = false,
                                 modifier = Modifier
-                                    .shellTabFocusRing(interactionSource, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = false)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),

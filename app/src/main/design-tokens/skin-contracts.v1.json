@@ -1,7 +1,7 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
+  "sourceCommit": "325b2e363d778aad14dff34cf98421174078455b",
   "contentHash": "sha256:5d4b6b9e39204d18881b77daa6e7cee0bd8d7a178052fed1f1e636b0d782271d",
   "sourceContentHash": "sha256:5d4b6b9e39204d18881b77daa6e7cee0bd8d7a178052fed1f1e636b0d782271d",
   "metadata": {
@@ -31,8 +31,14 @@
           "name": "uResolution",
           "glslType": "float2",
           "unit": "px",
-          "min": [1, 1],
-          "default": [360, 120],
+          "min": [
+            1,
+            1
+          ],
+          "default": [
+            360,
+            120
+          ],
           "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
         },
         {
@@ -57,16 +63,31 @@
           "name": "uCornerRadii",
           "glslType": "float4",
           "unit": "px",
-          "min": [0, 0, 0, 0],
-          "max": [128, 128, 128, 128],
-          "default": [22, 22, 22, 22],
+          "min": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "max": [
+            128,
+            128,
+            128,
+            128
+          ],
+          "default": [
+            22,
+            22,
+            22,
+            22
+          ],
           "description": "Per-corner physical rounded-rectangle SDF radii in pixels ordered as (topLeft, topRight, bottomRight, bottomLeft), each clamped to min(halfSize.x, halfSize.y) and 128px."
         },
         {
           "name": "uTint",
           "glslType": "float4",
           "colorRole": "surface",
-          "alphaMin": 0.0,
+          "alphaMin": 0,
           "alphaMax": 0.98,
           "description": "Base frosted glass surface tint RGBA."
         },
@@ -74,47 +95,47 @@
           "name": "uAccent",
           "glslType": "float4",
           "colorRole": "primary",
-          "alphaMin": 0.0,
-          "alphaMax": 1.0,
+          "alphaMin": 0,
+          "alphaMax": 1,
           "description": "Chromatic edge dispersion and bottom internal caustic accent RGBA."
         },
         {
           "name": "uHighlight",
           "glslType": "float4",
           "colorRole": "onSurface",
-          "alphaMin": 0.0,
-          "alphaMax": 1.0,
+          "alphaMin": 0,
+          "alphaMax": 1,
           "description": "Upper specular meniscus and inner refractive rim highlight RGBA."
         },
         {
           "name": "uRefraction",
           "glslType": "float",
           "unit": "ratio",
-          "min": 0.0,
+          "min": 0,
           "max": 1.5,
-          "default": 1.0,
+          "default": 1,
           "description": "Fresnel refraction, specular meniscus, caustic, and micro-grain strength multiplier."
         },
         {
           "name": "uIsLight",
           "glslType": "float",
           "unit": "flag",
-          "min": 0.0,
-          "max": 1.0,
-          "default": 0.0,
+          "min": 0,
+          "max": 1,
+          "default": 0,
           "description": "Light-mode indicator (0.0 for dark themes, 1.0 for light themes) boosting top specular reflectance."
         }
       ],
       "derivedBounds": {
-        "fresnelRimMinPx": 14.0,
+        "fresnelRimMinPx": 14,
         "fresnelCornerRatio": 0.65,
         "fresnelExponent": 2.2,
         "meniscusBaseY": 0.24,
         "meniscusCurveAmplitude": 0.07,
         "frostGrainAmplitude": 0.018,
         "outputAlphaMax": 0.98,
-        "outerBorderStrokeDp": 1.0,
-        "outerBorderMinContrast": 3.0
+        "outerBorderStrokeDp": 1,
+        "outerBorderMinContrast": 3
       }
     },
     "FRUTIGER_AERO_GLOSS_AGSL": {
@@ -130,32 +151,38 @@
           "name": "uResolution",
           "glslType": "float2",
           "unit": "px",
-          "min": [1, 1],
-          "default": [360, 120],
+          "min": [
+            1,
+            1
+          ],
+          "default": [
+            360,
+            120
+          ],
           "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
         },
         {
           "name": "uBase",
           "glslType": "float4",
           "colorRole": "surface",
-          "alphaMin": 0.0,
-          "alphaMax": 1.0,
+          "alphaMin": 0,
+          "alphaMax": 1,
           "description": "Base glossy surface RGBA preserved in shader output alpha."
         },
         {
           "name": "uAccent",
           "glslType": "float4",
           "colorRole": "secondary",
-          "alphaMin": 0.0,
-          "alphaMax": 1.0,
+          "alphaMin": 0,
+          "alphaMax": 1,
           "description": "Luminous aurora bottom reflection accent RGBA."
         },
         {
           "name": "uHighlight",
           "glslType": "float4",
           "colorRole": "onSurface",
-          "alphaMin": 0.0,
-          "alphaMax": 1.0,
+          "alphaMin": 0,
+          "alphaMax": 1,
           "description": "Curved upper wet-glass specular horizon highlight RGBA."
         }
       ],
@@ -522,32 +549,41 @@
     },
     {
       "name": "BEVEL",
-      "webCardLooks": ["bevel"],
+      "webCardLooks": [
+        "bevel"
+      ],
       "shaderId": null,
       "description": "Directional raised/inset 3D bevel surface matching retroBevelRaised/bevel in docs/shared/look.js."
     },
     {
       "name": "GLOSS",
-      "webCardLooks": ["gloss"],
+      "webCardLooks": [
+        "gloss"
+      ],
       "shaderId": "FRUTIGER_AERO_GLOSS_AGSL",
       "description": "Curved wet-glass specular horizon surface matching gloss in docs/shared/look.js."
     },
     {
       "name": "FROSTED",
-      "webCardLooks": ["frosted", "soft"],
+      "webCardLooks": [
+        "frosted",
+        "soft"
+      ],
       "shaderId": "REFRACTIVE_GLASS_AGSL",
       "description": "Translucent frosted refractive glass surface matching frosted/soft in docs/shared/look.js."
     },
     {
       "name": "AQUA_PORCELAIN",
-      "webCardLooks": ["soft"],
+      "webCardLooks": [
+        "soft"
+      ],
       "shaderId": null,
       "description": "Opaque Mac OS Aqua brushed porcelain sheen with preserved elevated shadows matching soft in docs/shared/look.js."
     }
   ],
   "accessibilityGuardrails": {
     "minTouchTargetDp": 48,
-    "minChromeContrastRatio": 3.0,
+    "minChromeContrastRatio": 3,
     "minTextContrastRatio": 4.5,
     "requiredSemantics": [
       "Role.Switch",

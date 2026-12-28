@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
@@ -455,14 +456,7 @@ class LocalizedContextAndStringsTest {
         val resValues = File(repoRoot, "app/src/main/res/values")
 
         // Verify all required channel IDs remain intact.
-        val allSources = listOf(
-            "ViewerService.kt",
-            "LocalGridService.kt",
-            "McpBridgeService.kt",
-            "BackgroundNotificationManager.kt",
-            "BackgroundNotificationChannel.kt",
-            "update/UpdateNotifications.kt",
-        ).joinToString("\n") { readSource(resolveViewerSource(repoRoot, it)) }
+        val allSources = KotlinPackageSourceLookup.readPackageSources("viewer-host" to "app.linkpoint.viewer", "media-audio" to "app.linkpoint.viewer", "viewer-host" to "app.linkpoint.viewer.update")
 
         listOf(
             "\"connection\"",
@@ -663,7 +657,6 @@ class LocalizedContextAndStringsTest {
     @Test
     fun auditedUiScreenStringKeysExistInAllSupportedLocales() {
         val repoRoot = resolveRepoRoot()
-        val mainSrc = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer")
         val resDir = File(repoRoot, "app/src/main/res")
 
         val baseXml = loadLocaleStringsXml(File(resDir, "values"))
@@ -675,7 +668,7 @@ class LocalizedContextAndStringsTest {
 
         val missing = mutableListOf<String>()
         for (relPath in AUDITED_UI_SCREEN_FILES) {
-            val src = readSource(File(mainSrc, relPath))
+            val src = readSource(resolveViewerSource(repoRoot, relPath))
             val referencedKeys = extractMatches(STRING_REF_PATTERN, src)
             for (key in referencedKeys) {
                 for (folder in SUPPORTED_LOCALE_FOLDERS) {
@@ -981,6 +974,7 @@ class LocalizedContextAndStringsTest {
             File(repoRoot, "media-audio/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "viewer-data/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "viewer-host/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+            File(repoRoot, "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/$relPath"),
         )
         return candidates.firstOrNull { it.isFile } ?: candidates.first()
     }
@@ -1011,6 +1005,9 @@ class LocalizedContextAndStringsTest {
 
         private val AUDITED_UI_SCREEN_FILES = listOf(
             "ui/Root.kt",
+            "ui/RootNavigationEffects.kt",
+            "ui/RootModalAndOverlayHosts.kt",
+            "ui/RootDestinationRouting.kt",
             "ui/ExternalTeleportConfirmDialog.kt",
             "ui/UriRoutineTriggerConfirmDialogContent.kt",
             "ui/LoginTopBar.kt",
@@ -1033,7 +1030,12 @@ class LocalizedContextAndStringsTest {
             "ui/ChatScreen.kt",
             "ui/ConferenceConversation.kt",
             "ui/GroupsChat.kt",
-            "ui/components/AccessibleControls.kt",
+            "ui/components/AccessibleControlDefaults.kt",
+            "ui/components/AccessibleEntityStatusControls.kt",
+            "ui/components/AccessibleFocusAndTextField.kt",
+            "ui/components/AccessiblePrecisionSliders.kt",
+            "ui/components/AccessibleSemanticsAndAnnouncers.kt",
+            "ui/components/AccessibleToggleAndMenuControls.kt",
             "ui/components/AccessibleModalOverlayHost.kt",
             "ui/components/ThemedInlineStatusBanner.kt",
             "ui/components/HoldActionAccessibility.kt",
@@ -1050,6 +1052,9 @@ class LocalizedContextAndStringsTest {
             "ui/InventoryActionBottomSheet.kt",
             "ui/ProfileExtrasDialog.kt",
             "ui/MapScreen.kt",
+            "ui/MapInspectorUi.kt",
+            "ui/WorldMapCanvasAndTiles.kt",
+            "ui/WorldMapLiveOverlayAndMinimap.kt",
             "ui/MapScreenDialogs.kt",
             "ui/MapInspectorSearchAndSelectionSection.kt",
             "ui/MapInspectorQuickActionsSection.kt",
@@ -1064,6 +1069,10 @@ class LocalizedContextAndStringsTest {
             "ui/BuildStudioSections.kt",
             "ui/BuildStudioControlRows.kt",
             "ui/PeopleScreens.kt",
+            "ui/PeopleFriendsTab.kt",
+            "ui/PeopleRadarTab.kt",
+            "ui/PeopleRadarPlotCanvas.kt",
+            "ui/PeopleRadarListSections.kt",
             "ui/RadarPresenceComponents.kt",
             "ui/PresenceAndLogsUi.kt",
             "ui/ResourceInfoComponents.kt",

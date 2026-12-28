@@ -26,6 +26,31 @@ class GroupNoticeDigestCacheStoreTest {
     private val scopeAditiA = "aditi_$hashA"
 
     @Test
+    fun publishedSnapshotHidesDepartedMutedAndUnresolvedGroupRowsAndMarkers() {
+        val allowed = UUID.randomUUID()
+        val departed = UUID.randomUUID()
+        val allowedId = UUID.randomUUID().toString()
+        val departedId = UUID.randomUUID().toString()
+        val snapshot = GroupNoticeDigestSnapshot(
+            savedAtMs = 1L,
+            notices = listOf(
+                CachedGroupNoticeEntry(allowedId, allowed.toString(), "Allowed", "Allowed notice", "Sender", 1L),
+                CachedGroupNoticeEntry(departedId, departed.toString(), "Departed", "Private notice", "Sender", 2L),
+            ),
+            readNoticeIds = listOf(allowedId, departedId),
+            attachmentStates = mapOf(allowedId to "ACCEPTED", departedId to "DECLINED"),
+        )
+        val visible = snapshot.forEligibleGroups(setOf(allowed))
+        assertEquals(listOf(allowedId), visible.notices.map { it.noticeId })
+        assertEquals(listOf(allowedId), visible.readNoticeIds)
+        assertEquals(mapOf(allowedId to "ACCEPTED"), visible.attachmentStates)
+        val unresolved = snapshot.forEligibleGroups(emptySet())
+        assertTrue(unresolved.notices.isEmpty())
+        assertTrue(unresolved.readNoticeIds.isEmpty())
+        assertTrue(unresolved.attachmentStates.isEmpty())
+    }
+
+    @Test
     fun roundTripPersistsNoticesReadMarkersAndAttachmentStatesAtomically() {
         val root = tempFolder.newFolder("digest_cache")
         val store = GroupNoticeDigestCacheStore(rootDir = root)
@@ -269,6 +294,61 @@ class GroupNoticeDigestCacheStoreTest {
         assertNotNull(store.loadDigest(scopeAditiA))
         assertFalse(store.perGridBytesOnDisk().containsKey("agni"))
         assertTrue((store.perGridBytesOnDisk()["aditi"] ?: 0L) > 0L)
+    }
+
+    @Test
+    fun reclaimedAccountRejectsPreEvictionWritesWithoutInvalidatingOtherAccounts() {
+        val groupId = UUID.randomUUID()
+        val summary = GroupNoticeSummary(groupId, UUID.randomUUID(), 1_700_000_100L, "Alice", "Notice", false, 0)
+        for ((index, victimScope) in listOf(scopeAgniA, "LegacyResident@custom").withIndex()) {
+            val root = tempFolder.newFolder("reclaim_epoch_$index")
+            val store = GroupNoticeDigestCacheStore(rootDir = root)
+            fun save(scope: String, epoch: GroupNoticeDigestCacheStore.WriteEpoch? = null): Boolean = store.saveDigest(
+                accountScope = scope,
+                liveNotices = emptyList(),
+                archivedByGroup = mapOf(groupId to listOf(summary)),
+                groupNames = mapOf(groupId to "Group"),
+                expectedEpoch = epoch,
+            )
+
+            assertTrue(save(victimScope))
+            val victimDir = if (victimScope == scopeAgniA) {
+                File(File(root, "agni"), hashA)
+            } else {
+                File(root, GroupNoticeDigestCacheStore.fallbackAccountDirName(victimScope))
+            }
+            assertTrue(File(victimDir, "digest.json").setLastModified(1_000L))
+            assertTrue(save(scopeAditiA))
+            val otherFile = File(File(File(root, "aditi"), hashA), "digest.json")
+            assertTrue(otherFile.setLastModified(5_000L))
+            val victimEpoch = store.currentWriteEpoch(victimScope)
+            val otherEpoch = store.currentWriteEpoch(scopeAditiA)
+
+            assertTrue(store.reclaimBytes(1L).bytesFreed > 0L)
+            assertNull(store.loadDigest(victimScope))
+            assertFalse(save(victimScope, victimEpoch))
+            assertNull(store.loadDigest(victimScope))
+            assertEquals(otherEpoch, store.currentWriteEpoch(scopeAditiA))
+            assertTrue(save(scopeAditiA, otherEpoch))
+            assertTrue(save(victimScope, store.currentWriteEpoch(victimScope)))
+            assertNotNull(store.loadDigest(victimScope))
+        }
+    }
+
+    @Test
+    fun clearedSnapshotCannotBePublishedAfterDiskLoad() {
+        val store = GroupNoticeDigestCacheStore(rootDir = tempFolder.newFolder("publish_epoch"))
+        val beforeClear = store.currentWriteEpoch(scopeAgniA)
+        val unrelated = store.currentWriteEpoch(scopeAditiA)
+        var published = false
+        val _ = store.clearGrid("agni")
+        assertFalse(store.publishIfEpochCurrent(scopeAgniA, beforeClear) { published = true })
+        assertFalse(published)
+        assertTrue(store.publishIfEpochCurrent(scopeAditiA, unrelated) { published = true })
+        assertTrue(published)
+        published = false
+        assertTrue(store.publishIfEpochCurrent(scopeAgniA, store.currentWriteEpoch(scopeAgniA)) { published = true })
+        assertTrue(published)
     }
 
     @Test

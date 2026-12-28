@@ -4,8 +4,10 @@ import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.readBoundedBytes
 import app.linkpoint.viewer.host.ViewerHostBridge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
 import okhttp3.Interceptor
@@ -112,6 +114,11 @@ class UpdateChecker(
         .addNetworkInterceptor(peerIpInterceptor)
         .build()
 
+    /** Evicts idle sockets from the update HTTP client without interrupting active requests. */
+    fun evictIdleConnections() {
+        val _ = runCatching { policyClient.connectionPool.evictAll() }
+    }
+
     companion object {
         const val LATEST_RELEASE_URL =
             "https://api.github.com/repos/Kaleaon/Linkpoint-Android/releases/latest"
@@ -192,7 +199,7 @@ class UpdateChecker(
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): Result<File> = withContext(ioDispatcher) {
         var wroteDestFile = false
-        runCatching {
+        val result = runCatching {
             if (asset.sizeBytes > maxDownloadBytes) {
                 throw UpdateDownloadException(
                     UpdateDownloadException.Kind.ExceedsMaxSize(maxDownloadBytes),
@@ -245,6 +252,7 @@ class UpdateChecker(
                     destFile.outputStream().use { out ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
+                            ensureActive()
                             val read = input.read(buffer)
                             if (read < 0) break
                             written += read
@@ -260,6 +268,7 @@ class UpdateChecker(
                         }
                     }
                 }
+                ensureActive()
                 if (asset.sizeBytes > 0 && written != asset.sizeBytes) {
                     throw UpdateDownloadException(
                         UpdateDownloadException.Kind.Incomplete(written, asset.sizeBytes),
@@ -282,6 +291,12 @@ class UpdateChecker(
                 val _ = destFile.delete()
             }
         }
+        // Cancellation is not a download failure: the partial is already
+        // deleted above; rethrow so callers can tell cancel from error.
+        result.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+        }
+        result
     }
 
     /**

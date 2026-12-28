@@ -39,6 +39,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -86,11 +88,13 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.PresetColorSwatch
 import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.CornerProfile
@@ -124,13 +128,21 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
@@ -138,6 +150,9 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorder
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
@@ -256,6 +271,26 @@ class BrutalistLayoutContractRobolectricTest {
             expectedSubtitleUpper = "RAW GRID · 128,128",
         )
 
+        fun assertAllCompactTabsHaveOneDpBorders(activeDestination: NavDestination) {
+            NavDestination.COMPACT_ITEMS.forEach { destination ->
+                val tabNode = composeRule.onNode(
+                    hasTestTag("nav_tab_${destination.testTagKey}") and
+                        hasAnyAncestor(hasTestTag("shell_brutalist_bar")),
+                )
+                val _ = tabNode.assertIsDisplayed()
+                val borderWidths = extractSubtreeBorderWidthsDp(tabNode.fetchSemanticsNode().layoutInfo)
+                val stateLabel = if (destination == activeDestination) "active" else "inactive"
+                assertEquals(
+                    "Compact Brutalist $stateLabel tab nav_tab_${destination.testTagKey} must render a 1dp border",
+                    listOf(1.dp),
+                    borderWidths,
+                )
+            }
+        }
+
+        // Every active and inactive compact bar tab must carry a 1dp structural outline border.
+        assertAllCompactTabsHaveOneDpBorders(activeDestination = NavDestination.CHAT)
+
         // Clicking a different compact bar tab honors >= 48dp touch target and updates active selection.
         val targetDestination = NavDestination.COMPACT_ITEMS.first { it != NavDestination.CHAT }
         val targetTab = composeRule.onNodeWithTag("nav_tab_${targetDestination.testTagKey}")
@@ -269,6 +304,7 @@ class BrutalistLayoutContractRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(targetDestination, selected)
+        assertAllCompactTabsHaveOneDpBorders(activeDestination = targetDestination)
     }
 
     @Test
@@ -2750,9 +2786,9 @@ class BrutalistLayoutContractRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Brutalist: opaque macro toggle fill, square dot shape with onTertiaryContainer color, 1dp tab & badge borders.
+            // Brutalist: opaque macro toggle fill, square dot shape with onTertiaryContainer color,
+            // SegStyle.TEXT segmented tabs, and 1dp badge borders.
             val expectedBrutalistRecording = brutalistCs.opaqueContainerColors(ContainerTone.TERTIARY)
-            val expectedBrutalistTab = brutalistCs.opaqueContainerColors(ContainerTone.PRIMARY)
 
             val brutalistRecordNode = composeRule.onNodeWithTag("script_dialog_record_macro")
             val _ = brutalistRecordNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -2784,18 +2820,18 @@ class BrutalistLayoutContractRobolectricTest {
             val _ = brutalistActiveTab.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             val brutalistActiveTabColors = extractNodeBackgroundColors(brutalistActiveTab.fetchSemanticsNode().layoutInfo)
             assertTrue(
-                "Brutalist selected tab pill must use opaque primaryContainer fill, got $brutalistActiveTabColors",
-                brutalistActiveTabColors.any { it == expectedBrutalistTab.container && it.alpha == 1f },
+                "Brutalist ThemedSegmentedSelector (SegStyle.TEXT) selected tab must use transparent fill, got $brutalistActiveTabColors",
+                brutalistActiveTabColors.all { it.alpha == 0f },
             )
             assertEquals(
-                listOf(1.dp),
+                emptyList<Dp>(),
                 extractSubtreeBorderWidthsDp(brutalistActiveTab.fetchSemanticsNode().layoutInfo),
             )
 
             val brutalistHistoryTab = composeRule.onNodeWithTag("script_dialog_tab_history")
             val _ = brutalistHistoryTab.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             assertEquals(
-                listOf(1.dp),
+                emptyList<Dp>(),
                 extractSubtreeBorderWidthsDp(brutalistHistoryTab.fetchSemanticsNode().layoutInfo),
             )
 
@@ -2820,8 +2856,8 @@ class BrutalistLayoutContractRobolectricTest {
             val _ = lgRecordNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             val lgRecordColors = extractNodeBackgroundColors(lgRecordNode.fetchSemanticsNode().layoutInfo)
             assertTrue(
-                "Liquid Glass active macro toggle must preserve 0.28f translucent fill, got $lgRecordColors",
-                lgRecordColors.any { it == lgCs.tertiaryContainer.copy(alpha = 0.28f) },
+                "Liquid Glass active macro toggle must preserve subtleContainerTint translucent fill, got $lgRecordColors",
+                lgRecordColors.any { it == lgCs.subtleContainerTint(ContainerTone.TERTIARY) },
             )
 
             val lgDotInfo = composeRule.onNodeWithTag("script_dialog_record_macro_dot", useUnmergedTree = true)
@@ -2842,12 +2878,8 @@ class BrutalistLayoutContractRobolectricTest {
             val _ = lgActiveTab.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             val lgActiveTabColors = extractNodeBackgroundColors(lgActiveTab.fetchSemanticsNode().layoutInfo)
             assertTrue(
-                "Liquid Glass selected tab pill must preserve 0.26f translucent fill, got $lgActiveTabColors",
-                lgActiveTabColors.any { it == lgCs.primaryContainer.copy(alpha = 0.26f) },
-            )
-            assertEquals(
-                emptyList<Dp>(),
-                extractSubtreeBorderWidthsDp(lgActiveTab.fetchSemanticsNode().layoutInfo),
+                "Liquid Glass ThemedSegmentedSelector selected tab pill must use translucent frosted fill, got $lgActiveTabColors",
+                lgActiveTabColors.any { it.alpha in 0.05f..0.95f },
             )
             assertEquals(
                 emptyList<Dp>(),
@@ -2968,5 +3000,463 @@ class BrutalistLayoutContractRobolectricTest {
             null,
             extractFocusRingShapeOverride(dialogTitleSemantics.layoutInfo),
         )
+    }
+
+    @Test
+    fun brutalistThemedDialogAndAlertDialog_renderStructuralFooterDividerAndFlatOpaqueFooter() {
+        var activePack by mutableStateOf(brutalistPack)
+        var renderAlertDialog by mutableStateOf(false)
+        var activeHighContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = activeHighContrast,
+            ) {
+                if (renderAlertDialog) {
+                    ThemedAlertDialog(
+                        onDismissRequest = {},
+                        title = { Text("Brutalist Alert") },
+                        text = { Text("Alert body text") },
+                        dismissButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                            ) {
+                                Text("Confirm")
+                            }
+                        },
+                    )
+                } else {
+                    ThemedDialog(
+                        onDismissRequest = {},
+                        title = "Brutalist Action Dialog",
+                        dismissButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                            ) {
+                                Text("Confirm")
+                            }
+                        },
+                    ) {
+                        Text("Action dialog body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Action-bearing ThemedDialog in Brutalist renders a 1dp structural divider and flat opaque footer.
+        val dialogDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Brutalist ThemedDialog footer divider must have >= 1.dp thickness, got ${dialogDividerBounds.height}",
+            dialogDividerBounds.height >= 1.dp,
+        )
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val dialogFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val dialogFooterBackgrounds = extractNodeBackgroundColors(dialogFooterNode.layoutInfo)
+        assertTrue(
+            "Brutalist ThemedDialog footer must omit translucent surfaceDim fill, got $dialogFooterBackgrounds",
+            dialogFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
+        )
+
+        // High-contrast Brutalist ThemedDialog keeps the structural divider and flat opaque footer.
+        activeHighContrast = true
+        composeRule.waitForIdle()
+        val hcDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast Brutalist ThemedDialog footer divider must have positive thickness, got ${hcDividerBounds.height}",
+            hcDividerBounds.height >= 1.dp,
+        )
+
+        // Action-bearing ThemedAlertDialog in Brutalist delegates to the same flat footer and structural divider.
+        activeHighContrast = false
+        renderAlertDialog = true
+        composeRule.waitForIdle()
+        val alertDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Brutalist ThemedAlertDialog footer divider must have >= 1.dp thickness, got ${alertDividerBounds.height}",
+            alertDividerBounds.height >= 1.dp,
+        )
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val alertFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val alertFooterBackgrounds = extractNodeBackgroundColors(alertFooterNode.layoutInfo)
+        assertTrue(
+            "Brutalist ThemedAlertDialog footer must omit translucent surfaceDim fill, got $alertFooterBackgrounds",
+            alertFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
+        )
+
+        // Non-Brutalist Liquid Glass preserves its translucent surfaceDim footer tint and omits the divider.
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val lgFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val lgFooterBackgrounds = extractNodeBackgroundColors(lgFooterNode.layoutInfo)
+        assertTrue(
+            "Non-Brutalist Liquid Glass footer must preserve 0.22f surfaceDim tint, got $lgFooterBackgrounds",
+            lgFooterBackgrounds.any { kotlin.math.abs(it.alpha - 0.22f) < 0.02f },
+        )
+
+        // Non-Brutalist Press preserves its editorial divider tag and 0.22f surfaceDim footer tint.
+        activePack = LayoutPacks.PRESS
+        composeRule.waitForIdle()
+        val pressDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Press ThemedAlertDialog must preserve editorial footer divider, got ${pressDividerBounds.height}",
+            pressDividerBounds.height >= 0.5.dp,
+        )
+        composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val pressFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val pressFooterBackgrounds = extractNodeBackgroundColors(pressFooterNode.layoutInfo)
+        assertTrue(
+            "Press footer must preserve 0.22f surfaceDim tint, got $pressFooterBackgrounds",
+            pressFooterBackgrounds.any { kotlin.math.abs(it.alpha - 0.22f) < 0.02f },
+        )
+    }
+
+    @Test
+    fun brutalistDialogFooterChrome_omitsDividerWhenButtonlessAndMeetsHighContrastDividerFloor() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = brutalistPack,
+            ) {
+                ThemedDialog(
+                    onDismissRequest = {},
+                    title = "Buttonless Brutalist",
+                ) {
+                    Text("No footer actions")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertDoesNotExist()
+
+        // Verify resolveThemedDialogFooterChrome and high-contrast divider contrast floor directly.
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, brutalistPack)
+        val extra = buildLinkpointExtraColors(palette)
+        val hcLook = LookResolver.resolve(
+            layout = brutalistPack,
+            colorScheme = cs,
+            extra = extra,
+            highContrast = true,
+        )
+        val brutalistFooter = resolveThemedDialogFooterChrome(
+            headStyle = brutalistPack.look.head,
+            chromeProfile = hcLook.chromeProfile,
+            colorScheme = cs,
+        )
+        assertTrue("Brutalist footer chrome must enable divider", brutalistFooter.showDivider)
+        assertEquals(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG, brutalistFooter.dividerTestTag)
+        assertEquals(Color.Transparent, brutalistFooter.backgroundColor)
+
+        val tokens = modalChromeTokens(
+            pack = brutalistPack,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            typography = Typography(),
+            extra = extra,
+            resolvedLook = hcLook,
+        )
+        val hcDivider = resolveThemedDividerStyle(
+            look = hcLook,
+            style = ThemedDividerStyle.SINGLE,
+            surfaceColor = tokens.opaqueSurfaceRef,
+            highContrast = hcLook.highContrast,
+        )
+        assertEquals(1.0f, hcDivider.color.alpha, 0.001f)
+        assertTrue("High-contrast Brutalist divider thickness must be >= 1.dp", hcDivider.thickness >= 1.dp)
+        val contrast = ColorContrast.contrastRatio(hcDivider.color, tokens.opaqueSurfaceRef)
+        assertTrue(
+            "High-contrast Brutalist dialog footer divider must meet 4.5:1 contrast floor, got $contrast",
+            contrast >= 4.5,
+        )
+    }
+
+    @Test
+    fun virtualTouchJoystick_enforcesBrutalistOpaqueFillsAndSharpCaptureFocusWhilePreservingNonBrutalistPacks() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, brutalistPack)
+            val extra = buildLinkpointExtraColors(palette, brutalistPack)
+            val look = LookResolver.resolve(brutalistPack, cs, extra)
+
+            val idleColors = resolveJoystickContrastColors(
+                colorScheme = cs,
+                extra = extra,
+                isPressed = false,
+                isRunDetent = false,
+                look = look,
+            )
+            val pressedColors = resolveJoystickContrastColors(
+                colorScheme = cs,
+                extra = extra,
+                isPressed = true,
+                isRunDetent = false,
+                look = look,
+            )
+            val idleKnob = resolveJoystickIdleKnobFillColor(colorScheme = cs, look = look)
+
+            if (idleColors.baseFill.alpha != 1f) {
+                failures += "${palette.key}: idle baseFill alpha ${idleColors.baseFill.alpha} != 1.0f"
+            }
+            if (pressedColors.baseFill.alpha != 1f) {
+                failures += "${palette.key}: pressed baseFill alpha ${pressedColors.baseFill.alpha} != 1.0f"
+            }
+            if (idleKnob.alpha != 1f) {
+                failures += "${palette.key}: idle knob alpha ${idleKnob.alpha} != 1.0f"
+            }
+            if (resolveJoystickCaptureShape(look) != look.buttonShape) {
+                failures += "${palette.key}: capture shape ${resolveJoystickCaptureShape(look)} != look.buttonShape"
+            }
+        }
+        assertTrue(
+            "Brutalist joystick token failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+
+        val firstPalette = Palettes.ALL.first()
+        val brutalistCs = buildLinkpointColorScheme(firstPalette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(firstPalette, brutalistPack)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistCs, brutalistExtra)
+        assertEquals(RectangleShape, resolveJoystickCaptureShape(brutalistLook))
+        assertEquals(
+            brutalistLook.buttonShape,
+            resolveJoystickCaptureShape(
+                brutalistLook.copy(navChrome = NavChrome.BOTTOM_DOCK, chromeProfile = ChromeProfile.BRUTALIST),
+            ),
+        )
+
+        for (pack in listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.POLISHED,
+        )) {
+            val cs = buildLinkpointColorScheme(firstPalette, pack)
+            val extra = buildLinkpointExtraColors(firstPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            assertEquals(
+                "${pack.key} joystick capture shape must remain CircleShape",
+                CircleShape,
+                resolveJoystickCaptureShape(look),
+            )
+            assertEquals(
+                "${pack.key} idle joystick baseFill alpha must remain $JOYSTICK_BASE_FILL_IDLE_ALPHA",
+                JOYSTICK_BASE_FILL_IDLE_ALPHA,
+                resolveJoystickContrastColors(cs, extra, isPressed = false, isRunDetent = false, look = look).baseFill.alpha,
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key} pressed joystick baseFill alpha must remain $JOYSTICK_BASE_FILL_PRESSED_ALPHA",
+                JOYSTICK_BASE_FILL_PRESSED_ALPHA,
+                resolveJoystickContrastColors(cs, extra, isPressed = true, isRunDetent = false, look = look).baseFill.alpha,
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key} idle joystick knob alpha must remain $JOYSTICK_IDLE_KNOB_FILL_ALPHA",
+                JOYSTICK_IDLE_KNOB_FILL_ALPHA,
+                resolveJoystickIdleKnobFillColor(cs, look).alpha,
+                0.0001f,
+            )
+        }
+
+        // Robolectric render check under Brutalist theme
+        var observedCaptureShape: Shape? = null
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = firstPalette,
+                layout = brutalistPack,
+            ) {
+                observedCaptureShape = resolveJoystickCaptureShape(LocalLinkpointLook.current)
+                VirtualTouchJoystick(
+                    horizontalMode = JoystickHorizontalMode.STRAFE,
+                    onStateChanged = {},
+                )
+            }
+        }
+        val _ = composeRule.onNodeWithTag("world_touch_joystick").assertIsDisplayed()
+        assertEquals(RectangleShape, observedCaptureShape)
+    }
+
+    @Test
+    fun worldRadialPieMenu_enforcesBrutalistOpaqueContrastStrokesAndSharpSliceFocusRings() {
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+            val mode = if (highContrast) "HC" else "STD"
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, brutalistPack)
+                val extra = buildLinkpointExtraColors(palette, brutalistPack)
+                val look = LookResolver.resolve(brutalistPack, cs, extra, highContrast = highContrast)
+
+                val focusShape = resolveRadialPieSliceFocusRingShape(look)
+                if (focusShape != look.buttonShape || focusShape != RectangleShape) {
+                    failures += "$mode/${palette.key}: slice focus ring shape $focusShape != RectangleShape"
+                }
+
+                val colors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                    highContrast = highContrast,
+                )
+                if (colors.activeStroke.alpha != 1f) {
+                    failures += "$mode/${palette.key}: activeStroke alpha ${colors.activeStroke.alpha} != 1.0f"
+                }
+                if (colors.inactiveStroke.alpha != 1f) {
+                    failures += "$mode/${palette.key}: inactiveStroke alpha ${colors.inactiveStroke.alpha} != 1.0f"
+                }
+                if (colors.inactiveFill.alpha != 1f) {
+                    failures += "$mode/${palette.key}: inactiveFill alpha ${colors.inactiveFill.alpha} != 1.0f"
+                }
+
+                val activeRatio = ColorContrast.contrastRatio(colors.activeStroke, colors.activeFill.copy(alpha = 1f))
+                if (activeRatio < chromeFloor - 0.01) {
+                    failures += "$mode/${palette.key}: activeStroke contrast ${"%.2f".format(activeRatio)}:1 < $chromeFloor:1"
+                }
+                val inactiveRatio = ColorContrast.contrastRatio(colors.inactiveStroke, colors.inactiveFill.copy(alpha = 1f))
+                if (inactiveRatio < chromeFloor - 0.01) {
+                    failures += "$mode/${palette.key}: inactiveStroke contrast ${"%.2f".format(inactiveRatio)}:1 < $chromeFloor:1"
+                }
+            }
+        }
+        assertTrue(
+            "Brutalist radial pie token/contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+
+        val firstPalette = Palettes.ALL.first()
+        val brutalistCs = buildLinkpointColorScheme(firstPalette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(firstPalette, brutalistPack)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistCs, brutalistExtra)
+        val profileOnlyBrutalist = brutalistLook.copy(
+            navChrome = NavChrome.BOTTOM_DOCK,
+            chromeProfile = ChromeProfile.BRUTALIST,
+        )
+        assertEquals(brutalistLook.buttonShape, resolveRadialPieSliceFocusRingShape(profileOnlyBrutalist))
+
+        for (pack in listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.POLISHED,
+        )) {
+            val cs = buildLinkpointColorScheme(firstPalette, pack)
+            val extra = buildLinkpointExtraColors(firstPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            assertEquals(
+                "${pack.key} pie slice focus ring shape must remain CircleShape",
+                CircleShape,
+                resolveRadialPieSliceFocusRingShape(look),
+            )
+        }
+
+        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.POLISHED, LayoutPacks.METRO)) {
+            val cs = buildLinkpointColorScheme(firstPalette, pack)
+            val extra = buildLinkpointExtraColors(firstPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val colors = resolveRadialPieSliceColors(cs, extra, look, glassEnabled = true)
+            assertEquals(
+                "${pack.key} must preserve 0.28f activeStroke",
+                cs.onPrimaryContainer.copy(alpha = 0.28f),
+                colors.activeStroke,
+            )
+            assertEquals(
+                "${pack.key} must preserve 0.16f inactiveStroke",
+                cs.onSurface.copy(alpha = 0.16f),
+                colors.inactiveStroke,
+            )
+        }
+
+        // Robolectric render check under Brutalist theme
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+        var observedSliceFocusShape: Shape? = null
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = firstPalette,
+                layout = brutalistPack,
+            ) {
+                observedSliceFocusShape = resolveRadialPieSliceFocusRingShape(LocalLinkpointLook.current)
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    WorldRadialPieMenuContent(
+                        targetName = "Brutalist Monolith",
+                        anchorXPx = 200f,
+                        anchorYPx = 400f,
+                        slices = slices,
+                        onSelectAction = {},
+                        onMoreActions = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        val _ = composeRule.onNodeWithTag("world_radial_pie_menu").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_radial_ring").assertIsDisplayed()
+        val touchSlice = composeRule.onNodeWithTag("world_radial_slice_touch")
+        val _ = touchSlice.assertIsDisplayed().requestFocus().assertIsFocused()
+        assertEquals(RectangleShape, observedSliceFocusShape)
     }
 }

@@ -10,19 +10,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -438,6 +440,7 @@ class LcarsPrimitivesComposeRobolectricTest {
     fun compactLcarsElbowHeaderRendersLcars47WithoutOverflowOrEllipsis() {
         val palette = Palettes.ALL.first()
         val lcarsLayout = LayoutPacks.LCARS
+        var capturedLayout: TextLayoutResult? = null
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = lcarsLayout) {
@@ -451,6 +454,7 @@ class LcarsPrimitivesComposeRobolectricTest {
                     elbowOverhang = lcars.compactElbowInnerRadius,
                     minHeight = lcars.compactHeaderMinHeight,
                     elbowLabel = "LCARS-47",
+                    onTextLayout = { capturedLayout = it },
                     modifier = Modifier
                         .width(360.dp)
                         .testTag("lcars_compact_elbow_47"),
@@ -459,14 +463,9 @@ class LcarsPrimitivesComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
 
-        val node = composeRule.onNodeWithText("LCARS-47").fetchSemanticsNode()
-        val results = mutableListOf<TextLayoutResult>()
-        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
-        assertTrue("Expected GetTextLayoutResult semantics action on LCARS-47", action != null)
-        assertTrue("Expected TextLayoutResult to populate", action!!.invoke(results))
-        assertTrue("Expected at least one TextLayoutResult", results.isNotEmpty())
-        val layout = results.first()
+        val layout = requireNotNull(capturedLayout) { "Expected TextLayoutResult callback on LCARS-47" }
         assertFalse("LCARS-47 must not overflow width in compact LCARS spine", layout.didOverflowWidth)
         assertFalse("LCARS-47 must not have visual overflow or ellipsis in compact LCARS spine", layout.hasVisualOverflow)
     }
@@ -525,6 +524,7 @@ class LcarsPrimitivesComposeRobolectricTest {
         var expectedCompactSpineWidth = 0.dp
         var expectedOverhang = 0.dp
         var expectedGap = 0.dp
+        var capturedLayout: TextLayoutResult? = null
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = lcarsLayout) {
@@ -542,6 +542,7 @@ class LcarsPrimitivesComposeRobolectricTest {
                         elbowOverhang = lcars.compactElbowInnerRadius,
                         minHeight = lcars.compactHeaderMinHeight,
                         elbowLabel = "LCARS-47",
+                        onTextLayout = { capturedLayout = it },
                         modifier = Modifier.testTag("lcars_labeled_header"),
                     ) {
                         Text(
@@ -568,18 +569,12 @@ class LcarsPrimitivesComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
 
-        val labelNode = composeRule.onNodeWithText("LCARS-47").fetchSemanticsNode()
-        val getTextLayoutAction = labelNode.config
-            .getOrNull(SemanticsActions.GetTextLayoutResult)
-            ?.action
-        assertTrue("LCARS-47 node must expose GetTextLayoutResult", getTextLayoutAction != null)
-        val results = mutableListOf<TextLayoutResult>()
-        val populated = getTextLayoutAction!!.invoke(results)
-        assertTrue("LCARS-47 text layout result must populate", populated && results.isNotEmpty())
+        val layout = requireNotNull(capturedLayout) { "LCARS-47 text layout result must populate" }
         assertTrue(
-            "LCARS-47 must render with zero visual overflow (didOverflowWidth=${results.first().didOverflowWidth})",
-            !results.first().hasVisualOverflow,
+            "LCARS-47 must render with zero visual overflow (didOverflowWidth=${layout.didOverflowWidth})",
+            !layout.hasVisualOverflow,
         )
 
         val unlabeledHeaderBounds = composeRule.onNodeWithTag("lcars_unlabeled_login_header").getBoundsInRoot()
@@ -591,6 +586,132 @@ class LcarsPrimitivesComposeRobolectricTest {
             (unlabeledContentBounds.left - unlabeledHeaderBounds.left).value,
             1.0f,
         )
+    }
+
+    @Test
+    fun resolveLcarsElbowLabelStyleKeepsTrackingConstantAndCapsGlyphScale() {
+        val baseStyle = TextStyle(fontSize = 11.sp, lineHeight = 16.sp)
+        val baseSpacing = 0.8.sp
+
+        val at1x = resolveLcarsElbowLabelStyle(
+            baseStyle = baseStyle,
+            baseLetterSpacing = baseSpacing,
+            fontScale = 1.0f,
+        )
+        assertEquals(FontWeight.Bold, at1x.fontWeight)
+        assertEquals(11f, at1x.fontSize.value, 0.001f)
+        assertEquals(16f, at1x.lineHeight.value, 0.001f)
+        assertEquals(0.8f, at1x.letterSpacing.value, 0.001f)
+
+        val at13x = resolveLcarsElbowLabelStyle(
+            baseStyle = baseStyle,
+            baseLetterSpacing = baseSpacing,
+            fontScale = 1.3f,
+        )
+        assertEquals("1.3x is below 1.35x cap so fontSize stays unshrunk", 11f, at13x.fontSize.value, 0.001f)
+        assertEquals("1.3x tracking divides by 1.3f for constant dp", 0.8f / 1.3f, at13x.letterSpacing.value, 0.001f)
+
+        val at2x = resolveLcarsElbowLabelStyle(
+            baseStyle = baseStyle,
+            baseLetterSpacing = baseSpacing,
+            fontScale = 2.0f,
+        )
+        val expected2xFactor = LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 2.0f
+        assertEquals(11f * expected2xFactor, at2x.fontSize.value, 0.001f)
+        assertEquals(16f * expected2xFactor, at2x.lineHeight.value, 0.001f)
+        assertEquals(0.4f, at2x.letterSpacing.value, 0.001f)
+
+        for (invalidScale in listOf(0.85f, 0f, -1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            val clamped = resolveLcarsElbowLabelStyle(
+                baseStyle = baseStyle,
+                baseLetterSpacing = baseSpacing,
+                fontScale = invalidScale,
+            )
+            assertEquals("Invalid/sub-1.0 fontScale=$invalidScale must preserve fontSize", 11f, clamped.fontSize.value, 0.001f)
+            assertEquals("Invalid/sub-1.0 fontScale=$invalidScale must preserve letterSpacing", 0.8f, clamped.letterSpacing.value, 0.001f)
+        }
+    }
+
+    @Test
+    fun fitLcarsElbowLabelStyleScalesProportionallyAndRespectsMinimumFloor() {
+        val styleAt2x = resolveLcarsElbowLabelStyle(
+            baseStyle = TextStyle(fontSize = 11.sp, lineHeight = 16.sp),
+            baseLetterSpacing = 0.8.sp,
+            fontScale = 2.0f,
+        )
+
+        val unchanged = fitLcarsElbowLabelStyle(
+            style = styleAt2x,
+            measuredWidth = 80.dp,
+            availableWidth = 100.dp,
+            fontScale = 2.0f,
+        )
+        assertEquals("Fitting label must remain unchanged", styleAt2x, unchanged)
+
+        val scaled = fitLcarsElbowLabelStyle(
+            style = styleAt2x,
+            measuredWidth = 120.dp,
+            availableWidth = 96.dp,
+            fontScale = 2.0f,
+        )
+        val expectedScale = 96f / 120f
+        assertEquals(styleAt2x.fontSize.value * expectedScale, scaled.fontSize.value, 0.001f)
+        assertEquals(styleAt2x.letterSpacing.value * expectedScale, scaled.letterSpacing.value, 0.001f)
+
+        val floored = fitLcarsElbowLabelStyle(
+            style = styleAt2x,
+            measuredWidth = 400.dp,
+            availableWidth = 80.dp,
+            fontScale = 2.0f,
+        )
+        assertEquals(
+            "Extreme label must stop shrinking at legible effective font size floor",
+            LCARS_ELBOW_LABEL_MIN_EFFECTIVE_FONT_SIZE_SP / 2.0f,
+            floored.fontSize.value,
+            0.001f,
+        )
+    }
+
+    @Test
+    fun compactLcarsElbowHeaderAt2xFontScaleRendersLcars47WithoutOverflowOrEllipsis() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        var capturedLayout: TextLayoutResult? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    LcarsElbowHeader(
+                        spineWidth = lcars.compactSpineWidth,
+                        barHeight = lcars.compactSweepBarHeight,
+                        outerRadius = lcars.compactElbowOuterRadius,
+                        innerRadius = lcars.compactElbowInnerRadius,
+                        gap = lcars.dragHandleGap,
+                        elbowOverhang = lcars.compactElbowInnerRadius,
+                        minHeight = lcars.compactHeaderMinHeight,
+                        elbowLabel = "LCARS-47",
+                        onTextLayout = { capturedLayout = it },
+                        modifier = Modifier
+                            .width(360.dp)
+                            .testTag("lcars_compact_elbow_47_2x"),
+                    ) {
+                        Text(
+                            text = "SETTINGS",
+                            modifier = Modifier.testTag("lcars_compact_content_2x"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val layout = requireNotNull(capturedLayout) { "Expected TextLayoutResult callback on LCARS-47 at 2.0x" }
+        assertFalse("LCARS-47 must not overflow width at 2.0x font scale", layout.didOverflowWidth)
+        assertFalse("LCARS-47 must not have visual overflow or ellipsis at 2.0x font scale", layout.hasVisualOverflow)
     }
 
     @Test
@@ -713,6 +834,7 @@ class LcarsPrimitivesComposeRobolectricTest {
                             elbowOverhang = lcars.compactElbowInnerRadius,
                             minHeight = lcars.compactHeaderMinHeight,
                             elbowLabel = "LCARS-47",
+                            elbowLabelTestTag = "lcars_rtl_header_label",
                             modifier = Modifier.testTag("lcars_rtl_header"),
                         ) {
                             Text(
@@ -754,7 +876,7 @@ class LcarsPrimitivesComposeRobolectricTest {
         }
 
         val headerBounds = composeRule.onNodeWithTag("lcars_rtl_header").getBoundsInRoot()
-        val labelBounds = composeRule.onNodeWithText("LCARS-47").getBoundsInRoot()
+        val labelBounds = composeRule.onNodeWithTag("lcars_rtl_header_label").getBoundsInRoot()
         val headerContentBounds = composeRule.onNodeWithTag("lcars_rtl_header_content").getBoundsInRoot()
 
         assertTrue(
@@ -1071,5 +1193,102 @@ class LcarsPrimitivesComposeRobolectricTest {
                 0.5f,
             )
         }
+    }
+
+    @Test
+    fun lcarsElbowHeaderClampsSpineToConstrainedPaneWidthInsteadOfFullWindowWidth() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        val constrainedPaneWidth = 240.dp
+        val maxAllowedSpineWidth = constrainedPaneWidth * LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = LocalDensity.current.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    Box(modifier = Modifier.width(constrainedPaneWidth)) {
+                        LcarsElbowHeader(
+                            spineWidth = lcars.compactSpineWidth,
+                            barHeight = lcars.compactSweepBarHeight,
+                            outerRadius = lcars.compactElbowOuterRadius,
+                            innerRadius = lcars.compactElbowInnerRadius,
+                            gap = lcars.dragHandleGap,
+                            elbowLabel = "LCARS-47-EXTENDED-LABEL",
+                            elbowLabelTestTag = "constrained_elbow_label",
+                            modifier = Modifier.testTag("constrained_elbow_header"),
+                        ) {
+                            Text(
+                                text = "MAIN BRIDGE",
+                                modifier = Modifier.testTag("constrained_elbow_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val headerBounds = composeRule.onNodeWithTag("constrained_elbow_header", useUnmergedTree = true)
+            .getBoundsInRoot()
+        val labelBounds = composeRule.onNodeWithTag("constrained_elbow_label", useUnmergedTree = true)
+            .getBoundsInRoot()
+        assertEquals(
+            "Constrained LcarsElbowHeader should fill the constrained pane width",
+            constrainedPaneWidth.value,
+            headerBounds.width.value,
+            1.0f,
+        )
+        assertTrue(
+            "Elbow label spine width (${labelBounds.width}) must stay clamped within 32% of constrained pane ($maxAllowedSpineWidth)",
+            labelBounds.width <= maxAllowedSpineWidth + 1.dp,
+        )
+    }
+
+    @Test
+    fun activeLcarsThemedHudChipPreserves48dpTouchTargetInNormalAndHighContrast() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        var normalClicks = 0
+        var hcClicks = 0
+
+        composeRule.setContent {
+            Column {
+                LinkpointTheme(palette = palette, layout = lcarsLayout, highContrastOverride = false) {
+                    ThemedHudChip(
+                        label = "FLY",
+                        active = true,
+                        onClick = { normalClicks++ },
+                        modifier = Modifier.testTag("lcars_active_chip_normal"),
+                    )
+                }
+                LinkpointTheme(palette = palette, layout = lcarsLayout, highContrastOverride = true) {
+                    ThemedHudChip(
+                        label = "FLY",
+                        active = true,
+                        onClick = { hcClicks++ },
+                        modifier = Modifier.testTag("lcars_active_chip_hc"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val normalNode = composeRule.onNodeWithTag("lcars_active_chip_normal")
+        val hcNode = composeRule.onNodeWithTag("lcars_active_chip_hc")
+        val normalBounds = normalNode.getBoundsInRoot()
+        val hcBounds = hcNode.getBoundsInRoot()
+
+        assertTrue("Normal active LCARS chip width must be >= 48.dp", normalBounds.width >= 48.dp)
+        assertTrue("Normal active LCARS chip height must be >= 48.dp", normalBounds.height >= 48.dp)
+        assertTrue("High-contrast active LCARS chip width must be >= 48.dp", hcBounds.width >= 48.dp)
+        assertTrue("High-contrast active LCARS chip height must be >= 48.dp", hcBounds.height >= 48.dp)
+
+        normalNode.performClick()
+        hcNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, normalClicks)
+        assertEquals(1, hcClicks)
     }
 }

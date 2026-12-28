@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -29,10 +32,17 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -44,6 +54,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -122,9 +133,11 @@ class GesturesScreenComposeRobolectricTest {
         // Both active and inventory rows are initially shown
         val _ = composeRule.onNodeWithTag("gesture_active_row_$waveId").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("gesture_active_row_$spinId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
         val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").assertIsDisplayed()
 
         // Search by trigger "/spin" filters to Dance Spin only
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("gestures_controls")
         composeRule.onNodeWithTag("gestures_search_input").performTextInput("/spin")
         composeRule.mainClock.advanceTimeBy(150L)
         composeRule.waitForIdle()
@@ -137,9 +150,11 @@ class GesturesScreenComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gestures_search_clear").performClick()
         composeRule.mainClock.advanceTimeBy(150L)
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
         val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").assertIsDisplayed()
 
         // Tap Active only chip hides inactive inventory gestures
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("gestures_controls")
         val _ = composeRule.onNodeWithTag("gestures_filter_active_only").performClick()
         composeRule.waitForIdle()
         assertTrue(composeRule.onAllNodesWithTag("gesture_inv_row_$clapId").fetchSemanticsNodes().isEmpty())
@@ -373,6 +388,28 @@ class GesturesScreenComposeRobolectricTest {
     }
 
     @Test
+    fun createUnavailableBannerShowsWhenCanCreateGestureFalse() {
+        val (active, inv) = sampleData()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GesturesScreenContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    canCreateGesture = false,
+                    filterDispatcher = filterDispatcher,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gestures_create_capability_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            "New gestures cannot be created yet — your gestures folder is not available.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun mutedBannerEnableButtonInvokesOnSetGesturesEnabledTrue() {
         val (active, inv) = sampleData()
         var enabledCallbackValue: Boolean? = null
@@ -440,6 +477,8 @@ class GesturesScreenComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gestures_select_toggle_button").performClick()
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$waveId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_select_checkbox_$waveId").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("gesture_edit_$waveId").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("gesture_play_$waveId").assertIsNotEnabled()
@@ -551,6 +590,181 @@ class GesturesScreenComposeRobolectricTest {
                     rectsOverlap(rectA, rectB),
                 )
             }
+        }
+    }
+
+    @Test
+    fun bulkActionBarClearsFloatingBottomDockInPolishedGlassShell() {
+        val (active, inv) = sampleData()
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val polishedPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = ShellChromeState(
+                            title = "Gestures",
+                            subtitle = "Resident · 128,128",
+                            balance = "L$1,250",
+                            isWide = false,
+                            viewportWidthDp = viewportWidth,
+                            snack = snack,
+                            host = host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.MORE,
+                            onSelectDestination = {},
+                            layout = LocalLinkpointLayout.current,
+                            look = LocalLinkpointLook.current,
+                            packGeometry = LpLayoutModel.geometryFor(polishedPack.key),
+                        ),
+                    ) {
+                        GesturesScreenContent(
+                            activeGestures = active,
+                            inventoryGestures = inv,
+                            filterDispatcher = filterDispatcher,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gestures_select_toggle_button").performClick()
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bulkBarBounds = composeRule.onNodeWithTag("gestures_bulk_action_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Gestures bulk action bar bottom (${bulkBarBounds.bottom}) must stay at or above floating dock top (${dockBounds.top})",
+            bulkBarBounds.bottom <= dockBounds.top,
+        )
+    }
+
+    @Test
+    fun activeAndInventoryGestureRowsStayInlineOnWideViewportAndStackCleanlyOnNarrowAndLargeFontScale() {
+        RuntimeEnvironment.setQualifiers("w600dp-h900dp")
+        try {
+            val (active, inv) = sampleData()
+            val activeWithHotkey = active.first().copy(
+                name = "Celebration Fanfare Gesture With Long Label",
+                key = 112,
+                mask = 2,
+            )
+            val invItem = inv[1].copy(name = "Quiet Clap Inventory Gesture With Long Label")
+            var viewportWidth by mutableStateOf(560.dp)
+            var testFontScale by mutableStateOf(1.0f)
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = testFontScale),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                            GesturesScreenContent(
+                                activeGestures = listOf(activeWithHotkey),
+                                inventoryGestures = listOf(invItem),
+                                filterDispatcher = filterDispatcher,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1) Wide viewport (560.dp, 1.0f): actions sit inline to the right of the primary label column.
+            val wideActiveRow = composeRule.onNodeWithTag("gesture_active_row_${activeWithHotkey.itemId}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val wideActivePlay = composeRule.onNodeWithTag("gesture_play_${activeWithHotkey.itemId}")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "On 560.dp wide viewport, Play action should sit inline to the right of active gesture label",
+                wideActivePlay.left >= wideActiveRow.right - 1.dp,
+            )
+
+            val wideInvRow = composeRule.onNodeWithTag("gesture_inv_row_${invItem.id}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val wideInvPlay = composeRule.onNodeWithTag("gesture_inv_play_${invItem.id}")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "On 560.dp wide viewport, Play action should sit inline to the right of inventory gesture label",
+                wideInvPlay.left >= wideInvRow.right - 1.dp,
+            )
+
+            // 2) Narrow viewport (320.dp, 1.0f): labels take full width above wrapping 48.dp action buttons without clipping.
+            composeRule.runOnUiThread {
+                viewportWidth = 320.dp
+                testFontScale = 1.0f
+            }
+            composeRule.waitForIdle()
+
+            val narrowActiveRow = composeRule.onNodeWithTag("gesture_active_row_${activeWithHotkey.itemId}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val narrowActivePlay = composeRule.onNodeWithTag("gesture_play_${activeWithHotkey.itemId}")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val narrowActiveEdit = composeRule.onNodeWithTag("gesture_edit_${activeWithHotkey.itemId}")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val narrowActiveDeactivate = composeRule.onNodeWithTag("gesture_deactivate_${activeWithHotkey.itemId}")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "At 320.dp, active gesture actions must stack below the label column",
+                narrowActivePlay.top >= narrowActiveRow.bottom - 1.dp,
+            )
+            assertTrue(
+                "At 320.dp, active gesture label column must retain wide readable width (${narrowActiveRow.width})",
+                narrowActiveRow.width >= 200.dp,
+            )
+            assertTrue("Active Play must stay within 320.dp viewport", narrowActivePlay.right <= 320.dp + 1.dp)
+            assertTrue("Active Edit must stay within 320.dp viewport", narrowActiveEdit.right <= 320.dp + 1.dp)
+            assertTrue("Active Deactivate must stay within 320.dp viewport", narrowActiveDeactivate.right <= 320.dp + 1.dp)
+
+            // 3) Large accessibility font scale (560.dp, 1.3f): also triggers compact stacking.
+            composeRule.runOnUiThread {
+                viewportWidth = 560.dp
+                testFontScale = 1.3f
+            }
+            composeRule.waitForIdle()
+
+            val scaledActiveRow = composeRule.onNodeWithTag("gesture_active_row_${activeWithHotkey.itemId}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val scaledActivePlay = composeRule.onNodeWithTag("gesture_play_${activeWithHotkey.itemId}")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "At 1.3f font scale, active gesture actions must stack below the label column",
+                scaledActivePlay.top >= scaledActiveRow.bottom - 1.dp,
+            )
+        } finally {
+            RuntimeEnvironment.setQualifiers("w411dp-h891dp")
         }
     }
 

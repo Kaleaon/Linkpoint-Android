@@ -11,10 +11,13 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarComplexitySeverity
+import app.linkpoint.core.scene.AvatarGroupTitleMode
+import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
+import app.linkpoint.core.scene.NameplateAccentKind
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.ParcelBudgetSeverity
 import app.linkpoint.core.scene.SceneStore
@@ -99,6 +102,10 @@ data class ProjectedWorldLabel(
     val budgetSeverity: ParcelBudgetSeverity? = null,
     val budgetMetric: ParcelBudgetMetric? = null,
     val budgetMetricLabel: String? = null,
+    val groupTitle: String? = null,
+    val nameplateAccentKind: NameplateAccentKind = NameplateAccentKind.NONE,
+    val nameplateAccentColorArgb: Int? = null,
+    val isHud: Boolean = false,
 )
 
 /**
@@ -273,6 +280,8 @@ object WorldLabelProjector {
         spatialPinMaxDistanceMeters: Float = DEFAULT_SPATIAL_PIN_MAX_DISTANCE_METERS,
         showObjectBudgetXRay: Boolean = false,
         objectBudgetBadges: Map<Long, ObjectBudgetBadgeData> = emptyMap(),
+        avatarNameplateConfig: AvatarNameplateRenderConfig = AvatarNameplateRenderConfig.DEFAULT,
+        briefRevealTimestampsMs: Map<UUID, Long> = emptyMap(),
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -328,6 +337,8 @@ object WorldLabelProjector {
         spatialPinMaxDistanceMeters = spatialPinMaxDistanceMeters,
         showObjectBudgetXRay = showObjectBudgetXRay,
         objectBudgetBadges = objectBudgetBadges,
+        avatarNameplateConfig = avatarNameplateConfig,
+        briefRevealTimestampsMs = briefRevealTimestampsMs,
     )
 
     /**
@@ -381,8 +392,11 @@ object WorldLabelProjector {
         spatialPinMaxDistanceMeters: Float = DEFAULT_SPATIAL_PIN_MAX_DISTANCE_METERS,
         showObjectBudgetXRay: Boolean = false,
         objectBudgetBadges: Map<Long, ObjectBudgetBadgeData> = emptyMap(),
+        avatarNameplateConfig: AvatarNameplateRenderConfig = AvatarNameplateRenderConfig.DEFAULT,
+        briefRevealTimestampsMs: Map<UUID, Long> = emptyMap(),
     ): List<ProjectedWorldLabel> {
-        val includeNameplates = (showAvatarNameplates && allowAvatarNames) || showComplexityXRay
+        val effectiveNameplateMode = if (!showAvatarNameplates) AvatarNameplateMode.OFF else avatarNameplateConfig.mode
+        val includeNameplates = (effectiveNameplateMode.isEnabled && allowAvatarNames) || showComplexityXRay
         val includeChatBubbles = showChatBubbles &&
             allowChatBubbles &&
             overheadChatUtterances.isNotEmpty() &&
@@ -425,8 +439,14 @@ object WorldLabelProjector {
 
         if (includeNameplates || includeChatBubbles || includeVoiceCaptionBubbles) {
             for (avatar in scene.avatars()) {
-                if (avatar.localId == selfLocalId) continue
-                if (selfAvatarId != null && avatar.fullId == selfAvatarId) continue
+                val isSelf = (selfLocalId != null && avatar.localId == selfLocalId) ||
+                    (selfAvatarId != null && avatar.fullId == selfAvatarId)
+                val showSelfNameplateNow = isSelf &&
+                    includeNameplates &&
+                    allowAvatarNames &&
+                    effectiveNameplateMode.isEnabled &&
+                    avatarNameplateConfig.showOwnNameplate
+                if (isSelf && !showSelfNameplateNow) continue
                 if (avatar.fullId != null && avatar.fullId in derenderedIds) continue
                 val wt = scene.interpolatedWorldTransform(avatar, nowNanos) ?: continue
                 val dx = wt.first.x - pose.eye.x
@@ -457,25 +477,55 @@ object WorldLabelProjector {
                         height = height,
                     )
                     if (projected != null) {
-                        val complexityReport = if (showComplexityXRay) {
+                        val complexityReport = if (showComplexityXRay && !isSelf) {
                             avatarComplexityProvider(avatar.localId)
                         } else {
                             null
                         }
-                        if (allowAvatarNames || complexityReport != null) {
-                            val resolvedName = if (allowAvatarNames) {
+                        val briefAlpha = if (effectiveNameplateMode == AvatarNameplateMode.BRIEFLY && complexityReport == null) {
+                            val revealMs = avatar.fullId?.let { briefRevealTimestampsMs[it] }
+                            if (revealMs == null) {
+                                0f
+                            } else {
+                                computeBriefNameplateAlpha(
+                                    elapsedMs = nowMs - revealMs,
+                                    durationMs = avatarNameplateConfig.briefDurationMs,
+                                )
+                            }
+                        } else {
+                            1f
+                        }
+                        val showIdentity = allowAvatarNames && effectiveNameplateMode.isEnabled && briefAlpha > 0f
+                        if (showIdentity || complexityReport != null) {
+                            val resolvedName = if (showIdentity) {
                                 avatar.fullId?.let(knownNameProvider)?.trim()?.takeIf { it.isNotEmpty() }
                                     ?: "Resident"
                             } else {
                                 ""
                             }
+                            val resolvedGroupTitle = if (showIdentity) {
+                                val rawTitle = avatar.avatarGroupTitle?.trim()?.takeIf { it.isNotEmpty() }
+                                when (avatarNameplateConfig.groupTitleMode) {
+                                    AvatarGroupTitleMode.OFF -> null
+                                    AvatarGroupTitleMode.OWN_ONLY -> if (isSelf) rawTitle else null
+                                    AvatarGroupTitleMode.ALL -> rawTitle
+                                }
+                            } else {
+                                null
+                            }
+                            val resolvedAccent = if (showIdentity) {
+                                avatarNameplateConfig.accentResolver(avatar.fullId, isSelf)
+                            } else {
+                                AvatarNameplateAccent.NONE
+                            }
                             val severity = complexityReport?.let {
                                 AvatarComplexity.classifySeverity(it, maxAvatarComplexity)
                             }
                             val distanceText = formatDistanceMeters(distMeters)
-                            val isTyping = allowAvatarNames &&
+                            val isTyping = showIdentity &&
                                 avatar.fullId != null &&
                                 avatar.fullId in localTypingPeerIds
+                            val labelAlpha = if (complexityReport != null) 1f else briefAlpha
                             candidates += ProjectedWorldLabel(
                                 localId = avatar.localId,
                                 kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
@@ -485,17 +535,21 @@ object WorldLabelProjector {
                                 screenX = projected.x,
                                 screenY = projected.y,
                                 distanceMeters = distMeters,
+                                alpha = labelAlpha,
                                 avatarFullId = avatar.fullId,
                                 arcScore = complexityReport?.score,
                                 complexitySeverity = severity,
                                 isJellyDoll = complexityReport?.isJellyDoll == true,
                                 isTyping = isTyping,
+                                groupTitle = resolvedGroupTitle,
+                                nameplateAccentKind = resolvedAccent.kind,
+                                nameplateAccentColorArgb = resolvedAccent.colorArgb,
                             )
                         }
                     }
                 }
 
-                if (includeChatBubbles) {
+                if (!isSelf && includeChatBubbles) {
                     val rawUtterances = avatar.fullId?.let { overheadChatUtterances[it] }
                     val bubble = buildActiveChatBubble(
                         utterances = rawUtterances,
@@ -542,7 +596,7 @@ object WorldLabelProjector {
                     }
                 }
 
-                if (voiceCandidates != null) {
+                if (!isSelf && voiceCandidates != null) {
                     val speakerId = avatar.fullId
                     val voiceInput = speakerId?.let { voiceCaptionInputs[it] }
                     val voiceText = voiceInput?.text?.trim()?.takeIf { it.isNotEmpty() }
@@ -738,6 +792,8 @@ object WorldLabelProjector {
         if (includeObjectBudget) {
             for ((localId, badge) in objectBudgetBadges) {
                 val obj = scene.get(localId) ?: continue
+                val fullId = badge.fullId ?: continue
+                if (badge.localId != localId || obj.fullId != fullId || obj.parentId != 0L) continue
                 if (obj.isAvatar) continue
                 if (obj.localId == selfLocalId) continue
                 if (AssetBlacklistStore.isObjectDerendered(obj, scene, derenderedIds, selfAvatarId)) continue
@@ -794,7 +850,7 @@ object WorldLabelProjector {
                     screenX = projected.x,
                     screenY = projected.y,
                     distanceMeters = sqrt(distSq),
-                    objectFullId = badge.fullId ?: obj.fullId,
+                    objectFullId = fullId,
                     budgetSeverity = badge.severity,
                     budgetMetric = badge.metric,
                     budgetMetricLabel = badge.metricValueText,
@@ -949,7 +1005,10 @@ object WorldLabelProjector {
                 a.objectFullId != b.objectFullId ||
                 a.budgetSeverity != b.budgetSeverity ||
                 a.budgetMetric != b.budgetMetric ||
-                a.budgetMetricLabel != b.budgetMetricLabel
+                a.budgetMetricLabel != b.budgetMetricLabel ||
+                a.groupTitle != b.groupTitle ||
+                a.nameplateAccentKind != b.nameplateAccentKind ||
+                a.nameplateAccentColorArgb != b.nameplateAccentColorArgb
             ) {
                 return true
             }

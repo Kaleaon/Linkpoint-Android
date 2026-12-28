@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Circuit
@@ -28,7 +29,6 @@ import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
@@ -158,10 +158,17 @@ class ViewerHostAoLifecycleTest {
     }
 
     private fun invokeEvaluateAoNow(host: ViewerHost) {
-        val method = host.javaClass.getDeclaredMethod("evaluateAoNow", Boolean::class.javaPrimitiveType).apply {
-            isAccessible = true
-        }
-        val _ = method.invoke(host, false)
+        // evaluateAoNow is an internal ViewerHost extension: it compiles to a
+        // static method with a mangled name on the file class.
+        val method = Class.forName(
+            "app.linkpoint.viewer.ViewerHostAnimationOverriderExtensionsKt",
+        ).declaredMethods.first {
+            it.name.startsWith("evaluateAoNow") &&
+                it.parameterTypes.contentEquals(
+                    arrayOf(ViewerHost::class.java, Boolean::class.javaPrimitiveType),
+                )
+        }.apply { isAccessible = true }
+        val _ = method.invoke(null, host, false)
     }
 
     private suspend fun attachConnectedCircuit(
@@ -908,7 +915,7 @@ class ViewerHostAoLifecycleTest {
     }
 
     /** Live-UDP circuit scope for the capturing sim; single counted real-dispatcher site. */
-    private fun newCircuitScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private fun newCircuitScope(): CoroutineScope = liveIoTestScope()
 
     /** Drain ready AO collector work, then observe the ordered marker on the real UDP peer. */
     @OptIn(ExperimentalCoroutinesApi::class)

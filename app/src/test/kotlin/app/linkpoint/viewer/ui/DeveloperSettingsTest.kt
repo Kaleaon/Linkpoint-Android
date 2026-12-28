@@ -6,6 +6,14 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.bugAutoSaveDownloadsEnabled
+import app.linkpoint.viewer.data.bugAutoUploadEnabled
+import app.linkpoint.viewer.data.bugUploadEndpoint
+import app.linkpoint.viewer.data.developerModeEnabled
+import app.linkpoint.viewer.data.exportSettingsBackup
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.performanceMonitorEnabled
+import app.linkpoint.viewer.data.showRenderStats
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import org.junit.Assert.assertEquals
@@ -281,6 +289,10 @@ class DeveloperSettingsTest {
         )
         val loginSrc = readAppSources(
             "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginCardShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt",
         )
         val worldSrc = readAppSources(

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionActionResult
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -11,6 +12,7 @@ enum class OfflineOutboxSyncFailureCode {
     INVALID_OUTFIT_FOLDER,
     NOT_CONNECTED,
     INVENTORY_NOT_READY,
+    IM_BLOCKED_BY_RLVA,
     OUTFIT_BLOCKED_BY_RLVA,
     OUTFIT_MANDATORY_BODY_PART,
     OUTFIT_UNSUPPORTED_ITEM,
@@ -24,6 +26,7 @@ enum class OfflineOutboxSyncFailureCode {
     BUILD_CONFLICT_DETECTED,
     BUILD_REGION_MISMATCH,
     BUILD_PARCEL_MISMATCH,
+    BUILD_LINKSET_WARNINGS,
     BUILD_SYNC_INTERRUPTED,
     SYNC_FAILED,
 }
@@ -51,7 +54,7 @@ class OfflineOutboxSyncException(
 interface OfflineOutboxSyncGateway {
     fun isConnected(): Boolean
     fun currentAccountScope(): String
-    suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String)
+    suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult
     suspend fun createNotecard(title: String, description: String, bodyText: String)
     suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult
 
@@ -74,9 +77,10 @@ data class OfflineOutboxSyncReport(
  * Guarantees:
  * - Never sends across account scopes (verifies [OfflineOutboxSyncGateway.currentAccountScope]
  *   matches [accountScope] before every item).
- * - Persists `PENDING -> SYNCING -> removed` on confirmed success, or `FAILED` with a typed
- *   [OfflineOutboxSyncFailureCode] on failure, so retrying failed items never duplicates
- *   already-sent items.
+ * - Claims the exact approved batch snapshot durably before executing it. Changed, missing, or already
+ *   active records require a fresh review instead of sending an older payload.
+ * - Correlates terminal status/removal to the same claim. Remote outcomes lost during process
+ *   interruption still require explicit user review; the store cannot provide network idempotency.
  */
 class OfflineOutboxSyncCoordinator(
     private val store: OfflineOutboxStore,
@@ -107,26 +111,47 @@ class OfflineOutboxSyncCoordinator(
                 break
             }
 
-            val _ = store.markStatus(
-                accountScope = cleanScope,
-                itemId = item.id,
-                status = OfflineOutboxItemStatus.SYNCING,
-                lastError = null,
-                lastErrorCode = null,
-                lastQuotedUploadFeeLinden = null,
-            )
-            onProgress?.invoke(store.loadItems(cleanScope))
+            val claim = store.claimForSync(cleanScope, item)
+            if (claim == null) {
+                skipped++
+                onProgress?.invoke(store.loadItems(cleanScope))
+                continue
+            }
 
             try {
-                when (val payload = item.payload) {
+                onProgress?.invoke(store.loadItems(cleanScope))
+                // Progress callbacks and durable claims can race a session/account change.
+                if (!gateway.isConnected() || OfflineOutboxStore.sanitizeScope(gateway.currentAccountScope()) != cleanScope) {
+                    val _ = store.finishSyncClaim(claim, OfflineOutboxItemStatus.PENDING)
+                    skipped += items.size - index
+                    break
+                }
+                // Explicit account clearing or a failed reread after a progress callback must
+                // not authorize a gateway call for a claim that is no longer on disk.
+                if (!store.isCurrentSyncClaim(claim)) {
+                    skipped++
+                    continue
+                }
+                when (val payload = claim.item.payload) {
                     is OfflineOutboxPayload.QueuedImReply -> {
                         val peerUuid = payload.peerUuidOrNull()
                             ?: throw OfflineOutboxSyncException(OfflineOutboxSyncFailureCode.INVALID_RECIPIENT)
-                        gateway.sendInstantMessage(
+                        val result = gateway.sendInstantMessage(
                             peerId = peerUuid,
                             messageBody = payload.messageBody,
                             peerDisplayName = payload.peerDisplayName,
                         )
+                        when (result) {
+                            SessionActionResult.Executed -> Unit
+
+                            is SessionActionResult.BlockedByRlva -> throw OfflineOutboxSyncException(
+                                OfflineOutboxSyncFailureCode.IM_BLOCKED_BY_RLVA,
+                            )
+
+                            is SessionActionResult.Skipped -> throw OfflineOutboxSyncException(
+                                OfflineOutboxSyncFailureCode.SYNC_FAILED,
+                            )
+                        }
                     }
 
                     is OfflineOutboxPayload.OfflineNotecardDraft -> {
@@ -159,32 +184,25 @@ class OfflineOutboxSyncCoordinator(
                         }
                     }
                 }
-                val _ = store.removeItem(cleanScope, item.id)
+                val _ = store.removeSyncClaim(claim)
                 succeeded++
             } catch (e: CancellationException) {
-                val _ = store.markStatus(
-                    accountScope = cleanScope,
-                    itemId = item.id,
-                    status = OfflineOutboxItemStatus.PENDING,
-                    lastError = null,
-                    lastErrorCode = null,
-                    lastQuotedUploadFeeLinden = null,
-                )
+                val _ = store.finishSyncClaim(claim, OfflineOutboxItemStatus.PENDING)
                 onProgress?.invoke(store.loadItems(cleanScope))
                 throw e
             } catch (e: Exception) {
-                val failureCode = classifyException(e, item.payload)
+                val failureCode = classifyException(e, claim.item.payload)
                 val quotedFee = (e as? OfflineOutboxSyncException)?.quotedUploadFeeLinden?.takeIf { it > 0 }
-                val _ = store.markStatus(
-                    accountScope = cleanScope,
-                    itemId = item.id,
+                val _ = store.finishSyncClaim(
+                    claim = claim,
                     status = OfflineOutboxItemStatus.FAILED,
-                    lastError = null,
                     lastErrorCode = failureCode,
                     lastQuotedUploadFeeLinden = quotedFee,
                 )
                 failed++
                 failureCodes += failureCode
+            } finally {
+                store.releaseSyncClaim(claim)
             }
             onProgress?.invoke(store.loadItems(cleanScope))
         }

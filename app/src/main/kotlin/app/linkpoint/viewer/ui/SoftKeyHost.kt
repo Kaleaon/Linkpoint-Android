@@ -128,6 +128,7 @@ fun BackHandlerWithSoftKey(
     onBack: () -> Unit,
 ) {
     val currentOnBack by rememberUpdatedState(onBack)
+    // ui-audio-quiet: BackHandlerWithSoftKey delegates back audio policy to caller's onBack callback
     BackHandler(enabled = enabled) {
         currentOnBack()
     }
@@ -343,7 +344,7 @@ internal fun SoftKeyBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = SOFT_KEY_BAR_HEIGHT_DP.dp)
-                    .padding(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
+                    .padding(horizontal = densityTokens.textButtonHorizontalPadding, vertical = densityTokens.microSpacing),
             ) { measurables, constraints ->
                 val hasLeft = leftLabel.isNotBlank()
                 val hasCenter = centerLabel.isNotBlank()

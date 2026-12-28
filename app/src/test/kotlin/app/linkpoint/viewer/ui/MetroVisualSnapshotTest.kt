@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -33,12 +37,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TryOnComplexitySummary
 import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundSourceOverrides
+import app.linkpoint.core.chat.AutoReplaceEdit
 import app.linkpoint.core.chat.MentionCandidate
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -84,6 +90,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -102,6 +109,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
+import app.linkpoint.viewer.voice.DictationState
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
@@ -116,6 +125,7 @@ import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
 import app.linkpoint.viewer.world.shared.ProjectedMeasureRuler
 import app.linkpoint.viewer.world.shared.ProjectedMeasureState
+import app.linkpoint.viewer.world.shared.ProjectedTerrainBrushRing
 import com.github.takahirom.roborazzi.RoborazziOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -130,6 +140,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 import java.util.UUID
+import android.graphics.Color as AndroidColor
 
 object MetroVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "MetroVisualSnapshotTest",
@@ -152,6 +163,8 @@ object MetroVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpMetroShellWorldLight",
         "compactPhone360dpMetroViewportOverlaysAndToastsDark",
         "compactPhone360dpMetroViewportOverlaysAndToastsLight",
+        "compactPhone360dpMetroVisualLensCropOverlayDark",
+        "compactPhone360dpMetroVisualLensCropOverlayLight",
         "compactPhone360dpMetroWorldHudDark",
         "compactPhone360dpMetroWorldToolsSheetDark",
         "tablet1024dpMetroDesktopChromeDark",
@@ -584,8 +597,18 @@ class MetroVisualSnapshotTest {
         }
         val autoReplaceController = remember {
             ChatAutoReplaceController(
-                fieldValue = TextFieldValue("@Al"),
-                pendingUndo = null,
+                fieldValue = TextFieldValue("on my way "),
+                pendingUndo = AutoReplaceEdit(
+                    text = "on my way ",
+                    cursorPosition = 10,
+                    replacementStart = 0,
+                    replacementEnd = 9,
+                    originalKeyword = "omw",
+                    replacementText = "on my way",
+                    listName = "Default",
+                    originalText = "omw ",
+                    originalCursorPosition = 4,
+                ),
                 onFieldValueChange = {},
                 replaceFieldValue = {},
                 onUndo = {},
@@ -626,8 +649,8 @@ class MetroVisualSnapshotTest {
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     WorldCaptureStatusBanner(
@@ -669,13 +692,22 @@ class MetroVisualSnapshotTest {
                         onOpenMixer = {},
                         onDismiss = {},
                     )
+                    WorldChatDictationStatusBanner(
+                        listeningState = DictationState.Listening(
+                            partialText = "",
+                            voiceMicTemporarilyMuted = false,
+                        ),
+                    )
                     WorldChatBarBanners(
                         commandError = "Unknown slash command: /foo",
                         autoReplace = autoReplaceController,
                         composerAssist = assistController,
-                        replyTranslateEnabled = false,
-                        effectiveReplyLanguage = "en",
-                        outgoingPreview = OutgoingTranslationPreviewState(),
+                        replyTranslateEnabled = true,
+                        effectiveReplyLanguage = "es",
+                        outgoingPreview = OutgoingTranslationPreviewState(
+                            translatedText = "Hola desde Ahern",
+                            sourceText = "Hello from Ahern",
+                        ),
                         onPickLanguage = {},
                         onCloseReplyTranslate = {},
                     )
@@ -694,8 +726,24 @@ class MetroVisualSnapshotTest {
                     mode = GizmoMode.TRANSLATE,
                     coordFrame = GizmoCoordFrame.WORLD,
                     pivotScreenX = 180f,
-                    pivotScreenY = 320f,
+                    pivotScreenY = 260f,
                     deltaLabel = "+0.25m X",
+                ),
+            )
+        }
+        val terrainBrushFlow = remember {
+            MutableStateFlow(
+                ProjectedGizmoState(
+                    active = true,
+                    terrainBrush = ProjectedTerrainBrushRing(
+                        centerWorld = Vec3(128f, 128f, 25f),
+                        centerScreenX = 180f,
+                        centerScreenY = 335f,
+                        radiusMeters = 4.0f,
+                        outerRingPoints = listOf(140f to 335f, 180f to 315f, 220f to 335f, 180f to 355f),
+                        innerRingPoints = listOf(160f to 335f, 180f to 325f, 200f to 335f, 180f to 345f),
+                        actionLabel = "Raise",
+                    ),
                 ),
             )
         }
@@ -828,6 +876,13 @@ class MetroVisualSnapshotTest {
                             onCoordFrameToggle = {},
                             onSnapToggle = {},
                         )
+                        ViewportGizmoOverlay(
+                            stateFlow = terrainBrushFlow,
+                            visible = true,
+                            onModeChange = {},
+                            onCoordFrameToggle = {},
+                            onSnapToggle = {},
+                        )
                     }
                     Box(
                         modifier = Modifier
@@ -843,6 +898,34 @@ class MetroVisualSnapshotTest {
                         )
                     }
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun MetroVisualLensCropOverlayFixture(light: Boolean) {
+        val snapshotBitmap = remember {
+            createBitmap(360, 800, Bitmap.Config.ARGB_8888).apply {
+                val canvas = Canvas(this)
+                canvas.drawColor(AndroidColor.rgb(28, 44, 62))
+                val paint = Paint().apply {
+                    color = AndroidColor.rgb(72, 112, 148)
+                    style = Paint.Style.FILL
+                }
+                canvas.drawRect(60f, 220f, 300f, 540f, paint)
+            }.asImageBitmap()
+        }
+        MetroThemeFixture(light = light) {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                VisualLensCropOverlay(
+                    snapshotImage = snapshotBitmap,
+                    cropRect = NormalizedCropRect(0.18f, 0.28f, 0.82f, 0.66f),
+                    onCropChange = {},
+                    onConfirmScan = {},
+                    onRecapture = {},
+                    onCancel = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }
@@ -1307,6 +1390,7 @@ class MetroVisualSnapshotTest {
                     paneMode = PersistentSidePaneMode.BOTH,
                     onCyclePaneMode = {},
                     onSelectPaneMode = {},
+                    sidePaneVisible = true,
                 ) {
                     MoreScreen(host = host)
                 }
@@ -2028,6 +2112,26 @@ class MetroVisualSnapshotTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MetroGizmoBadgesFixture(light = true)
+        }
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMetroVisualLensCropOverlayDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MetroVisualLensCropOverlayFixture(light = false)
+        }
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMetroVisualLensCropOverlayLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MetroVisualLensCropOverlayFixture(light = true)
         }
         captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
     }

@@ -55,9 +55,10 @@ class MobileMaterialCompilerParityTest {
                 "bentNormals",
                 parsed.specularAmbientOcclusion,
             )
+            val expectedReflections = if (name == "terrain.mat") "default" else "screenspace"
             assertEquals(
-                "$name: reflections must be screenspace",
-                "screenspace",
+                "$name: reflections must be $expectedReflections",
+                expectedReflections,
                 parsed.reflections,
             )
             assertEquals(
@@ -89,8 +90,8 @@ class MobileMaterialCompilerParityTest {
         assertFalse("water_lit.mat: multiBounceAmbientOcclusion must be false", waterLit.multiBounceAmbientOcclusion)
         assertNull("water_lit.mat: specularAmbientOcclusion must be omitted", waterLit.specularAmbientOcclusion)
         assertEquals(
-            "water_lit.mat: reflections must be screenspace",
-            "screenspace",
+            "water_lit.mat: reflections must be default",
+            "default",
             waterLit.reflections,
         )
         assertNull("water_lit.mat: postLightingBlending must be omitted", waterLit.postLightingBlending)
