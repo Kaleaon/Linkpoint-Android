@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -10,12 +11,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -1470,5 +1473,67 @@ class ChatImComposeAndCloseRobolectricTest {
         val _ = overflowNode2.assertIsDisplayed()
         val overflowLabel2 = overflowNode2.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
         assertTrue("Expected overflow label to include unread count (7), got: $overflowLabel2", overflowLabel2.contains("(7)"))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun radarFriendMarkerRendersSolidDiamondWhenOnlineAndHollowStrokedDiamondWhenOffline() {
+        lateinit var rootView: View
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                    Row {
+                        RadarMarkerIcon(
+                            kind = RadarMarkerKind.FRIEND,
+                            color = Color.Green,
+                            outlineColor = Color.White,
+                            filled = true,
+                            modifier = Modifier.testTag("test_friend_marker_filled"),
+                        )
+                        RadarMarkerIcon(
+                            kind = RadarMarkerKind.FRIEND,
+                            color = Color.Gray,
+                            outlineColor = Color.White,
+                            filled = false,
+                            modifier = Modifier.testTag("test_friend_marker_hollow"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val filledBitmap = captureNodeBitmap(rootView, "test_friend_marker_filled")
+        val hollowBitmap = captureNodeBitmap(rootView, "test_friend_marker_hollow")
+        val filledCenterAlpha = android.graphics.Color.alpha(
+            filledBitmap.getPixel(filledBitmap.width / 2, filledBitmap.height / 2),
+        )
+        val hollowCenterAlpha = android.graphics.Color.alpha(
+            hollowBitmap.getPixel(hollowBitmap.width / 2, hollowBitmap.height / 2),
+        )
+
+        assertTrue(
+            "Expected filled friend diamond center pixel to be opaque, alpha=$filledCenterAlpha",
+            filledCenterAlpha > 200,
+        )
+        assertTrue(
+            "Expected hollow offline friend diamond center pixel to be transparent, alpha=$hollowCenterAlpha",
+            hollowCenterAlpha < 30,
+        )
+
+        // Verify the hollow diamond actually stroked its perimeter rather than drawing nothing.
+        var hollowOpaquePixels = 0
+        for (y in 0 until hollowBitmap.height) {
+            for (x in 0 until hollowBitmap.width) {
+                if (android.graphics.Color.alpha(hollowBitmap.getPixel(x, y)) > 100) {
+                    hollowOpaquePixels++
+                }
+            }
+        }
+        assertTrue(
+            "Expected hollow offline friend diamond to draw stroked perimeter pixels, got $hollowOpaquePixels",
+            hollowOpaquePixels > 10,
+        )
     }
 }
