@@ -3718,8 +3718,14 @@ class AvatarSitHandshakeTest {
                     monotonicClock = monoClock::get,
                     silenceTimeoutMs = 3_600_000L,
                 )
-                val notices = mutableListOf<ViewerNotice>()
-                val noticeJob = scope.launch { session.notices.collect { notices += it } }
+                val errorNotices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice.Error>()
+                val noticeJob = scope.launch {
+                    session.notices.collect { notice ->
+                        if (notice is ViewerNotice.Error) {
+                            errorNotices += notice
+                        }
+                    }
+                }
                 try {
                     session.connect(login)
                     val _ = session.scene.awaitObject(40L)
@@ -3745,7 +3751,7 @@ class AvatarSitHandshakeTest {
                     val nullResp = immediateResp.copy(targetId = Messages.NULL_UUID)
 
                     fun assertDelayedResponsesIgnored(label: String, expectedAgentSitCount: Int) {
-                        val noticesBefore = notices.size
+                        val noticesBefore = errorNotices.size
                         assertFalse("$label: pendingSitRequest must be cleared", session.hasPendingSitRequestForTest())
                         session.onAvatarSitResponseForTest(immediateResp)
                         session.onAvatarSitResponseForTest(walkResp)
@@ -3755,9 +3761,9 @@ class AvatarSitHandshakeTest {
                         assertEquals("$label: delayed response must not start AutoPilot", AutoPilotState.Idle, session.autoPilot.value)
                         assertFalse("$label: delayed response must not recreate pendingSitRequest", session.hasPendingSitRequestForTest())
                         assertEquals(
-                            "$label: delayed response must not emit error notices",
+                            "$label: delayed response must not emit error notices (got $errorNotices)",
                             noticesBefore,
-                            notices.size,
+                            errorNotices.size,
                         )
                     }
 
@@ -3797,14 +3803,14 @@ class AvatarSitHandshakeTest {
                     assertFalse("expired request must be cleared on late response", session.hasPendingSitRequestForTest())
                     assertEquals(0, grid.agentSitCount.get())
                     assertEquals(AutoPilotState.Idle, session.autoPilot.value)
-                    assertTrue("expired response must not emit error notices", notices.isEmpty())
+                    assertTrue("expired response must not emit error notices (got $errorNotices)", errorNotices.isEmpty())
 
                     // 7. Expired request also ignores NULL_UUID without emitting UnableToSitOnObject
                     assertTrue(session.sitOn(benchId))
                     monoClock.addAndGet(SIT_REQUEST_TIMEOUT_MS + 1L)
                     session.onAvatarSitResponseForTest(nullResp)
                     assertFalse(session.hasPendingSitRequestForTest())
-                    assertTrue("expired NULL_UUID must not emit UnableToSitOnObject", notices.isEmpty())
+                    assertTrue("expired NULL_UUID must not emit UnableToSitOnObject (got $errorNotices)", errorNotices.isEmpty())
 
                     session.logout()
                 } finally {

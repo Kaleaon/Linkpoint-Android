@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_action_next_zone">다음 신체 부위</string>
+    <string name="alpha_body_map_action_previous_zone">이전 신체 부위</string>
+    <string name="alpha_body_map_action_toggle_zone">%1$s 전환</string>
     <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵</string>
     <string name="alpha_body_map_channel_eyes">눈 알파</string>
     <string name="alpha_body_map_channel_hair">머리카락 알파</string>
@@ -42,6 +45,28 @@
     <string name="alpha_body_map_view_back">뒷면</string>
     <string name="alpha_body_map_view_front">앞면</string>
     <string name="alpha_body_map_wearable_name_label">알파 웨어러블 이름</string>
+    <string name="alpha_body_map_zone_abdomen">복부</string>
+    <string name="alpha_body_map_zone_back">등</string>
+    <string name="alpha_body_map_zone_calf_left">왼쪽 종아리</string>
+    <string name="alpha_body_map_zone_calf_right">오른쪽 종아리</string>
+    <string name="alpha_body_map_zone_chest">가슴</string>
+    <string name="alpha_body_map_zone_foot_left">왼발</string>
+    <string name="alpha_body_map_zone_foot_right">오른발</string>
+    <string name="alpha_body_map_zone_forearm_left">왼쪽 팔뚝</string>
+    <string name="alpha_body_map_zone_forearm_right">오른쪽 팔뚝</string>
+    <string name="alpha_body_map_zone_hand_left">왼손</string>
+    <string name="alpha_body_map_zone_hand_right">오른손</string>
+    <string name="alpha_body_map_zone_head">머리</string>
+    <string name="alpha_body_map_zone_neck">목</string>
+    <string name="alpha_body_map_zone_pelvis">골반</string>
+    <string name="alpha_body_map_zone_shoulder_left">왼쪽 어깨</string>
+    <string name="alpha_body_map_zone_shoulder_right">오른쪽 어깨</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, 숨김</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, 표시됨</string>
+    <string name="alpha_body_map_zone_thigh_left">왼쪽 허벅지</string>
+    <string name="alpha_body_map_zone_thigh_right">오른쪽 허벅지</string>
+    <string name="alpha_body_map_zone_upper_arm_left">왼쪽 위팔</string>
+    <string name="alpha_body_map_zone_upper_arm_right">오른쪽 위팔</string>
     <string name="automation_add_step_button">루틴에 단계 추가</string>
     <string name="automation_add_step_section_title">단계 추가</string>
     <string name="automation_back_cd">뒤로</string>

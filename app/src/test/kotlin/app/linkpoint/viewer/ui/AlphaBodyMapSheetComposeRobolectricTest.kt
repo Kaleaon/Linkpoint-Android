@@ -1,8 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -10,6 +18,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -31,6 +42,7 @@ import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -562,5 +574,119 @@ class AlphaBodyMapSheetComposeRobolectricTest {
         // Only LOWER was re-uploaded; EYES was reused.
         assertEquals(3, uploadedNames.size)
         assertTrue(uploadedNames[2].endsWith("_lower"))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun alphaBodyMapCanvasSupportsDpadCaptureZoneNavigationToggleAndBackExitWithoutDismissal() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var lastPushedMasks: Map<Int, J2kImage> = emptyMap()
+        val dismissCount = AtomicInteger(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = { val _ = dismissCount.incrementAndGet() },
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = { masks -> lastPushedMasks = masks },
+                    onClearAlphaPreviewMasks = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvas = composeRule.onNodeWithTag("alpha_body_map_canvas")
+        val _ = canvas.requestFocus()
+        composeRule.waitForIdle()
+        val _ = canvas.assertIsFocused()
+        val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+        val _ = canvas.assert(
+            SemanticsMatcher("initial state describes Head as visible") { node ->
+                val desc = node.config.getOrNull(SemanticsProperties.StateDescription)
+                desc != null && desc.contains("Head, visible")
+            },
+        )
+
+        // Enter D-pad capture with DirectionCenter
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+
+        // Press DirectionCenter again to toggle HEAD -> HEAD_ALPHA pushed to preview
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(setOf(AvatarTextureSlots.HEAD_ALPHA), lastPushedMasks.keys)
+        val _ = canvas.assert(
+            SemanticsMatcher("state describes Head as hidden") { node ->
+                val desc = node.config.getOrNull(SemanticsProperties.StateDescription)
+                desc != null && desc.contains("Head, hidden")
+            },
+        )
+
+        // Move down to NECK and toggle with DirectionCenter -> HEAD_ALPHA + UPPER_ALPHA
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val _ = canvas.assert(
+            SemanticsMatcher("state describes Neck as visible") { node ->
+                val desc = node.config.getOrNull(SemanticsProperties.StateDescription)
+                desc != null && desc.contains("Neck, visible")
+            },
+        )
+
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(
+            setOf(AvatarTextureSlots.HEAD_ALPHA, AvatarTextureSlots.UPPER_ALPHA),
+            lastPushedMasks.keys,
+        )
+        val _ = canvas.assert(
+            SemanticsMatcher("state describes Neck as hidden") { node ->
+                val desc = node.config.getOrNull(SemanticsProperties.StateDescription)
+                desc != null && desc.contains("Neck, hidden")
+            },
+        )
+
+        // Press Back -> exits D-pad capture without dismissing the sheet
+        val _ = canvas.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+        assertEquals(0, dismissCount.get())
+        val _ = composeRule.onNodeWithTag("alpha_body_map_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    fun alphaBodyMapCanvasCustomAccessibilityActionsCycleAndToggleZones() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var lastPushedMasks: Map<Int, J2kImage> = emptyMap()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = { masks -> lastPushedMasks = masks },
+                    onClearAlphaPreviewMasks = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasNode = composeRule.onNodeWithTag("alpha_body_map_canvas").fetchSemanticsNode()
+        val nextAction = canvasNode.config.getOrNull(SemanticsActions.CustomActions)
+            ?.firstOrNull { it.label == "Next body zone" }
+        assertTrue("Expected 'Next body zone' custom action", nextAction != null)
+        assertTrue(nextAction!!.action())
+        composeRule.waitForIdle()
+
+        val afterNextNode = composeRule.onNodeWithTag("alpha_body_map_canvas").fetchSemanticsNode()
+        val toggleNeckAction = afterNextNode.config.getOrNull(SemanticsActions.CustomActions)
+            ?.firstOrNull { it.label == "Toggle Neck" }
+        assertTrue("Expected 'Toggle Neck' custom action after cycling from Head", toggleNeckAction != null)
+        assertTrue(toggleNeckAction!!.action())
+        composeRule.waitForIdle()
+
+        assertEquals(setOf(AvatarTextureSlots.UPPER_ALPHA), lastPushedMasks.keys)
     }
 }

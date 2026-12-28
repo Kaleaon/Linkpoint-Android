@@ -1,4 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_action_next_zone">Next body zone</string>
+    <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
+    <string name="alpha_body_map_action_toggle_zone">Toggle %1$s</string>
     <string name="alpha_body_map_canvas_cd">Interactive 2D avatar body-zone map</string>
     <string name="alpha_body_map_channel_eyes">Eyes Alpha</string>
     <string name="alpha_body_map_channel_hair">Hair Alpha</string>
@@ -42,6 +45,28 @@
     <string name="alpha_body_map_view_back">Back</string>
     <string name="alpha_body_map_view_front">Front</string>
     <string name="alpha_body_map_wearable_name_label">Alpha wearable name</string>
+    <string name="alpha_body_map_zone_abdomen">Abdomen</string>
+    <string name="alpha_body_map_zone_back">Back</string>
+    <string name="alpha_body_map_zone_calf_left">Left calf</string>
+    <string name="alpha_body_map_zone_calf_right">Right calf</string>
+    <string name="alpha_body_map_zone_chest">Chest</string>
+    <string name="alpha_body_map_zone_foot_left">Left foot</string>
+    <string name="alpha_body_map_zone_foot_right">Right foot</string>
+    <string name="alpha_body_map_zone_forearm_left">Left forearm</string>
+    <string name="alpha_body_map_zone_forearm_right">Right forearm</string>
+    <string name="alpha_body_map_zone_hand_left">Left hand</string>
+    <string name="alpha_body_map_zone_hand_right">Right hand</string>
+    <string name="alpha_body_map_zone_head">Head</string>
+    <string name="alpha_body_map_zone_neck">Neck</string>
+    <string name="alpha_body_map_zone_pelvis">Pelvis</string>
+    <string name="alpha_body_map_zone_shoulder_left">Left shoulder</string>
+    <string name="alpha_body_map_zone_shoulder_right">Right shoulder</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, hidden</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, visible</string>
+    <string name="alpha_body_map_zone_thigh_left">Left thigh</string>
+    <string name="alpha_body_map_zone_thigh_right">Right thigh</string>
+    <string name="alpha_body_map_zone_upper_arm_left">Left upper arm</string>
+    <string name="alpha_body_map_zone_upper_arm_right">Right upper arm</string>
     <string name="automation_add_step_button">Add step to routine</string>
     <string name="automation_add_step_section_title">Add step</string>
     <string name="automation_back_cd">Back</string>
@@ -1840,6 +1865,8 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approve L$%1$d upload fee</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Confirm spending L$%1$d to upload local textures and PBR materials before rezzing.</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Reconcile against matching local build</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Bind this imported file to existing build \"%1$s\" on this region instead of rezzing a new copy.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity" tools:ignore="PluralsCandidate">Not enough prim capacity: plan needs %1$d, parcel has %2$d remaining.</string>
@@ -1855,6 +1882,11 @@
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
+    <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">Approve the L$%1$d upload fee before rezzing.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
+        <item quantity="one">Quote upload fees for %1$d local asset before rezzing.</item>
+        <item quantity="other">Quote upload fees for %1$d local assets before rezzing.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Advisory estimate (~%1$d LI) exceeds target budget (%2$d LI) by %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancel</string>

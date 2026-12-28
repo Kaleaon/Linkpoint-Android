@@ -277,4 +277,72 @@ class SecondLifeAlphaZoneMapTest {
         val feathered = base.withFeatherPx(3)
         assertNotEquals(upperFp1, feathered.channelMaskFingerprint(AlphaMaskChannel.UPPER))
     }
+
+    @Test
+    fun coerceZoneForViewMapsTorsoZonesAcrossFrontAndBackViews() {
+        assertEquals(AlphaBodyZone.BACK, SecondLifeAlphaZoneMap.coerceZoneForView(AlphaBodyView.BACK, AlphaBodyZone.CHEST))
+        assertEquals(AlphaBodyZone.BACK, SecondLifeAlphaZoneMap.coerceZoneForView(AlphaBodyView.BACK, AlphaBodyZone.ABDOMEN))
+        assertEquals(AlphaBodyZone.CHEST, SecondLifeAlphaZoneMap.coerceZoneForView(AlphaBodyView.FRONT, AlphaBodyZone.BACK))
+        assertEquals(AlphaBodyZone.HEAD, SecondLifeAlphaZoneMap.coerceZoneForView(AlphaBodyView.BACK, AlphaBodyZone.HEAD))
+        assertEquals(AlphaBodyZone.HEAD, SecondLifeAlphaZoneMap.coerceZoneForView(AlphaBodyView.FRONT, AlphaBodyZone.HEAD))
+        assertEquals(AlphaBodyZone.FOOT_L, SecondLifeAlphaZoneMap.coerceZoneForView(AlphaBodyView.BACK, AlphaBodyZone.FOOT_L))
+    }
+
+    @Test
+    fun directionalNavigationReachesEveryZoneInFrontAndBackViewsAndRespectsMirroredBack() {
+        val directions = listOf(0 to -1, 0 to 1, -1 to 0, 1 to 0)
+        for (view in AlphaBodyView.entries) {
+            val expectedZones = SecondLifeAlphaZoneMap.silhouettePolygonsFor(view).map { it.zone }.toSet()
+            val visited = LinkedHashSet<AlphaBodyZone>()
+            val queue = ArrayDeque<AlphaBodyZone>()
+            val _ = visited.add(AlphaBodyZone.HEAD)
+            queue.addLast(AlphaBodyZone.HEAD)
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                for ((dx, dy) in directions) {
+                    val next = SecondLifeAlphaZoneMap.nextZoneInDirection(view, current, dx, dy)
+                    assertTrue("Zone $next must belong to $view", next in expectedZones)
+                    if (visited.add(next)) {
+                        queue.addLast(next)
+                    }
+                }
+            }
+            assertEquals("All zones in $view must be reachable via D-pad", expectedZones, visited)
+        }
+
+        // Verify basic top-down progression and mirrored left/right on BACK view
+        assertEquals(
+            AlphaBodyZone.NECK,
+            SecondLifeAlphaZoneMap.nextZoneInDirection(AlphaBodyView.FRONT, AlphaBodyZone.HEAD, dx = 0, dy = 1),
+        )
+        assertEquals(
+            AlphaBodyZone.HEAD,
+            SecondLifeAlphaZoneMap.nextZoneInDirection(AlphaBodyView.FRONT, AlphaBodyZone.HEAD, dx = 0, dy = -1),
+        )
+        assertEquals(
+            AlphaBodyZone.SHOULDER_L,
+            SecondLifeAlphaZoneMap.nextZoneInDirection(AlphaBodyView.FRONT, AlphaBodyZone.CHEST, dx = -1, dy = 0),
+        )
+        assertEquals(
+            AlphaBodyZone.SHOULDER_R,
+            SecondLifeAlphaZoneMap.nextZoneInDirection(AlphaBodyView.FRONT, AlphaBodyZone.CHEST, dx = 1, dy = 0),
+        )
+        // On BACK view, anatomical right limbs are on screen-left and anatomical left limbs are on screen-right
+        assertEquals(
+            AlphaBodyZone.UPPER_ARM_R,
+            SecondLifeAlphaZoneMap.nextZoneInDirection(AlphaBodyView.BACK, AlphaBodyZone.BACK, dx = -1, dy = 0),
+        )
+        assertEquals(
+            AlphaBodyZone.UPPER_ARM_L,
+            SecondLifeAlphaZoneMap.nextZoneInDirection(AlphaBodyView.BACK, AlphaBodyZone.BACK, dx = 1, dy = 0),
+        )
+        assertEquals(
+            AlphaBodyZone.SHOULDER_R,
+            SecondLifeAlphaZoneMap.nextZoneInDirection(AlphaBodyView.BACK, AlphaBodyZone.NECK, dx = -1, dy = 0),
+        )
+        assertEquals(
+            AlphaBodyZone.SHOULDER_L,
+            SecondLifeAlphaZoneMap.nextZoneInDirection(AlphaBodyView.BACK, AlphaBodyZone.NECK, dx = 1, dy = 0),
+        )
+    }
 }
