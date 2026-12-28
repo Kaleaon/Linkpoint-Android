@@ -572,6 +572,7 @@ fun OutfitLookbookSheet(
                             status = null
                         }
                         val toRefreshExpanded = expandedOutfitIds.filter { it !in loadingOutfitIds }.toSet()
+                        val categoryFolderIds = breadcrumbTrail.map { it.folder.id }.ifEmpty { listOfNotNull(currentCategoryId) }
                         failedOutfitIds = failedOutfitIds - toRefreshExpanded
                         loadingOutfitIds = loadingOutfitIds + toRefreshExpanded
                         try {
@@ -580,6 +581,7 @@ fun OutfitLookbookSheet(
                                 myOutfitsId = myOutfitsId,
                                 loadedFolders = null,
                                 expandedOutfitIds = toRefreshExpanded,
+                                categoryFolderIds = categoryFolderIds,
                                 fallbackError = ctx.getString(R.string.settings_outfits_error_refresh_outfit_folders),
                                 context = ctx,
                                 fetchFolders = host.session::fetchInventoryFolders,
@@ -634,6 +636,7 @@ fun OutfitLookbookSheet(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 singleLine = true,
+                accessibilityLabel = stringResource(R.string.world_outfit_lookbook_search_cd),
                 placeholder = { Text(stringResource(R.string.outfits_search_placeholder)) },
                 leadingIcon = {
                     Icon(

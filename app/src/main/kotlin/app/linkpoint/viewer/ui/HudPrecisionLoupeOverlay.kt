@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -345,7 +346,12 @@ internal fun HudPrecisionLoupeOverlay(
             lensWidthPx = loupeDiameterPx,
             lensHeightPx = loupeDiameterPx,
         )
-        val lensBgColor = cs.hudOverlaySurface(look, baseColor = cs.surfaceContainerLowest)
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val lensBgColor = cs.hudOverlaySurface(
+            look = look,
+            baseColor = cs.surfaceContainerLowest,
+            glassEnabled = glassEnabled,
+        )
         val crosshairStrokePx = with(density) { 1.dp.toPx() }
         val crosshairColor = cs.primary.copy(alpha = 0.78f)
         val reticleFillColor = cs.primary.copy(alpha = 0.22f)
@@ -357,6 +363,7 @@ internal fun HudPrecisionLoupeOverlay(
             look = look,
             baseColor = cs.primary,
             surfaceBackground = lensBgColor,
+            glassEnabled = glassEnabled,
         )
         val outerRingHaloColor = ColorContrast.bestOnColor(
             container = outerRingColor,

@@ -313,6 +313,8 @@ class WorldRenderer(
     internal val lightCandidatesScratch = ArrayList<LightCandidate>()
     internal val budgetedLightCandidatesScratch = ArrayList<LightCandidate>()
     internal val lightBudgetScratch = LocalLightBudgeter.Scratch()
+    internal var lastBudgetedLightIds = LongArray(LocalLightBudgeter.DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS)
+    internal var lastBudgetedLightCount = 0
     internal val sceneCullerScratch = SharedSceneCuller.Scratch()
     internal val fadedLightsScratch = ArrayList<FadedNearbyLight>()
     internal val nearbyLightsScratch = ArrayList<NearbyLight>()
@@ -379,6 +381,7 @@ class WorldRenderer(
     internal val riggedCompactedActiveJoints = HashMap<RiggedMeshCacheKey, IntArray>()
     internal val riggedCompactedJointBounds = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
     internal val sharedAvatarMorphTargetBufferCache = SharedMorphTargetBufferCache<MorphTargetBuffer>()
+    internal var jellyDollSilhouetteFaces: List<GpuFace>? = null
     internal val riggedMeshCache = createRiggedMeshCache()
     internal val sculptCache = createSculptCache()
     internal val particleStepCoordinator = SharedParticleStepCoordinator()

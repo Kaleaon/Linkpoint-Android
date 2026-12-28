@@ -277,11 +277,15 @@ fun resolveSurfaceAndBorderTokens(
             chromeFloor,
         )
     }
+    val highContrastCardBorder = if (highContrast) {
+        BorderStroke(borderWidth.coerceAtLeast(2.dp), safeBorderColor)
+    } else {
+        null
+    }
     val cardBorder = when (look.card) {
-        CardStyle.FLAT, CardStyle.CAP, CardStyle.RULE, CardStyle.QUIET -> null
+        CardStyle.FLAT, CardStyle.RULE, CardStyle.QUIET -> null
 
-        CardStyle.TONAL ->
-            if (highContrast) BorderStroke(borderWidth.coerceAtLeast(2.dp), safeBorderColor) else null
+        CardStyle.CAP, CardStyle.TONAL -> highContrastCardBorder
 
         CardStyle.BEVEL ->
             if (!LookResolver.isSharpBevel(layout) && borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null

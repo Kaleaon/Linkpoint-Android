@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.env.EepAtmosphereEvaluator
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Sky
@@ -39,9 +40,16 @@ class DynamicSHTest {
     )
 
     private fun skyWith(
+        sunlightColor: DoubleArray? = null,
         ambient: DoubleArray? = null,
         blueHorizon: DoubleArray? = null,
         blueDensity: DoubleArray? = null,
+        hazeHorizon: Double? = null,
+        hazeDensity: Double? = null,
+        densityMultiplier: Double? = null,
+        maxY: Double? = null,
+        glow: DoubleArray? = null,
+        cloudShadow: Double? = null,
         sunRotation: DoubleArray? = null,
         moonRotation: DoubleArray? = null,
         skyVersion: Int = Env.DEFAULT_SKY_VERSION,
@@ -49,9 +57,9 @@ class DynamicSHTest {
     ): Sky {
         val d = Env.DEFAULT_SKY
         return Sky(
-            d.sunlightColor, ambient ?: d.ambient, blueHorizon ?: d.blueHorizon, blueDensity ?: d.blueDensity,
-            d.hazeHorizon, d.hazeDensity, d.densityMultiplier, d.distanceMultiplier, d.maxY,
-            d.glow, d.cloudShadow, d.gamma,
+            sunlightColor ?: d.sunlightColor, ambient ?: d.ambient, blueHorizon ?: d.blueHorizon, blueDensity ?: d.blueDensity,
+            hazeHorizon ?: d.hazeHorizon, hazeDensity ?: d.hazeDensity, densityMultiplier ?: d.densityMultiplier, d.distanceMultiplier, maxY ?: d.maxY,
+            glow ?: d.glow, cloudShadow ?: d.cloudShadow, d.gamma,
             sunRotation ?: d.sunRotation, moonRotation ?: d.moonRotation,
             d.moonBrightness, d.starBrightness, d.sunScale, d.moonScale, d.cloudColor,
             d.cloudPosDensity1, d.cloudPosDensity2, d.cloudScale, d.cloudScrollRate, d.cloudVariance, d.cloudId, d.bloomId,
@@ -125,32 +133,47 @@ class DynamicSHTest {
         assertEquals(Math.PI, e[2], 0.01)
     }
 
-    @Test fun noonCalibrationMatchesCmgen() {
-        // EEP v2 sky with ambient_sky_saturation = 1.0 reproduces the full-saturation
-        // cmgen noon calibration reference.
+    @Test fun noonCalibrationMatchesAtmosphereColor() {
+        // EEP v2 sky with ambient_sky_saturation = 1.0 projects full-color linear HDR
+        // Env.atmosphereColor radiance (with lower-hemisphere ground attenuation for z < 0).
         val sky = skyWith(skyVersion = 2, ambientSkySaturation = 1.0)
         val state = Env.skyState(sky)
-        // The default sun sits 10° off the zenith toward +X (defaults(0), W-6) — and
-        // the moon is up too, 22.5° from the sun on its own track — so neither body
-        // is straight up/down the way the pre-W-6 90° rotations had it.
         assertEquals(Math.sin(Math.toRadians(80.0)), state.sunDirection[2], 1e-9)
         assertTrue(state.sunUp)
         assertTrue(state.moonUp)
+
         val sh = DynamicSH.computeSH(sky, state)
         assertEquals(DynamicSH.SH_COEFFS, sh.size)
-        var maxDiff = 0.0
-        for (i in sh.indices) maxDiff = maxOf(maxDiff, abs(sh[i] - noonRef[i]).toDouble())
-        assertTrue("max coefficient diff $maxDiff", maxDiff <= 0.012)
-        for (c in 0 until 3) {
-            val rel = abs(sh[c] - noonRef[c]) / noonRef[c]
-            assertTrue("L00 channel $c relative diff $rel", rel <= 0.02)
+
+        // Direct reference quadrature over Env.atmosphereColor with GROUND_FRACTION for z < 0.
+        val linR = DoubleArray(DynamicSH.SAMPLE_COUNT)
+        val linG = DoubleArray(DynamicSH.SAMPLE_COUNT)
+        val linB = DoubleArray(DynamicSH.SAMPLE_COUNT)
+        val goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0))
+        for (i in 0 until DynamicSH.SAMPLE_COUNT) {
+            val z = 1.0 - (2.0 * i + 1.0) / DynamicSH.SAMPLE_COUNT
+            val r = Math.sqrt(maxOf(0.0, 1.0 - z * z))
+            val theta = goldenAngle * i
+            val c = Env.atmosphereColor(sky, state, doubleArrayOf(r * Math.cos(theta), r * Math.sin(theta), z))
+            val gs = EepAtmosphereEvaluator.groundAttenuation(z)
+            linR[i] = c[0] * gs
+            linG[i] = c[1] * gs
+            linB[i] = c[2] * gs
         }
-        // Irradiance pins from the prototype (cmgen: +Z = 1.566, -Z = 0.225, B channel).
+        val refSh = DynamicSH.projectRadiance(linR, linG, linB)
+
+        var maxDiff = 0.0
+        for (i in sh.indices) maxDiff = maxOf(maxDiff, abs(sh[i] - refSh[i]).toDouble())
+        assertTrue("max coefficient diff vs Env.atmosphereColor $maxDiff", maxDiff <= 0.008)
+        for (c in 0 until 3) {
+            val rel = abs(sh[c] - refSh[c]) / refSh[c]
+            assertTrue("L00 channel $c relative diff $rel", rel <= 0.015)
+        }
+        // Sky is blue-dominant and substantially brighter above than below.
+        assertTrue("Expected blue-dominant L0: (${sh[0]}, ${sh[1]}, ${sh[2]})", sh[2] > sh[1] && sh[1] > sh[0])
         val up = DynamicSH.irradianceAt(sh, doubleArrayOf(0.0, 0.0, 1.0))
         val down = DynamicSH.irradianceAt(sh, doubleArrayOf(0.0, 0.0, -1.0))
-        assertEquals(1.566, up[2], 0.1)
-        assertEquals(0.225, down[2], 0.06)
-        assertTrue("sky brighter above than below", up[2] > down[2] * 3)
+        assertTrue("sky brighter above (${up[2]}) than below (${down[2]})", up[2] > down[2] * 2.5)
     }
 
     @Test fun v1SkyDesaturatesDiffuseShWhileKeepingSkyRadianceFullColor() {
@@ -163,31 +186,36 @@ class DynamicSHTest {
         // v1 sky matches v2 ambient_sky_saturation = 0.0 bit-for-bit.
         assertTrue(v1Sh.contentEquals(v2ZeroSh))
 
-        // Desaturated L0 has dramatically reduced blue/red imbalance compared to full-saturation sky.
+        // Desaturated L0 has neutral grey R == G == B vs full-saturation blue-dominant sky.
         val v1BlueToRed = v1Sh[2] / v1Sh[0]
         val fullBlueToRed = v2FullSh[2] / v2FullSh[0]
-        assertTrue("Expected v1 B/R ($v1BlueToRed) << full-saturation B/R ($fullBlueToRed)", v1BlueToRed < 1.15f && fullBlueToRed > 3.0f)
+        assertTrue("Expected v1 B/R ($v1BlueToRed) ~ 1.0 << full-saturation B/R ($fullBlueToRed)", v1BlueToRed < 1.05f && fullBlueToRed > 1.8f)
 
-        // DynamicSH.skyRadiance (used by DynamicCubemap) stays at full color.
+        // DynamicSH.skyRadiance stays at full color matching Env.atmosphereColor at zenith.
         val zenithOut = DoubleArray(3)
         DynamicSH.skyRadiance(v1Sky, state, 0.0, 0.0, 1.0, zenithOut)
-        assertEquals(v1Sky.blueDensity[0], zenithOut[0], 1e-3)
-        assertEquals(v1Sky.blueDensity[1], zenithOut[1], 1e-3)
-        assertEquals(v1Sky.blueDensity[2], zenithOut[2], 1e-3)
+        val expectedZenith = Env.atmosphereColor(v1Sky, state, doubleArrayOf(0.0, 0.0, 1.0))
+        assertEquals(expectedZenith[0], zenithOut[0], 1e-3)
+        assertEquals(expectedZenith[1], zenithOut[1], 1e-3)
+        assertEquals(expectedZenith[2], zenithOut[2], 1e-3)
     }
 
     @Test fun horizonSunMovesLobe() {
         val sky = Env.DEFAULT_SKY
         val noon = DynamicSH.computeSH(sky, Env.skyState(sky))
-        // Sun due east (+X): the lobe must move from +Z (L10) to +X (L11). Both basis[3]
-        // and PRE_SCALE_A[3] carry the Condon-Shortley minus sign, so a +X lobe is a
-        // POSITIVE pre-scaled L11 matching Filament's positive-sign shader evaluation.
+        // Sun due east (+X): the horizontal dipole (L11) must move strongly positive (+X) and
+        // overall horizon-attenuated sky energy (L00) drops relative to noon. Both basis[3] and
+        // PRE_SCALE_A[3] carry the Condon-Shortley minus sign, so a +X lobe is a POSITIVE
+        // pre-scaled L11 matching Filament's positive-sign shader evaluation.
         val eastSky = skyWith(sunRotation = doubleArrayOf(0.0, 0.0, 0.0, 1.0))
         val east = DynamicSH.computeSH(eastSky, Env.skyState(eastSky))
-        val dL10 = east[2 * 3 + 2] - noon[2 * 3 + 2]
+        val dL00 = east[0 * 3 + 2] - noon[0 * 3 + 2]
         val dL11 = east[3 * 3 + 2] - noon[3 * 3 + 2]
-        assertTrue("dL10 $dL10", dL10 < 0)
+        assertTrue("dL00 $dL00", dL00 < 0)
         assertTrue("dL11 $dL11", dL11 > 0)
+        val eastIrr = DynamicSH.irradianceAt(east, doubleArrayOf(1.0, 0.0, 0.0))
+        val westIrr = DynamicSH.irradianceAt(east, doubleArrayOf(-1.0, 0.0, 0.0))
+        assertTrue("east (${eastIrr[2]}) should exceed west (${westIrr[2]})", eastIrr[2] > westIrr[2])
     }
 
     /**
@@ -263,6 +291,7 @@ class DynamicSHTest {
     @Test fun nightShape() {
         // Dark sky, sun down, moon overhead (proto check 4).
         val night = skyWith(
+            ambient = doubleArrayOf(0.02, 0.02, 0.05),
             blueDensity = doubleArrayOf(0.02, 0.03, 0.08),
             blueHorizon = doubleArrayOf(0.05, 0.06, 0.12),
             sunRotation = doubleArrayOf(0.0, 0.7071, 0.0, 0.7071),
@@ -279,13 +308,15 @@ class DynamicSHTest {
     }
 
     @Test fun legacyFallback() {
-        // No blue gradient: the ambient is both zenith and horizon, ground darkened below
-        // the horizon; session 31 measured sh[0] ~ 0.65 for ambient (1, 1, 1).
+        // Neutral uniform white sky with sun and moon down: EEP scattering with unit
+        // ambient/blueDensity/blueHorizon/hazeHorizon yields a neutral grey L00 (~0.65)
+        // with upper hemisphere brighter than attenuated ground.
         val one = doubleArrayOf(1.0, 1.0, 1.0)
         val legacy = skyWith(
             ambient = one,
             blueDensity = one,
             blueHorizon = one,
+            hazeHorizon = 1.0,
             sunRotation = doubleArrayOf(0.0, 0.7071, 0.0, 0.7071),
             moonRotation = doubleArrayOf(0.0, 0.7071, 0.0, 0.7071),
         )
@@ -293,63 +324,110 @@ class DynamicSHTest {
         assertTrue(!state.sunUp)
         assertTrue(!state.moonUp)
         val sh = DynamicSH.computeSH(legacy, state)
-        for (c in 0 until 3) assertTrue("legacy sh[0] channel $c = ${sh[c]}", sh[c] in 0.60..0.70)
+        for (c in 0 until 3) assertTrue("legacy sh[0] channel $c = ${sh[c]}", sh[c] in 0.55..0.85)
+        assertTrue("legacy L10 must be positive", sh[2 * 3] > 0.1f)
     }
 
     @Test fun skyRadiancePins() {
         val sky = Env.DEFAULT_SKY
         val state = Env.skyState(sky)
         val out = DoubleArray(3)
-        // Overhead: the sun sits 10° off the zenith (defaults(0), W-6), outside the
-        // 8° glow disc, so there is no sun glow here — just the zenith colour.
-        DynamicSH.skyRadiance(sky, state, 0.0, 0.0, 1.0, out)
-        assertEquals(0.2447, out[0], 0.001)
-        assertEquals(0.4487, out[1], 0.001)
-        assertEquals(0.7599, out[2], 0.001)
-        // Toward the sun: full glow (sunlight * 0.6 over the near-zenith base, B clipped to 1).
-        val sun = state.sunDirection
-        DynamicSH.skyRadiance(sky, state, sun[0], sun[1], sun[2], out)
-        assertEquals(0.68751, out[0], 0.001)
-        assertEquals(0.91803, out[1], 0.001)
-        assertEquals(1.0, out[2], 0.001)
-        // Nadir: ground = horizon * 0.16.
+        // Upper hemisphere (zenith, sun direction, horizon) matches Env.atmosphereColor directly.
+        val upperDirs = listOf(
+            doubleArrayOf(0.0, 0.0, 1.0),
+            state.sunDirection,
+            doubleArrayOf(1.0, 0.0, 0.0),
+        )
+        for (dir in upperDirs) {
+            DynamicSH.skyRadiance(sky, state, dir[0], dir[1], dir[2], out)
+            val expected = Env.atmosphereColor(sky, state, dir)
+            for (c in 0 until 3) {
+                assertEquals("ch $c", expected[c], out[c], 1e-3)
+            }
+        }
+        // Nadir: attenuated by GROUND_FRACTION so bottom-facing surfaces avoid downward sky glare.
         DynamicSH.skyRadiance(sky, state, 0.0, 0.0, -1.0, out)
-        assertEquals(0.4954 * 0.16, out[0], 0.001)
-        assertEquals(0.4954 * 0.16, out[1], 0.001)
-        assertEquals(0.6399 * 0.16, out[2], 0.001)
+        val rawNadir = Env.atmosphereColor(sky, state, doubleArrayOf(0.0, 0.0, -1.0))
+        for (c in 0 until 3) {
+            assertEquals("nadir ch $c", rawNadir[c] * DynamicSH.GROUND_FRACTION, out[c], 1e-3)
+        }
     }
 
     @Test fun iblIntensityPins() {
-        // Lumiya rule: clamp(luminance(ambient) * 4, 0.05, 4.0), Rec.709 luminance.
-        // Lighting's default ambient (0.35, 0.38, 0.45): lum 0.378676 -> 1.514704.
-        assertEquals(1.5147, DynamicSH.iblIntensity(floatArrayOf(0.35f, 0.38f, 0.45f)).toDouble(), 0.001)
-        assertEquals(0.05, DynamicSH.iblIntensity(floatArrayOf(0f, 0f, 0f)).toDouble(), 1e-9)
-        assertEquals(0.05, DynamicSH.iblIntensity(floatArrayOf(0.01f, 0.01f, 0.01f)).toDouble(), 1e-9)
-        assertEquals(4.0, DynamicSH.iblIntensity(floatArrayOf(1f, 1f, 1f)).toDouble(), 1e-9)
-        // Night ambient is dim: (0.02, 0.02, 0.05) -> lum 0.0222 -> 0.0887, above the floor.
-        assertEquals(0.0887, DynamicSH.iblIntensity(floatArrayOf(0.02f, 0.02f, 0.05f)).toDouble(), 0.001)
+        // Recalibrated for linear HDR EEP radiance: clamp(luminance(ambient) * 2, 0.025, 4.0).
+        // Lighting's default ambient (0.35, 0.38, 0.45): lum 0.378676 -> 0.757352.
+        assertEquals(0.7574, DynamicSH.iblIntensity(floatArrayOf(0.35f, 0.38f, 0.45f)).toDouble(), 0.001)
+        assertEquals(0.025, DynamicSH.iblIntensity(floatArrayOf(0f, 0f, 0f)).toDouble(), 1e-9)
+        assertEquals(0.025, DynamicSH.iblIntensity(floatArrayOf(0.01f, 0.01f, 0.01f)).toDouble(), 1e-9)
+        assertEquals(2.0, DynamicSH.iblIntensity(floatArrayOf(1f, 1f, 1f)).toDouble(), 1e-9)
+        // Night ambient is dim: (0.02, 0.02, 0.05) -> lum 0.0222 -> 0.0443, above the 0.025 floor.
+        assertEquals(0.0443, DynamicSH.iblIntensity(floatArrayOf(0.02f, 0.02f, 0.05f)).toDouble(), 0.001)
     }
 
     @Test fun iblIntensityCarriesTheProbeWeight() {
-        // E-6 remainder (session 262): the intensity is the Lumiya base times the
-        // viewer's probe weight (probeMixWeights — s^2 in [0, 1], the raw scale
-        // above 1, 0 below 0), so the IndirectLight and the amblit additive share
-        // one mix. The default probe scale (1.0) reproduces the old pins exactly.
         val ambient = floatArrayOf(0.35f, 0.38f, 0.45f)
-        assertEquals(1.5147, DynamicSH.iblIntensity(ambient, 1.0).toDouble(), 0.001)
-        // Half scale: a quarter of the base (0.25 * 1.514704).
-        assertEquals(0.3787, DynamicSH.iblIntensity(ambient, 0.5).toDouble(), 0.001)
-        // Zero scale: the IndirectLight contributes nothing — the diffuse is pure
-        // amblit. The old 0.05 floor is gone: it would leak probe light at s = 0.
+        assertEquals(0.7574, DynamicSH.iblIntensity(ambient, 1.0).toDouble(), 0.001)
+        // Half scale: a quarter of the base (0.25 * 0.757352).
+        assertEquals(0.1893, DynamicSH.iblIntensity(ambient, 0.5).toDouble(), 0.001)
+        // Zero scale: IndirectLight contributes nothing — diffuse is pure amblit.
         assertEquals(0.0, DynamicSH.iblIntensity(ambient, 0.0).toDouble(), 1e-9)
         assertEquals(0.0, DynamicSH.iblIntensity(floatArrayOf(0f, 0f, 0f), 0.0).toDouble(), 1e-9)
-        // Above 1 the probe keeps its raw scale (2 * 1.514704), still capped at 4.0.
-        assertEquals(3.0294, DynamicSH.iblIntensity(ambient, 2.0).toDouble(), 0.001)
-        assertEquals(4.0, DynamicSH.iblIntensity(ambient, 3.0).toDouble(), 1e-9)
-        // Below 0 clamps to pure amblit, like the mix itself.
+        // Above 1 the probe keeps its raw scale (2 * 0.757352), capped at 4.0.
+        assertEquals(1.5147, DynamicSH.iblIntensity(ambient, 2.0).toDouble(), 0.001)
+        assertEquals(4.0, DynamicSH.iblIntensity(ambient, 6.0).toDouble(), 1e-9)
+        // Below 0 clamps to pure amblit.
         assertEquals(0.0, DynamicSH.iblIntensity(ambient, -0.5).toDouble(), 1e-9)
-        // Night ambient at half scale: a quarter of the 0.0887 base.
-        assertEquals(0.0222, DynamicSH.iblIntensity(floatArrayOf(0.02f, 0.02f, 0.05f), 0.5).toDouble(), 0.001)
+        // Night ambient at half scale: a quarter of the 0.0443 base.
+        assertEquals(0.0111, DynamicSH.iblIntensity(floatArrayOf(0.02f, 0.02f, 0.05f), 0.5).toDouble(), 0.001)
+    }
+
+    @Test fun computeShRespondsToAllEepScatteringParameters() {
+        val base = skyWith(skyVersion = 2, ambientSkySaturation = 1.0)
+        val baseSh = DynamicSH.computeSH(base, Env.skyState(base))
+
+        val variants = listOf(
+            "hazeDensity" to skyWith(skyVersion = 2, ambientSkySaturation = 1.0, hazeDensity = 2.4),
+            "hazeHorizon" to skyWith(skyVersion = 2, ambientSkySaturation = 1.0, hazeHorizon = 0.85),
+            "densityMultiplier" to skyWith(skyVersion = 2, ambientSkySaturation = 1.0, densityMultiplier = 0.00045),
+            "maxY" to skyWith(skyVersion = 2, ambientSkySaturation = 1.0, maxY = 4500.0),
+            "glow" to skyWith(skyVersion = 2, ambientSkySaturation = 1.0, glow = doubleArrayOf(12.0, 0.001, -0.85)),
+            "ambient" to skyWith(skyVersion = 2, ambientSkySaturation = 1.0, ambient = doubleArrayOf(0.75, 0.55, 0.35)),
+            "cloudShadow" to skyWith(skyVersion = 2, ambientSkySaturation = 1.0, cloudShadow = 0.90),
+        )
+        for ((name, variant) in variants) {
+            val sh = DynamicSH.computeSH(variant, Env.skyState(variant))
+            assertTrue("$name must produce finite SH", sh.all { it.isFinite() })
+            var maxDelta = 0f
+            for (i in sh.indices) maxDelta = maxOf(maxDelta, abs(sh[i] - baseSh[i]))
+            assertTrue("Expected $name to change DynamicSH.computeSH, maxDelta=$maxDelta", maxDelta > 1e-3f)
+        }
+    }
+
+    @Test fun computeShHandlesEdgeCasePresetsFinitely() {
+        val edgeCases = listOf(
+            "maxY=0" to skyWith(maxY = 0.0),
+            "densityMultiplier=0" to skyWith(densityMultiplier = 0.0),
+            "glowZeroNegExp" to skyWith(glow = doubleArrayOf(0.0, 0.0, -1.0)),
+            "cloudShadowFull" to skyWith(cloudShadow = 1.0),
+            "nonFiniteFields" to skyWith(
+                sunlightColor = doubleArrayOf(Double.NaN, Double.POSITIVE_INFINITY, -1.0),
+                ambient = doubleArrayOf(Double.NaN, 0.2, Double.NEGATIVE_INFINITY),
+                hazeDensity = Double.NaN,
+                hazeHorizon = Double.POSITIVE_INFINITY,
+                maxY = Double.NaN,
+                densityMultiplier = Double.NaN,
+                glow = doubleArrayOf(Double.NaN, 0.0, Double.NEGATIVE_INFINITY),
+                cloudShadow = Double.NaN,
+            ),
+        )
+        for ((label, sky) in edgeCases) {
+            val sh = DynamicSH.computeSH(sky, Env.skyState(sky))
+            assertEquals(DynamicSH.SH_COEFFS, sh.size)
+            assertTrue("$label must produce finite SH", sh.all { it.isFinite() })
+            for (c in 0 until 3) {
+                assertTrue("$label L0[$c]=${sh[c]} must be non-negative", sh[c] >= 0f)
+            }
+        }
     }
 
     @Test fun fingerprintStableAndSensitive() {

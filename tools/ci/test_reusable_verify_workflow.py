@@ -1688,6 +1688,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "detect-changes",
                 "repo-guardrails",
                 "ci-helper-tests",
+                "android-spotless",
                 "app-compile-debug",
                 "app-checks",
                 "app-unit-tests",
@@ -1702,6 +1703,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
                 "needs.repo-guardrails.result == 'success' && "
                 "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
+                "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
                 "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
@@ -1735,6 +1737,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         fast_wave_jobs = [
             "ci-helper-tests",
+            "android-spotless",
             "app-compile-debug",
             "app-checks",
             "app-unit-tests",
@@ -2530,6 +2533,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "repo-guardrails",
                 "ci-helper-tests",
                 "core-and-mockgrid",
+                "android-spotless",
                 "app-compile-debug",
                 "app-checks",
                 "app-unit-tests",
@@ -2544,6 +2548,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "needs.repo-guardrails.result == 'success' && "
                 "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
                 "(needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
+                "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
                 "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
@@ -2632,6 +2637,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "detect-changes",
                 "repo-guardrails",
                 "ci-helper-tests",
+                "android-spotless",
                 "app-compile-debug",
                 "app-checks",
                 "app-unit-tests",
@@ -2645,6 +2651,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
                 "needs.repo-guardrails.result == 'success' && "
                 "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
+                "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
                 "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
@@ -4595,6 +4602,7 @@ fi
     def test_non_spotless_jobs_disable_spotless_while_core_and_mockgrid_enforces_spotless(self) -> None:
         non_spotless_jobs = (
             "app-compile-debug",
+            "app-checks",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -4602,6 +4610,7 @@ fi
             "app-build",
             "app-instrumentation",
             "app-macrobenchmark",
+            "wear-test-and-lint",
             "benchmarks",
         )
         for job_id in non_spotless_jobs:
@@ -4630,34 +4639,20 @@ fi
                             f"{job_id}: non-Spotless Gradle invocation must pass -Plinkpoint.enableSpotless=false: {invocation}",
                         )
 
-        checks_step = next(
-            step
-            for step in self._jobs["app-checks"]["steps"]
-            if isinstance(step, dict) and step.get("id") == "app-checks"
-        )
-        self.assertIn("-Plinkpoint.enableSpotless=false", str(checks_step.get("run") or ""))
-
         isolation_step = next(
             step
             for step in self._jobs["app-checks"]["steps"]
-            if isinstance(step, dict) and step.get("name") == "Verify Gradle Project Isolation and Android Spotless"
+            if isinstance(step, dict) and step.get("name") == "Verify Gradle Project Isolation"
         )
         isolation_run = str(isolation_step.get("run") or "")
         for task in (
-            ":viewer-contracts:spotlessCheck",
-            ":world:spotlessCheck",
-            ":viewer-data:spotlessCheck",
-            ":media-audio:spotlessCheck",
-            ":viewer-host:spotlessCheck",
-            ":app:spotlessCheck",
-            ":wear:spotlessCheck",
-            ":macrobenchmark:spotlessCheck",
             ":app:compileDebugKotlin",
             ":core:compileKotlin",
         ):
             self.assertIn(task, isolation_run)
+        self.assertNotIn("spotlessCheck", isolation_run)
         self.assertNotIn("--dry-run", isolation_run)
-        self.assertNotIn("-Plinkpoint.enableSpotless=false", isolation_run)
+        self.assertIn("-Plinkpoint.enableSpotless=false", isolation_run)
         self.assertNotIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
 
         wear_step = next(
@@ -4666,8 +4661,63 @@ fi
             if isinstance(step, dict) and step.get("id") == "wear-tests"
         )
         wear_run = str(wear_step.get("run") or "")
-        self.assertIn('DEBUG_ARGS+=(:wear:spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")', wear_run)
-        self.assertIn("DEBUG_ARGS+=(-Plinkpoint.enableSpotless=false)", wear_run)
+        self.assertNotIn(":wear:spotlessCheck", wear_run)
+        self.assertIn("-Plinkpoint.enableSpotless=false", wear_run)
+
+        android_spotless_job = self._jobs["android-spotless"]
+        self.assertEqual(android_spotless_job.get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(
+            android_spotless_job.get("if"),
+            "needs.detect-changes.outputs.android_spotless == 'true'",
+        )
+        android_spotless_steps = android_spotless_job["steps"]
+        sdk_step = next(
+            step
+            for step in android_spotless_steps
+            if isinstance(step, dict) and step.get("uses") == "./.github/actions/setup-android-sdk"
+        )
+        self.assertIs((sdk_step.get("with") or {}).get("include-ndk"), False)
+        android_spotless_step = next(
+            step
+            for step in android_spotless_steps
+            if isinstance(step, dict) and step.get("id") == "android-spotless"
+        )
+        android_spotless_run = str(android_spotless_step.get("run") or "")
+        for task in (
+            ":viewer-contracts:spotlessCheck",
+            ":world:spotlessCheck",
+            ":viewer-data:spotlessCheck",
+            ":media-audio:spotlessCheck",
+            ":viewer-host:spotlessCheck",
+            ":viewer-theme:spotlessCheck",
+            ":viewer-ui-state:spotlessCheck",
+            ":app:spotlessCheck",
+            ":wear:spotlessCheck",
+            ":macrobenchmark:spotlessCheck",
+        ):
+            self.assertIn(task, android_spotless_run)
+        self.assertIn('"-PspotlessRatchetFrom=${RATCHET_FROM}"', android_spotless_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=true", android_spotless_run)
+        self.assertIn("-Plinkpoint.skipNativeBuild=true", android_spotless_run)
+        self.assertIn("--dependency-verification=strict", android_spotless_run)
+        self.assertNotIn("-Plinkpoint.enableSpotless=false", android_spotless_run)
+
+        verify_gate = self._jobs["verify-gate"]
+        self.assertIn("android-spotless", verify_gate.get("needs") or [])
+        verify_gate_step = verify_gate["steps"][0]
+        verify_gate_env = verify_gate_step.get("env") or {}
+        self.assertEqual(
+            verify_gate_env.get("RUN_ANDROID_SPOTLESS"),
+            "${{ needs.detect-changes.outputs.android_spotless == 'true' }}",
+        )
+        self.assertEqual(
+            verify_gate_env.get("ANDROID_SPOTLESS_RESULT"),
+            "${{ needs.android-spotless.result }}",
+        )
+        self.assertIn(
+            'check_job "android-spotless" "${RUN_ANDROID_SPOTLESS}" "${ANDROID_SPOTLESS_RESULT}" || FAILED=1',
+            str(verify_gate_step.get("run") or ""),
+        )
 
         core_step = next(
             step
@@ -4725,6 +4775,7 @@ fi
 
         fast_wave_jobs = (
             "ci-helper-tests",
+            "android-spotless",
             "app-checks",
             "app-unit-tests",
             "app-roborazzi",
@@ -4750,6 +4801,7 @@ fi
             "repo-guardrails": "success",
             "ci-helper-tests": "success",
             "core-and-mockgrid": "success",
+            "android-spotless": "success",
             "app-compile-debug": "success",
             "app-checks": "success",
             "app-unit-tests": "success",
@@ -4800,6 +4852,7 @@ fi
             "repo-guardrails": "success",
             "ci-helper-tests": "skipped",
             "core-and-mockgrid": "success",
+            "android-spotless": "skipped",
             "app-compile-debug": "skipped",
             "app-checks": "skipped",
             "app-unit-tests": "skipped",

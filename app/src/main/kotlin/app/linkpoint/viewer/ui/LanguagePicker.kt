@@ -146,6 +146,7 @@ fun LanguagePickerSheet(
             ThemedTextField(
                 value = query,
                 onValueChange = { query = it },
+                accessibilityLabel = stringResource(R.string.settings_language_search_placeholder),
                 placeholder = { Text(stringResource(R.string.settings_language_search_placeholder)) },
                 leadingIcon = {
                     Icon(

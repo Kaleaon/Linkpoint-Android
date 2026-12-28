@@ -78,7 +78,10 @@ fun resolveWorldChatBarSurfaceConfig(
     highContrast: Boolean = false,
 ): WorldChatBarSurfaceConfig {
     if (recessed && colorScheme != null) {
-        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val recessedColors = colorScheme.hudRecessedOverlayColors(
+            look = look,
+            glassEnabled = glassEnabled,
+        )
         val shape = when {
             worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
             navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
@@ -556,7 +559,10 @@ fun resolveWorldChatBarContentColors(
     highContrast: Boolean = false,
 ): WorldChatBarContentColors {
     if (recessed) {
-        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val recessedColors = colorScheme.hudRecessedOverlayColors(
+            look = look,
+            glassEnabled = glassEnabled,
+        )
         val recessedPrimary = colorScheme.hudRecessedOverlayContentColor(
             look = look,
             baseColor = colorScheme.primary,

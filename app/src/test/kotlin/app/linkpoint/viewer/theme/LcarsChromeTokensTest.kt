@@ -8,11 +8,15 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
+import app.linkpoint.viewer.ui.components.hudChipBorderColors
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
+import app.linkpoint.viewer.ui.components.resolveHudIconButtonTokens
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
 import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastColor
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
@@ -24,7 +28,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.sqrt
 
 /**
  * Pure-JVM unit tests verifying [LcarsChromeTokens] attachment on [ResolvedLook],
@@ -518,63 +521,209 @@ class LcarsChromeTokensTest {
 
         for (highContrast in listOf(false, true)) {
             val mode = if (highContrast) "hc" else "normal"
-            val chromeFloor = if (highContrast) {
-                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
-            } else {
-                ColorContrast.WCAG_AA_CHROME
-            }
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
             for (palette in Palettes.ALL) {
                 val cs = buildLinkpointColorScheme(palette, lcarsLayout, highContrast = highContrast)
                 val extra = buildLinkpointExtraColors(palette, lcarsLayout, highContrast = highContrast)
-                val (_, activeRefBg) = hudChipColors(
-                    active = true,
-                    accent = cs.primary,
-                    navChrome = lcarsLayout.navChrome,
-                    colorScheme = cs,
-                    extra = extra,
-                    highContrast = highContrast,
+                val accents = listOf(
+                    "primary" to cs.primary,
+                    "secondary" to cs.secondary,
+                    "tertiary" to cs.tertiary,
+                    "ok" to extra.ok,
+                    "warn" to extra.warn,
+                    "error" to cs.error,
                 )
-                val activeBorder = hudChipBorderColor(
-                    active = true,
-                    accent = cs.primary,
-                    navChrome = lcarsLayout.navChrome,
-                    colorScheme = cs,
-                    extra = extra,
-                    highContrast = highContrast,
-                )
-                val expectedActiveBorder = ColorContrast.ensureMinContrastAgainstBoth(
-                    fg = cs.primary,
-                    bg1 = activeRefBg,
-                    bg2 = cs.background,
-                    minRatio = chromeFloor,
-                )
-                assertEquals(
-                    "${palette.key}($mode) ACCENT_ALWAYS active border must use dual-background calibration",
-                    expectedActiveBorder,
-                    activeBorder,
-                )
-                val vsActiveBg = ColorContrast.contrastRatio(activeBorder, activeRefBg)
-                val vsBackdrop = ColorContrast.contrastRatio(activeBorder, cs.background)
-                if (vsBackdrop < chromeFloor) {
-                    failures += "${palette.key}($mode) active border vs background ${"%.2f".format(vsBackdrop)}:1 < $chromeFloor"
+                for ((accentName, accent) in accents) {
+                    val (_, activeRefBg) = hudChipColors(
+                        active = true,
+                        accent = accent,
+                        navChrome = lcarsLayout.navChrome,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    val activeBorderColors = hudChipBorderColors(
+                        active = true,
+                        accent = accent,
+                        navChrome = lcarsLayout.navChrome,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    val activeBorder = hudChipBorderColor(
+                        active = true,
+                        accent = accent,
+                        navChrome = lcarsLayout.navChrome,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(
+                        "${palette.key}($mode/$accentName) hudChipBorderColor must match hudChipBorderColors.borderColor",
+                        activeBorderColors.borderColor,
+                        activeBorder,
+                    )
+                    val separator = activeBorderColors.separatorColor
+                    if (separator != null) {
+                        val sepVsRefBg = ColorContrast.contrastRatio(separator, activeRefBg)
+                        val outerVsBackdrop = ColorContrast.contrastRatio(activeBorder, cs.background)
+                        val outerVsSep = ColorContrast.contrastRatio(activeBorder, separator)
+                        if (sepVsRefBg < chromeFloor) {
+                            failures += "${palette.key}($mode/$accentName) separator vs activeRefBg ${"%.2f".format(sepVsRefBg)}:1 < $chromeFloor"
+                        }
+                        if (outerVsBackdrop < chromeFloor) {
+                            failures += "${palette.key}($mode/$accentName) outer border vs background ${"%.2f".format(outerVsBackdrop)}:1 < $chromeFloor"
+                        }
+                        if (outerVsSep < chromeFloor) {
+                            failures += "${palette.key}($mode/$accentName) outer border vs separator ${"%.2f".format(outerVsSep)}:1 < $chromeFloor"
+                        }
+                    } else {
+                        val vsActiveBg = ColorContrast.contrastRatio(activeBorder, activeRefBg)
+                        val vsBackdrop = ColorContrast.contrastRatio(activeBorder, cs.background)
+                        if (vsActiveBg < chromeFloor) {
+                            failures += "${palette.key}($mode/$accentName) single-ring active border vs activeRefBg ${"%.2f".format(vsActiveBg)}:1 < $chromeFloor"
+                        }
+                        if (vsBackdrop < chromeFloor) {
+                            failures += "${palette.key}($mode/$accentName) single-ring active border vs background ${"%.2f".format(vsBackdrop)}:1 < $chromeFloor"
+                        }
+                    }
+
+                    val inactiveBorderColors = hudChipBorderColors(
+                        active = false,
+                        accent = accent,
+                        navChrome = lcarsLayout.navChrome,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    if (inactiveBorderColors.separatorColor != null) {
+                        failures += "${palette.key}($mode/$accentName) inactive LCARS chip must preserve single-ring border"
+                    }
+                    val vsInactiveBg = ColorContrast.contrastRatio(inactiveBorderColors.borderColor, cs.background)
+                    if (vsInactiveBg < chromeFloor) {
+                        failures += "${palette.key}($mode/$accentName) inactive border vs background ${"%.2f".format(vsInactiveBg)}:1 < $chromeFloor"
+                    }
                 }
-                if (vsActiveBg <= 1.05) {
-                    failures += "${palette.key}($mode) active border vs activeRefBg collapsed to ${"%.2f".format(vsActiveBg)}:1"
+            }
+        }
+
+        // Preserve single-ring borders for all non-LCARS NavChrome layouts.
+        val samplePalette = Palettes.ALL.first()
+        for (chrome in NavChrome.entries.filter { it != NavChrome.LCARS_SPLIT_FRAME }) {
+            val pack = LayoutPacks.ALL.first { it.navChrome == chrome }
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(samplePalette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(samplePalette, pack, highContrast = highContrast)
+                for (active in listOf(false, true)) {
+                    val resolved = hudChipBorderColors(
+                        active = active,
+                        accent = cs.primary,
+                        navChrome = chrome,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    assertNull(
+                        "$chrome(hc=$highContrast, active=$active) must preserve single-ring border",
+                        resolved.separatorColor,
+                    )
                 }
-                val lRef = ColorContrast.relativeLuminance(activeRefBg)
-                val lBg = ColorContrast.relativeLuminance(cs.background)
-                val hi = maxOf(lRef, lBg)
-                val lo = minOf(lRef, lBg)
-                val maxDualPossible = maxOf(
-                    1.05 / (hi + 0.05),
-                    (lo + 0.05) / 0.05,
-                    sqrt((hi + 0.05) / (lo + 0.05)),
-                )
-                if (maxDualPossible >= chromeFloor + 0.25 && vsActiveBg < chromeFloor) {
-                    failures += "${palette.key}($mode) feasible active border vs activeRefBg ${"%.2f".format(vsActiveBg)}:1 < $chromeFloor"
+            }
+        }
+
+        assertTrue(
+            "LCARS ACCENT_ALWAYS hudChipBorderColors contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsFloatingButtonsIconButtonsAndVoicePttEnforceNormalAndHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val lcarsLayout = LayoutPacks.LCARS
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "hc" else "normal"
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val textFloor = ColorContrast.textFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, lcarsLayout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, lcarsLayout, highContrast = highContrast)
+                val look = LookResolver.resolve(lcarsLayout, cs, extra, highContrast = highContrast)
+
+                for (active in listOf(false, true)) {
+                    // 1. Floating HUD button border color
+                    val floatingBorder = resolveHudFloatingButtonBorderColor(
+                        active = active,
+                        accent = cs.primary,
+                        navChrome = lcarsLayout.navChrome,
+                        colorScheme = cs,
+                        highContrast = highContrast,
+                    )
+                    val floatingVsSurface = ColorContrast.contrastRatio(floatingBorder, cs.surface)
+                    val floatingExtreme = if (ColorContrast.relativeLuminance(cs.surface) >= 0.18) {
+                        Color.White
+                    } else {
+                        Color.Black
+                    }
+                    val floatingVsExtreme = ColorContrast.contrastRatio(floatingBorder, floatingExtreme)
+                    if (floatingVsSurface < chromeFloor) {
+                        failures += "${palette.key}($mode, active=$active) floatingBorder vs surface ${"%.2f".format(floatingVsSurface)}:1 < $chromeFloor"
+                    }
+                    if (floatingVsExtreme < chromeFloor) {
+                        failures += "${palette.key}($mode, active=$active) floatingBorder vs extreme backdrop ${"%.2f".format(floatingVsExtreme)}:1 < $chromeFloor"
+                    }
+
+                    // 2. HUD icon button tokens
+                    val iconTokens = resolveHudIconButtonTokens(
+                        active = active,
+                        accent = cs.primary,
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                    )
+                    val containerOpaque = iconTokens.containerColor.copy(alpha = 1f)
+                    val iconExtreme = if (ColorContrast.relativeLuminance(containerOpaque) >= 0.18) {
+                        Color.White
+                    } else {
+                        Color.Black
+                    }
+                    val iconBorderVsContainer = ColorContrast.contrastRatio(iconTokens.borderColor, containerOpaque)
+                    val iconBorderVsExtreme = ColorContrast.contrastRatio(iconTokens.borderColor, iconExtreme)
+                    if (iconBorderVsContainer < chromeFloor) {
+                        failures += "${palette.key}($mode, active=$active) iconButton border vs container ${"%.2f".format(iconBorderVsContainer)}:1 < $chromeFloor"
+                    }
+                    if (iconBorderVsExtreme < chromeFloor) {
+                        failures += "${palette.key}($mode, active=$active) iconButton border vs extreme backdrop ${"%.2f".format(iconBorderVsExtreme)}:1 < $chromeFloor"
+                    }
                 }
 
-                val inactiveBorder = hudChipBorderColor(
+                // 3. Voice direct hold-to-talk pill resolvers (active & idle)
+                val (pttActiveFg, pttActiveBg) = hudChipColors(
+                    active = true,
+                    accent = cs.primary,
+                    navChrome = lcarsLayout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val pttActiveTextRatio = ColorContrast.contrastRatio(pttActiveFg, pttActiveBg)
+                if (pttActiveTextRatio < textFloor) {
+                    failures += "${palette.key}($mode) voice PTT active text ${"%.2f".format(pttActiveTextRatio)}:1 < $textFloor"
+                }
+                val pttActiveBorder = hudChipActiveBorderColor(
+                    accent = cs.primary,
+                    navChrome = lcarsLayout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val pttActiveBorderRatio = ColorContrast.contrastRatio(pttActiveBorder, pttActiveBg)
+                if (pttActiveBorderRatio < chromeFloor) {
+                    failures += "${palette.key}($mode) voice PTT active border ${"%.2f".format(pttActiveBorderRatio)}:1 < $chromeFloor"
+                }
+                val (pttIdleFg, pttIdleBg) = hudChipColors(
                     active = false,
                     accent = cs.primary,
                     navChrome = lcarsLayout.navChrome,
@@ -582,15 +731,27 @@ class LcarsChromeTokensTest {
                     extra = extra,
                     highContrast = highContrast,
                 )
-                val vsInactiveBg = ColorContrast.contrastRatio(inactiveBorder, cs.background)
-                if (vsInactiveBg < chromeFloor) {
-                    failures += "${palette.key}($mode) inactive border vs background ${"%.2f".format(vsInactiveBg)}:1 < $chromeFloor"
+                val pttIdleTextRatio = ColorContrast.contrastRatio(pttIdleFg, pttIdleBg)
+                if (pttIdleTextRatio < textFloor) {
+                    failures += "${palette.key}($mode) voice PTT idle text ${"%.2f".format(pttIdleTextRatio)}:1 < $textFloor"
+                }
+                val pttIdleBorder = hudChipBorderColor(
+                    active = false,
+                    accent = cs.primary,
+                    navChrome = lcarsLayout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val pttIdleBorderRatio = ColorContrast.contrastRatio(pttIdleBorder, pttIdleBg)
+                if (pttIdleBorderRatio < chromeFloor) {
+                    failures += "${palette.key}($mode) voice PTT idle border ${"%.2f".format(pttIdleBorderRatio)}:1 < $chromeFloor"
                 }
             }
         }
 
         assertTrue(
-            "LCARS ACCENT_ALWAYS hudChipBorderColor contrast failures:\n${failures.joinToString("\n")}",
+            "LCARS floating/icon/voice-PTT contrast failures:\n${failures.joinToString("\n")}",
             failures.isEmpty(),
         )
     }
@@ -793,6 +954,293 @@ class LcarsChromeTokensTest {
         assertEquals(
             RoundedCornerShape(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
             defaults.floaterElbowBadgeShape(32.dp),
+        )
+    }
+
+    @Test
+    fun lcarsSlot3HighContrastSeparationOrDualRingParityMeetsFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+        val hcChromeFloor = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+        val hcTextFloor = ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+
+        for (palette in Palettes.ALL) {
+            val normalCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = false)
+            val normalLcars = resolveLcarsChromeColors(normalCs, highContrast = false)
+            val normalSlot3 = normalLcars.inactivePrimaryBlocks[3]
+            assertEquals(
+                "${palette.key}(normal): slot 3 must not emit borderColor in normal mode",
+                Color.Unspecified,
+                normalSlot3.borderColor,
+            )
+            assertEquals(
+                "${palette.key}(normal): slot 3 must not emit borderSeparatorColor in normal mode",
+                Color.Unspecified,
+                normalSlot3.borderSeparatorColor,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val hcLcars = resolveLcarsChromeColors(hcCs, highContrast = true)
+            val active = hcLcars.activePrimaryBlock
+            val slot3 = hcLcars.inactivePrimaryBlocks[3]
+            val backdrops = listOf(hcCs.background.copy(alpha = 1f), hcCs.surface.copy(alpha = 1f))
+
+            val fgRatio = ColorContrast.contrastRatio(slot3.foreground, slot3.background)
+            if (fgRatio < hcTextFloor) {
+                failures += "${palette.key}(hc): slot3 fg vs bg = ${"%.2f".format(fgRatio)}:1 < $hcTextFloor"
+            }
+            val codeRatio = ColorContrast.contrastRatio(slot3.codeColor, slot3.background)
+            if (codeRatio < hcTextFloor) {
+                failures += "${palette.key}(hc): slot3 code vs bg = ${"%.2f".format(codeRatio)}:1 < $hcTextFloor"
+            }
+            backdrops.forEachIndexed { idx, backdrop ->
+                val bgRatio = ColorContrast.contrastRatio(slot3.background, backdrop)
+                if (bgRatio < hcChromeFloor) {
+                    failures += "${palette.key}(hc): slot3 bg vs backdrop[$idx] = ${"%.2f".format(bgRatio)}:1 < $hcChromeFloor"
+                }
+            }
+
+            val vsActive = ColorContrast.contrastRatio(slot3.background, active.background)
+            if (vsActive < hcChromeFloor) {
+                if (slot3.borderSeparatorColor == Color.Unspecified || slot3.borderColor == Color.Unspecified) {
+                    failures += "${palette.key}(hc): slot3 vs activePrimaryBg = ${"%.2f".format(vsActive)}:1 < $hcChromeFloor without dual-ring separator"
+                } else {
+                    val sepVsFill = ColorContrast.contrastRatio(slot3.borderSeparatorColor, slot3.background)
+                    if (sepVsFill < hcChromeFloor) {
+                        failures += "${palette.key}(hc): slot3 borderSeparatorColor vs bg = ${"%.2f".format(sepVsFill)}:1 < $hcChromeFloor"
+                    }
+                    val outerVsSep = ColorContrast.contrastRatio(slot3.borderColor, slot3.borderSeparatorColor)
+                    if (outerVsSep < hcChromeFloor) {
+                        failures += "${palette.key}(hc): slot3 borderColor vs borderSeparatorColor = ${"%.2f".format(outerVsSep)}:1 < $hcChromeFloor"
+                    }
+                    backdrops.forEachIndexed { idx, backdrop ->
+                        val outerVsBackdrop = ColorContrast.contrastRatio(slot3.borderColor, backdrop)
+                        if (outerVsBackdrop < hcChromeFloor) {
+                            failures += "${palette.key}(hc): slot3 borderColor vs backdrop[$idx] = ${"%.2f".format(outerVsBackdrop)}:1 < $hcChromeFloor"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS slot 3 high-contrast separation failures (${failures.size}):\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsSweepDeskFloaterBordersEnforce2dpFloorInHighContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+        val hcChromeFloor = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+
+        for (palette in Palettes.ALL) {
+            val normalCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = false)
+            val normalExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, normalCs, highContrast = false)
+            val normalLook = LookResolver.resolve(
+                layout = LayoutPacks.LCARS,
+                colorScheme = normalCs,
+                extra = normalExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = false,
+            )
+            val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(
+                layout = LayoutPacks.LCARS,
+                colorScheme = hcCs,
+                extra = hcExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = true,
+            )
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(false, true)) {
+                    val tag = "${palette.key}[active=$isActive,shaded=$isShaded]"
+                    val normalChrome = normalLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    if (normalChrome.borderWidth != 1.dp) {
+                        failures += "$tag(normal): expected 1.dp borderWidth, got ${normalChrome.borderWidth}"
+                    }
+
+                    val hcChrome = hcLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    if (hcChrome.borderWidth < 2.dp) {
+                        failures += "$tag(hc): borderWidth ${hcChrome.borderWidth} < 2.dp"
+                    }
+                    val hcBorder = hcChrome.border
+                    if (hcBorder == null) {
+                        failures += "$tag(hc): border is null"
+                    } else {
+                        if (hcBorder.width < 2.dp) {
+                            failures += "$tag(hc): border.width ${hcBorder.width} < 2.dp"
+                        }
+                        val borderColor = (hcBorder.brush as? SolidColor)?.value
+                        if (borderColor == null) {
+                            failures += "$tag(hc): border brush is not SolidColor"
+                        } else {
+                            val ratio = ColorContrast.contrastRatio(borderColor, hcChrome.windowSurface)
+                            if (ratio < hcChromeFloor) {
+                                failures += "$tag(hc): border vs windowSurface = ${"%.2f".format(ratio)}:1 < $hcChromeFloor"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS sweep-desk floater border failures (${failures.size}):\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsCardStyleCapEmits2dpHighContrastCardBorderAndErrorStateBlockBorderAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+        val hcChromeFloor = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+
+        for (palette in Palettes.ALL) {
+            val normalCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = false)
+            val normalExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, normalCs, highContrast = false)
+            val normalLook = LookResolver.resolve(
+                layout = LayoutPacks.LCARS,
+                colorScheme = normalCs,
+                extra = normalExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = false,
+            )
+            assertNull("${palette.key}(normal): CardStyle.CAP cardBorder must stay null", normalLook.cardBorder)
+            assertNull("${palette.key}(normal): CardStyle.CAP panelBorder must stay null", normalLook.panelBorder)
+
+            val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(
+                layout = LayoutPacks.LCARS,
+                colorScheme = hcCs,
+                extra = hcExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = true,
+            )
+            assertNull("${palette.key}(hc): CardStyle.CAP panelBorder must stay null", hcLook.panelBorder)
+
+            val cardBorder = hcLook.cardBorder
+            if (cardBorder == null) {
+                failures += "${palette.key}(hc): CardStyle.CAP cardBorder is null"
+            } else {
+                if (cardBorder.width < 2.dp) {
+                    failures += "${palette.key}(hc): CardStyle.CAP cardBorder.width ${cardBorder.width} < 2.dp"
+                }
+                val color = (cardBorder.brush as? SolidColor)?.value
+                if (color == null) {
+                    failures += "${palette.key}(hc): CardStyle.CAP cardBorder brush is not SolidColor"
+                } else {
+                    val ratio = ColorContrast.contrastRatio(color, hcLook.cardContrastSurface)
+                    if (ratio < hcChromeFloor) {
+                        failures += "${palette.key}(hc): CardStyle.CAP cardBorder vs cardContrastSurface = ${"%.2f".format(ratio)}:1 < $hcChromeFloor"
+                    }
+                }
+            }
+
+            val errorChrome = resolveFeedbackCardChrome(
+                look = hcLook,
+                colorScheme = hcCs,
+                accentColor = hcCs.error,
+                isActive = true,
+                containerColor = hcCs.subtleContainerTint(ContainerTone.ERROR, highContrast = true),
+            )
+            val errorBorder = errorChrome.border
+            if (errorBorder == null) {
+                failures += "${palette.key}(hc): LCARS ERROR feedback card border is null"
+            } else if (errorBorder.width < 2.dp) {
+                failures += "${palette.key}(hc): LCARS ERROR feedback card border width ${errorBorder.width} < 2.dp"
+            }
+        }
+
+        assertTrue(
+            "LCARS CardStyle.CAP high-contrast border failures (${failures.size}):\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsHighContrastFeedbackIconsMeet7to1AcrossAll7TonesAndAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+        val hcTextFloor = ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+
+        for (palette in Palettes.ALL) {
+            val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(
+                layout = LayoutPacks.LCARS,
+                colorScheme = hcCs,
+                extra = hcExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = true,
+            )
+            val tones = listOf(
+                "error" to hcCs.error,
+                "warn" to hcExtra.warn,
+                "ok" to hcExtra.ok,
+                "info" to hcExtra.info,
+                "primary" to hcCs.primary,
+                "secondary" to hcCs.secondary,
+                "tertiary" to hcCs.tertiary,
+            )
+            val containerCases = listOf(
+                "default" to null,
+                "subtleError" to hcCs.subtleContainerTint(ContainerTone.ERROR, highContrast = true),
+            )
+
+            for ((toneName, accent) in tones) {
+                for ((containerName, containerColor) in containerCases) {
+                    val tag = "${palette.key}[$toneName/$containerName]"
+                    val chrome = resolveFeedbackCardChrome(
+                        look = hcLook,
+                        colorScheme = hcCs,
+                        accentColor = accent,
+                        isActive = true,
+                        containerColor = containerColor,
+                    )
+                    assertEquals(
+                        "$tag: iconBoxContainerColor alpha must remain 0.14f",
+                        accent.copy(alpha = 0.14f),
+                        chrome.iconBoxContainerColor,
+                    )
+
+                    val surfaceHighBg = ColorContrast.compositeOver(
+                        chrome.iconBoxContainerColor,
+                        hcCs.surfaceContainerHigh.copy(alpha = 1f),
+                    )
+                    val ratioOnSurfaceHigh = ColorContrast.compositedContrastRatio(chrome.iconTint, surfaceHighBg)
+                    if (ratioOnSurfaceHigh < hcTextFloor - 0.01) {
+                        failures += "$tag: iconTint vs surfaceContainerHigh+0.14 = ${"%.2f".format(ratioOnSurfaceHigh)}:1 < $hcTextFloor"
+                    }
+
+                    val rawCardSurface = containerColor ?: hcLook.cardContrastSurface
+                    val effectiveCardSurface = if (rawCardSurface.alpha < 1f) {
+                        ColorContrast.compositeOver(rawCardSurface, hcLook.cardContrastSurface)
+                    } else {
+                        rawCardSurface
+                    }
+                    val cardSurfaceBg = ColorContrast.compositeOver(chrome.iconBoxContainerColor, effectiveCardSurface)
+                    val ratioOnCardSurface = ColorContrast.compositedContrastRatio(chrome.iconTint, cardSurfaceBg)
+                    if (ratioOnCardSurface < hcTextFloor - 0.01) {
+                        failures += "$tag: iconTint vs cardSurface+0.14 = ${"%.2f".format(ratioOnCardSurface)}:1 < $hcTextFloor"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS high-contrast feedback icon contrast failures (${failures.size}):\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
         )
     }
 }

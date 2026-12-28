@@ -63,6 +63,7 @@ import app.linkpoint.viewer.data.HudToolbarDisplayMode
 import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.HudToolbarLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
@@ -846,7 +847,11 @@ internal fun VerticalMovementButton(
         }
     }
     val effectiveMinHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-    val recessedColors = if (recessed) cs.hudRecessedOverlayColors(look) else null
+    val recessedColors = if (recessed) {
+        cs.hudRecessedOverlayColors(look, glassEnabled = LocalGlassEffectsEnabled.current)
+    } else {
+        null
+    }
     ThemedButton(
         onClick = {
             val started = pressStartedAtMs

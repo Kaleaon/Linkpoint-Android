@@ -390,6 +390,28 @@ class GlesShaderWarmupPolicyTest {
             assertTrue("Disabled shadow gates must never compile shadow shaders", compiled.isEmpty())
         }
 
+        // CONSTRAINED thermal throttling skips shadow shader lookups across detail levels
+        run {
+            val (lib, compiled) = createTrackingLibrary(preferEs3 = true, deviceTier = DeviceTier.CONSTRAINED, shadowDetail = 3)
+            lib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
+            for (detail in 1..3) {
+                val result = resolveGlesSunShadowPrograms(
+                    lib = lib,
+                    isEs3 = true,
+                    shadowDetail = detail,
+                    batterySaverEnabled = false,
+                    sunCascadeReduction = 1,
+                    thermalThrottling = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                )
+                assertNull(result.depth)
+                assertNull(result.riggedDepth)
+                assertNull(result.maskedDepth)
+                assertNull(result.maskedRiggedDepth)
+            }
+            assertTrue("CONSTRAINED thermal throttling must never compile shadow shaders", compiled.isEmpty())
+        }
+
         // Enabled on ES 3.0 compiles up to frame budget (2 per frame)
         run {
             val (lib, compiled) = createTrackingLibrary(preferEs3 = true, deviceTier = DeviceTier.STANDARD, shadowDetail = 1)

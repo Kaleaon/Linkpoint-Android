@@ -45,6 +45,9 @@ import kotlin.math.roundToInt
 import android.view.PointerIcon as AndroidPointerIcon
 
 internal val FLOATER_RESIZE_EDGE_THICKNESS = 8.dp
+internal val FLOATER_RESIZE_OUTER_OUTSET = 4.dp
+internal val FLOATER_RESIZE_TOP_INNER_LIP = 2.dp
+internal val FLOATER_RESIZE_TOP_THICKNESS = FLOATER_RESIZE_OUTER_OUTSET + FLOATER_RESIZE_TOP_INNER_LIP
 internal val FLOATER_RESIZE_CORNER_SIZE = 16.dp
 
 /**
@@ -204,6 +207,8 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
     onClose: () -> Unit,
 ) {
     val edgeThickness = FLOATER_RESIZE_EDGE_THICKNESS
+    val topThickness = FLOATER_RESIZE_TOP_THICKNESS
+    val cornerSize = FLOATER_RESIZE_CORNER_SIZE
 
     FloaterResizeHandle(
         panelId = panelId,
@@ -228,8 +233,8 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.TopCenter)
             .fillMaxWidth()
-            .padding(horizontal = edgeThickness)
-            .height(edgeThickness),
+            .padding(horizontal = cornerSize)
+            .height(topThickness),
     )
     FloaterResizeHandle(
         panelId = panelId,
@@ -254,7 +259,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .padding(horizontal = edgeThickness)
+            .padding(horizontal = cornerSize)
             .height(edgeThickness),
     )
     FloaterResizeHandle(
@@ -280,7 +285,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.CenterStart)
             .fillMaxHeight()
-            .padding(vertical = edgeThickness)
+            .padding(vertical = cornerSize)
             .width(edgeThickness),
     )
     FloaterResizeHandle(
@@ -306,7 +311,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.CenterEnd)
             .fillMaxHeight()
-            .padding(vertical = edgeThickness)
+            .padding(vertical = cornerSize)
             .width(edgeThickness),
     )
     FloaterResizeHandle(
@@ -331,7 +336,36 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onClose = onClose,
         modifier = Modifier
             .align(Alignment.TopStart)
-            .size(edgeThickness),
+            .width(cornerSize)
+            .height(topThickness),
+    )
+    FloaterResizeHandle(
+        panelId = panelId,
+        edge = FloaterResizeEdge.TOP_LEFT,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        isResizing = activeResizeEdge == FloaterResizeEdge.TOP_LEFT,
+        onResizingChange = { resizing ->
+            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.TOP_LEFT else null)
+        },
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
+        attachTestTag = false,
+        pointerInputKeySuffix = "side_arm",
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(top = topThickness)
+            .width(edgeThickness)
+            .height(cornerSize - topThickness),
     )
     FloaterResizeHandle(
         panelId = panelId,
@@ -355,7 +389,36 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onClose = onClose,
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .size(edgeThickness),
+            .width(cornerSize)
+            .height(topThickness),
+    )
+    FloaterResizeHandle(
+        panelId = panelId,
+        edge = FloaterResizeEdge.TOP_RIGHT,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        isResizing = activeResizeEdge == FloaterResizeEdge.TOP_RIGHT,
+        onResizingChange = { resizing ->
+            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.TOP_RIGHT else null)
+        },
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
+        attachTestTag = false,
+        pointerInputKeySuffix = "side_arm",
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = topThickness)
+            .width(edgeThickness)
+            .height(cornerSize - topThickness),
     )
     FloaterResizeHandle(
         panelId = panelId,
@@ -379,7 +442,25 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onClose = onClose,
         modifier = Modifier
             .align(Alignment.BottomStart)
-            .size(edgeThickness),
+            .size(cornerSize),
+    )
+    FloaterPrimaryResizeHandle(
+        panelId = panelId,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        activeResizeEdge = activeResizeEdge,
+        onActiveResizeEdgeChange = onActiveResizeEdgeChange,
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
     )
 }
 
@@ -448,12 +529,14 @@ private fun FloaterResizeHandle(
     onRectCommit: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    attachTestTag: Boolean = true,
+    pointerInputKeySuffix: String = "body",
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val stateTokens = rememberThemedControlStateTokens()
-    val interactionSource = remember(panelId, edge) { MutableInteractionSource() }
+    val interactionSource = remember(panelId, edge, pointerInputKeySuffix) { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     val isPrimaryHandle = edge == FloaterResizeEdge.BOTTOM_RIGHT
 
@@ -505,7 +588,7 @@ private fun FloaterResizeHandle(
                     Modifier
                 },
             )
-            .pointerInput(panelId, edge) {
+            .pointerInput(panelId, edge, pointerInputKeySuffix) {
                 var emittedResizeUpdate = false
                 var resizeAccumX = 0f
                 var resizeAccumY = 0f
@@ -564,7 +647,13 @@ private fun FloaterResizeHandle(
                     }
                 }
             }
-            .testTag("${edge.testTagPrefix}$panelId"),
+            .then(
+                if (attachTestTag) {
+                    Modifier.testTag("${edge.testTagPrefix}$panelId")
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.BottomEnd,
     ) {
         if (isPrimaryHandle) {
@@ -573,7 +662,7 @@ private fun FloaterResizeHandle(
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(2.dp)
+                    .padding(end = FLOATER_RESIZE_OUTER_OUTSET, bottom = FLOATER_RESIZE_OUTER_OUTSET)
                     .size(12.dp),
             )
         }
