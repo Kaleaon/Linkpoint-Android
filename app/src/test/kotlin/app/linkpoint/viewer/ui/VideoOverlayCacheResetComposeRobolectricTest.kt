@@ -7,10 +7,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -61,15 +61,20 @@ class VideoOverlayCacheResetComposeRobolectricTest {
         assertEquals(0, host.activeExoPlayerRegistry.activeCount())
 
         val resetDone = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.withGridCacheLock {
-                host.withStreamingCacheResetLocked(resetStreamingCache = true) {}
+        val resetScope = liveIoTestScope()
+        try {
+            val _ = resetScope.launch {
+                host.withGridCacheLock {
+                    host.withStreamingCacheResetLocked(resetStreamingCache = true) {}
+                }
+                val _ = resetDone.complete(Unit)
             }
-            resetDone.complete(Unit)
-        }
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
-            shadowOf(Looper.getMainLooper()).idle()
-            resetDone.isCompleted && readyPlayers.size >= 2
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                shadowOf(Looper.getMainLooper()).idle()
+                resetDone.isCompleted && readyPlayers.size >= 2
+            }
+        } finally {
+            resetScope.cancel()
         }
         composeRule.waitForIdle()
 
@@ -118,15 +123,20 @@ class VideoOverlayCacheResetComposeRobolectricTest {
         assertEquals(0, host.activeExoPlayerRegistry.activeCount())
 
         val resetDone = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.withGridCacheLock {
-                host.withStreamingCacheResetLocked(resetStreamingCache = true) {}
+        val resetScope = liveIoTestScope()
+        try {
+            val _ = resetScope.launch {
+                host.withGridCacheLock {
+                    host.withStreamingCacheResetLocked(resetStreamingCache = true) {}
+                }
+                val _ = resetDone.complete(Unit)
             }
-            resetDone.complete(Unit)
-        }
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
-            shadowOf(Looper.getMainLooper()).idle()
-            resetDone.isCompleted && host.activeExoPlayerRegistry.activeCount() == 1
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                shadowOf(Looper.getMainLooper()).idle()
+                resetDone.isCompleted && host.activeExoPlayerRegistry.activeCount() == 1
+            }
+        } finally {
+            resetScope.cancel()
         }
         composeRule.waitForIdle()
 

@@ -20,6 +20,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -116,6 +119,8 @@ interface OxpImportSession : PrimRezSession {
     val activeGroupId: StateFlow<UUID?>
     val groups: StateFlow<List<GroupInfo>>
     val rlvaAllowsRez: Boolean
+    val rlvaAllowsEdit: Boolean
+        get() = true
     val inventory: StateFlow<InventoryState>
     val supportsLegacyMaterials: Boolean
         get() = false
@@ -150,6 +155,24 @@ interface OxpImportSession : PrimRezSession {
         faceIndices: Collection<Int>,
         material: LegacyMaterial?,
     ): Boolean = false
+    suspend fun commitLegacyFaceMaterialsBatch(
+        entries: List<LegacyMaterialPutEntry>,
+    ): Boolean {
+        if (entries.isEmpty()) return true
+        val grouped = LinkedHashMap<Pair<Long, LegacyMaterial?>, MutableList<Int>>()
+        for (entry in entries) {
+            grouped.getOrPut(entry.localId to entry.material) { ArrayList() } += entry.face
+        }
+        var allCommitted = true
+        for ((key, faces) in grouped) {
+            currentCoroutineContext().ensureActive()
+            val (localId, material) = key
+            if (!commitLegacyFaceMaterials(localId = localId, faceIndices = faces, material = material)) {
+                allCommitted = false
+            }
+        }
+        return allCommitted
+    }
     fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean
     suspend fun flushMaterialUpdates(): Boolean
     fun copyInventoryToTask(localId: Long, item: InventoryItem)
@@ -171,6 +194,7 @@ class ViewerSessionOxpImportAdapter(
     override val activeGroupId: StateFlow<UUID?> get() = session.activeGroupId
     override val groups: StateFlow<List<GroupInfo>> get() = session.groups
     override val rlvaAllowsRez: Boolean get() = session.rlva.canRez()
+    override val rlvaAllowsEdit: Boolean get() = session.rlva.canEdit()
     override val scene: SceneStore get() = session.scene
     override val inventory: StateFlow<InventoryState> get() = session.inventory
     override val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> get() = session.objectProperties
@@ -275,6 +299,10 @@ class ViewerSessionOxpImportAdapter(
         material = material,
     )
 
+    override suspend fun commitLegacyFaceMaterialsBatch(
+        entries: List<LegacyMaterialPutEntry>,
+    ): Boolean = session.commitLegacyFaceMaterialsBatch(entries = entries)
+
     override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = session.queueFaceMaterialApply(objectId, side, assetId)
 
     override suspend fun flushMaterialUpdates(): Boolean = session.flushMaterialUpdates()
@@ -321,6 +349,7 @@ class OxpImportCoordinator(
         activeGroupId = session.activeGroupId.value,
         groups = session.groups.value,
         rlvaAllowsRez = session.rlvaAllowsRez,
+        rlvaAllowsEdit = session.rlvaAllowsEdit,
         archive = archive,
         anchorAvailable = anchorOverride != null || session.agentPosition.value != null,
     )
@@ -626,6 +655,72 @@ class OxpImportCoordinator(
             val knownLocalIds = HashSet<Long>()
             session.scene.forEachObject { obj -> val _ = knownLocalIds.add(obj.localId) }
 
+            val pendingLegacyEntries = ArrayList<LegacyMaterialPutEntry>(MAX_LEGACY_MATERIAL_PUT_ENTRIES)
+            val pendingLegacyPrims = LinkedHashSet<Pair<Long, String>>()
+            val warnedLegacyPrimIds = HashSet<Long>()
+
+            var pendingPbrUpdateCount = 0
+            val pendingPbrPrims = LinkedHashSet<Pair<Long, String>>()
+            val warnedPbrPrimIds = HashSet<Long>()
+
+            suspend fun flushPendingLegacyMaterials(): OxpImportOutcome.Interrupted? {
+                if (pendingLegacyEntries.isEmpty()) return null
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    return OxpImportOutcome.Interrupted(
+                        rezzedPrimsCount = rezzedLocalIds.size,
+                        uploadedAssetsCount = uploadedAssetsCount,
+                        restoredItemsCount = restoredItemsCount,
+                        localIds = rezzedLocalIds.toList(),
+                        reason = "Disconnected while applying legacy materials to ${rezzedLocalIds.size} prims",
+                        skippedItemsCount = skippedItemsCount,
+                    )
+                }
+                val batchEntries = pendingLegacyEntries.toList()
+                val batchPrims = pendingLegacyPrims.toList()
+                pendingLegacyEntries.clear()
+                pendingLegacyPrims.clear()
+                val committed = session.commitLegacyFaceMaterialsBatch(batchEntries)
+                if (!committed) {
+                    for ((localId, primName) in batchPrims) {
+                        if (warnedLegacyPrimIds.add(localId)) {
+                            warnings += "Failed to apply legacy materials to prim '$primName'."
+                        }
+                    }
+                }
+                return null
+            }
+
+            suspend fun flushPendingPbrMaterials(): OxpImportOutcome.Interrupted? {
+                if (pendingPbrUpdateCount == 0) return null
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    return OxpImportOutcome.Interrupted(
+                        rezzedPrimsCount = rezzedLocalIds.size,
+                        uploadedAssetsCount = uploadedAssetsCount,
+                        restoredItemsCount = restoredItemsCount,
+                        localIds = rezzedLocalIds.toList(),
+                        reason = "Disconnected while applying PBR materials to ${rezzedLocalIds.size} prims",
+                        skippedItemsCount = skippedItemsCount,
+                    )
+                }
+                val batchPrims = pendingPbrPrims.toList()
+                pendingPbrUpdateCount = 0
+                pendingPbrPrims.clear()
+                val flushed = session.flushMaterialUpdates()
+                if (!flushed) {
+                    for ((localId, primName) in batchPrims) {
+                        if (warnedPbrPrimIds.add(localId)) {
+                            warnings += "Failed to apply PBR materials to prim '$primName'."
+                        }
+                    }
+                }
+                return null
+            }
+
+            var cachedInventoryState: InventoryState? = null
+            var cachedInventoryIndex: RestorableInventoryIndex? = null
+
             for ((index, prim) in archive.linkset.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 if (session.state.value != ConnectionState.CONNECTED) {
@@ -763,20 +858,18 @@ class OxpImportCoordinator(
                     session.updateObjectTextureEntry(assignedLocalId, remapTextureEntry(te, remappedAssetIds))
                     if (supportsLegacyMaterials && archive.legacyMaterials.isNotEmpty()) {
                         val facesByMaterial = resolveLegacyFaceMaterials(prim, te, archive.legacyMaterials, remappedAssetIds)
-                        var legacyCommitFailed = false
                         for ((remappedMat, faces) in facesByMaterial) {
-                            currentCoroutineContext().ensureActive()
-                            val committed = session.commitLegacyFaceMaterials(
-                                localId = assignedLocalId,
-                                faceIndices = faces,
-                                material = remappedMat,
-                            )
-                            if (!committed) {
-                                legacyCommitFailed = true
+                            for (faceIndex in faces) {
+                                pendingLegacyEntries += LegacyMaterialPutEntry(
+                                    localId = assignedLocalId,
+                                    face = faceIndex,
+                                    material = remappedMat,
+                                )
+                                val _ = pendingLegacyPrims.add(assignedLocalId to prim.name)
+                                if (pendingLegacyEntries.size >= MAX_LEGACY_MATERIAL_PUT_ENTRIES) {
+                                    flushPendingLegacyMaterials()?.let { return it }
+                                }
                             }
-                        }
-                        if (legacyCommitFailed) {
-                            warnings += "Failed to apply legacy materials to prim '${prim.name}'."
                         }
                     }
                 }
@@ -784,19 +877,16 @@ class OxpImportCoordinator(
                 // Apply remapped PBR glTF material asset UUIDs per face via ModifyMaterialParams.
                 val rezzedFullId = session.scene.get(assignedLocalId)?.fullId
                 if (rezzedFullId != null && prim.pbrMaterialIds.isNotEmpty()) {
-                    var queuedAny = false
                     for ((faceIndex, origMatId) in prim.pbrMaterialIds.withIndex()) {
                         if (origMatId == Llsd.NIL_UUID) continue
                         val resolvedMatId = remappedAssetIds[origMatId] ?: origMatId
                         if (resolvedMatId == Llsd.NIL_UUID) continue
                         if (session.queueFaceMaterialApply(rezzedFullId, faceIndex, resolvedMatId)) {
-                            queuedAny = true
-                        }
-                    }
-                    if (queuedAny) {
-                        val flushed = session.flushMaterialUpdates()
-                        if (!flushed) {
-                            warnings += "Failed to apply PBR materials to prim '${prim.name}'."
+                            pendingPbrUpdateCount++
+                            val _ = pendingPbrPrims.add(assignedLocalId to prim.name)
+                            if (pendingPbrUpdateCount >= MAX_MATERIAL_UPDATES) {
+                                flushPendingPbrMaterials()?.let { return it }
+                            }
                         }
                     }
                 }
@@ -862,8 +952,22 @@ class OxpImportCoordinator(
                         } else {
                             null
                         }
+                    } else if (contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } == null) {
+                        null
                     } else {
-                        findRestorableAgentInventoryItem(session.inventory.value, contentItem)
+                        val currentInventory = session.inventory.value
+                        val inventoryIndex = if (currentInventory !== cachedInventoryState) {
+                            buildRestorableInventoryIndex(currentInventory).also {
+                                cachedInventoryState = currentInventory
+                                cachedInventoryIndex = it
+                            }
+                        } else {
+                            cachedInventoryIndex ?: buildRestorableInventoryIndex(currentInventory).also {
+                                cachedInventoryState = currentInventory
+                                cachedInventoryIndex = it
+                            }
+                        }
+                        inventoryIndex.find(contentItem)
                     }
                     if (invItem != null) {
                         session.copyInventoryToTask(assignedLocalId, invItem)
@@ -874,6 +978,10 @@ class OxpImportCoordinator(
                     completedSteps++
                 }
             }
+
+            // Flush remaining batched legacy and PBR material updates before linking and deferred flags.
+            flushPendingLegacyMaterials()?.let { return it }
+            flushPendingPbrMaterials()?.let { return it }
 
             // Phase 4: Re-link multi-prim linkset with root prim first.
             var linked = false
@@ -908,29 +1016,51 @@ class OxpImportCoordinator(
                     rootIndex = archive.rootIndex,
                 )
                 session.linkObjects(rootFirstIds)
-                linked = true
-            }
-
-            // Phase 5: Apply deferred physics/temporary flags after linking (or after placement/restore for single-prim builds).
-            for ((localId, flags) in deferredFlagFinalizations) {
-                currentCoroutineContext().ensureActive()
+                val linkConfirmed = awaitLinksetConfirmed(rootFirstIds)
                 if (session.state.value != ConnectionState.CONNECTED) {
                     return OxpImportOutcome.Interrupted(
                         rezzedPrimsCount = rezzedLocalIds.size,
                         uploadedAssetsCount = uploadedAssetsCount,
                         restoredItemsCount = restoredItemsCount,
                         localIds = rezzedLocalIds.toList(),
-                        reason = "Disconnected while finalizing flags for ${rezzedLocalIds.size} prims",
+                        reason = "Disconnected while waiting for link confirmation of ${rezzedLocalIds.size} prims",
                         skippedItemsCount = skippedItemsCount,
                     )
                 }
-                session.updateObjectFlags(
-                    localId = localId,
-                    usePhysics = flags.usePhysics,
-                    isTemporary = flags.isTemporary,
-                    isPhantom = flags.isPhantom,
-                    castShadows = flags.castShadows,
-                )
+                linked = linkConfirmed
+                if (!linkConfirmed) {
+                    warnings += if (deferredFlagFinalizations.isNotEmpty()) {
+                        "Linkset confirmation timed out after ${rezObjectTimeoutMs}ms for ${rezzedLocalIds.size} prims; " +
+                            "skipped enabling deferred physics/temporary flags to prevent prims from scattering or expiring."
+                    } else {
+                        "Linkset confirmation timed out after ${rezObjectTimeoutMs}ms for ${rezzedLocalIds.size} prims; " +
+                            "imported prims may remain unlinked."
+                    }
+                }
+            }
+
+            // Phase 5: Apply deferred physics/temporary flags only for single-prim builds or confirmed linksets.
+            if (rezzedLocalIds.size < 2 || linked) {
+                for ((localId, flags) in deferredFlagFinalizations) {
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        return OxpImportOutcome.Interrupted(
+                            rezzedPrimsCount = rezzedLocalIds.size,
+                            uploadedAssetsCount = uploadedAssetsCount,
+                            restoredItemsCount = restoredItemsCount,
+                            localIds = rezzedLocalIds.toList(),
+                            reason = "Disconnected while finalizing flags for ${rezzedLocalIds.size} prims",
+                            skippedItemsCount = skippedItemsCount,
+                        )
+                    }
+                    session.updateObjectFlags(
+                        localId = localId,
+                        usePhysics = flags.usePhysics,
+                        isTemporary = flags.isTemporary,
+                        isPhantom = flags.isPhantom,
+                        castShadows = flags.castShadows,
+                    )
+                }
             }
 
             OxpImportOutcome.Completed(
@@ -982,6 +1112,31 @@ class OxpImportCoordinator(
                 )
             }
         }
+    }
+
+    private fun isLinksetConfirmedInScene(rootFirstIds: List<Long>): Boolean {
+        if (rootFirstIds.size < 2) return true
+        val rootLiveId = rootFirstIds.first()
+        return rootFirstIds.drop(1).all { childLiveId ->
+            session.scene.get(childLiveId)?.parentId == rootLiveId
+        }
+    }
+
+    private suspend fun awaitLinksetConfirmed(rootFirstIds: List<Long>): Boolean {
+        if (isLinksetConfirmedInScene(rootFirstIds)) return true
+        return withTimeoutOrNull(rezObjectTimeoutMs) {
+            val _ = combine(
+                session.state,
+                session.scene.structuralRevision,
+            ) { connState, _ ->
+                connState
+            }.first { connState ->
+                connState != ConnectionState.CONNECTED ||
+                    isLinksetConfirmedInScene(rootFirstIds)
+            }
+            session.state.value == ConnectionState.CONNECTED &&
+                isLinksetConfirmedInScene(rootFirstIds)
+        } ?: false
     }
 
     private fun isSupportedUploadAsset(asset: OxpBundledAsset): Boolean = when (asset.assetType) {
@@ -1188,27 +1343,33 @@ class OxpImportCoordinator(
         else -> 2
     }
 
-    private fun findRestorableAgentInventoryItem(
-        inventory: InventoryState,
-        contentItem: OxpInventoryItem,
-    ): InventoryItem? {
-        val targetAssetId = contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } ?: return null
-        var fallbackMatch: InventoryItem? = null
+    private class RestorableInventoryIndex(
+        private val exactByAssetAndType: HashMap<Pair<UUID, Int>, InventoryItem>,
+        private val fallbackByAssetId: HashMap<UUID, InventoryItem>,
+    ) {
+        fun find(contentItem: OxpInventoryItem): InventoryItem? {
+            val targetAssetId = contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } ?: return null
+            return exactByAssetAndType[targetAssetId to contentItem.assetType] ?: fallbackByAssetId[targetAssetId]
+        }
+    }
+
+    private fun buildRestorableInventoryIndex(inventory: InventoryState): RestorableInventoryIndex {
+        val exactByAssetAndType = HashMap<Pair<UUID, Int>, InventoryItem>()
+        val fallbackByAssetId = HashMap<UUID, InventoryItem>()
         for ((folderId, folderItems) in inventory.items) {
             if (folderId == Llsd.NIL_UUID || inventory.isLibraryFolder(folderId)) continue
             for (item in folderItems) {
                 if (item.id == Llsd.NIL_UUID || item.parentId == Llsd.NIL_UUID) continue
                 if (item.isLink || inventory.isLibraryItem(item) || inventory.isItemInTrash(item)) continue
-                if (item.assetId != targetAssetId) continue
-                if (item.assetType == contentItem.assetType) {
-                    return item
-                }
-                if (fallbackMatch == null) {
-                    fallbackMatch = item
-                }
+                val assetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: continue
+                val _ = exactByAssetAndType.putIfAbsent(assetId to item.assetType, item)
+                val _ = fallbackByAssetId.putIfAbsent(assetId, item)
             }
         }
-        return fallbackMatch
+        return RestorableInventoryIndex(
+            exactByAssetAndType = exactByAssetAndType,
+            fallbackByAssetId = fallbackByAssetId,
+        )
     }
 
     private fun isUploadableOggSound(bytes: ByteArray): Boolean {
@@ -1277,6 +1438,7 @@ class OxpImportCoordinator(
         // TextureEntry encodes face masks using a 64-bit bitfield.
         private const val OXP_MAX_TEXTURE_FACES = 64
         const val MAX_LINKSET_PRIMS: Int = LinksetRules.MAX_LINKSET_PRIMS
+        const val MAX_LEGACY_MATERIAL_PUT_ENTRIES: Int = 255
     }
 }
 
@@ -1412,6 +1574,7 @@ fun evaluateOxpImportPreflight(
     rlvaAllowsRez: Boolean,
     archive: OxpArchive,
     anchorAvailable: Boolean = true,
+    rlvaAllowsEdit: Boolean = true,
 ): StudioPlanPreflightResult {
     val base = evaluateStudioPlanPreflight(
         connectionState = connectionState,
@@ -1420,6 +1583,7 @@ fun evaluateOxpImportPreflight(
         activeGroupId = activeGroupId,
         groups = groups,
         rlvaAllowsRez = rlvaAllowsRez,
+        rlvaAllowsEdit = rlvaAllowsEdit,
         anchorAvailable = anchorAvailable,
         plan = StudioPlan(
             name = archive.name,

@@ -10,9 +10,6 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -91,7 +88,7 @@ class EepSerializerTest {
                 return HttpResponse(200, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(fakeHttp, scope)
             val stateField = ViewerSession::class.java.getDeclaredField("_state")
@@ -147,7 +144,7 @@ class EepSerializerTest {
                 return HttpResponse(200, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(fakeHttp, scope)
             val stateField = ViewerSession::class.java.getDeclaredField("_state")
@@ -178,7 +175,7 @@ class EepSerializerTest {
     }
 
     @Test fun setPreviewDayCycleUpdatesEnvironmentAndResetWorks() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope)
             val cycle = EnvironmentSerializer.presetFourPointDayCycle(Env.DEFAULT_SKY, Env.DEFAULT_WATER)
