@@ -1843,6 +1843,7 @@
     <string name="social_rlva_desc_sendgesture">Blocca gesti</string>
     <string name="social_rlva_desc_sendim">Blocca IM in uscita</string>
     <string name="social_rlva_desc_setenv">Blocca ambiente</string>
+    <string name="social_rlva_desc_setgroup">Blocca gruppo attivo</string>
     <string name="social_rlva_desc_setsphere">Sfera visiva attiva</string>
     <string name="social_rlva_desc_share">Blocca condivisione</string>
     <string name="social_rlva_desc_showhud">Nascondi HUD</string>
@@ -1878,6 +1879,7 @@
     <string name="social_rlva_flag_location_hidden">Posizione nascosta</string>
     <string name="social_rlva_flag_minimap_hidden">Minimappa nascosta</string>
     <string name="social_rlva_flag_names_hidden">Nomi nascosti</string>
+    <string name="social_rlva_flag_setgroup_locked">Gruppo bloccato</string>
     <string name="social_rlva_flag_sit_locked">Seduta bloccata</string>
     <string name="social_rlva_flag_sprint_locked">Scatto bloccato</string>
     <string name="social_rlva_flag_tp_lures_blocked">Esche TP bloccate</string>
@@ -1886,12 +1888,14 @@
     <string name="social_rlva_flag_viewscript_locked">Script bloccati</string>
     <string name="social_rlva_flag_vision_sphere">Sfera visiva</string>
     <string name="social_rlva_flag_world_map_locked">Mappa del mondo bloccata</string>
+    <string name="social_rlva_group_locked_notice">Il gruppo attivo e il titolo sono bloccati da RLVa</string>
     <string name="social_rlva_guard_cam_max">Telecamera ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Telecamera ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">Seduta ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Tocco ≤ %1$s</string>
     <string name="social_rlva_hub_title">Hub sicurezza RLVa</string>
     <string name="social_rlva_last_blocked_preview">Ultimo bloccato: %1$s da %2$s</string>
+    <string name="social_rlva_leave_active_group_locked">Abbandonare il gruppo attivo è bloccato da RLVa</string>
     <string name="social_rlva_log_clear">Cancella registro</string>
     <string name="social_rlva_log_empty">Nessun comando RLVa registrato in questa sessione.</string>
     <string name="social_rlva_log_owner_trusted">Proprietario fidato</string>
@@ -2133,4 +2137,5 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 DI %1$d</string>
     <string name="system_dialog_script_owner">Proprietario: %1$s</string>
+    <string name="system_dialog_tp_request_rlva_blocked">Bloccato dalla restrizione RLVa @tprequest attiva.</string>
 </resources>

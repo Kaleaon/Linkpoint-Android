@@ -17,6 +17,7 @@ internal fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendL
     sunMoonSummaryEs2 = stringResource(R.string.settings_graphics_backend_sun_moon_summary_es2),
     sunMoonSummaryGles = stringResource(R.string.settings_graphics_backend_sun_moon_summary_gles),
     sunMoonSummaryFilament = stringResource(R.string.settings_graphics_backend_sun_moon_summary_filament),
+    projectorsSummaryEs2 = stringResource(R.string.settings_graphics_backend_sun_moon_summary_es2),
     projectorsSummaryGles = stringResource(R.string.settings_graphics_backend_projectors_summary_gles),
     projectorsSummaryFilament = stringResource(R.string.settings_graphics_backend_projectors_summary_filament),
     statusLine = stringResource(R.string.settings_graphics_backend_status_line),
@@ -155,7 +156,7 @@ internal fun antiAliasingSummaryRes(summaryKey: AntiAliasingSummaryKey): Int = w
 
 @StringRes
 internal fun ssaoSummaryRes(summaryKey: SsaoSummaryKey): Int = when (summaryKey) {
-    SsaoSummaryKey.GLES -> R.string.settings_graphics_ssao_summary_gles
+    SsaoSummaryKey.UNSUPPORTED_ES2 -> R.string.settings_graphics_ssao_summary_gles
     SsaoSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssao_summary_battery_saver
     SsaoSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssao_summary_thermal
     SsaoSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssao_summary_constrained
@@ -164,7 +165,7 @@ internal fun ssaoSummaryRes(summaryKey: SsaoSummaryKey): Int = when (summaryKey)
 
 @StringRes
 internal fun ssrSummaryRes(summaryKey: SsrSummaryKey): Int = when (summaryKey) {
-    SsrSummaryKey.GLES -> R.string.settings_graphics_ssr_summary_gles
+    SsrSummaryKey.UNSUPPORTED_ES2 -> R.string.settings_graphics_ssr_summary_gles
     SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
     SsrSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssr_summary_thermal
     SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained

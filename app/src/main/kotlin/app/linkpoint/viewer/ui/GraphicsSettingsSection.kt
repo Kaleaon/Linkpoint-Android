@@ -1448,11 +1448,15 @@ private fun ShadowDetailSettingsBlock(
         )
 
         SunMoonShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
-            R.string.settings_graphics_shadow_sun_moon_summary_constrained,
+            if (controlCap.sunMoonShadowEnabled) {
+                R.string.settings_graphics_shadow_sun_moon_summary_constrained_filament
+            } else {
+                R.string.settings_graphics_shadow_sun_moon_summary_constrained
+            },
         )
     }
     val projectorsSummary = when (controlCap.projectorsShadowSummaryKey) {
-        ProjectorsShadowSummaryKey.GLES,
+        ProjectorsShadowSummaryKey.UNSUPPORTED_ES2,
         ProjectorsShadowSummaryKey.AVAILABLE,
         -> backendCap.projectorsSummary
 
