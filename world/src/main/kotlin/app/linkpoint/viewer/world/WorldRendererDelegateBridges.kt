@@ -44,6 +44,10 @@ internal fun WorldRenderer.executeOffscreenHdrCapturePass(
     srcH: Int,
 ) = hudDelegate.executeOffscreenHdrCapturePass(request, srcW, srcH)
 
+internal fun WorldRenderer.executeOffscreenHiResSnapshotPass(
+    request: PendingHiResSnapshotRequest,
+) = hudDelegate.executeOffscreenHiResSnapshotPass(request)
+
 internal fun WorldRenderer.effectiveDrawDistanceMeters(): Float = hudDelegate.effectiveDrawDistanceMeters()
 
 internal fun WorldRenderer.effectiveMaxDrawnObjects(): Int = hudDelegate.effectiveMaxDrawnObjects()
