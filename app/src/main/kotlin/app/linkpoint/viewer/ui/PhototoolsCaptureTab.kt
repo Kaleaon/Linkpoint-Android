@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TurnaroundPreset
+import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -103,6 +105,8 @@ internal fun PhototoolsCaptureTabContent(
     turnaroundThermalFallback: Boolean = false,
     selectedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
     onSelectStudioBackdrop: (StudioBackdropMode) -> Unit = {},
+    expandedAccordions: Set<String> = emptySet(),
+    onToggleAccordion: (String) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val capabilityLabel =
@@ -225,6 +229,8 @@ internal fun PhototoolsCaptureTabContent(
         turnaroundThermalFallback = turnaroundThermalFallback,
         selectedStudioBackdrop = selectedStudioBackdrop,
         onSelectStudioBackdrop = onSelectStudioBackdrop,
+        expandedAccordions = expandedAccordions,
+        onToggleAccordion = onToggleAccordion,
     )
 }
 
@@ -268,6 +274,8 @@ internal fun PhototoolsCaptureModeSection(
     turnaroundThermalFallback: Boolean = false,
     selectedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
     onSelectStudioBackdrop: (StudioBackdropMode) -> Unit = {},
+    expandedAccordions: Set<String> = emptySet(),
+    onToggleAccordion: (String) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val recordingOrBusy = rememberVideoRecordingBusyState(
@@ -312,49 +320,74 @@ internal fun PhototoolsCaptureModeSection(
     }
     when (captureMode) {
         PhototoolsCaptureMode.PHOTO -> {
-            PhototoolsSnapshotFormatAndResolutionRow(
-                allowedSnapshotFormats = allowedSnapshotFormats,
-                effectiveSnapshotFormat = effectiveSnapshotFormat,
-                onSelectFormat = onSelectFormat,
-                allowedSnapshotResolutions = allowedSnapshotResolutions,
-                effectiveSnapshotResolution = effectiveSnapshotResolution,
-                onSelectResolution = onSelectResolution,
-            )
-            if (effectiveSnapshotResolution == SnapshotResolution.CUSTOM) {
-                CustomSnapshotDimensionsRow(
-                    customSize = customSnapshotSize,
-                    deviceTier = deviceTier,
-                    enabled = !capturing,
-                    onCustomSizeChange = onCustomSnapshotSizeChange,
-                    testTagPrefix = "phototools",
-                    host = host,
-                )
-            }
-            PhototoolsCompositionGuidesRow(
-                guideMode = compositionGuideMode,
-                onSelectGuideMode = onSelectCompositionGuideMode,
-                showAspectFrameMask = showAspectFrameMask,
-                onToggleAspectFrameMask = onToggleAspectFrameMask,
-            )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            val formatHasOverride = effectiveSnapshotFormat != SnapshotFormat.JPEG ||
+                effectiveSnapshotResolution != SnapshotResolution.NATIVE ||
+                showHudInSnapshot ||
+                showUiInSnapshot
+            ThemedAccordionSection(
+                title = stringResource(R.string.world_phototools_accordion_format_resolution),
+                icon = LinkpointIcons.Media.CameraSnapshot,
+                expanded = "capture_format" in expandedAccordions,
+                onToggle = { onToggleAccordion("capture_format") },
+                hasActiveOverride = formatHasOverride,
+                activeBadgeTestTag = "phototools_accordion_active_capture_format",
+                modifier = Modifier.testTag("phototools_accordion_capture_format"),
             ) {
-                ThemedSwitchRow(
-                    title = stringResource(R.string.phototools_show_hud_label),
-                    checked = showHudInSnapshot,
-                    onCheckedChange = onShowHudInSnapshotChange,
-                    modifier = Modifier.testTag("phototools_show_hud_switch"),
-                    summary = stringResource(R.string.phototools_show_hud_summary),
-                    enabled = !capturing,
+                PhototoolsSnapshotFormatAndResolutionRow(
+                    allowedSnapshotFormats = allowedSnapshotFormats,
+                    effectiveSnapshotFormat = effectiveSnapshotFormat,
+                    onSelectFormat = onSelectFormat,
+                    allowedSnapshotResolutions = allowedSnapshotResolutions,
+                    effectiveSnapshotResolution = effectiveSnapshotResolution,
+                    onSelectResolution = onSelectResolution,
                 )
-                ThemedSwitchRow(
-                    title = stringResource(R.string.phototools_show_ui_label),
-                    checked = showUiInSnapshot,
-                    onCheckedChange = onShowUiInSnapshotChange,
-                    modifier = Modifier.testTag("phototools_show_ui_switch"),
-                    summary = stringResource(R.string.phototools_show_ui_summary),
-                    enabled = !capturing,
+                if (effectiveSnapshotResolution == SnapshotResolution.CUSTOM) {
+                    CustomSnapshotDimensionsRow(
+                        customSize = customSnapshotSize,
+                        deviceTier = deviceTier,
+                        enabled = !capturing,
+                        onCustomSizeChange = onCustomSnapshotSizeChange,
+                        testTagPrefix = "phototools",
+                        host = host,
+                    )
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.phototools_show_hud_label),
+                        checked = showHudInSnapshot,
+                        onCheckedChange = onShowHudInSnapshotChange,
+                        modifier = Modifier.testTag("phototools_show_hud_switch"),
+                        summary = stringResource(R.string.phototools_show_hud_summary),
+                        enabled = !capturing,
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.phototools_show_ui_label),
+                        checked = showUiInSnapshot,
+                        onCheckedChange = onShowUiInSnapshotChange,
+                        modifier = Modifier.testTag("phototools_show_ui_switch"),
+                        summary = stringResource(R.string.phototools_show_ui_summary),
+                        enabled = !capturing,
+                    )
+                }
+            }
+            val guidesHasOverride = compositionGuideMode != CompositionGuideMode.OFF || showAspectFrameMask
+            ThemedAccordionSection(
+                title = stringResource(R.string.world_phototools_accordion_composition_guides),
+                icon = LinkpointIcons.World.TargetCrosshair,
+                expanded = "capture_guides" in expandedAccordions,
+                onToggle = { onToggleAccordion("capture_guides") },
+                hasActiveOverride = guidesHasOverride,
+                activeBadgeTestTag = "phototools_accordion_active_capture_guides",
+                modifier = Modifier.testTag("phototools_accordion_capture_guides"),
+            ) {
+                PhototoolsCompositionGuidesRow(
+                    guideMode = compositionGuideMode,
+                    onSelectGuideMode = onSelectCompositionGuideMode,
+                    showAspectFrameMask = showAspectFrameMask,
+                    onToggleAspectFrameMask = onToggleAspectFrameMask,
                 )
             }
         }
@@ -369,25 +402,49 @@ internal fun PhototoolsCaptureModeSection(
         }
 
         PhototoolsCaptureMode.VIDEO -> {
-            PhototoolsVideoSettingsSection(
-                videoRecordingSupported = videoRecordingSupported,
-                videoRecordingState = videoRecordingState,
-                videoRecordingStateFlow = videoRecordingStateFlow,
-                allowedVideoResolutions = allowedVideoResolutions,
-                effectiveVideoResolution = effectiveVideoResolution,
-                onSelectVideoResolution = onSelectVideoResolution,
-                selectedVideoAudioMode = selectedVideoAudioMode,
-                onSelectVideoAudioMode = onSelectVideoAudioMode,
-                selectedReplayWindowSeconds = selectedReplayWindowSeconds,
-                onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
-                onShareVideoClip = onShareVideoClip,
-            )
-            PhototoolsCompositionGuidesRow(
-                guideMode = compositionGuideMode,
-                onSelectGuideMode = onSelectCompositionGuideMode,
-                showAspectFrameMask = showAspectFrameMask,
-                onToggleAspectFrameMask = onToggleAspectFrameMask,
-            )
+            val videoHasOverride = effectiveVideoResolution != VideoResolution.HD_720P ||
+                selectedVideoAudioMode != VideoAudioMode.WORLD_AUDIO ||
+                selectedReplayWindowSeconds != VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS
+            ThemedAccordionSection(
+                title = stringResource(R.string.world_phototools_accordion_video_replay),
+                icon = LinkpointIcons.Media.Video,
+                expanded = "capture_video" in expandedAccordions,
+                onToggle = { onToggleAccordion("capture_video") },
+                hasActiveOverride = videoHasOverride,
+                activeBadgeTestTag = "phototools_accordion_active_capture_video",
+                modifier = Modifier.testTag("phototools_accordion_capture_video"),
+            ) {
+                PhototoolsVideoSettingsSection(
+                    videoRecordingSupported = videoRecordingSupported,
+                    videoRecordingState = videoRecordingState,
+                    videoRecordingStateFlow = videoRecordingStateFlow,
+                    allowedVideoResolutions = allowedVideoResolutions,
+                    effectiveVideoResolution = effectiveVideoResolution,
+                    onSelectVideoResolution = onSelectVideoResolution,
+                    selectedVideoAudioMode = selectedVideoAudioMode,
+                    onSelectVideoAudioMode = onSelectVideoAudioMode,
+                    selectedReplayWindowSeconds = selectedReplayWindowSeconds,
+                    onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
+                    onShareVideoClip = onShareVideoClip,
+                )
+            }
+            val guidesHasOverride = compositionGuideMode != CompositionGuideMode.OFF || showAspectFrameMask
+            ThemedAccordionSection(
+                title = stringResource(R.string.world_phototools_accordion_composition_guides),
+                icon = LinkpointIcons.World.TargetCrosshair,
+                expanded = "capture_guides" in expandedAccordions,
+                onToggle = { onToggleAccordion("capture_guides") },
+                hasActiveOverride = guidesHasOverride,
+                activeBadgeTestTag = "phototools_accordion_active_capture_guides",
+                modifier = Modifier.testTag("phototools_accordion_capture_guides"),
+            ) {
+                PhototoolsCompositionGuidesRow(
+                    guideMode = compositionGuideMode,
+                    onSelectGuideMode = onSelectCompositionGuideMode,
+                    showAspectFrameMask = showAspectFrameMask,
+                    onToggleAspectFrameMask = onToggleAspectFrameMask,
+                )
+            }
         }
 
         PhototoolsCaptureMode.TURNAROUND -> {

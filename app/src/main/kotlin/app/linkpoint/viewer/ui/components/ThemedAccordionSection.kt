@@ -1,10 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,10 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,14 +29,31 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 
 /**
- * Shared accessible collapsible accordion section modeled on `WorldActionAccordionSection`.
+ * Resolves the border for [ThemedAccordionSection] headers from [look].
+ * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
+ * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
+ * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
+ */
+internal fun resolveThemedAccordionBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
+    null
+} else {
+    look.borderStroke(color = borderColor)
+}
+
+/**
+ * Shared accessible collapsible accordion section used across `WorldActionSheet`,
+ * `WorldToolsMenuSheet`, `PhototoolsDrawer`, and `QuickPrefsDrawer`.
  *
- * Renders a 48dp minimum touch target header with `stateDescription` semantics (Expanded /
- * Collapsed), an optional leading icon, optional [summary] or [count] metadata, and an
- * expand/collapse chevron.
+ * Built on [ThemedExpandableRow] so TalkBack announces localized expanded/collapsed states
+ * via `linkpointExpandableSemantics` (WCAG 2.2 SC 4.1.2), keyboard/D-pad focus rings render
+ * cleanly, and touch targets meet the `48.dp` minimum height requirement.
  */
 @Composable
 fun ThemedAccordionSection(
@@ -42,49 +61,60 @@ fun ThemedAccordionSection(
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    containerModifier: Modifier = Modifier,
     icon: ImageVector? = null,
     summary: String? = null,
     count: Int? = null,
+    activeCount: Int = 0,
+    hasActiveOverride: Boolean = false,
+    activeBadgeText: String? = null,
+    activeBadgeTestTag: String? = null,
+    countBadgeTestTag: String? = null,
     isDanger: Boolean = false,
+    expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
+    collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
+    headerAccessory: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val density = LocalLinkpointDensity.current
-    val expandedStateDesc = stringResource(R.string.world_action_accordion_expanded)
-    val collapsedStateDesc = stringResource(R.string.world_action_accordion_collapsed)
+    val density = look.densityTokens
+    val screenPadding = LocalLinkpointDensity.current.screenPadding
+    val rowVerticalPadding = LocalLinkpointDensity.current.rowVerticalPadding
     val headerBg = if (isDanger) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
-    val headerBorderColor = if (isDanger) cs.error else cs.outlineVariant
-    val headerBorder = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
-        null
-    } else {
-        look.borderStroke(color = headerBorderColor)
-    }
+    val headerBorder = if (isDanger) cs.error else cs.outlineVariant
     val accentTint = if (isDanger) cs.error else cs.primary
     val titleColor = if (isDanger) cs.error else cs.onSurface
+    val showActiveBadge = hasActiveOverride || activeCount > 0
+    val resolvedActiveBadgeText = activeBadgeText ?: if (activeCount > 0) {
+        activeCount.toString()
+    } else {
+        stringResource(R.string.world_accordion_active_badge)
+    }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        modifier = containerModifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        ThemedClickableSurface(
-            onClick = onToggle,
-            color = headerBg,
+        ThemedSurface(
+            containerColor = headerBg,
             shape = MaterialTheme.shapes.small,
-            border = headerBorder,
-            modifier = modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .semantics {
-                    stateDescription = if (expanded) expandedStateDesc else collapsedStateDesc
-                },
+            border = resolveThemedAccordionBorder(
+                look = look,
+                borderColor = headerBorder,
+            ),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+            ThemedExpandableRow(
+                expanded = expanded,
+                onClick = onToggle,
+                role = Role.Button,
+                expandedStateLabel = expandedStateLabel,
+                collapsedStateLabel = collapsedStateLabel,
+                contentPadding = PaddingValues(horizontal = screenPadding, vertical = rowVerticalPadding),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                modifier = modifier,
             ) {
                 if (icon != null) {
                     Icon(
@@ -96,7 +126,7 @@ fun ThemedAccordionSection(
                 }
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
                     Text(
                         text = title,
@@ -116,18 +146,40 @@ fun ThemedAccordionSection(
                         )
                     }
                 }
+                headerAccessory?.invoke(this)
+                if (showActiveBadge) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = if (isDanger) cs.errorContainer else cs.primaryContainer,
+                        shape = MaterialTheme.shapes.extraSmall,
+                        modifier = activeBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                    ) {
+                        Text(
+                            text = resolvedActiveBadgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isDanger) cs.onErrorContainer else cs.onPrimaryContainer,
+                            modifier = Modifier.padding(
+                                horizontal = density.compactSpacing,
+                                vertical = density.microSpacing,
+                            ),
+                        )
+                    }
+                }
                 if (count != null && count > 0) {
                     ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
                         shape = MaterialTheme.shapes.extraSmall,
+                        modifier = countBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                     ) {
                         Text(
                             text = count.toString(),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isDanger) cs.onErrorContainer else cs.onSurfaceVariant,
                             modifier = Modifier.padding(
-                                horizontal = look.densityTokens.compactSpacing,
-                                vertical = look.densityTokens.microSpacing,
+                                horizontal = density.compactSpacing,
+                                vertical = density.microSpacing,
                             ),
                         )
                     }
@@ -144,11 +196,8 @@ fun ThemedAccordionSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        horizontal = look.densityTokens.compactSpacing,
-                        vertical = look.densityTokens.microSpacing,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    .padding(start = density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 content = content,
             )
         }
