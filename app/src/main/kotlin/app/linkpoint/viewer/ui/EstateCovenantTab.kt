@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +35,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -177,17 +177,16 @@ internal fun EstateCovenantTabContent(
                 Text(stringResource(R.string.settings_estate_admin_covenant_choose_notecard))
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = densityTokens.listSpacing,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = { confirmResetCovenant = true },
                     enabled = canEdit,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("estate_admin_covenant_reset_btn"),
                 ) {
@@ -205,8 +204,7 @@ internal fun EstateCovenantTabContent(
                     },
                     enabled = isConnected,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("estate_admin_covenant_refresh_btn"),
                 ) {
@@ -336,6 +334,7 @@ internal fun EstateCovenantNotecardPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = title,
+        compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("estate_covenant_notecard_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

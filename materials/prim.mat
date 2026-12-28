@@ -1,10 +1,12 @@
 // Second Life prim and mesh faces. Unlit shading in linear scene-referred space (with
 // optional sRGB OETF via uOutputLinear = 0.0 for the post-processing-off HUD view).
 // The face colour and optional texture come from the object's TextureEntry.
+//!define PBR_WATER_FOG_UNLIT
 material {
     name : prim,
     shadingModel : unlit,
     blending : opaque,
+    instanced : true,
     doubleSided : false,
     // Keep VSM depth moments: unlit faces can still participate in shadow-map rendering.
     variantFilter : [ shadowReceiver, stereo ],
@@ -12,6 +14,8 @@ material {
         worldNrm
     ],
     parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
         { type : float4, name : uColor },
         { type : float4, name : uBaseColorFactor, default : [1.0, 1.0, 1.0, 1.0] },
         { type : float3, name : uLightDir },
@@ -87,6 +91,14 @@ fragment {
             emissive *= emissiveTex;
         }
         vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow + emissive;
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+//!include pbr_aerial_fog.glsl
+            finalColor = mix(finalColor, fogColor, fogFactor);
+        } else {
+//!include pbr_water_fog.glsl
+            finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;
+        }
         vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor * getExposure() : linearToSrgb(finalColor);
         material.baseColor = vec4(outColor, c.a);
     }

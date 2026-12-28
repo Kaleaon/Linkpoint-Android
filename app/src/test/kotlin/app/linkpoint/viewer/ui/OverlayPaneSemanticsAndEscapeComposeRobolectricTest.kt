@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -36,6 +38,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.WorldStats
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -178,6 +182,86 @@ class OverlayPaneSemanticsAndEscapeComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
         val _ = composeRule.onAllNodes(overlayPaneMatcher("Adaptive Sheet Pane")).assertCountEquals(1)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalTestApi::class)
+    @Test
+    fun themedBottomSheetDismissesOnEscapeOnlyWhenCanDismissIsTrue() {
+        val canDismissState = mutableStateOf(false)
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                ThemedBottomSheet(
+                    onDismissRequest = { dismissCount++ },
+                    paneTitleText = "Snapshot Sheet Pane",
+                    canDismiss = canDismissState.value,
+                    playTransitionSound = false,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(80.dp)
+                            .linkpointFocusable()
+                            .testTag("bottom_sheet_focus_target"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onAllNodes(overlayPaneMatcher("Snapshot Sheet Pane")).assertCountEquals(1)
+
+        val focusTarget = composeRule.onNodeWithTag("bottom_sheet_focus_target")
+        val _ = focusTarget.requestFocus()
+        composeRule.waitForIdle()
+        val _ = focusTarget.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+
+        canDismissState.value = true
+        composeRule.waitForIdle()
+        val _ = focusTarget.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun snapshotPreviewSheetExposesLocalizedPaneTitleHeaderFocusAndDismissesOnEscape() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedTitle = app.getString(R.string.snapshot_preview_title)
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                SnapshotPreviewSheet(
+                    host = app.host,
+                    rawBitmap = null,
+                    selectedFormat = SnapshotFormat.JPEG,
+                    selectedResolution = SnapshotResolution.NATIVE,
+                    hideHudBeforeCapture = false,
+                    retaking = false,
+                    onSelectFormat = {},
+                    onSelectResolution = {},
+                    onHideHudBeforeCaptureChange = {},
+                    onRetake = {},
+                    onDismiss = { dismissCount++ },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onAllNodes(overlayPaneMatcher(expectedTitle)).assertCountEquals(1)
+
+        val headerNode = composeRule.onNodeWithText(expectedTitle)
+        val _ = headerNode.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val _ = headerNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = headerNode.assertIsFocused()
+        val _ = headerNode.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+
+        assertEquals(1, dismissCount)
     }
 
     @OptIn(ExperimentalTestApi::class)

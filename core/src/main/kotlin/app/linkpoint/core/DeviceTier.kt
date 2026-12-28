@@ -64,6 +64,7 @@ data class DeviceTierDefaults(
     val maxTextureDimension: Int = DEFAULT_MAX_TEXTURE_DIMENSION,
     val lodFactor: Float,
     val maxAvatarComplexity: Int,
+    val avatarPhysicsDetail: Float = 0.75f,
     val antiAliasingModeKey: String = ANTI_ALIASING_FXAA_KEY,
     val shadowResolutionScale: Float,
     val frameRateCapKey: String,
@@ -185,6 +186,8 @@ data class DeviceTierDefaults(
     val pfsReadLimits: PfsReadLimits = STANDARD_PFS_READ_LIMITS,
     val oxpReadLimits: OxpReadLimits = STANDARD_OXP_READ_LIMITS,
     val oxpExportMaxBytes: Long = STANDARD_OXP_EXPORT_MAX_BYTES,
+    val assetBatchConcurrency: Int = STANDARD_ASSET_BATCH_CONCURRENCY,
+    val metadataBatchConcurrency: Int = STANDARD_METADATA_BATCH_CONCURRENCY,
     val oarReadLimits: OarReadLimits = STANDARD_OAR_READ_LIMITS,
     val iarReadLimits: IarReadLimits = STANDARD_IAR_READ_LIMITS,
     val localGridServerConfig: LocalGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
@@ -510,6 +513,12 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_OXP_EXPORT_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val STANDARD_OXP_EXPORT_MAX_BYTES: Long = 32L * 1024L * 1024L
         const val HIGH_END_OXP_EXPORT_MAX_BYTES: Long = 64L * 1024L * 1024L
+        const val CONSTRAINED_ASSET_BATCH_CONCURRENCY: Int = 2
+        const val STANDARD_ASSET_BATCH_CONCURRENCY: Int = 4
+        const val HIGH_END_ASSET_BATCH_CONCURRENCY: Int = 4
+        const val CONSTRAINED_METADATA_BATCH_CONCURRENCY: Int = 2
+        const val STANDARD_METADATA_BATCH_CONCURRENCY: Int = 4
+        const val HIGH_END_METADATA_BATCH_CONCURRENCY: Int = 4
         val CONSTRAINED_OAR_READ_LIMITS: OarReadLimits = OarReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -586,6 +595,7 @@ data class DeviceTierDefaults(
             maxTextureDimension = CONSTRAINED_MAX_TEXTURE_DIMENSION,
             lodFactor = 0.75f,
             maxAvatarComplexity = 35_000,
+            avatarPhysicsDetail = 0.0f,
             antiAliasingModeKey = ANTI_ALIASING_NONE_KEY,
             shadowResolutionScale = 0.5f,
             frameRateCapKey = FRAME_RATE_CAP_30_KEY,
@@ -707,6 +717,8 @@ data class DeviceTierDefaults(
             pfsReadLimits = CONSTRAINED_PFS_READ_LIMITS,
             oxpReadLimits = CONSTRAINED_OXP_READ_LIMITS,
             oxpExportMaxBytes = CONSTRAINED_OXP_EXPORT_MAX_BYTES,
+            assetBatchConcurrency = CONSTRAINED_ASSET_BATCH_CONCURRENCY,
+            metadataBatchConcurrency = CONSTRAINED_METADATA_BATCH_CONCURRENCY,
             oarReadLimits = CONSTRAINED_OAR_READ_LIMITS,
             iarReadLimits = CONSTRAINED_IAR_READ_LIMITS,
             localGridServerConfig = CONSTRAINED_LOCAL_GRID_SERVER_CONFIG,
@@ -734,6 +746,7 @@ data class DeviceTierDefaults(
             maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+            avatarPhysicsDetail = 0.5f,
             shadowResolutionScale = 0.75f,
             frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
@@ -852,6 +865,8 @@ data class DeviceTierDefaults(
             pfsReadLimits = STANDARD_PFS_READ_LIMITS,
             oxpReadLimits = STANDARD_OXP_READ_LIMITS,
             oxpExportMaxBytes = STANDARD_OXP_EXPORT_MAX_BYTES,
+            assetBatchConcurrency = STANDARD_ASSET_BATCH_CONCURRENCY,
+            metadataBatchConcurrency = STANDARD_METADATA_BATCH_CONCURRENCY,
             oarReadLimits = STANDARD_OAR_READ_LIMITS,
             iarReadLimits = STANDARD_IAR_READ_LIMITS,
             localGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
@@ -879,6 +894,7 @@ data class DeviceTierDefaults(
             maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+            avatarPhysicsDetail = 1.0f,
             shadowResolutionScale = DEFAULT_SHADOW_RESOLUTION_SCALE,
             frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
@@ -997,6 +1013,8 @@ data class DeviceTierDefaults(
             pfsReadLimits = HIGH_END_PFS_READ_LIMITS,
             oxpReadLimits = HIGH_END_OXP_READ_LIMITS,
             oxpExportMaxBytes = HIGH_END_OXP_EXPORT_MAX_BYTES,
+            assetBatchConcurrency = HIGH_END_ASSET_BATCH_CONCURRENCY,
+            metadataBatchConcurrency = HIGH_END_METADATA_BATCH_CONCURRENCY,
             oarReadLimits = HIGH_END_OAR_READ_LIMITS,
             iarReadLimits = HIGH_END_IAR_READ_LIMITS,
             localGridServerConfig = HIGH_END_LOCAL_GRID_SERVER_CONFIG,

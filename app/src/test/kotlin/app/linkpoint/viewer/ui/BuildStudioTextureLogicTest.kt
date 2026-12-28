@@ -383,7 +383,17 @@ class BuildStudioTextureLogicTest {
             "BuildStudioTargetAndPermissions.kt",
             "BuildStudioControlRows.kt",
             "LiveSessionBuildBackend.kt",
-        ).joinToString("\n") { File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        ).joinToString("\n") { name ->
+            // LiveSessionBuildBackend.kt now lives in viewer-ui-state; the
+            // rest of the BuildStudio sources remain in app.
+            val file = listOf(
+                File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+                File(rootDir, "../viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+                File(rootDir, "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+            ).firstOrNull { it.exists() }
+                ?: File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/$name")
+            file.readText()
+        }
         val pickerSrc = File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt").readText()
 
         // Batched PBR commits and snapshot rollback

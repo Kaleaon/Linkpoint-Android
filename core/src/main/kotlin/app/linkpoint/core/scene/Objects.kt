@@ -68,6 +68,29 @@ object PCode {
     fun isFoliage(pcode: Int): Boolean = isTree(pcode) || isGrass(pcode)
 }
 
+/**
+ * Values of the physical `Material` low nibble (`0x0F`) sent in `ObjectUpdate`,
+ * `ObjectUpdateCompressed`, `ObjectAdd`, and `ObjectMaterial` (`Low 97`), matching
+ * Second Life's `material_codes.h` (`LL_MCODE_*`).
+ */
+object PhysicalMaterial {
+    const val STONE = 0
+    const val METAL = 1
+    const val GLASS = 2
+    const val WOOD = 3
+    const val FLESH = 4
+    const val PLASTIC = 5
+    const val RUBBER = 6
+
+    /** Low-nibble mask (`LL_MCODE_MASK`) that strips legacy high flag bits from wire material bytes. */
+    const val MASK = 0x0F
+
+    /** Standard selectable physical material codes in canonical simulator order. */
+    val STANDARD_CODES: List<Int> = listOf(STONE, METAL, GLASS, WOOD, FLESH, PLASTIC, RUBBER)
+
+    fun isStandard(code: Int): Boolean = code in STONE..RUBBER
+}
+
 /** Values of the `ClickAction` byte sent in `ObjectUpdate` and `ObjectUpdateCompressed`. */
 object ClickAction {
     const val TOUCH = 0
@@ -144,6 +167,11 @@ data class SimObject(
      * Null for non-attached objects or when the simulator omitted `AttachItemID`.
      */
     val attachItemId: UUID? = null,
+    /**
+     * Avatar group title parsed from the `ObjectUpdate` / `ObjectUpdateCompressed` `NameValue`
+     * `Title` field (`Title STRING RW SV <title>`). Only populated for [PCode.AVATAR] objects.
+     */
+    val avatarGroupTitle: String? = null,
     val pcode: Int = PCode.PRIM,
     /**
      * 1-byte species index decoded from `ObjectUpdate` `Data` or `ObjectUpdateCompressed`
@@ -151,6 +179,8 @@ data class SimObject(
      * for non-foliage objects or when omitted by the simulator.
      */
     val treeSpecies: Int? = null,
+    /** Physical material code (`0..6`, masked with [PhysicalMaterial.MASK]) controlling collision sound and default physics. */
+    val physicalMaterial: Int = PhysicalMaterial.WOOD,
     val clickAction: Int = ClickAction.TOUCH,
     val scale: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
     /** Relative to the parent when [parentId] is non-zero, otherwise region-relative. */

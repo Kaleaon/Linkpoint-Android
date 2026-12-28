@@ -13,14 +13,18 @@ import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.updateSkippedTag
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +33,16 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class UpdateGateComposeRobolectricTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
+
+    private fun newManagedScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -58,7 +72,7 @@ class UpdateGateComposeRobolectricTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = MutableStateFlow(true),
             notificationPoster = object : UpdateNotificationPoster {
                 override fun postReadyToInstall(release: ReleaseInfo) = Unit
@@ -98,7 +112,7 @@ class UpdateGateComposeRobolectricTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = MutableStateFlow(true),
             notificationPoster = object : UpdateNotificationPoster {
                 override fun postReadyToInstall(release: ReleaseInfo) = Unit
@@ -125,13 +139,13 @@ class UpdateGateComposeRobolectricTest {
     }
 
     @Test
-    fun readyToInstallDialogLaterButtonDismissesAndDeletesApk() {
+    fun readyToInstallDialogLaterButtonDismissesAndKeepsApk() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val prefs = Prefs(app).apply { updateSkippedTag = "" }
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = MutableStateFlow(true),
             notificationPoster = object : UpdateNotificationPoster {
                 override fun postReadyToInstall(release: ReleaseInfo) = Unit
@@ -154,7 +168,30 @@ class UpdateGateComposeRobolectricTest {
 
         assertEquals("", prefs.updateSkippedTag)
         assertEquals(UpdateUiState.Idle, controller.state.value)
-        assertFalse(apk.exists())
+        assertTrue("Later defers the verified APK, it must not be deleted", apk.isFile)
+    }
+
+    @Test
+    fun loginUpdateRowKindOnlyClaimsStagedUpdates() {
+        val release = sampleRelease()
+        val apk = File("Linkpoint-test.apk")
+        assertEquals(LoginUpdateRowKind.READY, loginUpdateRowKind(UpdateUiState.ReadyToInstall(release, apk), null))
+        assertEquals(
+            LoginUpdateRowKind.PERMISSION,
+            loginUpdateRowKind(UpdateUiState.NeedsInstallPermission(release, apk), null),
+        )
+        assertEquals(
+            LoginUpdateRowKind.DOWNLOADING,
+            loginUpdateRowKind(UpdateUiState.Downloading(release, 1L, 2L), null),
+        )
+        assertEquals(LoginUpdateRowKind.DEFERRED, loginUpdateRowKind(UpdateUiState.Idle, release.tag))
+        assertEquals(LoginUpdateRowKind.NONE, loginUpdateRowKind(UpdateUiState.Idle, null))
+        assertEquals(LoginUpdateRowKind.NONE, loginUpdateRowKind(UpdateUiState.Checking, release.tag))
+        assertEquals(
+            LoginUpdateRowKind.NONE,
+            loginUpdateRowKind(UpdateUiState.Available(release, "2.0.0"), null),
+        )
+        assertEquals(LoginUpdateRowKind.NONE, loginUpdateRowKind(UpdateUiState.UpToDate("2.0.0"), null))
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -165,7 +202,7 @@ class UpdateGateComposeRobolectricTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = MutableStateFlow(true),
             notificationPoster = object : UpdateNotificationPoster {
                 override fun postReadyToInstall(release: ReleaseInfo) = Unit

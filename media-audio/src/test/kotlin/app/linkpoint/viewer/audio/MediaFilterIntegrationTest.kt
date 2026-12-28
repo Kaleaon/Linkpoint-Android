@@ -9,6 +9,10 @@ import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.loadMediaFilterRules
+import app.linkpoint.viewer.data.mediaFilterEnabled
+import app.linkpoint.viewer.data.saveMediaFilterRules
+import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.MediaPlayerFactory
 import kotlinx.coroutines.test.TestScope
