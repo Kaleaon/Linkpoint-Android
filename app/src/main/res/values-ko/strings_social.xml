@@ -351,12 +351,17 @@
     <string name="inventory_filter_date_hours">시간</string>
     <string name="inventory_filter_date_newer_than">이후 항목</string>
     <string name="inventory_filter_date_older_than">이전 항목</string>
+    <string name="inventory_filter_empty_folders_always_show">항상 표시</string>
+    <string name="inventory_filter_empty_folders_hide_empty">빈 폴더 숨기기</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">빈 시스템 폴더 표시</string>
+    <string name="inventory_filter_empty_folders_summary">탐색하거나 필터링할 때 빈 폴더가 표시되는 방식을 선택합니다.</string>
     <string name="inventory_filter_links_hide">링크 숨기기</string>
     <string name="inventory_filter_links_only">링크만 표시</string>
     <string name="inventory_filter_links_show">링크 표시</string>
     <string name="inventory_filter_more_types_helper">추가 유형을 선택하면 카테고리 필터가 초기화됩니다.</string>
     <string name="inventory_filter_section_category">카테고리 (단일 선택)</string>
     <string name="inventory_filter_section_date">날짜</string>
+    <string name="inventory_filter_section_empty_folders">빈 폴더</string>
     <string name="inventory_filter_section_folder_sorting">폴더 정렬</string>
     <string name="inventory_filter_section_links">링크</string>
     <string name="inventory_filter_section_more_types">추가 유형 (다중 선택)</string>

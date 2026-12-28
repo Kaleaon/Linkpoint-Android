@@ -82,6 +82,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -151,6 +152,7 @@ data class TouchCockpitDriveState(
     val camMode: CameraMode = CameraMode.ORBIT,
     val movementControlStyle: MovementControlStyle = MovementControlStyle.JOYSTICK,
     val joystickHorizontalMode: JoystickHorizontalMode = JoystickHorizontalMode.TURN,
+    val thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
     val parcelAllowsFly: Boolean = true,
     val rlvaCanFly: Boolean = true,
     val rlvaCanAlwaysRun: Boolean = true,
@@ -332,6 +334,7 @@ fun WorldTouchCockpit(
                 TouchCockpitSeatedStandBanner(
                     isConnected = driveState.isConnected,
                     rlvaCanUnsit = driveState.rlvaCanUnsit,
+                    inputEnabled = driveState.inputEnabled,
                     onStandUp = driveCallbacks.onStandUp,
                 )
                 ThemedHorizontalDivider(color = dividerColor)
@@ -444,6 +447,7 @@ fun WorldTouchCockpit(
 private fun TouchCockpitSeatedStandBanner(
     isConnected: Boolean,
     rlvaCanUnsit: Boolean,
+    inputEnabled: Boolean,
     onStandUp: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -471,10 +475,13 @@ private fun TouchCockpitSeatedStandBanner(
                 enabled = isStandUpButtonEnabled(
                     isConnected = isConnected,
                     rlvaCanUnsit = rlvaCanUnsit,
+                    inputEnabled = inputEnabled,
                 ),
                 onClick = {
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    onStandUp()
+                    if (inputEnabled) {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onStandUp()
+                    }
                 },
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = cs.tertiaryContainer,
@@ -958,11 +965,13 @@ private fun CameraTrackpadPane(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TouchCockpitDrivePadColumn(
-                driveState = driveState,
-                driveCallbacks = driveCallbacks,
-                driveInteractions = driveInteractions,
-            )
+            if (driveState.thumbstickPlacement != ThumbstickPlacement.RIGHT) {
+                TouchCockpitDrivePadColumn(
+                    driveState = driveState,
+                    driveCallbacks = driveCallbacks,
+                    driveInteractions = driveInteractions,
+                )
+            }
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
                 shape = look.panelShape,
@@ -1246,6 +1255,13 @@ private fun CameraTrackpadPane(
                         )
                     }
                 }
+            }
+            if (driveState.thumbstickPlacement == ThumbstickPlacement.RIGHT) {
+                TouchCockpitDrivePadColumn(
+                    driveState = driveState,
+                    driveCallbacks = driveCallbacks,
+                    driveInteractions = driveInteractions,
+                )
             }
         }
 

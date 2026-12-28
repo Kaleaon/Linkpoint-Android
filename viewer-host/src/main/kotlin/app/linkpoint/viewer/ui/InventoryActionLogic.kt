@@ -626,7 +626,16 @@ object InventoryActionLogic {
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
         systemFoldersToTop: Boolean = false,
         alwaysSortFoldersByName: Boolean = true,
-    ): List<InventoryFolder> = directChildrenImpl(state = state, folderId = folderId, locale = locale, sortOrder = sortOrder, systemFoldersToTop = systemFoldersToTop, alwaysSortFoldersByName = alwaysSortFoldersByName)
+        emptyFolderVisibility: EmptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
+    ): List<InventoryFolder> = directChildrenImpl(
+        state = state,
+        folderId = folderId,
+        locale = locale,
+        sortOrder = sortOrder,
+        systemFoldersToTop = systemFoldersToTop,
+        alwaysSortFoldersByName = alwaysSortFoldersByName,
+        emptyFolderVisibility = emptyFolderVisibility,
+    )
 
     /** Sorts [items] using per-pass locale collation (`Collator.SECONDARY`). */
     fun sortItemsByOrder(
@@ -1345,7 +1354,18 @@ object InventoryActionLogic {
         dominantColorsByFolderId: Map<UUID, List<Int>> = emptyMap(),
         targetColorArgb: Int? = null,
         maxColorDeltaE: Double = app.linkpoint.viewer.data.OutfitColorPalette.DEFAULT_MAX_DELTA_E,
-    ): List<InventoryFolder> = filterSavedOutfitsImpl(folders = folders, state = state, query = query, tagsByFolderId = tagsByFolderId, selectedTag = selectedTag, dominantColorsByFolderId = dominantColorsByFolderId, targetColorArgb = targetColorArgb, maxColorDeltaE = maxColorDeltaE)
+        relativePathsByFolderId: Map<UUID, String> = emptyMap(),
+    ): List<InventoryFolder> = filterSavedOutfitsImpl(
+        folders = folders,
+        state = state,
+        query = query,
+        tagsByFolderId = tagsByFolderId,
+        selectedTag = selectedTag,
+        dominantColorsByFolderId = dominantColorsByFolderId,
+        targetColorArgb = targetColorArgb,
+        maxColorDeltaE = maxColorDeltaE,
+        relativePathsByFolderId = relativePathsByFolderId,
+    )
 
     /**
      * Filter currently worn [wearables] by case-insensitive substring [query] against item name

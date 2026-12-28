@@ -56,6 +56,7 @@ enum class ActiveWorldTool(val presentationMode: WorldToolPresentationMode) {
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
     LSL_BRIDGE(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
+    COMBAT_STATUS(WorldToolPresentationMode.MODAL_SHEET),
     PARCEL_BUDGET(WorldToolPresentationMode.MODAL_SHEET),
     GRIEF_GUARD_TRAY(WorldToolPresentationMode.MODAL_SHEET),
     GESTURES(WorldToolPresentationMode.MODAL_SHEET),

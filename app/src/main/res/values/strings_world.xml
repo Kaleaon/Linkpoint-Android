@@ -985,6 +985,7 @@
     <string name="teleport_transfer_failed">Unable to complete transfer</string>
     <string name="teleport_within_region">Teleporting within %1$s</string>
     <string name="texture_console_action_copied">Copied</string>
+    <string name="texture_console_action_copied_cd">Copied texture UUID %1$s</string>
     <string name="texture_console_action_copy">Copy</string>
     <string name="texture_console_action_copy_cd">Copy texture UUID %1$s</string>
     <string name="texture_console_action_evict">Evict</string>
@@ -1982,6 +1983,7 @@
     <string name="world_build_studio_bulk_content_perms_scope_label">Scope</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Entire Linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Selected Prim</string>
+    <string name="world_build_studio_bulk_content_perms_select_asset_type_error">Select at least one asset type to apply permissions.</string>
     <string name="world_build_studio_bulk_content_perms_short">Bulk Perms</string>
     <string name="world_build_studio_bulk_content_perms_summary">Updated %1$d · Skipped %2$d · Failed %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Cancelled · Updated %1$d · Skipped %2$d · Failed %3$d</string>
@@ -3100,6 +3102,7 @@
     <string name="world_gestures_deactivate_cd">Deactivate %1$s</string>
     <string name="world_gestures_disabled_banner">Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.</string>
     <string name="world_gestures_create_unavailable_banner">New gestures cannot be created yet — your gestures folder is not available.</string>
+    <string name="world_gestures_dismiss_error_cd">Dismiss error</string>
     <string name="world_gestures_done_selecting">Done</string>
     <string name="world_gestures_empty_active_title">No active gestures</string>
     <string name="world_gestures_empty_inventory_search_title">No inventory matches</string>

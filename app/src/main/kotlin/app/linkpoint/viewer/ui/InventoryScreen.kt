@@ -80,6 +80,7 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     val initialAlwaysSortFoldersByName = remember(host) {
         host.prefs.inventoryAlwaysSortFoldersByName
     }
+    val initialEmptyFolderVisibility = remember(host) { EmptyFolderVisibility.fromPrefValue(host.prefs.inventoryEmptyFolderVisibility) }
     var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
     val notecardEditorModeSaver = remember(host) {
         notecardEditModeSaver { itemId -> host.session.inventory.value.findItem(itemId) }
@@ -106,6 +107,8 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
             onPersistSortSystemFoldersToTop = { host.prefs.inventorySortSystemFoldersToTop = it },
             initialAlwaysSortFoldersByName = initialAlwaysSortFoldersByName,
             onPersistAlwaysSortFoldersByName = { host.prefs.inventoryAlwaysSortFoldersByName = it },
+            initialEmptyFolderVisibility = initialEmptyFolderVisibility,
+            onPersistEmptyFolderVisibility = { host.prefs.inventoryEmptyFolderVisibility = it.prefValue },
         )
     }
     SyncUnsetInventoryLayoutMode(host, defaultLayoutMode, state::applyPackDefaultLayoutMode)
@@ -248,7 +251,7 @@ fun InventoryScreen(
                 }
             }
         }
-        val filterState = remember(baseFilterState, activeTab) { baseFilterState.copy(tab = activeTab) }
+        val filterState = remember(baseFilterState, activeTab, emptyFolderVisibility) { baseFilterState.copy(tab = activeTab, emptyFolderVisibility = emptyFolderVisibility) }
         val root = inv.rootId
         val libraryRoot = inv.libraryRootId
         val hasActiveSearch = filterQuery.isNotBlank() || selectedAssetTypes.isNotEmpty() || filterState.hasActiveItemFilter || filterState.includeTrash
@@ -1030,14 +1033,17 @@ fun InventoryScreen(
         val defaultLocale = Locale.getDefault()
         val currentFolderItems = if (libraryMissing) null else inv.items[current]
         val folderSortItemsKey =
-            if (!alwaysSortFoldersByName && sortOrder == InventorySortOrder.NEWEST_FIRST) inv.items else null
+            if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW || (!alwaysSortFoldersByName && sortOrder == InventorySortOrder.NEWEST_FIRST)) inv.items else null
+        val folderLoadedKey = if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW) inv.loaded else null
         val browseFolders = remember(
             inv.folders,
             folderSortItemsKey,
+            folderLoadedKey,
             current,
             sortOrder,
             sortSystemFoldersToTop,
             alwaysSortFoldersByName,
+            emptyFolderVisibility,
             isBrowseMode,
             libraryMissing,
             activeLocaleTags,
@@ -1051,6 +1057,7 @@ fun InventoryScreen(
                     sortOrder = sortOrder,
                     systemFoldersToTop = sortSystemFoldersToTop,
                     alwaysSortFoldersByName = alwaysSortFoldersByName,
+                    emptyFolderVisibility = emptyFolderVisibility,
                 )
             } else {
                 emptyList()

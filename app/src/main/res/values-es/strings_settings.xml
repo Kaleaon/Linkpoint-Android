@@ -997,6 +997,10 @@
     <string name="settings_chat_behavior_subtitle_typing">Indicadores de escritura</string>
     <string name="settings_chat_display_preview_label">Vista previa en vivo</string>
     <string name="settings_chat_display_preview_message">¡Bienvenido a Linden Village! Nos vemos junto a la fuente.</string>
+    <string name="settings_chat_display_preview_objects_message">Haz clic en el banco para sentarte y relajarte.</string>
+    <string name="settings_chat_display_preview_owner_say_message">Escaneo de radar completo: 14 residentes cerca.</string>
+    <string name="settings_chat_display_preview_system_message">Has entrado en Linden Village.</string>
+    <string name="settings_chat_display_preview_system_sender">Sistema</string>
     <string name="settings_chat_display_section_title">Visualización del chat</string>
     <string name="settings_chat_font_size_huge">Enorme</string>
     <string name="settings_chat_font_size_label">Tamaño de fuente del chat</string>
@@ -1012,6 +1016,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Desactivado — no transmitir el estado de escritura a residentes cercanos en el chat local</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Activado — transmitir el estado de escritura a residentes cercanos en el chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Enviar estado de escritura del chat local</string>
+    <string name="settings_chat_text_colors_reset">Restablecer valores del tema</string>
+    <string name="settings_chat_text_colors_source_friends">Amigos</string>
+    <string name="settings_chat_text_colors_source_group">Grupo</string>
+    <string name="settings_chat_text_colors_source_im">MI</string>
+    <string name="settings_chat_text_colors_source_objects">Objetos</string>
+    <string name="settings_chat_text_colors_source_others">Otros</string>
+    <string name="settings_chat_text_colors_source_own">Propios</string>
+    <string name="settings_chat_text_colors_source_owner_say">Mensaje al propietario</string>
+    <string name="settings_chat_text_colors_source_system">Sistema</string>
+    <string name="settings_chat_text_colors_swatch_cd">Color predefinido %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">Predeterminado del tema</string>
+    <string name="settings_chat_text_colors_title">Colores de texto del chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Paquetes sin conexión descargados</string>
     <string name="settings_chat_translation_follow_app_language_summary">Seguir el idioma de la aplicación (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduce automáticamente en línea y en el dispositivo los mensajes cercanos en otros idiomas</string>
@@ -1036,6 +1052,56 @@
     <string name="settings_chat_translation_title">Traducción de chat en el dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Preguntar antes de descargar modelos sin conexión (~30 MB) con datos móviles o conexión medida</string>
     <string name="settings_chat_translation_wifi_only_title">Descargar paquetes solo por Wi-Fi</string>
+    <string name="settings_clear_history_button">Borrar historial</string>
+    <string name="settings_clear_history_cancel">Cancelar</string>
+    <string name="settings_clear_history_cat_chat_logs">Registros de chat y MI</string>
+    <string name="settings_clear_history_cat_linden_tx">Historial de transacciones Linden</string>
+    <string name="settings_clear_history_cat_saved_passwords">Contraseñas guardadas</string>
+    <string name="settings_clear_history_cat_search_index">Índice de búsqueda del sistema</string>
+    <string name="settings_clear_history_cat_teleports">Historial de teletransporte</string>
+    <string name="settings_clear_history_cat_web_cookies">Cookies web y multimedia</string>
+    <string name="settings_clear_history_clearing">Borrando…</string>
+    <string name="settings_clear_history_close_cd">Cerrar Borrar historial</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">Borrar %1$d categoría</item>
+        <item quantity="many">Borrar %1$d categorías</item>
+        <item quantity="other">Borrar %1$d categorías</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Borrar seleccionados</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d cuenta</item>
+        <item quantity="many">%1$,d cuentas</item>
+        <item quantity="other">%1$,d cuentas</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d registro</item>
+        <item quantity="many">%1$,d registros</item>
+        <item quantity="other">%1$,d registros</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d elemento</item>
+        <item quantity="many">%1$,d elementos</item>
+        <item quantity="other">%1$,d elementos</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d ubicación</item>
+        <item quantity="many">%1$,d ubicaciones</item>
+        <item quantity="other">%1$,d ubicaciones</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d mensaje</item>
+        <item quantity="many">%1$,d mensajes</item>
+        <item quantity="other">%1$,d mensajes</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Grid activo (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Todos los grids</string>
+    <string name="settings_clear_history_sheet_subtitle">Las cachés de texturas y mallas 3D permanecen intactas.</string>
+    <string name="settings_clear_history_sub_active_account">Cuenta activa</string>
+    <string name="settings_clear_history_sub_saved_passwords">Todos los grids · desmarcado por defecto</string>
+    <string name="settings_clear_history_sub_web_cookies">Navegador y medios de parcela</string>
+    <string name="settings_clear_history_summary">Borra de forma selectiva teletransportes, índice de búsqueda, registros de chat, cookies o contraseñas guardadas sin limpiar cachés 3D.</string>
+    <string name="settings_clear_history_summary_done">Borrado: %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Borrar historial</string>
     <string name="settings_compact_density_summary_off">Espaciado predeterminado del diseño — actívalo para márgenes y listas más compactos en todos los diseños</string>
     <string name="settings_compact_density_summary_on">Activado — márgenes y espaciado de listas más compactos en todos los diseños manteniendo áreas táctiles de 48dp</string>
     <string name="settings_compact_density_title">Modo de densidad compacta</string>
@@ -2184,13 +2250,26 @@
     <string name="settings_music_beat_haptics_summary_off">Desactivada — la música de la parcela no activará vibraciones rítmicas</string>
     <string name="settings_music_beat_haptics_summary_on">Activada — los graves de la música en directo pulsan en el teléfono o mando en primer plano</string>
     <string name="settings_music_beat_haptics_title">Háptica reactiva al ritmo musical</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Barra compacta configurada en %1$d espacio</item>
+        <item quantity="many">Barra compacta configurada en %1$d espacios</item>
+        <item quantity="other">Barra compacta configurada en %1$d espacios</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">Se ocultó %1$s de la navegación</string>
     <string name="settings_nav_layout_announce_moved">Se movió %1$s a la posición %2$d</string>
     <string name="settings_nav_layout_announce_preset">Se aplicó el ajuste preestablecido de diseño de navegación %1$s</string>
+    <string name="settings_nav_layout_announce_reset_restored">Se restauró el diseño de navegación anterior</string>
     <string name="settings_nav_layout_announce_shown">Se mostró %1$s en la navegación</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Se canceló el intercambio de %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Selecciona otro destino para intercambiar con %1$s</string>
     <string name="settings_nav_layout_announce_swapped">Se intercambiaron %1$s y %2$s</string>
+    <string name="settings_nav_layout_compact_preview_title">Vista previa de la barra compacta</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d espacio</item>
+        <item quantity="many">%1$d espacios</item>
+        <item quantity="other">%1$d espacios</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Espacios de la barra compacta</string>
     <string name="settings_nav_layout_description">Reordena, intercambia u oculta destinos de navegación. Mundo 3D y Más (Ajustes) permanecen accesibles para recuperación.</string>
     <string name="settings_nav_layout_destinations_title">Destinos</string>
     <string name="settings_nav_layout_hide_cd">Ocultar %1$s</string>
@@ -2217,6 +2296,7 @@
     <string name="settings_nav_layout_status_hidden">Oculto</string>
     <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>
     <string name="settings_nav_layout_status_rail_only">Riel ancho y desbordamiento</string>
+    <string name="settings_nav_layout_status_swap_source">Seleccionado para intercambiar · elige otro destino</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar intercambio de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Intercambiar %1$s con %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Intercambiar %1$s con otro destino</string>
@@ -2824,7 +2904,7 @@
     <string name="settings_search_keywords_maturity">madurez clasificación general moderado adulto cuenta teletransporte edad</string>
     <string name="settings_search_keywords_navigation_layout">navegación pestañas barra reordenar intercambiar ocultar diseño preajuste compacto riel</string>
     <string name="settings_search_keywords_notifications">notificaciones alertas mensajes grupo voz burbujas sonido radar canales</string>
-    <string name="settings_search_keywords_security">seguridad biométrico huella pago desbloquear cuenta</string>
+    <string name="settings_search_keywords_security">seguridad biométrico huella pago desbloquear cuenta privacidad borrar historial cookies transcripciones</string>
     <string name="settings_search_placeholder">Buscar ajustes (p. ej., Madurez, Notificaciones, RLVa)</string>
     <string name="settings_search_reset_action">Restablecer búsqueda</string>
     <string name="settings_security_biometric_account_summary_off">Desactivado — las cuentas guardadas se autocompletan y cambian sin confirmación biométrica</string>

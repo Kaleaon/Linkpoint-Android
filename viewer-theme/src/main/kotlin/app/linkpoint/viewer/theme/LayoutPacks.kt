@@ -641,7 +641,7 @@ object LayoutPacks {
     private val PIP_BOY_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         windowChrome = DesktopWindowChromeTokens(
             titleBarHeight = 26.dp,
-            headerStyle = DesktopHeaderStyle.STANDARD,
+            headerStyle = DesktopHeaderStyle.TERMINAL_BAR,
             cornerStyle = DesktopCornerStyle.SHARP,
             panelRadius = 2.dp,
             controlRadius = 2.dp,

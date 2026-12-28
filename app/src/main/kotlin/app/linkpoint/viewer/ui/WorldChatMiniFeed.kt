@@ -36,8 +36,11 @@ import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -59,6 +62,7 @@ import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
+import java.util.UUID
 
 @Composable
 internal fun WorldChatMiniFeed(
@@ -70,10 +74,13 @@ internal fun WorldChatMiniFeed(
     onOpenFullChat: () -> Unit,
     onLinkClick: (uri: String, sender: String) -> Unit,
     chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
+    chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
+    friendIds: Set<UUID> = emptySet(),
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val pack = LocalLinkpointLayout.current
+    val highContrast = LocalHighContrastEnabled.current
     val chatAnnounceLabels = chatAnnouncementLabels()
     val listState = rememberLazyListState()
     val scrollItems = remember(lines) {
@@ -223,6 +230,20 @@ internal fun WorldChatMiniFeed(
                             } else {
                                 body
                             }
+                            val effectiveFeedSurface = when {
+                                containerColor == Color.Transparent -> contentCs.surface
+                                containerColor.alpha < 1f -> ColorContrast.compositeOver(containerColor, contentCs.surface)
+                                else -> containerColor
+                            }
+                            val sourceColor = if (chatTextColors.isNotEmpty()) {
+                                resolveContrastSafeChatTextColor(
+                                    colorArgb = chatTextColors[entry.chatColorSource(friendIds)],
+                                    surface = effectiveFeedSurface,
+                                    highContrast = highContrast,
+                                )
+                            } else {
+                                null
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -233,7 +254,7 @@ internal fun WorldChatMiniFeed(
                                     text = "$sender:",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (entry.outgoing) contentCs.primary else contentCs.tertiary,
+                                    color = sourceColor ?: if (entry.outgoing) contentCs.primary else contentCs.tertiary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.widthIn(max = 120.dp),
@@ -248,7 +269,7 @@ internal fun WorldChatMiniFeed(
                                         onLinkClick = { uri -> onLinkClick(uri, sender) },
                                         modifier = Modifier.fillMaxWidth(),
                                         style = MaterialTheme.typography.bodySmall.scaledBy(chatFontSize),
-                                        color = contentCs.onSurface,
+                                        color = sourceColor ?: contentCs.onSurface,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )

@@ -37,7 +37,7 @@ class NavigationLayoutSettingsTest {
 
         val normalized = raw.normalized()
 
-        assertEquals(12, normalized.destinationOrder.size)
+        assertEquals(13, normalized.destinationOrder.size)
         assertEquals(NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.toSet(), normalized.destinationOrder.toSet())
         assertEquals(
             listOf(
@@ -51,11 +51,13 @@ class NavigationLayoutSettingsTest {
                 NavigationLayoutSettings.KEY_MAP,
                 NavigationLayoutSettings.KEY_WORLD,
                 NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_GROUPS,
                 NavigationLayoutSettings.KEY_OUTFITS,
                 NavigationLayoutSettings.KEY_PARCEL,
             ),
             normalized.destinationOrder,
         )
+        assertEquals(NavigationLayoutSettings.KEY_GROUPS, NavigationLayoutSettings.normalizeKey("  Groups  "))
         assertEquals(setOf(NavigationLayoutSettings.KEY_RADAR), normalized.hiddenDestinationKeys)
         assertFalse(normalized.isHidden(NavigationLayoutSettings.KEY_WORLD))
         assertFalse(normalized.isHidden(NavigationLayoutSettings.KEY_MORE))
@@ -68,22 +70,42 @@ class NavigationLayoutSettingsTest {
     }
 
     @Test
+    fun defaultCompactDestinationOrderMatchesNavDestinationCompactItemsAndExcludesRadarAndGroups() {
+        val defaultSettings = NavigationLayoutSettings.DEFAULT
+        assertEquals(13, defaultSettings.destinationOrder.size)
+        assertTrue(NavigationLayoutSettings.KEY_GROUPS in defaultSettings.destinationOrder)
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            defaultSettings.compactDestinationOrder(),
+        )
+        assertFalse(NavigationLayoutSettings.KEY_RADAR in defaultSettings.compactDestinationOrder())
+        assertFalse(NavigationLayoutSettings.KEY_GROUPS in defaultSettings.compactDestinationOrder())
+    }
+
+    @Test
     fun moveUpMoveDownSwapHideAndPresetsProduceValidNormalizedLayouts() {
         val start = NavigationLayoutSettings.DEFAULT
         assertTrue(start.isDefault)
         assertEquals(NavigationLayoutPreset.DEFAULT, start.matchingPreset())
 
         val moved = start.moveUp(NavigationLayoutSettings.KEY_INVENTORY)
-        assertEquals(4, moved.destinationOrder.indexOf(NavigationLayoutSettings.KEY_INVENTORY))
-        assertEquals(5, moved.destinationOrder.indexOf(NavigationLayoutSettings.KEY_WORLD))
+        assertEquals(3, moved.destinationOrder.indexOf(NavigationLayoutSettings.KEY_INVENTORY))
+        assertEquals(4, moved.destinationOrder.indexOf(NavigationLayoutSettings.KEY_WORLD))
         assertNull(moved.matchingPreset())
 
         val movedBack = moved.moveDown(NavigationLayoutSettings.KEY_INVENTORY)
         assertEquals(start, movedBack)
 
-        val swapped = start.swap(NavigationLayoutSettings.KEY_CHAT, NavigationLayoutSettings.KEY_RADAR)
-        assertEquals(NavigationLayoutSettings.KEY_RADAR, swapped.destinationOrder[0])
-        assertEquals(NavigationLayoutSettings.KEY_CHAT, swapped.destinationOrder[2])
+        val swapped = start.swap(NavigationLayoutSettings.KEY_CHAT, NavigationLayoutSettings.KEY_GROUPS)
+        assertEquals(NavigationLayoutSettings.KEY_GROUPS, swapped.destinationOrder[0])
+        assertEquals(NavigationLayoutSettings.KEY_CHAT, swapped.destinationOrder[6])
 
         val hidden = swapped.toggleHidden(NavigationLayoutSettings.KEY_PARCEL)
         assertTrue(hidden.isHidden(NavigationLayoutSettings.KEY_PARCEL))
@@ -97,10 +119,69 @@ class NavigationLayoutSettingsTest {
         for (preset in NavigationLayoutPreset.entries) {
             val applied = hidden.withPreset(preset)
             assertEquals(preset, applied.matchingPreset())
-            assertEquals(12, applied.destinationOrder.size)
+            assertEquals(13, applied.destinationOrder.size)
+            assertEquals(NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.toSet(), applied.destinationOrder.toSet())
+            assertTrue(NavigationLayoutSettings.KEY_GROUPS in applied.destinationOrder)
             assertTrue(NavigationLayoutSettings.KEY_WORLD in applied.compactDestinationOrder())
             assertTrue(NavigationLayoutSettings.KEY_MORE in applied.compactDestinationOrder())
         }
+    }
+
+    @Test
+    fun firstReadMigratesLegacyCompactGroupsSlotAndClearsLegacyKey() {
+        val cases = listOf(
+            "MAP" to listOf("chat", "friends", "groups", "world", "inventory", "more"),
+            "FRIENDS" to listOf("chat", "groups", "map", "world", "inventory", "more"),
+            "INVENTORY" to listOf("chat", "friends", "map", "world", "groups", "more"),
+            "CHAT" to listOf("groups", "friends", "map", "world", "inventory", "more"),
+        )
+        for ((legacySlot, expectedCompact) in cases) {
+            val sp = NavTestSharedPreferences()
+            sp.edit().putString(KEY_COMPACT_GROUPS_SLOT, legacySlot).apply()
+            val prefs = Prefs(sp)
+
+            val migrated = prefs.navigationLayoutSettings
+            assertEquals("Legacy slot $legacySlot must migrate into compact bar", expectedCompact, migrated.compactDestinationOrder())
+            assertEquals("Legacy key must be cleared after migration", "", prefs.compactGroupsSlot)
+            assertEquals("Migrated order must persist across reads", migrated, Prefs(sp).navigationLayoutSettings)
+        }
+    }
+
+    @Test
+    fun legacyCompactGroupsSlotDoesNotOverrideExistingCustomNavLayoutOrder() {
+        val sp = NavTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val explorer = NavigationLayoutPreset.EXPLORER.toSettings()
+        prefs.navigationLayoutSettings = explorer
+        // Simulate a stale legacy key still sitting in SharedPreferences
+        sp.edit().putString(KEY_COMPACT_GROUPS_SLOT, "MAP").apply()
+
+        assertEquals(explorer, prefs.navigationLayoutSettings)
+    }
+
+    @Test
+    fun legacyBackupContainingCompactGroupsSlotMigratesCleanlyOnImport() {
+        val sourceSp = NavTestSharedPreferences()
+        sourceSp.edit().putString(KEY_COMPACT_GROUPS_SLOT, "FRIENDS").apply()
+        val backup = Prefs(sourceSp).exportSettingsBackup(
+            appVersion = "2.5.0",
+            now = Instant.parse("2026-12-26T12:00:00Z"),
+        )
+
+        val targetSp = NavTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val importResult = targetPrefs.importSettingsBackup(
+            backup,
+            setOf(SettingsCategory.APPEARANCE_UI),
+        )
+        assertTrue(importResult.appliedEntryCount >= 1)
+
+        val migrated = targetPrefs.navigationLayoutSettings
+        assertEquals(
+            listOf("chat", "groups", "map", "world", "inventory", "more"),
+            migrated.compactDestinationOrder(),
+        )
+        assertEquals("", targetPrefs.compactGroupsSlot)
     }
 
     @Test

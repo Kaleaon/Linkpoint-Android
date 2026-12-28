@@ -553,6 +553,7 @@ internal class WorldScreenState(
     var hasDesktopTaskbar by mutableStateOf(false)
     var onToggleDesktopCameraHud: () -> Unit = host::toggleDesktopCameraHudVisible
     var onDismissDesktopCameraHud: () -> Unit = { host.setDesktopCameraHudVisible(false) }
+    var desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
     var isDockedDragging by mutableStateOf(false)
     var movementPadRevealed by mutableStateOf(false)
@@ -653,6 +654,8 @@ internal class WorldScreenState(
     var isFlying by mutableStateOf(host.session.isFlying.value)
     var alwaysRun by mutableStateOf(host.session.alwaysRun.value)
     var parcelAllowsFly by mutableStateOf(host.session.parcelAllowsFly.value)
+    var avatarHealth by mutableFloatStateOf(host.session.avatarHealth.value)
+    var parcelAllowsDamage by mutableStateOf(host.session.parcelAllowsDamage.value)
     var quickTouch by mutableStateOf(host.quickTouchEnabled.value)
     var rlvaEnabled by mutableStateOf(host.rlvaEnabled.value)
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
