@@ -6,7 +6,10 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.speech.RecognitionService
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -167,8 +170,11 @@ class ChatScreenChromeAndDictationRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.width(360.dp).fillMaxSize()) {
-                    ChatScreen(host)
+                Column(Modifier.width(360.dp).fillMaxSize()) {
+                    SubViewBarHost(host = host, screenKey = ScreenSubViewRegistry.SCREEN_CHAT)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        ChatScreen(host)
+                    }
                 }
             }
         }
@@ -258,8 +264,11 @@ class ChatScreenChromeAndDictationRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.width(411.dp).fillMaxSize()) {
-                    ChatScreen(host)
+                Column(Modifier.width(411.dp).fillMaxSize()) {
+                    SubViewBarHost(host = host, screenKey = ScreenSubViewRegistry.SCREEN_CHAT)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        ChatScreen(host)
+                    }
                 }
             }
         }
@@ -408,6 +417,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         host.chatDrafts.clear(ChatDraftKey.Local)
         host.setAutoSendDictatedChat(false)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         var hooks by androidx.compose.runtime.mutableStateOf(
             ComposerDictationTestHooks(
@@ -532,10 +542,11 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val host = app.host
         host.chatDrafts.clear(ChatDraftKey.Local)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.width(411.dp).fillMaxSize()) {
+                Box(Modifier.width(720.dp).fillMaxSize()) {
                     ChatScreen(host)
                 }
             }
@@ -719,6 +730,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         )
         val capturedSounds = mutableListOf<UiInteractionSound>()
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -867,5 +879,81 @@ class ChatScreenChromeAndDictationRobolectricTest {
             emptyList<UiInteractionSound>(),
             capturedSounds,
         )
+    }
+
+    @Test
+    fun imInboxFoldsChromeHeaderFilterAndEmptyStateInCompactLandscapeImeViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val peers = (1..6).map { index -> UUID.randomUUID() to "Resident $index" }
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            peers.mapIndexed { idx, (peerId, name) ->
+                ChatEntry(
+                    id = idx + 1L,
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = name,
+                    text = "Hello from $name",
+                    sessionId = Messages.imSessionId(selfId, peerId),
+                    outgoing = false,
+                    timestampMs = 1_000L + idx * 100L,
+                )
+            },
+        )
+        host.chatNavigationState.clearActiveImOrConference()
+        host.chatNavigationState.setImInboxSearchQuery("")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(width = 640.dp, height = 240.dp)) {
+                    ChatScreen(host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Standalone topChromeBar is removed from ChatScreen (merged into SubViewBarHost);
+        // Direct Messages header and filter bar start at top of the folded IM LazyColumn.
+        val _ = composeRule.onNodeWithTag("im_inbox_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_chrome_more_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("im_inbox_new_message_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_inbox_search_input"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_inbox_search_input").assertIsDisplayed()
+
+        // Scrolling down exposes the oldest IM thread and scrolls filter bar away.
+        val oldestPeerId = peers.first().first
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_thread_row_$oldestPeerId"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_thread_row_$oldestPeerId").assertIsDisplayed()
+        composeRule.onNodeWithTag("im_inbox_search_input").assertDoesNotExist()
+
+        // Scroll back to filter bar, enter unmatched query, verify empty filter state renders inside LazyColumn and can be cleared.
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_inbox_search_input"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_inbox_search_input").performTextReplacement("zzzz_no_matching_resident")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_inbox_empty_filter_state"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_inbox_empty_filter_state").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_inbox_search_clear"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_inbox_search_clear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_inbox_empty_filter_state").assertDoesNotExist()
     }
 }

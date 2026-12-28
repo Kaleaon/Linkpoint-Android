@@ -32,8 +32,10 @@ import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.locale.WearLocaleHelper
 import app.linkpoint.wear.ui.WearMainActivity
+import app.linkpoint.wear.ui.WearSpacingTokens
 import app.linkpoint.wear.ui.WearStatusPalette
 import app.linkpoint.wear.ui.isolateWearDynamicName
+import app.linkpoint.wear.ui.wearProtoLayoutColorScheme
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
@@ -63,6 +65,7 @@ internal data class WearTileUiModel(
     @param:StringRes val awayActionLabelRes: Int,
     @param:StringRes val feedbackMessageRes: Int? = null,
     val feedbackIsError: Boolean = false,
+    val paletteKey: String = "",
 )
 
 internal fun mapWearTileModel(
@@ -71,6 +74,7 @@ internal fun mapWearTileModel(
     pendingOffersCount: Int = 0,
 ): WearTileUiModel {
     val norm = snapshot.normalized()
+    val palette = WearStatusPalette.resolve(norm.paletteKey)
     val (feedbackMessageRes, feedbackIsError) = when (commandResult) {
         null -> null to false
         WearCommandResult.Sent -> R.string.wear_command_sent to false
@@ -83,7 +87,7 @@ internal fun mapWearTileModel(
             connected = false,
             regionName = null,
             statusLabelRes = R.string.wear_presence_offline,
-            statusColorArgb = WearStatusPalette.statusArgb(connected = false, presenceStatus = PresenceStatus.ONLINE),
+            statusColorArgb = palette.statusArgb(connected = false, presenceStatus = PresenceStatus.ONLINE),
             onlineFriendsCount = 0,
             unreadImCount = 0,
             pendingOffersCount = 0,
@@ -94,6 +98,7 @@ internal fun mapWearTileModel(
             awayActionLabelRes = R.string.wear_action_away,
             feedbackMessageRes = feedbackMessageRes,
             feedbackIsError = feedbackIsError,
+            paletteKey = norm.paletteKey,
         )
     }
     val statusRes = when (norm.presenceStatus) {
@@ -111,7 +116,7 @@ internal fun mapWearTileModel(
         connected = true,
         regionName = norm.regionName,
         statusLabelRes = statusRes,
-        statusColorArgb = WearStatusPalette.statusArgb(connected = true, presenceStatus = norm.presenceStatus),
+        statusColorArgb = palette.statusArgb(connected = true, presenceStatus = norm.presenceStatus),
         onlineFriendsCount = norm.onlineFriendsCount,
         unreadImCount = norm.unreadImCount,
         pendingOffersCount = pendingOffersCount.coerceAtLeast(0),
@@ -122,6 +127,7 @@ internal fun mapWearTileModel(
         awayActionLabelRes = awayRes,
         feedbackMessageRes = feedbackMessageRes,
         feedbackIsError = feedbackIsError,
+        paletteKey = norm.paletteKey,
     )
 }
 
@@ -138,6 +144,7 @@ internal fun buildLinkpointTileLayout(
     model: WearTileUiModel,
     deviceParameters: DeviceParametersBuilders.DeviceParameters,
 ): LayoutElementBuilders.LayoutElement {
+    val palette = WearStatusPalette.resolve(model.paletteKey)
     val statusText = context.getString(model.statusLabelRes)
     val regionTitle = if (model.connected) {
         model.regionName?.let { isolateWearDynamicName(it) }
@@ -154,9 +161,9 @@ internal fun buildLinkpointTileLayout(
     if (feedbackRes != null) {
         metricsLine = context.getString(feedbackRes)
         metricsColor = if (model.feedbackIsError) {
-            WearStatusPalette.ERROR_ARGB
+            palette.errorArgb
         } else {
-            WearStatusPalette.ONLINE_ARGB
+            palette.onlineArgb
         }
     } else if (model.connected) {
         val friends = context.resources.getQuantityString(
@@ -178,10 +185,10 @@ internal fun buildLinkpointTileLayout(
             )
         }
         metricsLine = parts.joinToString(" · ")
-        metricsColor = WearStatusPalette.TEXT_SECONDARY_ARGB
+        metricsColor = palette.textSecondaryArgb
     } else {
         metricsLine = context.getString(R.string.wear_status_disconnected_hint)
-        metricsColor = WearStatusPalette.TEXT_SECONDARY_ARGB
+        metricsColor = palette.textSecondaryArgb
     }
 
     val openCompanionAction = ActionBuilders.LaunchAction.Builder()
@@ -200,6 +207,8 @@ internal fun buildLinkpointTileLayout(
     return materialScope(
         context = context,
         deviceConfiguration = deviceParameters,
+        allowDynamicTheme = false,
+        defaultColorScheme = wearProtoLayoutColorScheme(palette),
     ) {
         val bodyColumn = LayoutElementBuilders.Column.Builder()
             .setWidth(DimensionBuilders.expand())
@@ -223,7 +232,7 @@ internal fun buildLinkpointTileLayout(
                         text(
                             text = LayoutString(regionTitle),
                             typography = Typography.TITLE_MEDIUM,
-                            color = LayoutColor(WearStatusPalette.TEXT_PRIMARY_ARGB),
+                            color = LayoutColor(palette.textPrimaryArgb),
                             maxLines = 1,
                         ),
                     )
@@ -241,9 +250,14 @@ internal fun buildLinkpointTileLayout(
         if (model.connected) {
             val voiceElement: LayoutElementBuilders.LayoutElement = if (model.voiceActive) {
                 val voiceBg = if (model.voiceMuted) {
-                    WearStatusPalette.VOICE_MUTED_ARGB
+                    palette.voiceMutedArgb
                 } else {
-                    WearStatusPalette.VOICE_LIVE_ARGB
+                    palette.voiceLiveArgb
+                }
+                val voiceFg = if (model.voiceMuted) {
+                    palette.onVoiceMutedArgb
+                } else {
+                    palette.onVoiceLiveArgb
                 }
                 val voiceClickable = ModifiersBuilders.Clickable.Builder()
                     .setId(ACTION_TOGGLE_VOICE_MUTE)
@@ -259,7 +273,7 @@ internal fun buildLinkpointTileLayout(
                     },
                     colors = ButtonColors(
                         containerColor = LayoutColor(voiceBg),
-                        labelColor = LayoutColor(WearStatusPalette.TEXT_PRIMARY_ARGB),
+                        labelColor = LayoutColor(voiceFg),
                     ),
                 )
             } else {
@@ -271,20 +285,20 @@ internal fun buildLinkpointTileLayout(
                         ModifiersBuilders.Modifiers.Builder()
                             .setBackground(
                                 ModifiersBuilders.Background.Builder()
-                                    .setColor(ColorBuilders.argb(WearStatusPalette.CHIP_DISABLED_ARGB))
+                                    .setColor(ColorBuilders.argb(palette.chipDisabledArgb))
                                     .setCorner(
                                         ModifiersBuilders.Corner.Builder()
-                                            .setRadius(DimensionBuilders.dp(20f))
+                                            .setRadius(WearSpacingTokens.TilePillCornerRadius)
                                             .build(),
                                     )
                                     .build(),
                             )
                             .setPadding(
                                 ModifiersBuilders.Padding.Builder()
-                                    .setStart(DimensionBuilders.dp(12f))
-                                    .setEnd(DimensionBuilders.dp(12f))
-                                    .setTop(DimensionBuilders.dp(8f))
-                                    .setBottom(DimensionBuilders.dp(8f))
+                                    .setStart(WearSpacingTokens.TilePillHorizontalPadding)
+                                    .setEnd(WearSpacingTokens.TilePillHorizontalPadding)
+                                    .setTop(WearSpacingTokens.TilePillVerticalPadding)
+                                    .setBottom(WearSpacingTokens.TilePillVerticalPadding)
                                     .build(),
                             )
                             .build(),
@@ -293,7 +307,7 @@ internal fun buildLinkpointTileLayout(
                         text(
                             text = LayoutString(context.getString(model.voiceActionLabelRes)),
                             typography = Typography.LABEL_SMALL,
-                            color = LayoutColor(WearStatusPalette.TEXT_SECONDARY_ARGB),
+                            color = LayoutColor(palette.textSecondaryArgb),
                             maxLines = 1,
                         ),
                     )
@@ -301,14 +315,14 @@ internal fun buildLinkpointTileLayout(
             }
 
             val awayBg = if (model.isAway) {
-                WearStatusPalette.AWAY_ARGB
+                palette.awayArgb
             } else {
-                WearStatusPalette.CHIP_SURFACE_ARGB
+                palette.chipSurfaceArgb
             }
             val awayFg = if (model.isAway) {
-                WearStatusPalette.TEXT_ON_AMBER_ARGB
+                palette.onAwayArgb
             } else {
-                WearStatusPalette.TEXT_PRIMARY_ARGB
+                palette.textPrimaryArgb
             }
 
             val awayClickable = ModifiersBuilders.Clickable.Builder()
@@ -321,7 +335,7 @@ internal fun buildLinkpointTileLayout(
                 .addContent(voiceElement)
                 .addContent(
                     LayoutElementBuilders.Spacer.Builder()
-                        .setWidth(DimensionBuilders.dp(6f))
+                        .setWidth(WearSpacingTokens.TileSpacer)
                         .build(),
                 )
                 .addContent(
@@ -344,7 +358,7 @@ internal fun buildLinkpointTileLayout(
             bodyColumn
                 .addContent(
                     LayoutElementBuilders.Spacer.Builder()
-                        .setHeight(DimensionBuilders.dp(6f))
+                        .setHeight(WearSpacingTokens.TileSpacer)
                         .build(),
                 )
                 .addContent(buttonRow)
@@ -365,8 +379,8 @@ internal fun buildLinkpointTileLayout(
                 textEdgeButton(
                     onClick = bottomClickable,
                     colors = ButtonColors(
-                        containerColor = LayoutColor(WearStatusPalette.CHIP_SURFACE_ARGB),
-                        labelColor = LayoutColor(WearStatusPalette.TEXT_PRIMARY_ARGB),
+                        containerColor = LayoutColor(palette.chipSurfaceArgb),
+                        labelColor = LayoutColor(palette.textPrimaryArgb),
                     ),
                 ) {
                     text(

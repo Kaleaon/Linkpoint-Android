@@ -605,4 +605,93 @@ class AssetUploadIngestionTest {
             if (preview != null && !preview.isRecycled) preview.recycle()
         }
     }
+
+    @Test
+    fun rawJ2cInspectionForUploadAndUriUsesHeaderProbeWithoutPixelDecoding() {
+        val rgb64x48 = J2kEncoder.encodeCodestream(
+            pixels = ByteArray(64 * 48 * 3) { 0x55 },
+            width = 64,
+            height = 48,
+            components = 3,
+            levels = 1,
+        )
+        val rgba128x96 = J2kEncoder.encodeCodestream(
+            pixels = ByteArray(128 * 96 * 4) { 0x77 },
+            width = 128,
+            height = 96,
+            components = 4,
+            levels = 1,
+        )
+        val malformedJ2c = byteArrayOf(0xFF.toByte(), 0x4F, 0xFF.toByte(), 0x51, 0x00, 0x10)
+
+        J2kDecoder.resetTelemetry()
+        val beforeDecodeCount = J2kDecoder.telemetrySnapshot().decodeCount
+
+        // Direct byte-array path: 3-component, 4-component, and malformed raw .j2c
+        val (rgbInspection, rgbPreview) = decodeAndEncodeImageForUpload(rgb64x48, "opaque.j2c")
+        assertNull(rgbPreview)
+        assertEquals(64, rgbInspection.widthPx)
+        assertEquals(48, rgbInspection.heightPx)
+        assertEquals(64, rgbInspection.encodedWidthPx)
+        assertEquals(48, rgbInspection.encodedHeightPx)
+        assertFalse(rgbInspection.hasAlpha)
+        assertArrayEquals(rgb64x48, rgbInspection.encodedJ2cBytes)
+
+        val (rgbaInspection, rgbaPreview) = decodeAndEncodeImageForUpload(rgba128x96, "alpha.j2c")
+        assertNull(rgbaPreview)
+        assertEquals(128, rgbaInspection.widthPx)
+        assertEquals(96, rgbaInspection.heightPx)
+        assertEquals(128, rgbaInspection.encodedWidthPx)
+        assertEquals(96, rgbaInspection.encodedHeightPx)
+        assertTrue(rgbaInspection.hasAlpha)
+        assertArrayEquals(rgba128x96, rgbaInspection.encodedJ2cBytes)
+
+        val (badInspection, badPreview) = decodeAndEncodeImageForUpload(malformedJ2c, "broken.j2c")
+        assertNull(badPreview)
+        assertEquals(0, badInspection.widthPx)
+        assertEquals(0, badInspection.heightPx)
+        assertFalse(badInspection.hasAlpha)
+
+        // URI streaming path: 3-component and 4-component raw .j2c
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        for ((payload, fileName, expectedW, expectedH, expectedAlpha) in listOf(
+            Tuple5(rgb64x48, "uri_opaque.j2c", 64, 48, false),
+            Tuple5(rgba128x96, "uri_alpha.j2c", 128, 96, true),
+        )) {
+            val tempFile = File.createTempFile("upload_raw_j2c_", ".j2c", app.cacheDir)
+            try {
+                tempFile.writeBytes(payload)
+                val uri = Uri.fromFile(tempFile)
+                val headerBytes = payload.copyOf(minOf(16, payload.size))
+                val (uriInspection, uriPreview) = decodeAndEncodeImageFromUri(
+                    contentResolver = app.contentResolver,
+                    uri = uri,
+                    fileName = fileName,
+                    headerBytes = headerBytes,
+                    reportedByteSize = tempFile.length(),
+                )
+                assertNull(uriPreview)
+                assertEquals(expectedW, uriInspection.widthPx)
+                assertEquals(expectedH, uriInspection.heightPx)
+                assertEquals(expectedAlpha, uriInspection.hasAlpha)
+                assertArrayEquals(payload, uriInspection.encodedJ2cBytes)
+            } finally {
+                val _ = tempFile.delete()
+            }
+        }
+
+        assertEquals(
+            "Raw .j2c upload inspection must not invoke J2kDecoder.decode",
+            beforeDecodeCount,
+            J2kDecoder.telemetrySnapshot().decodeCount,
+        )
+    }
+
+    private data class Tuple5<A, B, C, D, E>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
+        val fifth: E,
+    )
 }

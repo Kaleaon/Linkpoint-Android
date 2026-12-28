@@ -62,6 +62,28 @@ class StudioProjectStoreTest {
     }
 
     @Test
+    fun atomicSavePrunesOnlyJournalEntriesCoveredBySnapshot() {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-watermark"))
+        val captured = sampleProject("Captured", x = 100f)
+        val included = StudioJournalEntry(
+            sequence = 1L,
+            localId = 1L,
+            editKind = "TRANSFORM",
+            beforeJson = """{"x":90.0}""",
+            afterJson = """{"x":100.0}""",
+        )
+        val later = included.copy(sequence = 2L, beforeJson = """{"x":100.0}""", afterJson = """{"x":110.0}""")
+        store.appendJournalEntry(included)
+        store.appendJournalEntry(later)
+        val _ = store.saveAtomic(captured, clearJournalThroughSequence = included.sequence)
+        assertEquals(listOf(later), store.openWithRecovery().replayedJournalEntries)
+        assertFalse(store.journalTempFile.exists())
+
+        val _ = store.saveAtomic(sampleProject("Next snapshot", x = 110f), clearJournalThroughSequence = later.sequence)
+        assertTrue(store.readJournal().entries.isEmpty())
+    }
+
+    @Test
     fun crashRecoveryDiscardsTruncatedTempFileAndReplaysValidJournalEntries() {
         val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-crash"))
         val intact = sampleProject("Intact Tower", x = 128f)
@@ -229,7 +251,7 @@ class StudioProjectStoreTest {
 
         val writerThread = Thread {
             try {
-                startLatch.await()
+                assertTrue("Timed out waiting for startLatch", startLatch.await(10, java.util.concurrent.TimeUnit.SECONDS))
                 for (i in 1..25) {
                     val _ = writerStore.saveAtomic(sampleProject("Version $i", x = i.toFloat()))
                 }
@@ -241,7 +263,7 @@ class StudioProjectStoreTest {
         }
         val reclaimerThread = Thread {
             try {
-                startLatch.await()
+                assertTrue("Timed out waiting for startLatch", startLatch.await(10, java.util.concurrent.TimeUnit.SECONDS))
                 for (i in 1..25) {
                     val _ = reclaimerStore.reclaimBytes(Long.MAX_VALUE)
                 }
@@ -351,6 +373,91 @@ class StudioProjectStoreTest {
         assertEquals("Recovered Without Pfs", journalOnly.project!!.manifest.projectName)
         assertEquals(listOf(addedPrim), journalOnly.project.prims)
         assertEquals(1, journalOnly.appliedEntries.size)
+    }
+
+    @Test
+    fun journalDeserializesLegacyEntriesWithoutSessionIdAndRoundTripsSessionId() {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-session-compat"))
+        val legacyLine = """{"sequence":1,"timestampUtc":"2026-01-01T00:00:00Z","localId":10,"editKind":"CREATE","beforeJson":"","afterJson":"{}"}"""
+        store.journalFile.writeText("$legacyLine\n")
+
+        val tagged = StudioJournalEntry(
+            sequence = 2L,
+            localId = 11L,
+            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+            beforeJson = """{"x":1}""",
+            afterJson = """{"x":2}""",
+            sessionId = "session-alpha",
+        )
+        store.appendJournalEntry(tagged)
+
+        val read = store.readJournal()
+        assertEquals(0, read.discardedCorruptLines)
+        assertEquals(2, read.entries.size)
+        assertEquals(null, read.entries[0].sessionId)
+        assertEquals("session-alpha", read.entries[1].sessionId)
+    }
+
+    @Test
+    fun pruneJournalEntriesForSessionRemovesOnlyMatchingSessionAndPreservesProjectFile() {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-prune-session"))
+        val _ = store.saveAtomic(sampleProject("Saved Project", x = 42f), clearJournal = true)
+        val projectBytesBefore = store.projectFile.readBytes()
+
+        val legacyEntry = StudioJournalEntry(
+            sequence = 1L,
+            localId = 1L,
+            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+            beforeJson = "",
+            afterJson = """{"v":1}""",
+            sessionId = null,
+        )
+        val otherSessionEntry = StudioJournalEntry(
+            sequence = 2L,
+            localId = 2L,
+            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+            beforeJson = "",
+            afterJson = """{"v":2}""",
+            sessionId = "session-prev",
+        )
+        val currentSessionEntry1 = StudioJournalEntry(
+            sequence = 3L,
+            localId = 3L,
+            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+            beforeJson = "",
+            afterJson = """{"v":3}""",
+            sessionId = "session-current",
+        )
+        val currentSessionEntry2 = StudioJournalEntry(
+            sequence = 4L,
+            localId = 3L,
+            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+            beforeJson = """{"v":3}""",
+            afterJson = """{"v":4}""",
+            sessionId = "session-current",
+        )
+        store.appendJournalEntry(legacyEntry)
+        store.appendJournalEntry(otherSessionEntry)
+        store.appendJournalEntry(currentSessionEntry1)
+        store.appendJournalEntry(currentSessionEntry2)
+
+        val prunedCount = store.pruneJournalEntriesForSession("session-current")
+        assertEquals(2, prunedCount)
+        assertEquals(listOf(legacyEntry, otherSessionEntry), store.readJournal().entries)
+        assertTrue(store.projectFile.isFile)
+        assertEquals(projectBytesBefore.toList(), store.projectFile.readBytes().toList())
+
+        // Pruning the remaining tagged session still leaves the legacy null-session entry intact.
+        assertEquals(1, store.pruneJournalEntriesForSession("session-prev"))
+        assertEquals(listOf(legacyEntry), store.readJournal().entries)
+
+        // Pruning an empty-tail journal deletes journal.jsonl without touching project.pfs.
+        store.clearJournal()
+        store.appendJournalEntry(currentSessionEntry1)
+        assertEquals(1, store.pruneJournalEntriesForSession("session-current"))
+        assertFalse(store.journalFile.exists())
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertTrue(store.projectFile.isFile)
     }
 
     private fun sampleProject(name: String, x: Float): PrimforgeProject = PrimforgeProject(
