@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
@@ -57,6 +58,9 @@ private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
 
 private val DefaultLiveDofFocusDistanceState: StateFlow<Float> =
     MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters).asStateFlow()
+
+private val DefaultVisionSphere3dDepthActiveState: StateFlow<Boolean> =
+    MutableStateFlow(false).asStateFlow()
 
 /**
  * Resolved native Filament graphics backend API active in [WorldRenderer].
@@ -352,6 +356,23 @@ interface WorldRenderEngine :
      */
     val liveDofFocusDistanceMeters: StateFlow<Float>
         get() = DefaultLiveDofFocusDistanceState
+
+    /** Whether RLVa enforcement is currently enabled for this viewport. */
+    var rlvaEnabled: Boolean
+        get() = false
+        set(_) {}
+
+    /** Active RLVa `@setsphere` / `@camdraw*` vision-sphere configuration for 3D depth-buffer rendering. */
+    var rlvaVisionSphere: RlvaVisionSphereState
+        get() = RlvaVisionSphereState.INACTIVE
+        set(_) {}
+
+    /**
+     * True while the active 3D renderer is enforcing [rlvaVisionSphere] via a valid scene depth buffer.
+     * When false, the Compose 2D fallback overlay automatically engages.
+     */
+    val visionSphere3dDepthActive: StateFlow<Boolean>
+        get() = DefaultVisionSphere3dDepthActiveState
 
     val stats: WorldStats
     val isDisplayP3OutputActive: Boolean

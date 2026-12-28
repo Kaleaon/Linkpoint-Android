@@ -100,11 +100,11 @@ internal fun resolveThemedInlineStatusBannerStyle(
         StatusBadgeTone.POSITIVE -> linkpointColors.ok
         else -> colors.contentColor
     }
-    val isRuleCard = look.look.card == CardStyle.RULE
+    val usesCardRule = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
     val borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) null else colors.borderColor
     return ThemedInlineStatusBannerStyle(
-        role = if (isRuleCard) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
-        shape = if (isRuleCard) look.cardShape else look.tileShape,
+        role = if (usesCardRule) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
+        shape = if (usesCardRule) look.cardShape else look.tileShape,
         containerColor = colors.containerColor,
         borderColor = borderColor,
         contentColor = colors.contentColor,

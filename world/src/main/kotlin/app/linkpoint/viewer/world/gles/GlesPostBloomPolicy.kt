@@ -188,7 +188,8 @@ internal object GlesFramebufferInvalidationPolicy {
         dofActive: Boolean,
         ssaoActive: Boolean = false,
         ssrActive: Boolean = false,
-    ): IntArray = if (isEs3 && !(dofActive || ssaoActive || ssrActive)) DEPTH_ONLY else EMPTY
+        visionSphereActive: Boolean = false,
+    ): IntArray = if (isEs3 && !(dofActive || ssaoActive || ssrActive || visionSphereActive)) DEPTH_ONLY else EMPTY
 
     /**
      * Attachments on `sceneFbo` (`GL_READ_FRAMEBUFFER`) that may be discarded immediately after
@@ -210,10 +211,11 @@ internal object GlesFramebufferInvalidationPolicy {
         ssaoActive: Boolean = false,
         ssrActive: Boolean = false,
         materialMaskActive: Boolean = false,
+        visionSphereActive: Boolean = false,
     ): IntArray = when {
         !isEs3 -> EMPTY
-        (dofActive || ssaoActive || ssrActive) && materialMaskActive -> COLOR0_COLOR1_AND_DEPTH
-        dofActive || ssaoActive || ssrActive -> COLOR0_AND_DEPTH
+        (dofActive || ssaoActive || ssrActive || visionSphereActive) && materialMaskActive -> COLOR0_COLOR1_AND_DEPTH
+        dofActive || ssaoActive || ssrActive || visionSphereActive -> COLOR0_AND_DEPTH
         materialMaskActive -> COLOR0_AND_COLOR1
         else -> COLOR0_ONLY
     }
@@ -306,6 +308,7 @@ data class GlesPostProcessUniforms(
     val refVignetteFeather: Float = 0.5f,
     val refDofActive: Boolean = false,
     val refBloomLensFlare: Boolean = false,
+    val visionSphereActive: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -362,7 +365,8 @@ data class GlesPostProcessUniforms(
             refVignetteRoundness == other.refVignetteRoundness &&
             refVignetteFeather == other.refVignetteFeather &&
             refDofActive == other.refDofActive &&
-            refBloomLensFlare == other.refBloomLensFlare
+            refBloomLensFlare == other.refBloomLensFlare &&
+            visionSphereActive == other.visionSphereActive
     }
 
     override fun hashCode(): Int {
@@ -419,6 +423,7 @@ data class GlesPostProcessUniforms(
         result = 31 * result + refVignetteFeather.hashCode()
         result = 31 * result + refDofActive.hashCode()
         result = 31 * result + refBloomLensFlare.hashCode()
+        result = 31 * result + visionSphereActive.hashCode()
         return result
     }
 }

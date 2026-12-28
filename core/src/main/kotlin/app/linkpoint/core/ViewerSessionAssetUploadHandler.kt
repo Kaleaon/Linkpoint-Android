@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.audio.OggInfo
+import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -9,6 +10,7 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.MeshUploadEncoder
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
@@ -578,6 +580,9 @@ internal suspend fun ViewerSession.uploadTextureImpl(
     nextOwnerMask: Int? = null,
     quote: AssetUploadQuote? = null,
 ): UploadedAssetResult {
+    require(MeshUploadEncoder.isJpeg2000Codestream(imageBytes) && J2kHeader.probe(imageBytes) != null) {
+        "Texture upload payload must be a valid JPEG 2000 (.j2c) codestream"
+    }
     val activeQuote = quote ?: requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
     val res = confirmAssetUpload(activeQuote, imageBytes)
     return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
