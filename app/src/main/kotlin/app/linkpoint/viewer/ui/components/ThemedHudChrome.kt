@@ -191,7 +191,12 @@ internal fun resolveCyberpunkChromeCornerRadii(
     if (cornerRadii != null) return cornerRadii
     val top = cornerRadius ?: fallbackCutSize
     val bottom = bottomCornerRadius ?: cornerRadius ?: fallbackCutSize
-    return SurfaceCornerRadii.topBottom(top = top, bottom = bottom)
+    return SurfaceCornerRadii(
+        topStart = 0.dp,
+        topEnd = top,
+        bottomEnd = 0.dp,
+        bottomStart = bottom,
+    )
 }
 
 internal fun resolveHudSurfaceTopStripColor(
@@ -1486,7 +1491,13 @@ fun ThemedHudChip(
         } else {
             stateTokens.hudDisabledContentColor
         }
-    val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
+    val skeuomorphChipElevation = if (
+        pack.navChrome == NavChrome.SKEUOMORPH &&
+        enabled &&
+        !highContrast &&
+        !resolvedLook.highContrast &&
+        resolvedLook.cardElevation > 0.dp
+    ) {
         if (isActive) {
             (resolvedLook.cardElevation * 0.35f).coerceAtLeast(1.dp)
         } else {
