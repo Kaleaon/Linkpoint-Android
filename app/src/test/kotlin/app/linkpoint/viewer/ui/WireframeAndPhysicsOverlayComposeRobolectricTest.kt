@@ -38,52 +38,64 @@ class WireframeAndPhysicsOverlayComposeRobolectricTest {
     fun quickPrefsDrawerTogglesWireframeAndPhysicsShapesShowsLegendAndClearsOverlays() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        val previousDevMode = host.developerModeEnabled.value
         host.clearDiagnosticOverlays()
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey("ink")) {
-                QuickPrefsDrawer(
-                    host = host,
-                    onClose = {},
-                )
+        host.setDeveloperModeEnabled(true)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    QuickPrefsDrawer(
+                        host = host,
+                        onClose = {},
+                    )
+                }
             }
+            composeRule.waitForIdle()
+
+            // Legend and Physics Range slider are hidden while Physics Shapes is off.
+            composeRule.onNodeWithTag("quick_prefs_physics_legend").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_physics_range_slider").assertDoesNotExist()
+
+            // Toggle Wireframe Mode on and verify >= 48dp touch target.
+            val wireframeNode = composeRule.onNodeWithTag("quick_prefs_wireframe_mode")
+            val _ = wireframeNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = wireframeNode.performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.renderDebugFilter.value.showWireframe)
+
+            // Toggle Physics Shapes on and verify legend + Physics Range slider appear.
+            val physicsNode = composeRule.onNodeWithTag("quick_prefs_physics_shapes")
+            val _ = physicsNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = physicsNode.performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.renderDebugFilter.value.showPhysicsShapes)
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_physics_legend").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("physics_legend_prim").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("physics_legend_convex_hull").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("physics_legend_none").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("quick_prefs_physics_range_slider").performScrollTo().assertIsDisplayed()
+
+            // Clear Overlays resets both Wireframe Mode and Physics Shapes.
+            val clearNode = composeRule.onNodeWithTag("quick_prefs_clear_overlays")
+            val _ = clearNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = clearNode.performClick()
+            composeRule.waitForIdle()
+
+            assertFalse(host.renderDebugFilter.value.showWireframe)
+            assertFalse(host.renderDebugFilter.value.showPhysicsShapes)
+            assertFalse(host.renderDebugFilter.value.hasActiveDiagnosticOverlays)
+            composeRule.onNodeWithTag("quick_prefs_physics_legend").assertDoesNotExist()
+
+            // Turning Developer Mode off hides Wireframe and Physics controls.
+            host.setDeveloperModeEnabled(false)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("quick_prefs_wireframe_mode").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_physics_shapes").assertDoesNotExist()
+        } finally {
+            host.clearDiagnosticOverlays()
+            host.setDeveloperModeEnabled(previousDevMode)
         }
-        composeRule.waitForIdle()
-
-        // Legend and Physics Range slider are hidden while Physics Shapes is off.
-        composeRule.onNodeWithTag("quick_prefs_physics_legend").assertDoesNotExist()
-        composeRule.onNodeWithTag("quick_prefs_physics_range_slider").assertDoesNotExist()
-
-        // Toggle Wireframe Mode on and verify >= 48dp touch target.
-        val wireframeNode = composeRule.onNodeWithTag("quick_prefs_wireframe_mode")
-        val _ = wireframeNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = wireframeNode.performClick()
-        composeRule.waitForIdle()
-        assertTrue(host.renderDebugFilter.value.showWireframe)
-
-        // Toggle Physics Shapes on and verify legend + Physics Range slider appear.
-        val physicsNode = composeRule.onNodeWithTag("quick_prefs_physics_shapes")
-        val _ = physicsNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = physicsNode.performClick()
-        composeRule.waitForIdle()
-        assertTrue(host.renderDebugFilter.value.showPhysicsShapes)
-
-        val _ = composeRule.onNodeWithTag("quick_prefs_physics_legend").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("physics_legend_prim").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("physics_legend_convex_hull").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("physics_legend_none").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("quick_prefs_physics_range_slider").performScrollTo().assertIsDisplayed()
-
-        // Clear Overlays resets both Wireframe Mode and Physics Shapes.
-        val clearNode = composeRule.onNodeWithTag("quick_prefs_clear_overlays")
-        val _ = clearNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = clearNode.performClick()
-        composeRule.waitForIdle()
-
-        assertFalse(host.renderDebugFilter.value.showWireframe)
-        assertFalse(host.renderDebugFilter.value.showPhysicsShapes)
-        assertFalse(host.renderDebugFilter.value.hasActiveDiagnosticOverlays)
-        composeRule.onNodeWithTag("quick_prefs_physics_legend").assertDoesNotExist()
     }
 
     @Test

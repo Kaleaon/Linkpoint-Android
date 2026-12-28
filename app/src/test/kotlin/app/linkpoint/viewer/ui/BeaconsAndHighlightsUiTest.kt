@@ -33,43 +33,88 @@ class BeaconsAndHighlightsUiTest {
     fun quickPrefsDrawerTogglesAllSixCategoriesAndHighlightTransparentIndependentlyOfActiveBeacon() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val pin = WorldBeacon(label = "Area Search Target", position = Vec3(128f, 128f, 25f), localId = 42L)
-        host.setActiveBeacon(pin)
+        val previousDevMode = host.developerModeEnabled.value
+        host.setDeveloperModeEnabled(true)
+        try {
+            val pin = WorldBeacon(label = "Area Search Target", position = Vec3(128f, 128f, 25f), localId = 42L)
+            host.setActiveBeacon(pin)
 
-        val palette = Palettes.byKey(host.palette.value)
-        composeRule.setContent {
-            LinkpointTheme(palette = palette) {
-                QuickPrefsDrawer(host = host, onClose = {})
+            val palette = Palettes.byKey(host.palette.value)
+            composeRule.setContent {
+                LinkpointTheme(palette = palette) {
+                    QuickPrefsDrawer(host = host, onClose = {})
+                }
             }
-        }
 
-        val highlightNode = composeRule.onNodeWithTag("quick_prefs_highlight_transparent")
-        val _ = highlightNode.performScrollTo().performClick()
-        composeRule.waitForIdle()
-        assertTrue(host.renderDebugFilter.value.highlightTransparent)
-
-        for (category in BeaconCategory.entries) {
-            val tag = "quick_prefs_beacon_${category.name.lowercase()}"
-            val node = composeRule.onNodeWithTag(tag)
-            val _ = node.performScrollTo().performClick()
+            val highlightNode = composeRule.onNodeWithTag("quick_prefs_highlight_transparent")
+            val _ = highlightNode.performScrollTo().performClick()
             composeRule.waitForIdle()
-            assertTrue("Expected $category enabled", host.renderDebugFilter.value.isBeaconCategoryEnabled(category))
+            assertTrue(host.renderDebugFilter.value.highlightTransparent)
+
+            for (category in BeaconCategory.entries) {
+                val tag = "quick_prefs_beacon_${category.name.lowercase()}"
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.performScrollTo().performClick()
+                composeRule.waitForIdle()
+                assertTrue("Expected $category enabled", host.renderDebugFilter.value.isBeaconCategoryEnabled(category))
+            }
+
+            // Clearing diagnostic overlays clears all category beacons & highlight without erasing Area Search activeBeacon.
+            val clearNode = composeRule.onNodeWithTag("quick_prefs_clear_overlays")
+            val _ = clearNode.performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            assertFalse(host.renderDebugFilter.value.hasActiveDiagnosticOverlays)
+            assertNotNull(host.activeBeacon.value)
+            assertEquals(pin, host.activeBeacon.value)
+
+            // Clearing activeBeacon independently does not alter category beacon state.
+            host.setBeaconCategoryEnabled(BeaconCategory.SOUND, true)
+            host.setActiveBeacon(null)
+            assertNull(host.activeBeacon.value)
+            assertTrue(host.renderDebugFilter.value.showSoundBeacons)
+        } finally {
+            host.clearDiagnosticOverlays()
+            host.setDeveloperModeEnabled(previousDevMode)
         }
+    }
 
-        // Clearing diagnostic overlays clears all category beacons & highlight without erasing Area Search activeBeacon.
-        val clearNode = composeRule.onNodeWithTag("quick_prefs_clear_overlays")
-        val _ = clearNode.performScrollTo().performClick()
-        composeRule.waitForIdle()
+    @Test
+    fun quickPrefsDrawerHidesBeaconsWhenDeveloperModeOffButKeepsClearOverlaysWhenActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousDevMode = host.developerModeEnabled.value
+        host.clearDiagnosticOverlays()
+        host.setDeveloperModeEnabled(false)
+        try {
+            val palette = Palettes.byKey(host.palette.value)
+            composeRule.setContent {
+                LinkpointTheme(palette = palette) {
+                    QuickPrefsDrawer(host = host, onClose = {})
+                }
+            }
+            composeRule.waitForIdle()
 
-        assertFalse(host.renderDebugFilter.value.hasActiveDiagnosticOverlays)
-        assertNotNull(host.activeBeacon.value)
-        assertEquals(pin, host.activeBeacon.value)
+            composeRule.onNodeWithTag("quick_prefs_highlight_transparent").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_wireframe_mode").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_physics_shapes").assertDoesNotExist()
+            for (category in BeaconCategory.entries) {
+                composeRule.onNodeWithTag("quick_prefs_beacon_${category.name.lowercase()}").assertDoesNotExist()
+            }
+            composeRule.onNodeWithTag("quick_prefs_clear_overlays").assertDoesNotExist()
 
-        // Clearing activeBeacon independently does not alter category beacon state.
-        host.setBeaconCategoryEnabled(BeaconCategory.SOUND, true)
-        host.setActiveBeacon(null)
-        assertNull(host.activeBeacon.value)
-        assertTrue(host.renderDebugFilter.value.showSoundBeacons)
+            // When an overlay is active even with Developer Mode off, Clear Overlays stays reachable.
+            host.setHighlightTransparent(true)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("quick_prefs_highlight_transparent").assertDoesNotExist()
+            val clearNode = composeRule.onNodeWithTag("quick_prefs_clear_overlays")
+            val _ = clearNode.performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.renderDebugFilter.value.hasActiveDiagnosticOverlays)
+        } finally {
+            host.clearDiagnosticOverlays()
+            host.setDeveloperModeEnabled(previousDevMode)
+        }
     }
 
     @Test

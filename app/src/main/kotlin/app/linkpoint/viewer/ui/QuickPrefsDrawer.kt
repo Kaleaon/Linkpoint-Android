@@ -139,6 +139,7 @@ fun QuickPrefsDrawer(
     val banLineMode by host.banLineMode.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val renderDebugFilter by host.renderDebugFilter.collectAsStateWithLifecycle()
+    val developerModeEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
     val presenceCfg by host.session.presenceConfig.collectAsStateWithLifecycle()
     val phototoolsSky by host.phototoolsSkyState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -241,7 +242,11 @@ fun QuickPrefsDrawer(
                 onToggleSectionHidden = { sectionId -> host.updateQuickPrefsLayoutSettings { it.toggleSectionHidden(sectionId) } },
             )
         } else {
-            val visibleSections = normalizedLayout.visibleSectionOrder()
+            val visibleSections = normalizedLayout.visibleSectionOrder().filter { sectionId ->
+                sectionId != QuickPrefsLayoutSettings.SECTION_BEACONS ||
+                    developerModeEnabled ||
+                    renderDebugFilter.hasActiveDiagnosticOverlays
+            }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -769,65 +774,67 @@ fun QuickPrefsDrawer(
                         }
 
                         QuickPrefsLayoutSettings.SECTION_BEACONS -> {
-                            ThemedSectionTitle(stringResource(R.string.world_beacons_highlights_section))
-                            ThemedSwitchRow(
-                                title = stringResource(R.string.world_wireframe_mode_title),
-                                summary = stringResource(R.string.world_wireframe_mode_summary),
-                                checked = renderDebugFilter.showWireframe,
-                                onCheckedChange = host::setShowWireframe,
-                                modifier = Modifier.testTag("quick_prefs_wireframe_mode"),
-                            )
-                            ThemedSwitchRow(
-                                title = stringResource(R.string.world_physics_shapes_title),
-                                summary = stringResource(R.string.world_physics_shapes_summary),
-                                checked = renderDebugFilter.showPhysicsShapes,
-                                onCheckedChange = host::setShowPhysicsShapes,
-                                modifier = Modifier.testTag("quick_prefs_physics_shapes"),
-                            )
-                            if (renderDebugFilter.showPhysicsShapes) {
-                                PhysicsShapesLegendRow(
-                                    modifier = Modifier.testTag("quick_prefs_physics_legend"),
+                            if (developerModeEnabled) {
+                                ThemedSectionTitle(stringResource(R.string.world_beacons_highlights_section))
+                                ThemedSwitchRow(
+                                    title = stringResource(R.string.world_wireframe_mode_title),
+                                    summary = stringResource(R.string.world_wireframe_mode_summary),
+                                    checked = renderDebugFilter.showWireframe,
+                                    onCheckedChange = host::setShowWireframe,
+                                    modifier = Modifier.testTag("quick_prefs_wireframe_mode"),
                                 )
-                                ThemedLabeledSlider(
-                                    label = stringResource(R.string.world_physics_range_label),
-                                    value = renderDebugFilter.physicsOverlayRangeMeters,
-                                    onValueChange = host::setPhysicsOverlayRangeMeters,
-                                    valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
-                                    unit = SliderValueUnit.METERS,
-                                    valueFormatter = { "${it.roundToInt()} m" },
-                                    sliderModifier = Modifier.testTag("quick_prefs_physics_range_slider"),
+                                ThemedSwitchRow(
+                                    title = stringResource(R.string.world_physics_shapes_title),
+                                    summary = stringResource(R.string.world_physics_shapes_summary),
+                                    checked = renderDebugFilter.showPhysicsShapes,
+                                    onCheckedChange = host::setShowPhysicsShapes,
+                                    modifier = Modifier.testTag("quick_prefs_physics_shapes"),
                                 )
-                            }
-                            ThemedSwitchRow(
-                                title = stringResource(R.string.world_highlight_transparent_title),
-                                summary = stringResource(R.string.world_highlight_transparent_summary),
-                                checked = renderDebugFilter.highlightTransparent,
-                                onCheckedChange = host::setHighlightTransparent,
-                                modifier = Modifier.testTag("quick_prefs_highlight_transparent"),
-                            )
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                            ) {
-                                val beaconCategories = listOf(
-                                    BeaconCategory.SCRIPTED to R.string.world_beacon_scripted,
-                                    BeaconCategory.TOUCH_SCRIPTED to R.string.world_beacon_touch_scripted,
-                                    BeaconCategory.PHYSICAL to R.string.world_beacon_physical,
-                                    BeaconCategory.SOUND to R.string.world_beacon_sound,
-                                    BeaconCategory.PARTICLE to R.string.world_beacon_particle,
-                                    BeaconCategory.MEDIA to R.string.world_beacon_media,
-                                )
-                                for ((category, labelRes) in beaconCategories) {
-                                    val enabled = renderDebugFilter.isBeaconCategoryEnabled(category)
-                                    ThemedChip(
-                                        selected = enabled,
-                                        onClick = { host.setBeaconCategoryEnabled(category, !enabled) },
-                                        label = { Text(stringResource(labelRes)) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("quick_prefs_beacon_${category.name.lowercase()}"),
+                                if (renderDebugFilter.showPhysicsShapes) {
+                                    PhysicsShapesLegendRow(
+                                        modifier = Modifier.testTag("quick_prefs_physics_legend"),
                                     )
+                                    ThemedLabeledSlider(
+                                        label = stringResource(R.string.world_physics_range_label),
+                                        value = renderDebugFilter.physicsOverlayRangeMeters,
+                                        onValueChange = host::setPhysicsOverlayRangeMeters,
+                                        valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
+                                        unit = SliderValueUnit.METERS,
+                                        valueFormatter = { "${it.roundToInt()} m" },
+                                        sliderModifier = Modifier.testTag("quick_prefs_physics_range_slider"),
+                                    )
+                                }
+                                ThemedSwitchRow(
+                                    title = stringResource(R.string.world_highlight_transparent_title),
+                                    summary = stringResource(R.string.world_highlight_transparent_summary),
+                                    checked = renderDebugFilter.highlightTransparent,
+                                    onCheckedChange = host::setHighlightTransparent,
+                                    modifier = Modifier.testTag("quick_prefs_highlight_transparent"),
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                ) {
+                                    val beaconCategories = listOf(
+                                        BeaconCategory.SCRIPTED to R.string.world_beacon_scripted,
+                                        BeaconCategory.TOUCH_SCRIPTED to R.string.world_beacon_touch_scripted,
+                                        BeaconCategory.PHYSICAL to R.string.world_beacon_physical,
+                                        BeaconCategory.SOUND to R.string.world_beacon_sound,
+                                        BeaconCategory.PARTICLE to R.string.world_beacon_particle,
+                                        BeaconCategory.MEDIA to R.string.world_beacon_media,
+                                    )
+                                    for ((category, labelRes) in beaconCategories) {
+                                        val enabled = renderDebugFilter.isBeaconCategoryEnabled(category)
+                                        ThemedChip(
+                                            selected = enabled,
+                                            onClick = { host.setBeaconCategoryEnabled(category, !enabled) },
+                                            label = { Text(stringResource(labelRes)) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("quick_prefs_beacon_${category.name.lowercase()}"),
+                                        )
+                                    }
                                 }
                             }
                             if (renderDebugFilter.hasActiveDiagnosticOverlays) {
