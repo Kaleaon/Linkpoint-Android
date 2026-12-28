@@ -310,7 +310,13 @@ def _build_valid_opensim_live_latency_candidate(
     *,
     workflow: str = "OpenSim Live Latency Baseline Refresh",
     run_id: str = "51525520576",
+    instrumentation_sha256: str | None = None,
 ) -> dict:
+    resolved_digest = (
+        instrumentation_sha256
+        if instrumentation_sha256 is not None
+        else report_junit.compute_live_instrumentation_digest(REPO_ROOT)
+    )
     return {
         "schemaVersion": 1,
         "generatedAtUtc": "2026-12-24T06:15:00Z",
@@ -319,6 +325,7 @@ def _build_valid_opensim_live_latency_candidate(
             "branch": "main",
             "workflow": workflow,
             "runId": run_id,
+            "instrumentationSha256": resolved_digest,
         },
         "environment": {
             "os": "Linux",
@@ -465,12 +472,14 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             "tools/ci/opensim_live_latency_baseline.json",
             "tools/ci/opensim_workload_baseline.json",
             "app/src/main/baseline-prof.txt",
+            "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
         )
         for rel in rel_files:
             src = REPO_ROOT / rel
             dst = self.root / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+        shutil.copytree(REPO_ROOT / "core/src/liveTest", self.root / "core/src/liveTest")
         # Scope tests exercise first activation, independent of checked-in ratchet state.
         (self.root / "tools/ci/device_baseline_ratchet.json").write_text(json.dumps({
             "emulatorMacrobenchmarkFailOnNew": False,
@@ -1043,7 +1052,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             )
         self.assertIn("elapsedMs", str(ctx.exception))
 
-        for field in ("workflow", "runId"):
+        for field in ("workflow", "runId", "instrumentationSha256"):
             with self.subTest(missing_field=field):
                 missing_candidate = _build_valid_opensim_live_latency_candidate()
                 del missing_candidate["commit"][field]
@@ -1057,6 +1066,65 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                         missing_path, repo_root=self.root
                     )
                 self.assertIn(field, str(ctx.exception))
+
+    def test_rejects_opensim_live_latency_stale_instrumentation_digest_and_sub_ms_handshakes(self) -> None:
+        # Stale instrumentationSha256 fails closed.
+        stale_candidate = _build_valid_opensim_live_latency_candidate(
+            instrumentation_sha256="0" * 64,
+        )
+        stale_path = self._write_candidate(
+            "bad-opensim-stale-digest",
+            "opensim_live_latency_baseline_candidate.json",
+            stale_candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                stale_path, repo_root=self.root
+            )
+        self.assertIn("instrumentationSha256", str(ctx.exception))
+
+        # Sub-millisecond region_handshake and relogin_region_handshake fail closed.
+        for key, elapsed_ms in (
+            ("OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake", 0.38),
+            ("OpenSimLiveSessionTest.canLogOutAndInAgain::relogin_region_handshake", 0.007),
+        ):
+            with self.subTest(metric=key, elapsed_ms=elapsed_ms):
+                sub_ms_candidate = _build_valid_opensim_live_latency_candidate()
+                sub_ms_candidate["metrics"][key] = {"elapsedMs": elapsed_ms}
+                sub_ms_path = self._write_candidate(
+                    f"bad-opensim-subms-{key.split('::')[-1]}",
+                    "opensim_live_latency_baseline_candidate.json",
+                    sub_ms_candidate,
+                )
+                with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                    promote_device_baselines.validate_opensim_live_latency_candidate(
+                        sub_ms_path, repo_root=self.root
+                    )
+                self.assertIn("sub-millisecond", str(ctx.exception))
+
+        # Candidate carrying pendingCalibration fails closed during promotion.
+        pending_candidate = _build_valid_opensim_live_latency_candidate()
+        pending_candidate["pendingCalibration"] = {
+            "targetInstrumentationSha256": pending_candidate["commit"]["instrumentationSha256"],
+            "reason": "Pending recalibration.",
+        }
+        pending_path = self._write_candidate(
+            "bad-opensim-pending",
+            "opensim_live_latency_baseline_candidate.json",
+            pending_candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                pending_path, repo_root=self.root
+            )
+        self.assertIn("pendingCalibration", str(ctx.exception))
+
+        # Workflow promotes-device-baselines.yml enforces instrumentationSha256 matching.
+        workflow_text = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("compute_live_instrumentation_digest", workflow_text)
+        self.assertIn('provenance.get("instrumentationSha256")', workflow_text)
 
     def test_rejects_opensim_workload_missing_provenance_or_tampered_digest(self) -> None:
         for field in ("workflow", "runId", "benchmarksSha256"):

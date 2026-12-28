@@ -9,17 +9,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,16 +44,47 @@ import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+
+internal data class Hud2dSnapGridStyle(
+    val cornerStyle: HudOverlayCornerStyle,
+    val outerCornerDp: Dp,
+    val activeCellCornerDp: Dp,
+)
+
+internal fun resolveHud2dSnapGridStyle(
+    layout: LayoutPack,
+    look: ResolvedLook,
+): Hud2dSnapGridStyle = when (val cornerStyle = resolveHudOverlayCornerStyle(layout, look)) {
+    HudOverlayCornerStyle.CHAMFER -> Hud2dSnapGridStyle(
+        cornerStyle = cornerStyle,
+        outerCornerDp = layout.cornerMedium.coerceAtLeast(8.dp),
+        activeCellCornerDp = layout.cornerSmall.coerceAtLeast(4.dp),
+    )
+
+    HudOverlayCornerStyle.SHARP -> Hud2dSnapGridStyle(
+        cornerStyle = cornerStyle,
+        outerCornerDp = 0.dp,
+        activeCellCornerDp = 0.dp,
+    )
+
+    HudOverlayCornerStyle.ROUNDED -> Hud2dSnapGridStyle(
+        cornerStyle = cornerStyle,
+        outerCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 12.dp),
+        activeCellCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 6.dp),
+    )
+}
 
 /**
  * Live drag preview state surfaced to [Hud2dSnapGridOverlay] so the active snap cell and crosshair

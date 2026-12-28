@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -142,35 +141,6 @@ internal fun resolveHudOverlayLayoutPreviewStyle(
             safeAreaBorderColor = safeAreaBorderColor,
         )
     }
-}
-
-internal data class Hud2dSnapGridStyle(
-    val cornerStyle: HudOverlayCornerStyle,
-    val outerCornerDp: Dp,
-    val activeCellCornerDp: Dp,
-)
-
-internal fun resolveHud2dSnapGridStyle(
-    layout: LayoutPack,
-    look: ResolvedLook,
-): Hud2dSnapGridStyle = when (val cornerStyle = resolveHudOverlayCornerStyle(layout, look)) {
-    HudOverlayCornerStyle.CHAMFER -> Hud2dSnapGridStyle(
-        cornerStyle = cornerStyle,
-        outerCornerDp = layout.cornerMedium.coerceAtLeast(8.dp),
-        activeCellCornerDp = layout.cornerSmall.coerceAtLeast(4.dp),
-    )
-
-    HudOverlayCornerStyle.SHARP -> Hud2dSnapGridStyle(
-        cornerStyle = cornerStyle,
-        outerCornerDp = 0.dp,
-        activeCellCornerDp = 0.dp,
-    )
-
-    HudOverlayCornerStyle.ROUNDED -> Hud2dSnapGridStyle(
-        cornerStyle = cornerStyle,
-        outerCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 12.dp),
-        activeCellCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 6.dp),
-    )
 }
 
 internal data class Hud2dClusterOutlineStyle(

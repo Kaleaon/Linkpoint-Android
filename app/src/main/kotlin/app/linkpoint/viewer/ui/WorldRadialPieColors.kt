@@ -1,7 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.ColorScheme
-import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile

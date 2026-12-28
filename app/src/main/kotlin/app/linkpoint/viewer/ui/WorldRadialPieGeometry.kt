@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import app.linkpoint.viewer.data.radialPieMenuEnabled
