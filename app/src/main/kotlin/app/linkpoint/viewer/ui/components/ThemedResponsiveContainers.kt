@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -21,11 +22,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -288,6 +298,189 @@ fun ResponsiveLazyColumn(
     }
 }
 
+private class MovableFocusController(initialKey: Any?) {
+    val focusRequester = FocusRequester()
+    var hasFocus: Boolean = false
+    var lastKnownKey: Any? = initialKey
+    var restoreFocusPending by mutableStateOf(false)
+    var transitionToken by mutableStateOf(0)
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun onTransitionKey(nextKey: Any?) {
+        if (nextKey != lastKnownKey) {
+            if (hasFocus) {
+                focusRequester.saveFocusedChild()
+                restoreFocusPending = true
+                transitionToken++
+            }
+            lastKnownKey = nextKey
+        }
+    }
+}
+
+@Composable
+private fun rememberMovableFocusController(transitionKey: Any?): MovableFocusController? {
+    if (transitionKey == null) return null
+    val controller = remember { MovableFocusController(transitionKey) }
+    controller.onTransitionKey(transitionKey)
+    return controller
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun Modifier.movableFocusPreserving(controller: MovableFocusController?): Modifier {
+    if (controller == null) return this
+    LaunchedEffect(controller.transitionToken, controller.restoreFocusPending) {
+        if (controller.restoreFocusPending) {
+            controller.restoreFocusPending = false
+            if (!controller.focusRequester.restoreFocusedChild()) {
+                controller.focusRequester.requestFocus()
+            }
+        }
+    }
+    return this
+        .focusRequester(controller.focusRequester)
+        .onFocusChanged { state ->
+            if (state.hasFocus) {
+                controller.hasFocus = true
+                controller.focusRequester.saveFocusedChild()
+            } else if (!controller.restoreFocusPending) {
+                controller.hasFocus = false
+            }
+        }
+        .focusGroup()
+}
+
+/**
+ * Keeps a newly folded header item at index 0 visible on the same frame when the scrollable list
+ * or grid was scrolled to the top before folding, preventing `LazyListState` / `LazyGridState`
+ * key-anchoring from pushing the folded header off-screen above the viewport.
+ */
+@Composable
+fun PreserveScrollTopOnFold(
+    folded: Boolean,
+    enabled: Boolean = true,
+    isAtTop: () -> Boolean,
+    requestScrollToTop: () -> Unit,
+) {
+    var wasFolded by remember { mutableStateOf(folded) }
+    var wasAtTopWhenUnfolded by remember { mutableStateOf(true) }
+    if (!folded) {
+        wasAtTopWhenUnfolded = isAtTop()
+    }
+    if (enabled && folded && !wasFolded && wasAtTopWhenUnfolded) {
+        requestScrollToTop()
+    }
+    SideEffect {
+        wasFolded = folded
+    }
+}
+
+/**
+ * Wraps [content] in [movableContentOf] backed by [rememberUpdatedState] so callers can move a
+ * header slot between a sticky top container and a scrollable list/grid item without dropping
+ * keyboard focus, cursor position, or local state. Callers must invoke the returned composable at
+ * most once per composition frame.
+ */
+@Composable
+fun rememberMovableHeaderSlot(
+    transitionKey: Any? = null,
+    content: @Composable () -> Unit,
+): @Composable () -> Unit {
+    val currentContent = rememberUpdatedState(content)
+    val focusController = rememberMovableFocusController(transitionKey)
+    val currentFocusController = rememberUpdatedState(focusController)
+    return remember {
+        movableContentOf {
+            Box(modifier = Modifier.movableFocusPreserving(currentFocusController.value)) {
+                currentContent.value()
+            }
+        }
+    }
+}
+
+/**
+ * Parameterized movable slot helper wrapping [content] in [movableContentOf] backed by
+ * [rememberUpdatedState]. Callers must invoke the returned composable at most once per composition
+ * frame.
+ */
+@Composable
+fun <T> rememberMovableSlot(
+    content: @Composable (T) -> Unit,
+): @Composable (T) -> Unit {
+    val currentContent = rememberUpdatedState(content)
+    return remember {
+        movableContentOf<T> { param ->
+            currentContent.value(param)
+        }
+    }
+}
+
+/**
+ * Shared foldable header-list container that owns a single [LazyColumn] with a hoisted
+ * [LazyListState] and wraps [headerContent] in [movableContentOf] backed by [rememberUpdatedState].
+ * When [foldHeaderIntoList] toggles across compact-height or large-font breakpoints, active search
+ * inputs keep focus and cursor position and the list preserves its scroll offset.
+ */
+@Composable
+fun MovableFoldableHeaderList(
+    foldHeaderIntoList: Boolean,
+    headerContent: @Composable (foldedInList: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    showHeader: Boolean = true,
+    headerKey: Any = "movable_foldable_header",
+    listState: LazyListState = rememberLazyListState(),
+    listModifier: ColumnScope.() -> Modifier = { Modifier.weight(1f).fillMaxWidth() },
+    contentPadding: PaddingValues? = null,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    columnHorizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    leadingListContent: (LazyListScope.() -> Unit)? = null,
+    listContent: LazyListScope.() -> Unit,
+) {
+    val resolvedContentPadding = contentPadding ?: LocalLinkpointLook.current.densityTokens.screenContentPadding
+    val currentHeader = rememberUpdatedState(headerContent)
+    val focusController = rememberMovableFocusController(foldHeaderIntoList)
+    val currentFocusController = rememberUpdatedState(focusController)
+    val movableHeader = remember {
+        movableContentOf<Boolean> { folded ->
+            Box(modifier = Modifier.movableFocusPreserving(currentFocusController.value)) {
+                currentHeader.value(folded)
+            }
+        }
+    }
+    PreserveScrollTopOnFold(
+        folded = foldHeaderIntoList,
+        enabled = showHeader,
+        isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+        requestScrollToTop = { listState.requestScrollToItem(0) },
+    )
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = columnHorizontalAlignment,
+    ) {
+        if (showHeader && !foldHeaderIntoList) {
+            movableHeader(false)
+        }
+        LazyColumn(
+            state = listState,
+            modifier = listModifier(),
+            contentPadding = resolvedContentPadding,
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+        ) {
+            leadingListContent?.invoke(this)
+            if (showHeader && foldHeaderIntoList) {
+                item(key = headerKey, contentType = "movable_foldable_header") {
+                    movableHeader(true)
+                }
+            }
+            listContent()
+        }
+    }
+}
+
 /**
  * Low-level movable two-pane slot host that wraps [primaryContent] and [secondaryContent] with
  * [movableContentOf] backed by [rememberUpdatedState]. Callers arrange the provided movable slot
@@ -299,6 +492,7 @@ fun ResponsiveLazyColumn(
 fun MovableTwoPaneLayout(
     primaryContent: @Composable (Modifier) -> Unit,
     secondaryContent: @Composable (Modifier) -> Unit,
+    layoutKey: Any? = null,
     content: @Composable (
         primaryPane: @Composable (Modifier) -> Unit,
         secondaryPane: @Composable (Modifier) -> Unit,
@@ -306,14 +500,18 @@ fun MovableTwoPaneLayout(
 ) {
     val currentPrimaryContent = rememberUpdatedState(primaryContent)
     val currentSecondaryContent = rememberUpdatedState(secondaryContent)
+    val primaryFocusController = rememberMovableFocusController(layoutKey)
+    val secondaryFocusController = rememberMovableFocusController(layoutKey)
+    val currentPrimaryFocusController = rememberUpdatedState(primaryFocusController)
+    val currentSecondaryFocusController = rememberUpdatedState(secondaryFocusController)
     val movablePrimary = remember {
         movableContentOf<Modifier> { paneModifier ->
-            currentPrimaryContent.value(paneModifier)
+            currentPrimaryContent.value(paneModifier.movableFocusPreserving(currentPrimaryFocusController.value))
         }
     }
     val movableSecondary = remember {
         movableContentOf<Modifier> { paneModifier ->
-            currentSecondaryContent.value(paneModifier)
+            currentSecondaryContent.value(paneModifier.movableFocusPreserving(currentSecondaryFocusController.value))
         }
     }
     content(movablePrimary, movableSecondary)
