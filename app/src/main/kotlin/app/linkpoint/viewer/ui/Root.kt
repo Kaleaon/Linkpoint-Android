@@ -97,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.cappedFractionalWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.liquidGlassBackdropBlur
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -421,7 +422,7 @@ internal fun ConnectingScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         LinkpointLogo(
-            modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(0.62f),
+            modifier = Modifier.cappedFractionalWidth(fraction = 0.62f, maxWidth = 260.dp),
             variant = LinkpointLogoVariant.Full,
             bounded = false,
         )

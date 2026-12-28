@@ -36,10 +36,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.withShellOverlayBottom
+import kotlin.math.roundToInt
 
 /**
  * Semantic look-driven content column that enforces the active layout pack's reading
@@ -682,6 +685,40 @@ fun MovableListDetailContainer(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Sizes the element's width to `minOf(availableWidth * fraction, maxWidth)` when the parent
+ * provides bounded width constraints, avoiding the double-shrinking bug caused by chaining
+ * `widthIn(max = maxWidth).fillMaxWidth(fraction)`.
+ *
+ * When parent width constraints are unbounded (`!constraints.hasBoundedWidth`), falls back to
+ * clamping `maxWidth` (if specified) without overflowing or failing.
+ */
+fun Modifier.cappedFractionalWidth(
+    fraction: Float,
+    maxWidth: Dp = Dp.Unspecified,
+): Modifier {
+    val safeFraction = fraction.coerceIn(0f, 1f)
+    return layout { measurable, constraints ->
+        val capPx = if (maxWidth.isSpecified) maxWidth.roundToPx().coerceAtLeast(0) else Int.MAX_VALUE
+        val childConstraints = if (constraints.hasBoundedWidth) {
+            val targetWidth = minOf(
+                (constraints.maxWidth * safeFraction).roundToInt(),
+                capPx,
+            ).coerceIn(constraints.minWidth, constraints.maxWidth)
+            constraints.copy(minWidth = targetWidth, maxWidth = targetWidth)
+        } else if (maxWidth.isSpecified) {
+            val clampedMax = capPx.coerceAtLeast(constraints.minWidth)
+            constraints.copy(maxWidth = clampedMax)
+        } else {
+            constraints
+        }
+        val placeable = measurable.measure(childConstraints)
+        layout(placeable.width, placeable.height) {
+            placeable.placeRelative(0, 0)
         }
     }
 }

@@ -48,6 +48,7 @@ from check_kotlin_source_invariants import (
     find_stale_collect_as_state_allowlist_entries,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
+    find_width_in_before_fractional_fill_max_width,
     is_package_level_wildcard,
     load_collect_as_state_allowlist,
     load_icon_registry_material_names,
@@ -318,6 +319,84 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             "    )\n"
         )
         self.assertEqual(find_inverted_fill_max_before_width_in(min_only_and_masked_then), [])
+
+    def test_width_in_before_fractional_fill_max_width_catches_literals_variables_and_then(self) -> None:
+        literal_fraction = (
+            "Modifier\n"
+            "    .align(Alignment.CenterEnd)\n"
+            "    .fillMaxHeight()\n"
+            "    .widthIn(max = 420.dp)\n"
+            "    .fillMaxWidth(0.88f)\n"
+        )
+        violations = find_width_in_before_fractional_fill_max_width(literal_fraction)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0][0], 4)
+
+        named_literal_fraction = (
+            "Modifier.widthIn(max = 260.dp).fillMaxWidth(fraction = 0.62f)\n"
+        )
+        self.assertEqual(len(find_width_in_before_fractional_fill_max_width(named_literal_fraction)), 1)
+
+        variable_fraction = (
+            "Modifier\n"
+            "    .widthIn(max = bounds.maxWidth)\n"
+            "    .padding(horizontal = 8.dp)\n"
+            "    .fillMaxWidth(widthFraction)\n"
+        )
+        self.assertEqual(len(find_width_in_before_fractional_fill_max_width(variable_fraction)), 1)
+
+        then_width_in_before_variable_fraction = (
+            "Modifier\n"
+            "    .align(Alignment.CenterEnd)\n"
+            "    .fillMaxHeight()\n"
+            "    .then(if (isFullWidth) Modifier else Modifier.widthIn(max = maxWidth))\n"
+            "    .fillMaxWidth(effectiveWidthFraction)\n"
+        )
+        then_violations = find_width_in_before_fractional_fill_max_width(
+            then_width_in_before_variable_fraction
+        )
+        self.assertEqual(len(then_violations), 1)
+        self.assertEqual(then_violations[0][0], 4)
+
+        width_in_before_then_fractional = (
+            "Modifier\n"
+            "    .widthIn(max = 420.dp)\n"
+            "    .then(if (compact) Modifier.fillMaxWidth(0.85f) else Modifier)\n"
+        )
+        self.assertEqual(
+            len(find_width_in_before_fractional_fill_max_width(width_in_before_then_fractional)),
+            1,
+        )
+
+    def test_width_in_before_fractional_fill_max_width_allows_full_width_min_only_and_comments(self) -> None:
+        allowed_full_width = (
+            "Modifier\n"
+            "    .widthIn(max = 360.dp)\n"
+            "    .fillMaxWidth()\n"
+            "Modifier.widthIn(max = 360.dp).fillMaxWidth(1f)\n"
+            "Modifier.widthIn(max = 360.dp).fillMaxWidth(1.0f)\n"
+            "Modifier.widthIn(max = 360.dp).fillMaxWidth(fraction = 1.0F)\n"
+            "Modifier\n"
+            "    .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)\n"
+            "    .fillMaxWidth()\n"
+            "Modifier\n"
+            "    .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)\n"
+            "    .fillMaxSize()\n"
+        )
+        self.assertEqual(find_width_in_before_fractional_fill_max_width(allowed_full_width), [])
+
+        min_only = (
+            "Modifier\n"
+            "    .widthIn(min = 120.dp)\n"
+            "    .fillMaxWidth(0.88f)\n"
+        )
+        self.assertEqual(find_width_in_before_fractional_fill_max_width(min_only), [])
+
+        commented_and_string = (
+            "// Modifier.widthIn(max = 420.dp).fillMaxWidth(0.88f)\n"
+            'val example = "Modifier.widthIn(max = 260.dp).fillMaxWidth(0.62f)"\n'
+        )
+        self.assertEqual(find_width_in_before_fractional_fill_max_width(commented_and_string), [])
 
     # --- Invariant 5: Android 10 baseline Build.VERSION_CODES ---
 
