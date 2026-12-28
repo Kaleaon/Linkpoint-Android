@@ -144,6 +144,11 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
+    private fun resolveRepoRoot(): File {
+        val appDir = resolveAppDir().canonicalFile
+        return if (appDir.name == "app") appDir.parentFile else appDir
+    }
+
     private fun resolveUiDirs(): List<File> {
         val appUiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
         val viewerThemeUiDir = listOf(
@@ -4647,9 +4652,30 @@ class LookTokenAndControlContractTest {
             uniformsByName.getValue("uAccent").getValue("colorRole").jsonPrimitive.content,
         )
         assertEquals(
-            "onSurface",
+            "specularHighlight",
             uniformsByName.getValue("uHighlight").getValue("colorRole").jsonPrimitive.content,
         )
+
+        val repoRoot = resolveRepoRoot()
+        val androidShadersRef = contractsRoot
+            .getValue("metadata")
+            .jsonObject
+            .getValue("references")
+            .jsonObject
+            .getValue("androidShaders")
+            .jsonPrimitive
+            .content
+        assertTrue(
+            "metadata.references.androidShaders '$androidShadersRef' must resolve to an existing repository file",
+            File(repoRoot, androidShadersRef).isFile,
+        )
+        for ((shaderId, shaderElement) in contractsRoot.getValue("shaders").jsonObject) {
+            val sourceFile = shaderElement.jsonObject.getValue("sourceFile").jsonPrimitive.content
+            assertTrue(
+                "shader '$shaderId' sourceFile '$sourceFile' must resolve to an existing repository file",
+                File(repoRoot, sourceFile).isFile,
+            )
+        }
 
         val shaderColors = resolveFrutigerAeroGlossColors(scheme)
         assertEquals(scheme.secondary, shaderColors.accent)
