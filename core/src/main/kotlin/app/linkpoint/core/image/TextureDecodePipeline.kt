@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
-import kotlin.math.max
 
 internal data class MipRequestResult(
     val deferred: Deferred<Result<TextureData>>?,

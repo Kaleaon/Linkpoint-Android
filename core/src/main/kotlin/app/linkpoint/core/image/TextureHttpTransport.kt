@@ -1,11 +1,9 @@
 package app.linkpoint.core.image
 
-import app.linkpoint.core.diagnostics.DiagnosticsTrace
 import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.net.NoCapabilityException
 import app.linkpoint.core.net.capabilityAssetUrl
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
