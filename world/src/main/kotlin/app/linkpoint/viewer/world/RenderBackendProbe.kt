@@ -89,7 +89,7 @@ data class InterruptedRenderAttempt(
 ) {
     /** True when the interrupted startup attempt was targeting Filament's native Vulkan backend. */
     val usedVulkan: Boolean
-        get() = resolvedApi == FilamentBackendApi.VULKAN || apiPreference == FilamentGraphicsApi.VULKAN
+        get() = resolvedApi?.let { it == FilamentBackendApi.VULKAN } ?: (apiPreference == FilamentGraphicsApi.VULKAN)
 }
 
 /**

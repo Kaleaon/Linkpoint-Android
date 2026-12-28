@@ -61,7 +61,7 @@ class Lazy3dInitRobolectricTest {
         val sp = app.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
         sp.edit().remove("keep_world_scene_in_background").commit()
 
-        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = app.getSystemService(ActivityManager::class.java)!!
         val shadowAm = Shadows.shadowOf(am)
 
         // Low-RAM device defaults to false.

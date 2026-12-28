@@ -13,7 +13,9 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -32,8 +34,8 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         }
     }
     // Ensure rapid hardware nav-key taps (ACTION_DOWN + ACTION_UP between ticks) always produce a crisp step/turn.
-    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
-        if (!isWorldResumed) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.movementPulses.collect { action ->
             when (remapHardwareMovementPulseForCameraMode(renderer.cameraRig.mode, action)) {
                 WorldAction.MOVE_FORWARD -> pulseForwardStep(1, durationMs = KEY_TAP_PULSE_MS)
@@ -49,17 +51,17 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         }
     }
 
-    // Mouse scroll-wheel camera zoom gated on lifecycle resume.
-    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
-        if (!isWorldResumed) return@LaunchedEffect
+    // Mouse scroll-wheel camera zoom gated on active world input.
+    LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.mouseScrollZoom.collect { deltaMeters ->
             renderer.cameraRig.zoom(deltaMeters)
         }
     }
 
     // Hardware keypad escape requests (Menu, Soft Left, Soft Right) release 3D viewport focus to the HUD.
-    LaunchedEffect(host.worldInput, isWorldResumed) {
-        if (!isWorldResumed) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldInputActive) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.viewportFocusEscapeRequests.collect {
             if (shouldReleaseViewportFocusToHud(
                     isActive = latestIsActive,
@@ -77,18 +79,24 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
     }
 
     // Discrete one-shot hardware keyboard & gamepad actions (Standard SL defaults, editable in Settings).
-    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
-        if (!isWorldResumed) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
                     if (host.session.state.value == ConnectionState.CONNECTED) {
                         val nextFly = !host.session.isFlying.value
                         host.session.setFlying(nextFly)
-                        if (!nextFly) {
+                        val applied = host.session.isFlying.value == nextFly
+                        if (applied && !nextFly) {
                             upStepJob?.cancel()
                             stepUp = 0
                         }
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = applied,
+                            nextToggleState = nextFly,
+                        )?.let(performUiAudio)
                     }
                 }
 
@@ -97,49 +105,100 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                         val nextRun = !host.session.alwaysRun.value
                         if (!nextRun || !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()) {
                             host.session.setAlwaysRun(nextRun)
+                            val applied = host.session.alwaysRun.value == nextRun
+                            resolveDiscreteWorldActionSound(
+                                action = action,
+                                executed = applied,
+                                nextToggleState = nextRun,
+                            )?.let(performUiAudio)
                         }
                     }
                 }
 
                 WorldAction.TOGGLE_MOUSELOOK -> {
+                    val prevMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
                     renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)
+                    val nextMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
+                    resolveDiscreteWorldActionSound(
+                        action = action,
+                        executed = nextMouselook != prevMouselook,
+                        nextToggleState = nextMouselook,
+                    )?.let(performUiAudio)
                 }
 
                 WorldAction.RESET_CAMERA -> {
                     renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
+                    resolveDiscreteWorldActionSound(
+                        action = action,
+                        executed = true,
+                    )?.let(performUiAudio)
                 }
 
                 WorldAction.INTERACT_RETICLE -> {
-                    if (diagnosticPickMode) {
+                    val executed = if (diagnosticPickMode) {
                         renderer.pickDiagnosticCenter()
-                    } else if (!renderer.activateFocusedHudPrim()) {
-                        renderer.pickCenter()?.let { hit ->
+                    } else if (activeTool == ActiveWorldTool.TERRAIN_SCULPT && !terrainSculptCameraMode) {
+                        renderer.triggerTerrainReticleAction()
+                    } else if (renderer.activateFocusedHudPrim()) {
+                        true
+                    } else {
+                        val hit = renderer.pickCenter()
+                        if (hit != null) {
                             val targetId = hit.fullId ?: hit.obj.fullId
-                            if (!hit.isAvatar) host.session.requestObjectProperties(hit.obj.localId, targetId)
+                            if (!hit.isAvatar) {
+                                host.session.requestObjectProperties(hit.obj.localId, targetId)
+                            } else if (targetId != null) {
+                                host.session.requestAgentName(targetId)
+                            }
                             openPick(hit)
+                            true
+                        } else {
+                            false
                         }
                     }
+                    resolveDiscreteWorldActionSound(
+                        action = action,
+                        executed = executed,
+                    )?.let(performUiAudio)
                 }
 
                 WorldAction.RELEASE_CONTROLS -> {
+                    val executed = host.session.state.value == ConnectionState.CONNECTED ||
+                        host.session.scriptControls.value.hasCapturedControls
                     host.session.releaseScriptControls()
+                    resolveDiscreteWorldActionSound(
+                        action = action,
+                        executed = executed,
+                    )?.let(performUiAudio)
                 }
 
                 WorldAction.SIT_OR_STAND -> {
                     if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val executed: Boolean
+                        val nextSeated: Boolean
                         if (host.session.isSeated.value) {
-                            host.session.standUp()
+                            executed = host.session.standUp()
+                            nextSeated = false
                         } else {
                             val hit = renderer.pickCenter()
                             val targetId = resolveSitTargetId(hit, host.session.scene)
-                            if (hit != null && targetId != null) {
+                            executed = if (hit != null && targetId != null) {
                                 val sitOffset = WorldPicker.localSitOffset(hit, host.session.scene)
                                 host.session.sitOn(targetId, sitOffset)
                             } else if (host.session.sitOnGround()) {
                                 upStepJob?.cancel()
                                 stepUp = 0
+                                true
+                            } else {
+                                false
                             }
+                            nextSeated = true
                         }
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = executed,
+                            nextToggleState = nextSeated,
+                        )?.let(performUiAudio)
                     }
                 }
 
@@ -147,6 +206,10 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                     if (host.session.state.value == ConnectionState.CONNECTED && !host.session.isGroundSitting.value && host.session.sitOnGround()) {
                         upStepJob?.cancel()
                         stepUp = 0
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = true,
+                        )?.let(performUiAudio)
                     }
                 }
 
@@ -159,38 +222,86 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                         if (hasMic) {
                             val fallbackMsg = ctx.getString(R.string.social_voice_status_failed)
                             val busyLabel = ctx.getString(R.string.voice_action_busy_switching)
-                            val _ = host.voiceActionCoordinator.tryLaunch(
+                            val launched = host.voiceActionCoordinator.tryLaunch(
                                 scope = this,
                                 group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
                                 runningLabel = busyLabel,
                                 formatFailure = { formatVoiceFailure(ctx, it, fallbackMsg) },
                             ) {
                                 voice.rejoinActiveWithMicrophoneResult()
-                            }
+                            } != null
+                            resolveDiscreteWorldActionSound(
+                                action = action,
+                                executed = launched,
+                                nextToggleState = true,
+                                opensDrawer = false,
+                            )?.let(performUiAudio)
                         } else {
                             activeTool = ActiveWorldTool.VOICE_MIXER
+                            resolveDiscreteWorldActionSound(
+                                action = action,
+                                executed = true,
+                                opensDrawer = true,
+                            )?.let(performUiAudio)
                         }
                     } else {
-                        voice.setMicrophoneMuted(!voice.microphoneMuted.value)
+                        val nextMuted = !voice.microphoneMuted.value
+                        voice.setMicrophoneMuted(nextMuted)
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = true,
+                            nextToggleState = !nextMuted,
+                            opensDrawer = false,
+                        )?.let(performUiAudio)
                     }
                 }
 
                 WorldAction.TOGGLE_MASTER_MUTE -> {
                     host.toggleMasterMute()
+                    val unmuted = !host.audioSettings.value.masterMuted
+                    resolveDiscreteWorldActionSound(
+                        action = action,
+                        executed = true,
+                        nextToggleState = unmuted,
+                    )?.let(performUiAudio)
                 }
 
                 WorldAction.FOCUS_CHAT -> {
                     if (diagnosticPickMode) {
-                        renderer.pickDiagnosticCenter()
+                        val executed = renderer.pickDiagnosticCenter()
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = executed,
+                        )?.let(performUiAudio)
                     } else if (!zenMode && selectedPick == null) {
-                        runCatching { worldChatFocusRequester.requestFocus() }
-                            .onFailure { onFocusChat() }
+                        val focusedInline = runCatching { worldChatFocusRequester.requestFocus() }.isSuccess
+                        if (!focusedInline) {
+                            onFocusChat()
+                        }
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = true,
+                            opensDrawer = !focusedInline,
+                        )?.let(performUiAudio)
                     } else {
                         onFocusChat()
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = true,
+                            opensDrawer = true,
+                        )?.let(performUiAudio)
                     }
                 }
 
-                WorldAction.TOGGLE_ZEN_HUD -> onToggleZen()
+                WorldAction.TOGGLE_ZEN_HUD -> {
+                    val nextZen = !zenMode
+                    onToggleZen()
+                    resolveDiscreteWorldActionSound(
+                        action = action,
+                        executed = true,
+                        nextToggleState = nextZen,
+                    )?.let(performUiAudio)
+                }
 
                 WorldAction.OPEN_QUICK_MENU -> {
                     val openDocked = currentOnOpenDockedPane
@@ -206,6 +317,14 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
 
                 else -> Unit
             }
+        }
+    }
+
+    // Sync CameraRig mouselook transitions reactively to Client AO and ViewerSession even while overlays suppress world input.
+    LaunchedEffect(renderer, host) {
+        collectCameraMouselookMode(renderer.cameraRig.modeFlow) { isMouselook ->
+            host.setMouselookActive(isMouselook)
+            host.session.setMouselook(isMouselook)
         }
     }
 
@@ -257,14 +376,22 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         var lastTurn = 0
         var lastFly = host.session.isFlying.value
         var lastFast = false
-        var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
+        var lastMouselook = host.session.isMouselookActive
         var lastPrimaryFire = false
         lastDispatchedAvatarYaw = host.session.bodyYawRadians
         cameraTurnPulseActive = false
         decoupledYawState.reset(lastDispatchedAvatarYaw)
+        var lastTickNs: Long? = null
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
-            val dt = stepMs / 1000f
+            val tickStartNs = System.nanoTime()
+            val tickStep = measureWorldInputLoopStep(
+                previousTickNs = lastTickNs,
+                currentTickNs = tickStartNs,
+                nominalStepMs = stepMs,
+            )
+            lastTickNs = tickStartNs
+            val dt = tickStep.dtSeconds
             val curAxes = host.worldInput.axes.value
             val cfg = host.worldInput.config.value
 
@@ -408,9 +535,10 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 currentFly != lastFly ||
                 fastMove != lastFast ||
                 isMouselook != lastMouselook ||
+                isMouselook != host.session.isMouselookActive ||
                 primaryFireActive != lastPrimaryFire
 
-            moveRefreshAccumMs += stepMs
+            moveRefreshAccumMs += tickStep.elapsedMs
             val autoPilotIdle = host.session.autoPilot.value is AutoPilotState.Idle
             val step = CameraRig.resolveMovementStep(
                 mode = currentMode,
@@ -439,7 +567,6 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 lastDispatchedAvatarYaw = step.avatarYaw
                 cameraTurnPulseActive = explicitTurn == 0 && step.headingChangedFromCamera
                 val cameraHeadingOnly = !hasInput && !stateChanged
-                host.setMouselookActive(isMouselook)
                 host.session.setMovement(
                     forward = fwd,
                     strafe = strafe,
@@ -458,9 +585,117 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 lastFast = fastMove
                 lastMouselook = isMouselook
                 cameraTurnPulseActive = false
-                host.setMouselookActive(isMouselook)
             }
-            delay(stepMs)
+            delay(
+                computeWorldInputLoopDelayMs(
+                    targetStepMs = stepMs,
+                    tickStartNs = tickStartNs,
+                    tickEndNs = System.nanoTime(),
+                ),
+            )
         }
+    }
+}
+
+internal const val MAX_WORLD_INPUT_STEP_MS: Long = 100L
+private const val WORLD_INPUT_NANOS_PER_MS: Long = 1_000_000L
+private const val WORLD_INPUT_NANOS_PER_SEC: Float = 1_000_000_000f
+
+internal data class WorldInputLoopStep(
+    val elapsedMs: Long,
+    val dtSeconds: Float,
+)
+
+/**
+ * Converts two monotonic nanosecond timestamps into clamped millisecond and second step deltas
+ * for the continuous world input loop. Seeds the initial tick (`previousTickNs == null`) with
+ * [nominalStepMs] so frame 1 neither integrates zero nor stale resume time, clamps negative
+ * deltas to 0, and caps long stalls at [MAX_WORLD_INPUT_STEP_MS] (0.1 s).
+ */
+internal fun measureWorldInputLoopStep(
+    previousTickNs: Long?,
+    currentTickNs: Long,
+    nominalStepMs: Long,
+): WorldInputLoopStep {
+    if (previousTickNs == null) {
+        val seededMs = nominalStepMs.coerceIn(0L, MAX_WORLD_INPUT_STEP_MS)
+        return WorldInputLoopStep(
+            elapsedMs = seededMs,
+            dtSeconds = seededMs / 1000f,
+        )
+    }
+    val rawElapsedNs = (currentTickNs - previousTickNs).coerceAtLeast(0L)
+    val clampedElapsedNs = rawElapsedNs.coerceAtMost(MAX_WORLD_INPUT_STEP_MS * WORLD_INPUT_NANOS_PER_MS)
+    return WorldInputLoopStep(
+        elapsedMs = clampedElapsedNs / WORLD_INPUT_NANOS_PER_MS,
+        dtSeconds = clampedElapsedNs / WORLD_INPUT_NANOS_PER_SEC,
+    )
+}
+
+/**
+ * Computes the work-compensated coroutine suspension delay for a world input loop iteration,
+ * preserving at least a 1 ms yield even when iteration work meets or exceeds [targetStepMs].
+ */
+internal fun computeWorldInputLoopDelayMs(
+    targetStepMs: Long,
+    tickStartNs: Long,
+    tickEndNs: Long,
+): Long {
+    val workMs = (tickEndNs - tickStartNs).coerceAtLeast(0L) / WORLD_INPUT_NANOS_PER_MS
+    return (targetStepMs - workMs).coerceAtLeast(1L)
+}
+
+/**
+ * Resolves the semantic [UiInteractionSound] for a discrete hardware [WorldAction] outcome,
+ * following the deduplication pattern in [resolveDesktopMenuActionSound] so blocked actions
+ * and drawer-opening shortcuts (whose `activeTool` transition owns [UiInteractionSound.DRAWER_OPEN]
+ * and [UiInteractionSound.DRAWER_CLOSE]) remain silent here.
+ */
+internal fun resolveDiscreteWorldActionSound(
+    action: WorldAction,
+    executed: Boolean,
+    nextToggleState: Boolean? = null,
+    opensDrawer: Boolean = false,
+): UiInteractionSound? {
+    if (!executed || opensDrawer) return null
+    return when (action) {
+        WorldAction.TOGGLE_FLY,
+        WorldAction.TOGGLE_RUN,
+        WorldAction.TOGGLE_MOUSELOOK,
+        WorldAction.SIT_OR_STAND,
+        WorldAction.TOGGLE_VOICE_MUTE,
+        WorldAction.TOGGLE_ZEN_HUD,
+        -> when (nextToggleState) {
+            true -> UiInteractionSound.TOGGLE_ON
+            false -> UiInteractionSound.TOGGLE_OFF
+            null -> null
+        }
+
+        WorldAction.TOGGLE_MASTER_MUTE -> if (nextToggleState == true) UiInteractionSound.TOGGLE_ON else null
+
+        WorldAction.RESET_CAMERA,
+        WorldAction.RELEASE_CONTROLS,
+        WorldAction.SIT_ON_GROUND,
+        WorldAction.INTERACT_RETICLE,
+        WorldAction.FOCUS_CHAT,
+        -> UiInteractionSound.BUTTON_TAP
+
+        WorldAction.OPEN_QUICK_MENU -> null
+
+        else -> null
+    }
+}
+
+/**
+ * Observes [modeFlow] and forwards whether the active camera mode is [CameraMode.MOUSELOOK]
+ * so Client AO stand suppression and [app.linkpoint.core.ViewerSession] stay synchronized
+ * across overlay-driven switches, forced-mouselook sits, and input pauses.
+ */
+internal suspend fun collectCameraMouselookMode(
+    modeFlow: StateFlow<CameraMode>,
+    onMouselookChanged: (Boolean) -> Unit,
+) {
+    modeFlow.collect { mode ->
+        onMouselookChanged(mode == CameraMode.MOUSELOOK)
     }
 }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.viewer.input.InputAxesState
@@ -7,7 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Behavioral and contract tests for contextual Script Control HUD (`Release Keys` chip and
@@ -15,32 +15,7 @@ import java.io.File
  */
 class ScriptControlHudTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldCamFlyActionCluster.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldInputHandlerEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun releaseKeysChipAppearsOnlyWhenControlsAreCaptured() {
@@ -211,8 +186,8 @@ class ScriptControlHudTest {
 
     @Test
     fun worldScreenWiresReleaseKeysChipAndContextualFireButtonWithAccessibilityAndStringResources() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldQuickTouchControls.kt")
+        val world = loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "Release Keys chip must be gated by shouldShowReleaseKeysChip(scriptControls)",
@@ -257,7 +232,7 @@ class ScriptControlHudTest {
             "ContextualFireButton must delegate to ThemedHoldActionButton",
             fireButtonBody.contains("ThemedHoldActionButton("),
         )
-        val accessibleControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt")
+        val accessibleControls = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val holdButtonBody = accessibleControls.substringAfter("fun ThemedHoldActionButton(")
         assertTrue(
             "ThemedHoldActionButton must consume pointer down and tracked pointer events for down.id",
@@ -347,7 +322,7 @@ class ScriptControlHudTest {
 
     @Test
     fun worldScreenGatesLocalTurningOnScriptControlBlocks() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val world = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val pulseTurnBody = world.substringAfter("fun pulseTurnStep(")
             .substringBefore("fun pulseVerticalStep(")

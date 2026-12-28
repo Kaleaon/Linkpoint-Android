@@ -13,8 +13,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.height
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -165,7 +166,7 @@ class ShellChromeSizingInsetsAndTouchTargetsRobolectricTest {
             app.host.errorRecoveryManager.setOnlineStatus(true)
         }
         val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.SWISS_GRID }
-        var currentFontScale by mutableStateOf(1.0f)
+        var currentFontScale by mutableFloatStateOf(1.0f)
         var observedTitleLineHeightDp by mutableStateOf(0.dp)
 
         composeRule.setContent {
@@ -232,7 +233,7 @@ class ShellChromeSizingInsetsAndTouchTargetsRobolectricTest {
             composeRule.setContent {
                 hostView = LocalView.current
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
-                    val privacyShield by host.privacyShieldState.collectAsState()
+                    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
                     LaunchedEffect(Unit) {
                         val _ = snackState.showSnackbar(
                             message = "Orbital snackbar clearance check",
@@ -381,6 +382,86 @@ class ShellChromeSizingInsetsAndTouchTargetsRobolectricTest {
                 "adaptive_rail_overflow_top height (${topBounds.height}) must be >= 48.dp at height=$heightDp",
                 topBounds.height >= 47.5.dp,
             )
+        }
+    }
+
+    @Test
+    fun adaptiveRailOverflowBottom_docksOutsideScrollViewportWithoutOverlappingVisibleItems() {
+        var currentHeight by mutableStateOf(320.dp)
+        var useM3Rail by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                androidx.compose.runtime.key(currentHeight, useM3Rail) {
+                    Box(Modifier.size(width = 800.dp, height = currentHeight)) {
+                        if (useM3Rail) {
+                            AdaptiveM3NavigationRail(
+                                containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+                                contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                                windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+                                baseItemHeight = 64.dp,
+                            ) {
+                                repeat(12) { index ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(64.dp)
+                                            .testTag("rail_dest_$index"),
+                                    ) {
+                                        Text("Dest $index")
+                                    }
+                                }
+                            }
+                        } else {
+                            ScrollableShellRail(
+                                baseWidth = 88.dp,
+                                baseItemHeight = 64.dp,
+                                applySystemBarPadding = false,
+                                modifier = Modifier.testTag("test_overflow_rail"),
+                            ) {
+                                repeat(12) { index ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(64.dp)
+                                            .testTag("rail_dest_$index"),
+                                    ) {
+                                        Text("Dest $index")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (m3 in listOf(false, true)) {
+            for (heightDp in listOf(320.dp, 360.dp)) {
+                composeRule.runOnUiThread {
+                    useM3Rail = m3
+                    currentHeight = heightDp
+                }
+                composeRule.waitForIdle()
+
+                val bottomNode = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom")
+                val bottomBoundsDp = bottomNode.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "adaptive_rail_overflow_bottom height (${bottomBoundsDp.height}) must be >= 48.dp (m3=$m3, h=$heightDp)",
+                    bottomBoundsDp.height >= 47.5.dp,
+                )
+                val bottomTopPx = bottomNode.fetchSemanticsNode().boundsInRoot.top
+
+                for (index in 0 until 12) {
+                    val itemRect = composeRule.onNodeWithTag("rail_dest_$index").fetchSemanticsNode().boundsInRoot
+                    if (itemRect.height > 0f && itemRect.top < bottomTopPx) {
+                        assertTrue(
+                            "Visible rail_dest_$index bottom (${itemRect.bottom}) must not overlap " +
+                                "adaptive_rail_overflow_bottom top ($bottomTopPx) (m3=$m3, h=$heightDp)",
+                            itemRect.bottom <= bottomTopPx + 0.5f,
+                        )
+                    }
+                }
+            }
         }
     }
 }

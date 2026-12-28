@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -11,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Integration and lifecycle contract tests verifying that MainActivity.onStart / onStop
@@ -30,12 +30,6 @@ class ForegroundLifecycleWiringTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ) = HttpResponse(404, ByteArray(0))
-    }
-
-    private fun resolveAppFile(relative: String): File {
-        val candidates = listOf(File(relative), File("app/$relative"), File("../app/$relative"))
-        return candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate $relative from ${File(".").absolutePath}")
     }
 
     @Test
@@ -60,8 +54,8 @@ class ForegroundLifecycleWiringTest {
 
     @Test
     fun mainActivityAndViewerHostWireForegroundTransitionsAndElapsedRealtimeClock() {
-        val mainActivitySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
-        val viewerHostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val mainActivitySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
+        val viewerHostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "MainActivity.onStart must propagate foreground start through ViewerHost",

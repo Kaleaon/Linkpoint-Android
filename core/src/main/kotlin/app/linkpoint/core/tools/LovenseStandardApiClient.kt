@@ -173,14 +173,26 @@ object LovenseLocalTlsPolicy {
     }
 }
 
+/** Typed failure reason for Lovense Standard API requests and bridge operations (pure JVM, localized in `:app`). */
+sealed interface LovenseError {
+    data object Disabled : LovenseError
+    data class CompanionUnreachable(val detail: String? = null) : LovenseError
+    data class HttpStatus(val statusCode: Int) : LovenseError
+    data class ApiError(val code: Int, val detail: String? = null) : LovenseError
+    data class TestPulseFailed(val detail: String? = null) : LovenseError
+    data class CommandFailed(val detail: String? = null) : LovenseError
+}
+
 /** Result of executing one Lovense Standard API `/command` request. */
 data class LovenseApiResult(
     val ok: Boolean,
     val statusCode: Int,
     val responseCode: Int? = null,
+    /** Deterministic diagnostic/LSL channel message; UI surfaces must localize [error] instead. */
     val message: String = "",
     val toys: List<LovenseToy> = emptyList(),
     val rawBody: String = "",
+    val error: LovenseError? = null,
 )
 
 /**
@@ -247,10 +259,12 @@ class LovenseStandardApiClient internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
             return LovenseApiResult(
                 ok = false,
                 statusCode = 0,
-                message = e.message ?: "Lovense companion unreachable",
+                message = detail ?: "Lovense companion unreachable",
+                error = LovenseError.CompanionUnreachable(detail = detail),
             )
         }
         return parseApiResponse(response, isGetToys = command is LovenseCommand.GetToys)
@@ -309,6 +323,7 @@ class LovenseStandardApiClient internal constructor(
                 statusCode = response.status,
                 message = "HTTP ${response.status}",
                 rawBody = raw,
+                error = LovenseError.HttpStatus(response.status),
             )
         }
         if (raw.isEmpty()) {
@@ -325,14 +340,21 @@ class LovenseStandardApiClient internal constructor(
         val type = root["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val ok = code == null || code == 200
         val toys = if (isGetToys) parseToysFromResponse(root) else emptyList()
+        val apiDetail = if (!ok) {
+            root["message"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                ?: root["type"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
         val msg = when {
-            !ok -> root["message"]?.jsonPrimitive?.contentOrNull
-                ?: root["type"]?.jsonPrimitive?.contentOrNull
-                ?: "Lovense API error $code"
-
+            !ok -> apiDetail ?: "Lovense API error $code"
             type.isNotBlank() -> type
-
             else -> "OK"
+        }
+        val error = if (code != null && code != 200) {
+            LovenseError.ApiError(code = code, detail = apiDetail)
+        } else {
+            null
         }
         return LovenseApiResult(
             ok = ok,
@@ -341,6 +363,7 @@ class LovenseStandardApiClient internal constructor(
             message = msg,
             toys = toys,
             rawBody = raw,
+            error = error,
         )
     }
 
