@@ -1173,22 +1173,29 @@ internal class WorldRendererFrameLoopDelegate(
                         val boundProbeIds = boundLocalBoxProbeIdsScratch
                         boundProbeIds.clear()
                         val maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat()
-                        val iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(ibl.skyProbeScale)
+                        val skyProbeScale = ibl.skyProbeScale
                         val cameraProbeId = cameraProbeObj?.localId
                         val transformScratch = localProbeTransformScratch
+                        val diffuseShScratch = localProbeDiffuseShScratch
                         for (candidateObj in activeLocalProbes) {
                             val params = candidateObj.reflectionProbe ?: continue
                             if (params.isMirror || !params.isBox) continue
-                            val readyTex = localProbeCapturePass.readyTextureFor(candidateObj.localId) ?: continue
+                            val readyProbe = localProbeCapturePass.readyResultFor(candidateObj.localId) ?: continue
                             if (!session.scene.worldTransformInto(candidateObj, transformScratch)) continue
                             val probeWeight = if (candidateObj.localId == cameraProbeId) {
                                 ibl.specularCrossFadeWeight
                             } else {
                                 1f
                             }
+                            val probeIblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(skyProbeScale, params.ambiance)
+                            val probeDiffuseSh = LocalBoxProbeBindingLogic.resolveScaledProbeDiffuseSh(
+                                readyProbe.shIrradiance,
+                                ibl.resolveEffectiveIblIntensityForProbe(params.ambiance, lighting.ambient),
+                                diffuseShScratch,
+                            )
                             materials.bindLocalBoxProbeBucketFromTransform(
                                 probeLocalId = candidateObj.localId,
-                                probeTexture = readyTex,
+                                probeTexture = readyProbe.texture,
                                 centerX = transformScratch[0],
                                 centerY = transformScratch[1],
                                 centerZ = transformScratch[2],
@@ -1200,8 +1207,9 @@ internal class WorldRendererFrameLoopDelegate(
                                 halfExtentY = candidateObj.scale.y * 0.5f,
                                 halfExtentZ = candidateObj.scale.z * 0.5f,
                                 maxMipLevel = maxMipLevel,
-                                iblIntensity = iblIntensity,
+                                iblIntensity = probeIblIntensity,
                                 weight = probeWeight,
+                                diffuseSh12 = probeDiffuseSh,
                             )
                             val _ = boundProbeIds.add(candidateObj.localId)
                         }
