@@ -43,8 +43,10 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -1703,6 +1705,18 @@ private fun ClassicInventoryBody(
             val keypadActive = LocalKeypadMode.current.isKeypadActive
             val scrollStickyToolbarInsideList = filterState.tab != InventoryTab.MARKETPLACE &&
                 (maxHeight < INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT || keypadActive)
+            val isGridMode = uiState.layoutMode == InventoryLayoutMode.GRID
+            PreserveScrollTopOnFold(
+                folded = scrollStickyToolbarInsideList,
+                isAtTop = {
+                    if (isGridMode) {
+                        gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+                    } else {
+                        listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                    }
+                },
+                requestScrollToTop = { if (isGridMode) gridState.requestScrollToItem(0) else listState.requestScrollToItem(0) },
+            )
             SideEffect {
                 onScrollableHeaderChange(scrollStickyToolbarInsideList)
             }
@@ -1717,7 +1731,9 @@ private fun ClassicInventoryBody(
                 if (filterState.tab == InventoryTab.MARKETPLACE) {
                     MarketplaceListingsView(host, inv, isConnected, filterQuery, onFilterQueryChange, uiScope, snack)
                 } else {
-                    val stickyToolbar: @Composable () -> Unit = {
+                    val movableStickyToolbar = rememberMovableHeaderSlot(
+                        transitionKey = scrollStickyToolbarInsideList,
+                    ) {
                         ClassicInventoryStickyToolbar(
                             host = host,
                             uiState = uiState,
@@ -1751,7 +1767,7 @@ private fun ClassicInventoryBody(
                         )
                     }
                     if (!scrollStickyToolbarInsideList) {
-                        stickyToolbar()
+                        movableStickyToolbar()
                     }
                     val headerHorizontalPadding = if (uiState.layoutMode == InventoryLayoutMode.GRID && (folders.isNotEmpty() || items.isNotEmpty())) {
                         0.dp
@@ -1852,32 +1868,17 @@ private fun ClassicInventoryBody(
                             ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
                         }
                     }
-                    val leadingHeaderItems = if (scrollStickyToolbarInsideList) {
-                        listOf(
-                            InventoryScrollHeaderItem(key = "classic_header_compact_group") {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    stickyToolbar()
-                                    folderBreadcrumbsSection()
-                                    utilityRowSection()
-                                    if (hasStatusBanners) {
-                                        statusBannersSection()
-                                    }
-                                    if (quickRecentItems.isNotEmpty()) {
-                                        quickRecentsSection()
-                                    }
-                                }
-                            },
-                        )
-                    } else {
-                        buildList {
-                            add(InventoryScrollHeaderItem(key = "classic_header_folder_breadcrumbs", content = folderBreadcrumbsSection))
-                            add(InventoryScrollHeaderItem(key = "classic_header_utility_row", content = utilityRowSection))
-                            if (hasStatusBanners) {
-                                add(InventoryScrollHeaderItem(key = "classic_header_status_banners", content = statusBannersSection))
-                            }
-                            if (quickRecentItems.isNotEmpty()) {
-                                add(InventoryScrollHeaderItem(key = "classic_header_quick_recents", content = quickRecentsSection))
-                            }
+                    val leadingHeaderItems = buildList {
+                        if (scrollStickyToolbarInsideList) {
+                            add(InventoryScrollHeaderItem(key = "classic_header_sticky_toolbar", content = movableStickyToolbar))
+                        }
+                        add(InventoryScrollHeaderItem(key = "classic_header_folder_breadcrumbs", content = folderBreadcrumbsSection))
+                        add(InventoryScrollHeaderItem(key = "classic_header_utility_row", content = utilityRowSection))
+                        if (hasStatusBanners) {
+                            add(InventoryScrollHeaderItem(key = "classic_header_status_banners", content = statusBannersSection))
+                        }
+                        if (quickRecentItems.isNotEmpty()) {
+                            add(InventoryScrollHeaderItem(key = "classic_header_quick_recents", content = quickRecentsSection))
                         }
                     }
                     InventoryContentListSection(
