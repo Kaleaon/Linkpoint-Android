@@ -235,29 +235,25 @@ object AvatarLayerCompositor {
     )
 
     /**
+     * Return true when [paramId] matches one of the RGB tint parameter IDs for
+     * [wearableType] in [VisualParams.WEARABLE_TINT_SPECS].
+     */
+    fun isWearableTintParam(wearableType: WearableType, paramId: Int): Boolean {
+        val spec = VisualParams.tintSpecFor(wearableType) ?: return false
+        return paramId == spec.redParamId || paramId == spec.greenParamId || paramId == spec.blueParamId
+    }
+
+    /**
      * Extract normalized RGB tint multipliers (`0f..1f`) for [wearableType] from parsed `LLWearable`
-     * [parameters], matching `VisualParams` clothing/tattoo/universal tint slider IDs.
+     * [parameters], using the canonical [VisualParams.WEARABLE_TINT_SPECS] table.
      */
     fun extractWearableTint(wearableType: WearableType, parameters: Map<Int, Float>): Triple<Float, Float, Float> {
-        val ids = when (wearableType) {
-            WearableType.SHIRT -> Triple(803, 804, 805)
-            WearableType.PANTS -> Triple(806, 807, 808)
-            WearableType.SHOES -> Triple(812, 813, 817)
-            WearableType.SOCKS -> Triple(818, 819, 820)
-            WearableType.JACKET -> Triple(834, 835, 836)
-            WearableType.GLOVES -> Triple(827, 829, 830)
-            WearableType.UNDERSHIRT -> Triple(821, 822, 823)
-            WearableType.UNDERPANTS -> Triple(824, 825, 826)
-            WearableType.SKIRT -> Triple(921, 922, 923)
-            WearableType.TATTOO -> Triple(1071, 1072, 1073)
-            WearableType.UNIVERSAL -> Triple(1200, 1201, 1202)
-            else -> return Triple(1f, 1f, 1f)
-        }
+        val spec = VisualParams.tintSpecFor(wearableType) ?: return Triple(1f, 1f, 1f)
         fun channel(id: Int): Float {
             val value = parameters[id] ?: return 1f
             return if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
         }
-        return Triple(channel(ids.first), channel(ids.second), channel(ids.third))
+        return Triple(channel(spec.redParamId), channel(spec.greenParamId), channel(spec.blueParamId))
     }
 
     /**

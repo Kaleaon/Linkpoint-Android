@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.RegionFlagKind
 import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -26,11 +27,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -462,5 +466,81 @@ class FrutigerAeroSecondarySurfacesRobolectricTest {
             "SKEUOMORPH chip must attach non-clipped shadow before .clip(resolvedShape) (shadow=$shadowIndex, clip=$clipIndex, mods=$modDescriptions)",
             shadowIndex >= 0 && clipIndex > shadowIndex,
         )
+    }
+
+    @Test
+    fun frutigerAeroSegmentedBarLoginHeaderAndPresetIndicatorDowngradeToOpaqueUnderHighContrast() {
+        var highContrast by mutableStateOf(false)
+        var resolvedTreatment: SurfaceTreatment? = null
+        val entries = listOf(
+            SubViewEntry(id = "one", label = "First"),
+            SubViewEntry(id = "two", label = "Second"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.key == "aero" },
+                layout = LayoutPacks.FRUTIGER_AERO,
+                highContrastOverride = highContrast,
+            ) {
+                resolvedTreatment = LocalLinkpointLook.current.surfaceTreatment
+                Column {
+                    LoginBrandHeader(brandHeader = "LINKPOINT")
+                    PresetGroupHeaderStrip(
+                        family = PaletteFamily.DAYLIGHT,
+                        count = 4,
+                        expanded = false,
+                        activePresetName = "Aero",
+                    )
+                    ThemedSegmentedSubViewBar(
+                        entries = entries,
+                        selectedId = "one",
+                        onSelect = {},
+                    )
+                }
+            }
+        }
+
+        fun modifierNames(tag: String): List<String> = composeRule
+            .onNodeWithTag(tag, useUnmergedTree = true)
+            .assertExists()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.javaClass.simpleName }
+
+        // Standard mode: GLOSS active on all three Frutiger Aero chrome surfaces
+        assertEquals(SurfaceTreatment.GLOSS, resolvedTreatment)
+        for (tag in listOf(
+            "login_header_frutiger_aero",
+            "preset_group_indicator_frutiger_aero",
+            "subview_tab_one",
+        )) {
+            val mods = modifierNames(tag)
+            assertTrue(
+                "$tag must attach ThemedFrutigerAeroGlossElement when highContrast=false (mods=$mods)",
+                "ThemedFrutigerAeroGlossElement" in mods,
+            )
+        }
+
+        // High-contrast mode: downgraded to STANDARD with opaque BackgroundElement and zero Aero gloss
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        assertEquals(SurfaceTreatment.STANDARD, resolvedTreatment)
+        for (tag in listOf(
+            "login_header_frutiger_aero",
+            "preset_group_indicator_frutiger_aero",
+            "subview_tab_one",
+        )) {
+            val mods = modifierNames(tag)
+            assertFalse(
+                "$tag must omit ThemedFrutigerAeroGlossElement when highContrast=true (mods=$mods)",
+                "ThemedFrutigerAeroGlossElement" in mods,
+            )
+            assertTrue(
+                "$tag must paint opaque BackgroundElement when highContrast=true (mods=$mods)",
+                "BackgroundElement" in mods,
+            )
+        }
     }
 }

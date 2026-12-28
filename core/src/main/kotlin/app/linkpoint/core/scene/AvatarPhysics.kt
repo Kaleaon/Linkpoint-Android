@@ -68,24 +68,33 @@ data class AvatarPhysicsProfile(
  * without allocating any objects on the render thread.
  */
 class AvatarPhysicsSolver {
-    // Per-channel normalized spring displacement [-1..1], velocity, and scaled output.
+    // Per-channel normalized spring displacement [-1..1], velocity, rest equilibrium, and scaled output.
     private val pos = FloatArray(CHANNEL_COUNT)
     private val vel = FloatArray(CHANNEL_COUNT)
+    private val restPos = FloatArray(CHANNEL_COUNT)
     private val out = FloatArray(CHANNEL_COUNT)
+    private val prevOut = FloatArray(CHANNEL_COUNT)
 
     // Previous world-space position & velocity for the two driving joints (0 = mChest, 1 = mPelvis).
     private val prevJointPos = FloatArray(DRIVER_COUNT * 3)
     private val prevJointVel = FloatArray(DRIVER_COUNT * 3)
     private val jointInitialized = BooleanArray(DRIVER_COUNT)
 
+    /** True when the most recent [stepInto] call changed any channel output beyond [OUTPUT_EPSILON] or toggled workspace offsets. */
+    var lastStepChangedOutputs: Boolean = false
+        private set
+
     /** Reset all spring displacements, velocities, outputs, and joint motion history to neutral. */
     fun reset() {
         pos.fill(0f)
         vel.fill(0f)
+        restPos.fill(0f)
         out.fill(0f)
+        prevOut.fill(0f)
         prevJointPos.fill(0f)
         prevJointVel.fill(0f)
         jointInitialized.fill(false)
+        lastStepChangedOutputs = false
     }
 
     /** Current scaled displacement output for [channelIndex] (`0..5`). */
@@ -98,12 +107,12 @@ class AvatarPhysicsSolver {
     fun channelVelocity(channelIndex: Int): Float = vel[channelIndex]
 
     /**
-     * True while any channel still has noticeable displacement or velocity so the pose coordinator
-     * continues stepping the solver until springs settle smoothly back to rest.
+     * True while any channel still has noticeable displacement relative to its static gravity
+     * equilibrium or non-zero velocity so callers can distinguish active oscillation from rest.
      */
     fun hasActiveMotion(): Boolean {
         for (i in 0 until CHANNEL_COUNT) {
-            if (abs(pos[i]) > SETTLE_POS_EPSILON || abs(vel[i]) > SETTLE_VEL_EPSILON) {
+            if (abs(pos[i] - restPos[i]) > SETTLE_POS_EPSILON || abs(vel[i]) > SETTLE_VEL_EPSILON) {
                 return true
             }
         }
@@ -137,12 +146,14 @@ class AvatarPhysicsSolver {
     ): Boolean {
         val clampedDetail = if (effectiveDetail.isFinite()) effectiveDetail.coerceIn(0f, 1f) else 0f
         if (clampedDetail <= 1e-4f || !profile.isActive) {
+            val changed = workspace.hasPhysicsOffsets || hasNonZeroPrevOutputs()
             reset()
             workspace.clearPhysicsOffsets()
+            lastStepChangedOutputs = changed
             return false
         }
         if (!dtSeconds.isFinite() || dtSeconds <= 1e-5f) {
-            writeOutputsToWorkspace(workspace)
+            lastStepChangedOutputs = writeOutputsToWorkspace(workspace)
             return workspace.hasPhysicsOffsets
         }
         val clampedDt = dtSeconds.coerceAtMost(MAX_FRAME_DT)
@@ -151,10 +162,12 @@ class AvatarPhysicsSolver {
         if (isTeleportJump(DRIVER_CHEST, chestPosX, chestPosY, chestPosZ) ||
             isTeleportJump(DRIVER_PELVIS, pelvisPosX, pelvisPosY, pelvisPosZ)
         ) {
+            val changed = workspace.hasPhysicsOffsets || hasNonZeroPrevOutputs()
             reset()
             recordInitialJoint(DRIVER_CHEST, chestPosX, chestPosY, chestPosZ)
             recordInitialJoint(DRIVER_PELVIS, pelvisPosX, pelvisPosY, pelvisPosZ)
             workspace.clearPhysicsOffsets()
+            lastStepChangedOutputs = changed
             return false
         }
 
@@ -336,7 +349,7 @@ class AvatarPhysicsSolver {
             detail = clampedDetail,
         )
 
-        writeOutputsToWorkspace(workspace)
+        lastStepChangedOutputs = writeOutputsToWorkspace(workspace)
         return workspace.hasPhysicsOffsets
     }
 
@@ -381,6 +394,7 @@ class AvatarPhysicsSolver {
         if (!params.isActive) {
             pos[ch] = 0f
             vel[ch] = 0f
+            restPos[ch] = 0f
             out[ch] = 0f
             return
         }
@@ -432,6 +446,13 @@ class AvatarPhysicsSolver {
         val effectiveSpring = if (spring > 1e-3f) spring else 0f
         val dampingCoeff = damping * 2f * sqrt(maxOf(effectiveSpring, 1f) * mass)
         val invMass = 1f / mass
+        val eqPos = when {
+            effectiveSpring > 0f -> (forceGravity / effectiveSpring).coerceIn(-1f, 1f)
+            forceGravity > SNAP_ZERO_EPSILON -> 1f
+            forceGravity < -SNAP_ZERO_EPSILON -> -1f
+            else -> 0f
+        }
+        restPos[ch] = eqPos
 
         var x = pos[ch]
         var v = vel[ch]
@@ -454,8 +475,9 @@ class AvatarPhysicsSolver {
             x = 0f
             v = 0f
         }
-        if (abs(x) < SNAP_ZERO_EPSILON && abs(v) < SNAP_ZERO_EPSILON && abs(externalForce) < SNAP_ZERO_EPSILON) {
-            x = 0f
+        val dynamicForceNegligible = abs(forceAccel) < SNAP_ZERO_EPSILON && abs(forceDrag) < SNAP_ZERO_EPSILON
+        if (dynamicForceNegligible && abs(x - eqPos) < SETTLE_POS_EPSILON && abs(v) < SETTLE_VEL_EPSILON) {
+            x = eqPos
             v = 0f
         }
 
@@ -464,7 +486,14 @@ class AvatarPhysicsSolver {
         out[ch] = (x * params.maxEffect * detail).coerceIn(-params.maxEffect, params.maxEffect)
     }
 
-    private fun writeOutputsToWorkspace(workspace: AvatarPoseWorkspace) {
+    private fun hasNonZeroPrevOutputs(): Boolean {
+        for (i in 0 until CHANNEL_COUNT) {
+            if (abs(prevOut[i]) > OUTPUT_EPSILON) return true
+        }
+        return false
+    }
+
+    private fun writeOutputsToWorkspace(workspace: AvatarPoseWorkspace): Boolean {
         val breastBounce = out[CHANNEL_BREAST_BOUNCE]
         val breastCleavage = out[CHANNEL_BREAST_CLEAVAGE]
         val breastSway = out[CHANNEL_BREAST_SWAY]
@@ -481,8 +510,27 @@ class AvatarPhysicsSolver {
                 abs(buttSway) > OUTPUT_EPSILON
 
         if (!anyNonZero) {
+            val changed = workspace.hasPhysicsOffsets || hasNonZeroPrevOutputs()
+            prevOut.fill(0f)
             workspace.clearPhysicsOffsets()
-            return
+            return changed
+        }
+
+        var changed = !workspace.hasPhysicsOffsets
+        if (!changed) {
+            for (i in 0 until CHANNEL_COUNT) {
+                if (abs(out[i] - prevOut[i]) > OUTPUT_EPSILON) {
+                    changed = true
+                    break
+                }
+            }
+        }
+        if (!changed) {
+            return false
+        }
+
+        for (i in 0 until CHANNEL_COUNT) {
+            prevOut[i] = out[i]
         }
 
         val offsets = workspace.physicsOffsets
@@ -525,6 +573,7 @@ class AvatarPhysicsSolver {
         scales[bu + 2] = (1f + buttBounce * BELLY_BUTT_SCALE_FACTOR).coerceIn(MIN_SCALE_MULT, MAX_SCALE_MULT)
 
         workspace.hasPhysicsOffsets = true
+        return true
     }
 
     companion object {

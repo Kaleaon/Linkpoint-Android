@@ -2,18 +2,31 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -23,11 +36,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
@@ -106,6 +124,8 @@ class BodyShapeStudioTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+
     private fun readAppSource(relativePath: String): String {
         val file = listOf(
             File(relativePath),
@@ -114,23 +134,31 @@ class BodyShapeStudioTest {
             File("viewer-data/$relativePath"),
             File("../media-audio/$relativePath"),
             File("media-audio/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         ).firstOrNull { it.exists() } ?: File("app/$relativePath")
         assertTrue("Expected source file to exist: ${file.path}", file.exists())
+        if (file.name == "ViewerHost.kt") {
+            return loadPackage("viewer-host", "app.linkpoint.viewer")
+        }
+        if (file.name == "WorldScreen.kt") {
+            return loadPackage("app", "app.linkpoint.viewer.ui")
+        }
         val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldToolsMenuSheet.kt"),
-                File(file.parentFile, "WorldCameraControlsSheet.kt"),
-            )
-
             "GlesWorldRenderer.kt" -> listOf(
                 file,
                 File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)
@@ -236,10 +264,10 @@ class BodyShapeStudioTest {
 
     @Test
     fun uiContractsPreserveTestTagsUseBodyAttachmentsAndWireLivePreviewSheet() {
-        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-        val bomDialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val studioSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val bomDialogsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("Must keep shape_reset_defaults testTag", studioSrc.contains("\"shape_reset_defaults\""))
         assertTrue("Must keep shape_sync_grid testTag", studioSrc.contains("\"shape_sync_grid\""))
@@ -534,9 +562,9 @@ class BodyShapeStudioTest {
 
     @Test
     fun bodyShapeStudioWiresSyncStateUndoSnackbarAnd48dpTouchTargets() {
-        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-        val buyLandSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt")
+        val studioSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val buyLandSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         // Real appearanceSyncState & connection state wiring (no optimistic syncedMessage).
         assertTrue("BodyShapeStudio must collect appearanceSyncState", studioSrc.contains("host.session.appearanceSyncState.collectAsStateWithLifecycle()"))
@@ -701,7 +729,7 @@ class BodyShapeStudioTest {
         assertEquals(
             "Saving Shape must NOT copy unsaved Skin bytes into baselineParams",
             originalSkinByte,
-            state.baselineParams[skinParamIdx],
+            state.baselineParams!![skinParamIdx],
         )
         assertEquals(
             "Saving Shape must preserve unsaved Skin live preview bytes",
@@ -727,10 +755,10 @@ class BodyShapeStudioTest {
 
     @Test
     fun hoverHeightUiControlsSupportFullTwoMeterRangeAndAuthoritativeSync() {
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        val prefsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val prefsSrc = loadPackage("viewer-data", "app.linkpoint.viewer.data")
         val stringsSrc = readAppSource("src/main/res/values/strings.xml")
 
         // OutfitsAppearanceScreen: Grid Hover Offset card (-2.00m..+2.00m), +/-0.01m steppers, Wearable Shape Hover label.
@@ -753,9 +781,9 @@ class BodyShapeStudioTest {
 
     @Test
     fun saveAsNewAndFailedBakeContractsAreWired() {
-        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt")
+        val studioSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("viewer-host", "app.linkpoint.viewer.ui")
 
         assertTrue("BodyShapeStudio must expose shape_error_save_as_new", studioSrc.contains("\"shape_error_save_as_new\""))
         assertTrue("BodyShapeStudio must wire SaveShapeAsDialog", studioSrc.contains("SaveShapeAsDialog("))
@@ -909,9 +937,9 @@ class BodyShapeStudioTest {
 
     @Test
     fun sharedAppearanceDraftContractRemovesLocalStateAndDisposableEffectLeak() {
-        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-        val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val studioSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue("ViewerHost must own shared AppearanceDraftController", hostSrc.contains("val appearanceDraft = AppearanceDraftController("))
         assertTrue(
@@ -1181,6 +1209,288 @@ class BodyShapeStudioTest {
                 host.worldInput.textInputFocused,
             )
             assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(host.worldInput))
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun composeInlineNumericEntryCommitsValueOnTapOutsideBlurAndClearsWorldInputFocus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+        val selfId = host.session.selfId
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = baseline,
+                revision = 1L,
+            ),
+        )
+
+        fun settleComposeFrame() {
+            Snapshot.sendApplyNotifications()
+            ShadowLooper.idleMainLooper()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val focusManager = LocalFocusManager.current
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clickable { focusManager.clearFocus() }
+                                .testTag("shape_outside_non_text_target"),
+                        )
+                        BodyShapeStudioContent(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val valueChipTag = "shape_value_chip_${heightSpec.id}"
+            val numericFieldTag = "shape_numeric_input_${heightSpec.id}"
+            val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
+
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag(valueChipTag).performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            settleComposeFrame()
+
+            val numericField = composeRule.onNodeWithTag(numericFieldTag)
+            val _ = numericField.assertIsDisplayed()
+            assertTrue(host.worldInput.textInputFocused)
+
+            numericField.performTextReplacement("64")
+            settleComposeFrame()
+
+            val _ = composeRule.onNodeWithTag("shape_outside_non_text_target").performClick()
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val expectedByte = (0.64f * 255f).roundToInt().toByte()
+            assertEquals(
+                "Tap-outside blur must commit the edited numeric draft",
+                expectedByte,
+                host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT],
+            )
+            val _ = composeRule.onAllNodesWithTag(numericFieldTag).assertCountEquals(0)
+            assertFalse(
+                "Tap-outside blur to non-text UI must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+            val _ = composeRule.onNodeWithTag("shape_slider_search").assertIsNotFocused()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun composeInlineNumericEntryCommitsValueAndKeepsSearchFocusWhenTappingSearch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+        val selfId = host.session.selfId
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = baseline,
+                revision = 1L,
+            ),
+        )
+
+        fun settleComposeFrame() {
+            Snapshot.sendApplyNotifications()
+            ShadowLooper.idleMainLooper()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val valueChipTag = "shape_value_chip_${heightSpec.id}"
+            val numericFieldTag = "shape_numeric_input_${heightSpec.id}"
+            val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
+
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag(valueChipTag).performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            settleComposeFrame()
+
+            val numericField = composeRule.onNodeWithTag(numericFieldTag)
+            val _ = numericField.assertIsDisplayed()
+            assertTrue(host.worldInput.textInputFocused)
+
+            numericField.performTextReplacement("82")
+            settleComposeFrame()
+
+            // Tap shape_slider_search while editing -> slider draft commits and search keeps focus.
+            val searchField = composeRule.onNodeWithTag("shape_slider_search")
+            val _ = searchField.performClick()
+            composeRule.mainClock.advanceTimeBy(200L)
+            settleComposeFrame()
+
+            val expectedByte = (0.82f * 255f).roundToInt().toByte()
+            assertEquals(
+                "Tapping shape_slider_search while editing must commit the slider draft",
+                expectedByte,
+                host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT],
+            )
+            val _ = composeRule.onAllNodesWithTag(numericFieldTag).assertCountEquals(0)
+            val _ = searchField.assertIsFocused()
+            assertTrue(
+                "worldInput.textInputFocused must remain true while shape_slider_search holds focus",
+                host.worldInput.textInputFocused,
+            )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun composeInlineNumericEntryEscapeDragAndResetReleaseFocusWithoutFocusingSearch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baselineByte = 100.toByte()
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = baselineByte }
+        val selfId = host.session.selfId
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = baseline,
+                revision = 1L,
+            ),
+        )
+
+        fun settleComposeFrame() {
+            Snapshot.sendApplyNotifications()
+            ShadowLooper.idleMainLooper()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val valueChipTag = "shape_value_chip_${heightSpec.id}"
+            val numericFieldTag = "shape_numeric_input_${heightSpec.id}"
+            val sliderTag = "shape_slider_${heightSpec.id}"
+            val resetTag = "shape_slider_reset_${heightSpec.id}"
+            val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
+
+            // 1. Escape key cancels without committing and releases focus without focusing search.
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag(valueChipTag).performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            settleComposeFrame()
+            val escapeField = composeRule.onNodeWithTag(numericFieldTag)
+            val _ = escapeField.assertIsDisplayed()
+            assertTrue(host.worldInput.textInputFocused)
+            escapeField.performTextReplacement("90")
+            settleComposeFrame()
+            val _ = escapeField.performKeyInput { pressKey(Key.Escape) }
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onAllNodesWithTag(numericFieldTag).assertCountEquals(0)
+            assertEquals(
+                "Escape must cancel inline numeric editing without committing draft",
+                baselineByte,
+                host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT],
+            )
+            assertFalse(
+                "Escape must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+            val _ = composeRule.onNodeWithTag("shape_slider_search").assertIsNotFocused()
+
+            // 2. Slider drag start closes inline numeric editing and releases focus without focusing search.
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag(valueChipTag).performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            settleComposeFrame()
+            val dragField = composeRule.onNodeWithTag(numericFieldTag)
+            val _ = dragField.assertIsDisplayed()
+            assertTrue(host.worldInput.textInputFocused)
+            dragField.performTextReplacement("12")
+            settleComposeFrame()
+            val _ = composeRule.onNodeWithTag(sliderTag).performTouchInput { swipeRight() }
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onAllNodesWithTag(numericFieldTag).assertCountEquals(0)
+            assertNotEquals(
+                "Slider drag must update value from baseline",
+                baselineByte,
+                host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT],
+            )
+            assertFalse(
+                "Slider drag start must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+            val _ = composeRule.onNodeWithTag("shape_slider_search").assertIsNotFocused()
+
+            // 3. Reset button closes inline numeric editing, restores baseline, and releases focus without focusing search.
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag(valueChipTag).performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            settleComposeFrame()
+            val resetField = composeRule.onNodeWithTag(numericFieldTag)
+            val _ = resetField.assertIsDisplayed()
+            assertTrue(host.worldInput.textInputFocused)
+            resetField.performTextReplacement("15")
+            settleComposeFrame()
+            val _ = composeRule.onNodeWithTag(resetTag).performClick()
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onAllNodesWithTag(numericFieldTag).assertCountEquals(0)
+            assertEquals(
+                "Reset button must restore baseline parameter value",
+                baselineByte,
+                host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT],
+            )
+            assertFalse(
+                "Reset button must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+            val _ = composeRule.onNodeWithTag("shape_slider_search").assertIsNotFocused()
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
@@ -1721,9 +2031,10 @@ class BodyShapeStudioTest {
             .withSliderNormalized(sleeveSpec, 0.30f)
             .withSliderNormalized(bottomSpec, 0.45f)
 
+        val wornOrder = listOf<UUID?>(shirtLayerB, shirtLayerA)
         var state = BodyShapeEditorState.initial(null)
-            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
-            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB, wornOrder)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA, wornOrder)
         val initialBaseline = requireNotNull(state.baselineParams)
         val baselineSleeveByte = initialBaseline[sleeveSpec.paramIndex]
         val baselineBottomByte = initialBaseline[bottomSpec.paramIndex]
@@ -2470,7 +2781,7 @@ class BodyShapeStudioTest {
             assertFalse("Expected SHAPE to remain clean", host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE))
 
             val beforeCloseCount = closeCount
-            val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").performClick()
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
 
@@ -2533,7 +2844,7 @@ class BodyShapeStudioTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("shape_sheet_close").performClick()
         composeRule.waitForIdle()
 
         assertFalse("Closing with dirty SHAPE must prompt before closing", closed)
@@ -3637,7 +3948,7 @@ class BodyShapeStudioTest {
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
-            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").assertIsEnabled().performClick()
             composeRule.mainClock.advanceTimeByFrame()
             assertEquals("Active save close must invoke onClose cleanly", 1, closeCount)
             assertEquals("Active save close must emit modal close audio", 1, closeAudioCount)
@@ -3651,7 +3962,7 @@ class BodyShapeStudioTest {
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
-            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").assertIsEnabled().performClick()
             composeRule.mainClock.advanceTimeByFrame()
             assertEquals(2, closeCount)
             composeRule.onAllNodesWithTag("shape_sheet_discard_confirm").assertCountEquals(0)
@@ -3660,7 +3971,7 @@ class BodyShapeStudioTest {
             setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
             composeRule.mainClock.autoAdvance = true
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").assertIsEnabled().performClick()
             composeRule.waitForIdle()
             assertEquals("Dirty Idle close must prompt instead of closing immediately", 2, closeCount)
             val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").assertIsDisplayed()

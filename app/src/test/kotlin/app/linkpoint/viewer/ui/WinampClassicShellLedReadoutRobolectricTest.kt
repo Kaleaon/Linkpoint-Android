@@ -1,12 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
+import android.os.LocaleList
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
@@ -18,6 +23,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,6 +34,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -52,32 +59,67 @@ class WinampClassicShellLedReadoutRobolectricTest {
         title: String = "World",
         subtitle: String = "Ahern · Resident",
         isWide: Boolean = false,
+        languageTag: String? = null,
+        onDensityCaptured: ((compactSpacing: Dp, microSpacing: Dp) -> Unit)? = null,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
-            LinkpointTheme(
-                palette = Palettes.ALL.first(),
-                layout = LayoutPacks.WINAMP,
+            val baseConfig = LocalConfiguration.current
+            val baseContext = LocalContext.current
+            val effectiveConfig = remember(baseConfig, languageTag) {
+                if (languageTag != null) {
+                    Configuration(baseConfig).apply {
+                        setLocales(LocaleList(Locale.forLanguageTag(languageTag)))
+                    }
+                } else {
+                    baseConfig
+                }
+            }
+            val effectiveContext = remember(baseContext, effectiveConfig, languageTag) {
+                if (languageTag != null) {
+                    baseContext.createConfigurationContext(effectiveConfig)
+                } else {
+                    baseContext
+                }
+            }
+            val ambientWindowClass = remember(viewportWidth, viewportHeight) {
+                classifyLinkpointWindowClass(
+                    widthDp = viewportWidth.value,
+                    heightDp = viewportHeight.value,
+                    fontScale = 1.0f,
+                )
+            }
+            CompositionLocalProvider(
+                LocalConfiguration provides effectiveConfig,
+                LocalContext provides effectiveContext,
+                LocalLinkpointWindowClass provides ambientWindowClass,
             ) {
-                Box(Modifier.width(viewportWidth).height(viewportHeight)) {
-                    WinampClassicShell(
-                        state = ShellChromeState(
-                            title = title,
-                            subtitle = subtitle,
-                            balance = "L$ 0",
-                            isWide = isWide,
-                            snack = remember { SnackbarHostState() },
-                            host = app.host,
-                            onOpenBalance = {},
-                            onOpenMyProfile = {},
-                            onOpenAppearance = {},
-                            onLogout = {},
-                            selectedDestination = NavDestination.WORLD,
-                            onSelectDestination = {},
-                            layout = LayoutPacks.WINAMP,
-                        ),
-                    ) {
-                        Text("Content")
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.WINAMP,
+                ) {
+                    val densityTokens = LocalLinkpointDensity.current
+                    onDensityCaptured?.invoke(densityTokens.compactSpacing, densityTokens.microSpacing)
+                    Box(Modifier.width(viewportWidth).height(viewportHeight)) {
+                        WinampClassicShell(
+                            state = ShellChromeState(
+                                title = title,
+                                subtitle = subtitle,
+                                balance = "L$ 1,250",
+                                isWide = isWide,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LayoutPacks.WINAMP,
+                            ),
+                        ) {
+                            Text("Content")
+                        }
                     }
                 }
             }
@@ -154,5 +196,75 @@ class WinampClassicShellLedReadoutRobolectricTest {
             LayoutPacks.WINAMP.headerLetterSpacing.sp,
             textLayouts.first().layoutInput.style.letterSpacing,
         )
+    }
+
+    @Test
+    fun compact360DpFoldsBalanceIntoOverflowAndTrimsTrailingInset() {
+        var compactSpacing = 0.dp
+        var microSpacing = 0.dp
+        renderWinampShell(
+            viewportWidth = 360.dp,
+            title = "World",
+            subtitle = "Ahern (128, 128)",
+            onDensityCaptured = { compact, micro ->
+                compactSpacing = compact
+                microSpacing = micro
+            },
+        )
+
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        val moreButton = composeRule.onNodeWithTag("topbar_more_actions_button")
+        moreButton.assertIsDisplayed()
+
+        val stripBounds = composeRule.onNodeWithTag("shell_winamp_led_strip").getUnclippedBoundsInRoot()
+        val moreBounds = moreButton.getUnclippedBoundsInRoot()
+        val trailingInset = stripBounds.right - moreBounds.right
+        val expectedMaxInset = compactSpacing + microSpacing + 1.dp
+        assertTrue(
+            "Expected trailing inset <= $expectedMaxInset (compactSpacing=$compactSpacing + microSpacing=$microSpacing), was $trailingInset",
+            trailingInset <= expectedMaxInset,
+        )
+
+        moreButton.performClick()
+        composeRule.onNodeWithTag("topbar_balance_menu_item").assertIsDisplayed()
+    }
+
+    @Test
+    fun phone412DpFoldsBalanceIntoOverflowWhenFullEqReserved() {
+        renderWinampShell(
+            viewportWidth = 412.dp,
+            title = "World",
+            subtitle = "Ahern (128, 128)",
+        )
+
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        val moreButton = composeRule.onNodeWithTag("topbar_more_actions_button")
+        moreButton.assertIsDisplayed()
+        moreButton.performClick()
+        composeRule.onNodeWithTag("topbar_balance_menu_item").assertIsDisplayed()
+    }
+
+    @Test
+    fun phone420DpKeepsBalanceInline() {
+        renderWinampShell(
+            viewportWidth = 420.dp,
+            title = "World",
+            subtitle = "Ahern (128, 128)",
+        )
+
+        composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+    }
+
+    @Test
+    fun headerUppercaseRespectsActiveLocalConfigurationLocale() {
+        renderWinampShell(
+            viewportWidth = 420.dp,
+            title = "istanbul",
+            subtitle = "izmir",
+            languageTag = "tr-TR",
+        )
+
+        composeRule.onNode(hasText("İSTANBUL") and isHeading()).assertIsDisplayed()
+        composeRule.onNodeWithText("İZMİR").assertIsDisplayed()
     }
 }

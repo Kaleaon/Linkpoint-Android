@@ -4,6 +4,7 @@ import app.linkpoint.core.FakeSim
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.Http
@@ -17,7 +18,6 @@ import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -85,7 +85,7 @@ class LovenseEngineTest {
         }
     }
 
-    private fun testScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun testScope(): CoroutineScope = liveIoTestScope()
 
     private fun loginFor(sim: FakeSim) = LoginResult(
         agentId = sim.agent.toString(),
