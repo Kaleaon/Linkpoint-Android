@@ -455,6 +455,7 @@ class RlvaEngine(
                 "setsphere_valuemax",
                 "setsphere_tint",
                 "setsphere_mode",
+                "setsphere_origin",
                 "camdrawmin",
                 "camdrawmax",
                 "camdrawalphamin",

@@ -227,6 +227,7 @@ internal object GlesPostBloomPlanner {
         wantSsao: Boolean = false,
         wantSsr: Boolean = false,
         wantParticleDepthSnapshot: Boolean = false,
+        wantVisionSphereDepth: Boolean = false,
     ): GlesOffscreenAllocationPlan {
         val canAllocate = isEs3 && !fboBroken && wantOffscreenScene && sceneWidth >= 16 && sceneHeight >= 16
         if (!canAllocate) {
@@ -248,7 +249,8 @@ internal object GlesPostBloomPlanner {
         val needSsaoDepth = wantSsao && !depthTexUnsupported
         val needSsrDepth = wantSsr && !depthTexUnsupported
         val needRefractTarget = wantWaterRefraction || (wantParticleDepthSnapshot && !depthTexUnsupported)
-        val needDepthTex = (wantDofDepth || wantSsao || wantSsr || needRefractTarget) && !depthTexUnsupported
+        val needVisionSphereDepth = wantVisionSphereDepth && !depthTexUnsupported
+        val needDepthTex = (wantDofDepth || wantSsao || wantSsr || needRefractTarget || needVisionSphereDepth) && !depthTexUnsupported
         return GlesOffscreenAllocationPlan(
             allocateSceneFbo = true,
             allocateBloomFbos = wantBloom,
@@ -284,6 +286,8 @@ internal object GlesPostBloomPlanner {
         referenceGrade: ResolvedCinematicGrade? = null,
         splitWipeEnabled: Boolean = false,
         splitWipeRatio: Float = CinematicLook.DEFAULT_SPLIT_WIPE_RATIO,
+        visionSphereEnabled: Boolean = false,
+        visionSphereDepthAvailable: Boolean = depthTexAvailable,
     ): GlesPostProcessUniforms {
         val effectiveRefGrade = referenceGrade ?: CinematicLook.resolve(CinematicLookSettings.DEFAULT)
         val clampedSplitRatio = CinematicLook.clampSplitRatio(splitWipeRatio)
@@ -299,8 +303,9 @@ internal object GlesPostBloomPlanner {
                 (splitWipeEnabled && effectiveRefGrade.toneMapper != ToneMapperCurve.NEUTRAL)
         val ssaoRequested = ssaoSpec.enabled && ssaoTargetsAvailable
         val ssrRequested = ssrEnabled && ssrTargetsAvailable
-        val offscreen =
-            isEs3 && !fboBroken && !batterySaverEnabled &&
+        val visionSphereRequested = visionSphereEnabled && visionSphereDepthAvailable
+        val optionalOffscreen =
+            !batterySaverEnabled &&
                 (
                     frame.bloomEnabled ||
                         grade.active ||
@@ -310,15 +315,17 @@ internal object GlesPostBloomPlanner {
                         ssaoRequested ||
                         ssrRequested
                     )
-        val bloomActive = offscreen && frame.bloomEnabled
-        val splitWipeActive = offscreen && splitWipeEnabled
-        val dofActive = offscreen && grade.dofEnabled && depthTexAvailable
+        val offscreen = isEs3 && !fboBroken && (optionalOffscreen || visionSphereRequested)
+        val bloomActive = isEs3 && !fboBroken && !batterySaverEnabled && frame.bloomEnabled
+        val splitWipeActive = isEs3 && !fboBroken && !batterySaverEnabled && optionalOffscreen && splitWipeEnabled
+        val dofActive = isEs3 && !fboBroken && !batterySaverEnabled && grade.dofEnabled && depthTexAvailable
         val refDofActive = splitWipeActive && effectiveRefGrade.dofEnabled && depthTexAvailable
-        val vignetteActive = offscreen && grade.vignetteEnabled
+        val vignetteActive = isEs3 && !fboBroken && !batterySaverEnabled && grade.vignetteEnabled
         val refVignetteActive = splitWipeActive && effectiveRefGrade.vignetteEnabled
-        val ssaoActive = offscreen && ssaoRequested
-        val ssrActive = offscreen && ssrRequested
-        val appliedAdaptiveEv = if (offscreen && adaptiveRequested) clampedAdaptiveEv else 0f
+        val ssaoActive = isEs3 && !fboBroken && !batterySaverEnabled && ssaoRequested
+        val ssrActive = isEs3 && !fboBroken && !batterySaverEnabled && ssrRequested
+        val visionSphereActive = offscreen && visionSphereRequested
+        val appliedAdaptiveEv = if (isEs3 && !fboBroken && !batterySaverEnabled && adaptiveRequested) clampedAdaptiveEv else 0f
         val dofSourceGrade = if (dofActive || !refDofActive) grade else effectiveRefGrade
         val resolvedFocusDistanceMeters = if (dofActive || refDofActive) {
             CinematicLook.resolveLiveDofFocusDistanceMeters(dofSourceGrade, cameraTargetDistanceMeters)
@@ -402,6 +409,7 @@ internal object GlesPostBloomPlanner {
             refVignetteFeather = safeRefVignetteFeather,
             refDofActive = refDofActive,
             refBloomLensFlare = splitWipeActive && bloomActive && effectiveRefGrade.bloomLensFlare,
+            visionSphereActive = visionSphereActive,
         )
     }
 }
