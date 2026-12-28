@@ -1531,6 +1531,8 @@ internal fun ViewerSession.scheduleRegionTransitionAttachmentReconcile(epoch: Lo
 
 internal fun ViewerSession.applyTransitionReconcileOutcome(outcome: AttachmentStateReconciler.TransitionReconcileResult) {
     if (!outcome.completed) return
+    val completedEpoch = outcome.completedEpoch ?: return
+    if (!attachmentStateReconciler.isCurrentCompletedTransition(completedEpoch)) return
     regionTransitionReconcileJob.getAndSet(null)?.cancel()
     if (outcome.rlvaReleaseIds.isNotEmpty()) {
         for (id in outcome.rlvaReleaseIds) {
@@ -1541,7 +1543,10 @@ internal fun ViewerSession.applyTransitionReconcileOutcome(outcome: AttachmentSt
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
     }
-    flushDeferredCofRemovals(outcome.cofRemovalItemIds)
+    // Keep deferred COF links intact. A transition result is not an authorization to
+    // delete later: queued mutation, COF fetch, AIS retries and UDP fallback can cross
+    // a reattach or session handoff. Only explicit/current-region detach paths may
+    // mutate COF until an end-to-end guarded deletion lease is available.
 }
 
 internal fun ViewerSession.flushDeferredCofRemovals(additionalItemIds: Set<UUID> = emptySet()) {
@@ -1677,7 +1682,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     rlvaChanged = true
                     continue
                 }
-                if (!canProcessLifecycle) {
+                if (!canProcessLifecycle || !canProcessSimulatorAttachmentLifecycle()) {
                     attachmentStateReconciler.enqueuePausedSimulatorDetached(event)
                     continue
                 }

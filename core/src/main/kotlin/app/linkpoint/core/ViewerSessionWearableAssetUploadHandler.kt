@@ -346,7 +346,7 @@ private suspend fun ViewerSession.createWearableInventoryItemViaUdp(
     )
     return outcome.item ?: throw java.io.IOException(
         "Timed out waiting for simulator to create wearable \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-        outcome.lastFolderFetchError,
+        outcome.sanitizedFolderFetchCause(),
     )
 }
 

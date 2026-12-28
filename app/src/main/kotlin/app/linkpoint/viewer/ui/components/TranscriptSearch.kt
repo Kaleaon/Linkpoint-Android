@@ -308,7 +308,8 @@ fun rememberPersistedTranscriptSearchState(
     conversationKey: ChatConversationKey,
 ): TranscriptSearchState {
     val resetEpoch by store.resetEpoch.collectAsStateWithLifecycle()
-    return remember(store, conversationKey, resetEpoch) {
+    val navState by store.state.collectAsStateWithLifecycle()
+    val state = remember(store, conversationKey, resetEpoch) {
         val persisted = store.transcriptSearchFor(conversationKey)
         TranscriptSearchState(
             initialOpen = persisted.isOpen,
@@ -325,6 +326,15 @@ fun rememberPersistedTranscriptSearchState(
             },
         )
     }
+    val persistedOpen = navState.transcriptSearchStates[conversationKey]?.isOpen ?: false
+    LaunchedEffect(state, persistedOpen) {
+        if (persistedOpen && !state.isOpen) {
+            state.open()
+        } else if (!persistedOpen && state.isOpen) {
+            state.close()
+        }
+    }
+    return state
 }
 
 /**

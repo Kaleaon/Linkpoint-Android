@@ -276,12 +276,19 @@ class ChatTailScanDeltaBenchmarkTest {
             unit = "ms",
         )
 
-        val legacyGroupMedianNs = legacyGroupSamples.sorted()[samples / 2]
-        val tailGroupMedianNs = tailGroupSamples.sorted()[samples / 2]
+        fun medianNanos(values: LongArray): Double {
+            val sorted = values.sortedArray()
+            val middle = sorted.size / 2
+            return (sorted[middle - 1].toDouble() + sorted[middle].toDouble()) / 2.0
+        }
+
+        val legacyLocalMedianNs = medianNanos(legacyLocalSamples)
+        val tailLocalMedianNs = medianNanos(tailLocalSamples)
+        val legacyGroupMedianNs = medianNanos(legacyGroupSamples)
+        val tailGroupMedianNs = medianNanos(tailGroupSamples)
         println(
-            "ChatTailScanDelta microbenchmark (median of $samples): " +
-                "local1000 legacy=${legacyLocalSamples.sorted()[samples / 2] / 1_000}us " +
-                "tail=${tailLocalSamples.sorted()[samples / 2] / 1_000}us; " +
+            "ChatTailScanDelta microbenchmark median: " +
+                "local1000 legacy=${legacyLocalMedianNs / 1_000}us tail=${tailLocalMedianNs / 1_000}us; " +
                 "group4000 legacy=${legacyGroupMedianNs / 1_000}us tail=${tailGroupMedianNs / 1_000}us",
         )
         assertTrue(

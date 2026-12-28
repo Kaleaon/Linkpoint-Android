@@ -1214,14 +1214,18 @@ class StudioPlanRezCoordinator(
             } else {
                 val liveProps = liveObj.fullId?.let { session.objectProperties.value[it] }
                 val currentLiveHash = computeLiveObjectHash(liveObj, session.scene, liveProps)
-                val matchesLiveV3 = currentLiveHash == record.lastLivePropertyHash
-                val matchesLiveV2 = !matchesLiveV3 &&
+                val matchesLiveCurrent = currentLiveHash == record.lastLivePropertyHash
+                val matchesLiveV3 = !matchesLiveCurrent &&
+                    record.lastLivePropertyHash != null &&
+                    computeLiveObjectHashV3(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
+                val matchesLiveV2 = !matchesLiveCurrent && !matchesLiveV3 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV2(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
-                val matchesLiveV1 = !matchesLiveV3 && !matchesLiveV2 &&
+                val matchesLiveV1 = !matchesLiveCurrent && !matchesLiveV3 && !matchesLiveV2 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV1(liveObj, session.scene) == record.lastLivePropertyHash
-                val remoteChanged = record.lastLivePropertyHash != null && !matchesLiveV3 && !matchesLiveV2 && !matchesLiveV1
+                val remoteChanged = record.lastLivePropertyHash != null &&
+                    !matchesLiveCurrent && !matchesLiveV3 && !matchesLiveV2 && !matchesLiveV1
                 val localChanged = projectHash != record.lastSyncedPropertyHash
                 val kind = when {
                     remoteChanged -> StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT
@@ -1705,6 +1709,7 @@ class StudioPlanRezCoordinator(
                 planReconciliation(
                     project = project,
                     manifest = initialManifest,
+                    provenance = manifestProvenance,
                     anchorOverride = initialPlan.anchorPosition,
                     promotedTextures = promotedTextureMap,
                     promotedMaterials = promotedMaterialMap,
@@ -1713,6 +1718,17 @@ class StudioPlanRezCoordinator(
             } else {
                 initialPlan
             }
+
+            if (reconcilePlan.hasConflicts && conflictResolution == StudioBuildConflictResolution.PAUSE_ON_CONFLICT) {
+                return StudioPlanRezOutcome.ConflictDetected(
+                    conflicts = reconcilePlan.conflictedItems,
+                    pendingNewCount = reconcilePlan.newCount,
+                    pendingUpdateCount = reconcilePlan.updateCount,
+                    unchangedCount = reconcilePlan.unchangedCount,
+                )
+            }
+
+            val projectPrimsById = project.prims.associateBy { it.localId }
 
             val knownLocalIds = HashSet<Long>()
             session.scene.forEachObject { obj -> val _ = knownLocalIds.add(obj.localId) }
@@ -1817,7 +1833,11 @@ class StudioPlanRezCoordinator(
                     val updatedLiveObj = session.scene.get(existingLocalId)
                     val resolvedFullId = updatedLiveObj?.fullId ?: item.existingFullId
                     if (resolvedFullId != null) {
-                        val updatedProps = session.objectProperties.value[resolvedFullId]
+                        val updatedProps = resolveAppliedObjectProperties(
+                            fullId = resolvedFullId,
+                            prim = prim,
+                            cachedProps = session.objectProperties.value[resolvedFullId],
+                        )
                         val syncedHash = if (applyResult.immediatePropertiesApplied && !applyResult.hasDeferredMaterials) {
                             item.projectPropertyHash
                         } else {
@@ -1954,7 +1974,11 @@ class StudioPlanRezCoordinator(
                     val liveAfterApply = session.scene.get(assignedLocalId)
                     val confirmedFullId = liveAfterApply?.fullId ?: liveBeforeApply?.fullId
                     if (confirmedFullId != null) {
-                        val confirmedProps = session.objectProperties.value[confirmedFullId]
+                        val confirmedProps = resolveAppliedObjectProperties(
+                            fullId = confirmedFullId,
+                            prim = prim,
+                            cachedProps = session.objectProperties.value[confirmedFullId],
+                        )
                         val syncedHash = if (applyResult.immediatePropertiesApplied && !applyResult.hasDeferredMaterials) {
                             item.projectPropertyHash
                         } else {
@@ -1991,7 +2015,12 @@ class StudioPlanRezCoordinator(
                     for (projectPrimId in deferredSyncHashTargets.keys) {
                         val existingRecord = manifestPrims[projectPrimId] ?: continue
                         val liveObj = liveLocalIdsByProjectPrim[projectPrimId]?.let { session.scene.get(it) } ?: continue
-                        val refreshedProps = liveObj.fullId?.let { session.objectProperties.value[it] }
+                        val cachedProps = liveObj.fullId?.let { session.objectProperties.value[it] }
+                        val refreshedProps = resolveAppliedObjectPropertiesOrCached(
+                            fullId = liveObj.fullId,
+                            prim = projectPrimsById[projectPrimId],
+                            cachedProps = cachedProps,
+                        )
                         val refreshedLiveHash = computeLiveObjectHash(liveObj, session.scene, refreshedProps)
                         if (existingRecord.lastLivePropertyHash != refreshedLiveHash) {
                             manifestPrims[projectPrimId] = existingRecord.copy(
@@ -2087,7 +2116,12 @@ class StudioPlanRezCoordinator(
                     if (projectPrimId in failedMaterialPrimIds) continue
                     val existingRecord = manifestPrims[projectPrimId] ?: continue
                     val liveObj = liveLocalIdsByProjectPrim[projectPrimId]?.let { session.scene.get(it) }
-                    val refreshedProps = liveObj?.fullId?.let { session.objectProperties.value[it] }
+                    val cachedProps = liveObj?.fullId?.let { session.objectProperties.value[it] }
+                    val refreshedProps = resolveAppliedObjectPropertiesOrCached(
+                        fullId = liveObj?.fullId,
+                        prim = projectPrimsById[projectPrimId],
+                        cachedProps = cachedProps,
+                    )
                     manifestPrims[projectPrimId] = existingRecord.copy(
                         lastSyncedPropertyHash = targetHash,
                         lastLivePropertyHash = liveObj?.let {
@@ -2415,8 +2449,18 @@ class StudioPlanRezCoordinator(
                     if (!shouldRefresh) continue
                     val existingRecord = manifestPrims[projectPrimId] ?: continue
                     val liveObj = session.scene.get(liveLocalId) ?: continue
-                    if (expectedPhase4Ids[liveLocalId] != liveObj.fullId || liveObj.fullId == null) continue
-                    val finalProps = liveObj.fullId?.let { session.objectProperties.value[it] }
+                    val liveFullId = liveObj.fullId ?: continue
+                    if (expectedPhase4Ids[liveLocalId] != liveFullId) continue
+                    val cachedProps = session.objectProperties.value[liveFullId]
+                    val finalProps = if (projectPrimId in syncedProjectPrimIds) {
+                        resolveAppliedObjectPropertiesOrCached(
+                            fullId = liveFullId,
+                            prim = projectPrimsById[projectPrimId],
+                            cachedProps = cachedProps,
+                        )
+                    } else {
+                        cachedProps
+                    }
                     val finalLiveHash = computeLiveObjectHash(liveObj, session.scene, finalProps)
                     if (existingRecord.lastLivePropertyHash != finalLiveHash) {
                         manifestPrims[projectPrimId] = existingRecord.copy(
@@ -2527,6 +2571,37 @@ class StudioPlanRezCoordinator(
         val legacyMaterials = ArrayList<PendingLegacyMaterial>()
 
         fun isNotEmpty(): Boolean = pbrApplies.isNotEmpty() || pbrOverrides.isNotEmpty() || legacyMaterials.isNotEmpty()
+    }
+
+    private fun resolveAppliedObjectProperties(
+        fullId: UUID,
+        prim: LocalScenePrim,
+        cachedProps: ObjectPropertiesInfo?,
+    ): ObjectPropertiesInfo {
+        val appliedName = prim.name.trim().take(63)
+        val appliedDesc = prim.inspectInfo?.description?.trim()?.take(127).orEmpty()
+        return if (cachedProps == null) {
+            ObjectPropertiesInfo(
+                objectId = fullId,
+                name = appliedName,
+                description = appliedDesc,
+            )
+        } else {
+            cachedProps.copy(
+                name = cachedProps.name.ifBlank { appliedName },
+                description = cachedProps.description.ifBlank { appliedDesc },
+            )
+        }
+    }
+
+    private fun resolveAppliedObjectPropertiesOrCached(
+        fullId: UUID?,
+        prim: LocalScenePrim?,
+        cachedProps: ObjectPropertiesInfo?,
+    ): ObjectPropertiesInfo? = if (fullId != null && prim != null) {
+        resolveAppliedObjectProperties(fullId = fullId, prim = prim, cachedProps = cachedProps)
+    } else {
+        cachedProps
     }
 
     private data class PrimPropertyApplyResult(
