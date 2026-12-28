@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -243,7 +240,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             .testTag("world_movement_style_toggle"),
                     ) {
                         Icon(
-                            imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) Icons.Filled.ControlCamera else LinkpointIcons.System.Gamepad,
+                            imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) LinkpointIcons.Action.MoveObject else LinkpointIcons.System.Gamepad,
                             contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) {
                                 stringResource(R.string.world_touch_joystick_action_switch_dpad)
                             } else {
@@ -360,7 +357,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             .testTag("world_joystick_horizontal_mode_toggle"),
                     ) {
                         Icon(
-                            imageVector = if (isStrafe) Icons.Filled.SwapHoriz else Icons.AutoMirrored.Filled.RotateRight,
+                            imageVector = if (isStrafe) Icons.Filled.SwapHoriz else LinkpointIcons.Action.Restart,
                             contentDescription = stringResource(
                                 when {
                                     isMouselookStrafeLocked -> R.string.world_joystick_mode_strafe
@@ -717,7 +714,7 @@ internal fun AlwaysRunToggleButton(
                 .testTag("world_always_run_toggle"),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
+                imageVector = LinkpointIcons.Avatar.Walk,
                 contentDescription = stringResource(
                     when {
                         rlvaLocked -> R.string.world_always_run_locked_cd

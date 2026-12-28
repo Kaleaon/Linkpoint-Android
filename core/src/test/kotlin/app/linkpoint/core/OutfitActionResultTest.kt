@@ -4,6 +4,8 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -16,6 +18,7 @@ import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -327,6 +330,176 @@ class OutfitActionResultTest {
                 val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@remoutfit:tattoo=n")
                 assertTrue(session.moveWearableLayerResult(tat1.id, 1) is OutfitActionResult.BlockedByRlva)
                 assertTrue(session.moveWearableLayerResult(tat2Link.id, -1) is OutfitActionResult.BlockedByRlva)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun moveWearableLayerEnforcesRlvSharedFolderDetachLocksAndPreservesOrderAndCofLinks() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim))
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+
+                val rlvRootId = UUID.randomUUID()
+                val rlvOutfitsId = UUID.randomUUID()
+                val rlvLockedId = UUID.randomUUID()
+                val lockedTat = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = rlvLockedId,
+                    name = "Locked RLV Tattoo",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.TATTOO.code,
+                )
+                val unlockedTat = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = rootId,
+                    name = "Unlocked Tattoo",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.TATTOO.code,
+                )
+                val lockedTatLink = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = cofId,
+                    name = lockedTat.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = "@1400",
+                    assetId = lockedTat.id,
+                    flags = lockedTat.flags,
+                )
+                val unlockedTatLink = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = cofId,
+                    name = unlockedTat.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = "@1401",
+                    assetId = unlockedTat.id,
+                    flags = unlockedTat.flags,
+                )
+
+                val field = ViewerSession::class.java.getDeclaredField("_inventory")
+                field.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = field.get(session) as kotlinx.coroutines.flow.MutableStateFlow<app.linkpoint.core.model.InventoryState>
+                invFlow.value = invFlow.value.copy(
+                    folders = invFlow.value.folders + mapOf(
+                        rlvRootId to InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                        rlvOutfitsId to InventoryFolder(rlvOutfitsId, rlvRootId, "Outfits", -1, 1),
+                        rlvLockedId to InventoryFolder(rlvLockedId, rlvOutfitsId, "Locked", -1, 1),
+                    ),
+                    items = mapOf(
+                        rootId to listOf(unlockedTat),
+                        rlvLockedId to listOf(lockedTat),
+                        cofId to listOf(lockedTatLink, unlockedTatLink),
+                    ),
+                    loaded = setOf(rootId, cofId, rlvRootId, rlvOutfitsId, rlvLockedId),
+                )
+
+                val initialWearablesBody = WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(2)
+                    .uuid(lockedTat.id)
+                    .uuid(lockedTat.assetId!!)
+                    .u8(WearableType.TATTOO.code and 0xFF)
+                    .uuid(unlockedTat.id)
+                    .uuid(unlockedTat.assetId!!)
+                    .u8(WearableType.TATTOO.code and 0xFF)
+                    .toByteArray()
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, initialWearablesBody, true))
+                val _ = session.wornWearables.awaitState(what = "two tattoos worn") {
+                    it[WearableType.TATTOO]?.map { w -> w.itemId } == listOf(lockedTat.id, unlockedTat.id)
+                }
+
+                val notices = mutableListOf<ViewerNotice>()
+                val noticeJob = launch(Dispatchers.Unconfined) {
+                    session.notices.collect { notices += it }
+                }
+                try {
+                    session.rlva.enabled = true
+                    val rlvRelayId = UUID.randomUUID()
+
+                    fun assertOrderAndCofUnchanged() {
+                        assertEquals(
+                            listOf(lockedTat.id, unlockedTat.id),
+                            session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId },
+                        )
+                        val cofDescriptions = session.inventory.value.items[cofId].orEmpty().associate { it.id to it.description }
+                        assertEquals("@1400", cofDescriptions[lockedTatLink.id])
+                        assertEquals("@1401", cofDescriptions[unlockedTatLink.id])
+                    }
+
+                    // 1. @sharedunwear=n blocks moving both the #RLV-locked layer and an unlocked layer past it.
+                    val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@sharedunwear=n")
+                    notices.clear()
+                    val sharedUnwearLocked = session.moveWearableLayerResult(lockedTat.id, 1)
+                    assertTrue("Expected BlockedByRlva for @sharedunwear=n, got $sharedUnwearLocked", sharedUnwearLocked is OutfitActionResult.BlockedByRlva)
+                    assertTrue(
+                        (notices.lastOrNull() as? ViewerNotice.Error)?.typedReason is SessionNoticeReason.RlvaDetachSharedFolderRestricted,
+                    )
+                    val sharedUnwearUnlocked = session.moveWearableLayerResult(unlockedTat.id, -1)
+                    assertTrue("Moving unlocked layer past locked #RLV layer must be blocked, got $sharedUnwearUnlocked", sharedUnwearUnlocked is OutfitActionResult.BlockedByRlva)
+                    val sharedUnwearLink = session.moveWearableLayerResult(unlockedTatLink.id, -1)
+                    assertTrue("Moving via COF link ID must also be blocked, got $sharedUnwearLink", sharedUnwearLink is OutfitActionResult.BlockedByRlva)
+                    assertOrderAndCofUnchanged()
+
+                    // 2. Exact @detach:<folder>=n blocks reordering.
+                    val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@sharedunwear=y,detach:Outfits/Locked=n")
+                    notices.clear()
+                    val exactBlocked = session.moveWearableLayerResult(lockedTat.id, 1)
+                    assertTrue("Expected BlockedByRlva for @detach:Outfits/Locked=n, got $exactBlocked", exactBlocked is OutfitActionResult.BlockedByRlva)
+                    assertTrue(
+                        (notices.lastOrNull() as? ViewerNotice.Error)?.typedReason is SessionNoticeReason.RlvaDetachSharedFolderRestricted,
+                    )
+                    assertTrue(session.moveWearableLayerResult(unlockedTat.id, -1) is OutfitActionResult.BlockedByRlva)
+                    assertOrderAndCofUnchanged()
+
+                    // 3. Recursive @detachall:<folder>=n blocks reordering.
+                    val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@detach:Outfits/Locked=y,detachall:Outfits=n")
+                    notices.clear()
+                    val recursiveBlocked = session.moveWearableLayerResult(lockedTat.id, 1)
+                    assertTrue("Expected BlockedByRlva for @detachall:Outfits=n, got $recursiveBlocked", recursiveBlocked is OutfitActionResult.BlockedByRlva)
+                    assertTrue(
+                        (notices.lastOrNull() as? ViewerNotice.Error)?.typedReason is SessionNoticeReason.RlvaDetachSharedFolderRestricted,
+                    )
+                    assertTrue(session.moveWearableLayerResult(unlockedTat.id, -1) is OutfitActionResult.BlockedByRlva)
+                    assertOrderAndCofUnchanged()
+
+                    // 4. Outfit-level @remoutfit:<slot>=n preserves RlvaReorderWearableRestricted typedReason.
+                    val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@detachall:Outfits=y,remoutfit:tattoo=n")
+                    notices.clear()
+                    val outfitBlocked = session.moveWearableLayerResult(lockedTat.id, 1)
+                    assertTrue(outfitBlocked is OutfitActionResult.BlockedByRlva)
+                    assertEquals(
+                        SessionNoticeReason.RlvaReorderWearableRestricted(WearableType.TATTOO),
+                        (notices.lastOrNull() as? ViewerNotice.Error)?.typedReason,
+                    )
+                    assertOrderAndCofUnchanged()
+
+                    // 5. Clearing RLVa locks restores normal reordering.
+                    val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@clear")
+                    val unlockedRes = session.moveWearableLayerResult(lockedTat.id, 1)
+                    assertTrue("Unlocked reorder should succeed, got $unlockedRes", unlockedRes is OutfitActionResult.Success)
+                    assertEquals(
+                        listOf(unlockedTat.id, lockedTat.id),
+                        session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId },
+                    )
+                } finally {
+                    noticeJob.cancel()
+                }
             } finally {
                 scope.cancel()
             }
