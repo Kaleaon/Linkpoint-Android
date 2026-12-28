@@ -1233,13 +1233,7 @@ fun InventoryScreen(
             val targetItem = inv.findItem(request.itemId)
             activeSplit.consumeInventoryOpenRequest(request)
             if (targetItem != null) {
-                handleInventoryPrimaryItemTap(
-                    inv = inv,
-                    uiState = uiState,
-                    item = targetItem,
-                    clearSearchAndFilters = ::clearSearchAndFilters,
-                    onNavigateToLocation = ::navigateToLocation,
-                )
+                handleInventoryPrimaryItemTap(host, ctx, inv, uiState, targetItem, ::clearSearchAndFilters, ::navigateToLocation)
             }
         }
         fun handlePrimaryItemTap(item: InventoryItem) {
@@ -1258,25 +1252,13 @@ fun InventoryScreen(
                     }
                 }
                 if (splitSelection.selectedInventoryItemId == item.id) {
-                    handleInventoryPrimaryItemTap(
-                        inv = inv,
-                        uiState = uiState,
-                        item = item,
-                        clearSearchAndFilters = ::clearSearchAndFilters,
-                        onNavigateToLocation = ::navigateToLocation,
-                    )
+                    handleInventoryPrimaryItemTap(host, ctx, inv, uiState, item, ::clearSearchAndFilters, ::navigateToLocation)
                     return
                 }
                 splitSelection.selectInventoryItem(item)
                 return
             }
-            handleInventoryPrimaryItemTap(
-                inv = inv,
-                uiState = uiState,
-                item = item,
-                clearSearchAndFilters = ::clearSearchAndFilters,
-                onNavigateToLocation = ::navigateToLocation,
-            )
+            handleInventoryPrimaryItemTap(host, ctx, inv, uiState, item, ::clearSearchAndFilters, ::navigateToLocation)
         }
 
         val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
@@ -1984,6 +1966,8 @@ private fun ClassicInventoryBody(
 }
 
 private fun handleInventoryPrimaryItemTap(
+    host: ViewerHost,
+    ctx: android.content.Context,
     inv: InventoryState,
     uiState: InventoryUiState,
     item: InventoryItem,
@@ -1995,8 +1979,12 @@ private fun handleInventoryPrimaryItemTap(
         InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> uiState.confirmLandmarkTeleport = resolved
 
         InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> {
-            uiState.notecardReloadNonce = 0
-            uiState.readingNotecard = item
+            if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
+                uiState.outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+            } else {
+                uiState.notecardReloadNonce = 0
+                uiState.readingNotecard = item
+            }
         }
 
         InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> uiState.previewingTexture = resolved
@@ -2017,8 +2005,12 @@ private fun handleInventoryPrimaryItemTap(
         }
 
         InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
-            uiState.editingScriptIsNewState.value = false
-            uiState.editingScript = item
+            if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
+                uiState.outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+            } else {
+                uiState.editingScriptIsNewState.value = false
+                uiState.editingScript = item
+            }
         }
 
         InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> {
@@ -2294,7 +2286,11 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notecardError = e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
+                notecardError = if (e is IllegalStateException && !host.session.rlva.canViewNote()) {
+                    ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                } else {
+                    e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
+                }
             } finally {
                 notecardLoading = false
             }
@@ -2318,7 +2314,11 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                editingNotecardError = e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
+                editingNotecardError = if (e is IllegalStateException && !host.session.rlva.canViewNote()) {
+                    ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                } else {
+                    e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
+                }
             } finally {
                 editingNotecardLoading = false
             }

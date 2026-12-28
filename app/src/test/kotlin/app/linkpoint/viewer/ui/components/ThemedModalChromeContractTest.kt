@@ -860,6 +860,8 @@ class ThemedModalChromeContractTest {
         "SnapshotPreviewSheet.kt",
         "NotificationCenterUi.kt",
         "PlacesDrawer.kt",
+        "PlacesDrawerTabs.kt",
+        "PlacesDrawerLandmarkComponents.kt",
         "AutoReplaceSettingsScreen.kt",
         "InventoryLinkManagerSheet.kt",
         "qr/QrPairingSheet.kt",

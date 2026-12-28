@@ -462,12 +462,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 flags = detector.classify_changed_files([path])
                 self.assertFalse(flags["ci_helpers"], flags)
 
-    def test_core_test_fixtures_triggers_core_mockgrid_app_and_instrumentation_but_not_release_build(self) -> None:
+    def test_core_test_fixtures_triggers_core_mockgrid_app_wear_and_instrumentation_but_not_release_build(self) -> None:
         flags = detector.classify_changed_files(["core/src/testFixtures/kotlin/app/linkpoint/core/FakeGrid.kt"])
         self.assertTrue(flags["core"])
         self.assertTrue(flags["mockgrid"])
         self.assertTrue(flags["app"])
-        self.assertFalse(flags["wear"])
+        self.assertTrue(flags["wear"])
         self.assertTrue(flags["opensim"])
         self.assertTrue(flags["app_instrumentation"])
         self.assertFalse(flags["app_build"])
@@ -864,6 +864,39 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["mockgrid"], flags)
                 self.assertFalse(flags["filament_matc"], flags)
 
+    def test_current_viewer_host_and_relocated_sources_trigger_instrumentation(self) -> None:
+        # Real source locations are additive to the historical app fixtures:
+        # removed-path diffs and long-lived branches must still route verification.
+        current_paths = (
+            "app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostBridge.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostResources.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostBridge.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttp.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/search/AppSearchIndexManager.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/xr/OpenXrSessionManager.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/BugReportExporter.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/tiles/LinkpointQuickSettingsTiles.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/NativeVoiceApmBridge.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/AndroidWebRtcVoiceEngine.kt",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
+        )
+        for path in current_paths:
+            with self.subTest(path=path):
+                self.assertTrue((Path(__file__).resolve().parents[2] / path).is_file(), path)
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["opensim"], flags)
+        self.assertTrue(detector.classify_changed_files(
+            ["viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/FutureDiagnosticsExporter.kt"]
+        )["app_instrumentation"])
+
     def test_macrobenchmark_paths_trigger_app_instrumentation(self) -> None:
         refresh_workflows = (
             ".github/workflows/thermal-stability-baseline-refresh.yml",
@@ -994,7 +1027,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["import_build"], flags)
                 self.assertFalse(flags["filament_matc"], flags)
 
-    def test_wall_clock_polling_baseline_triggers_core_mockgrid_and_app_only(self) -> None:
+    def test_wall_clock_polling_baseline_triggers_core_mockgrid_app_and_wear_only(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
         scanner_path = repo_root / "core/src/testFixtures/kotlin/app/linkpoint/core/WallClockPollingScanner.kt"
         scanner_text = scanner_path.read_text(encoding="utf-8")
@@ -1010,7 +1043,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "jvm_gradle": True,
             "jvm_tests": True,
             "app": True,
-            "wear": False,
+            "wear": True,
             "filament_matc": False,
             "app_build": False,
             "app_instrumentation": False,
@@ -2305,10 +2338,14 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "app/src/main/res/xml/file_paths.xml",
             "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
             "core/src/main/kotlin/app/linkpoint/core/net/EndpointPolicy.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
             "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostBridge.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostBridge.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
             "viewer-data/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
             "core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt",
             "core/src/main/kotlin/app/linkpoint/core/mcp/McpLocalServer.kt",
@@ -3646,11 +3683,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", ci_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
         ci_workflow = self._load_workflow_yaml(".github/workflows/ci.yml")
         ci_group = str((ci_workflow.get("concurrency") or {}).get("group") or "")
-        self.assertIn("format('ci-noop-{0}', github.run_id)", ci_group)
-        self.assertIn("github.event.label.name != 'duplicate-pr'", ci_group)
+        self.assertNotIn("ci-noop", ci_group)
+        self.assertNotIn("github.event.label.name", ci_group)
+        self.assertIn("format('ci-dispatch-{0}', github.run_id)", ci_group)
         self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
         self.assertIn(
             "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
@@ -3658,7 +3696,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr') && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr'))",
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
             ci_text,
         )
         self.assertIn("assemble_apks: ${{ github.event_name != 'pull_request' }}", ci_text)

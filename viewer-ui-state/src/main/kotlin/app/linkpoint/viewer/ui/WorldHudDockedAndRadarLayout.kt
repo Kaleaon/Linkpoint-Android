@@ -449,12 +449,69 @@ fun resolveSoundRadarOverlaySuppressed(
     anyOverlayOpen
 
 /**
+ * Resolves the physical foldable hinge rectangle in viewport dp coordinates so [SoundRadarOverlay]
+ * obstacle-aware edge caption lanes and radar ring layout avoid crossing the fold in `BOOK` and
+ * `TABLETOP` postures.
+ *
+ * Returns `null` when [posture] is `FLAT` or has no usable separating hinge bounds.
+ */
+fun resolveSoundRadarHingeObstacleRect(
+    posture: WindowPostureState,
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    density: Float = 1f,
+    containerOriginXPx: Float = 0f,
+    containerOriginYPx: Float = 0f,
+): HudRect? {
+    if (!posture.isBook && !posture.isTabletop) return null
+    val hinge = posture.hingeBoundsPx ?: return null
+    if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite() || viewportWidthDp <= 0f || viewportHeightDp <= 0f) {
+        return null
+    }
+    val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val minGapPx = resolveMinHingeGapDp(posture) * safeDensity
+    val localLeftPx = hinge.left - containerOriginXPx
+    val localTopPx = hinge.top - containerOriginYPx
+    val localRightPx = hinge.right - containerOriginXPx
+    val localBottomPx = hinge.bottom - containerOriginYPx
+
+    val leftDp: Float
+    val topDp: Float
+    val rightDp: Float
+    val bottomDp: Float
+    if (posture.isBook) {
+        val rawGapPx = (localRightPx - localLeftPx).coerceAtLeast(0f)
+        val effectiveGapPx = maxOf(rawGapPx, minGapPx)
+        val midpointPx = (localLeftPx + localRightPx) * 0.5f
+        val safeStartPx = if (rawGapPx < effectiveGapPx) midpointPx - effectiveGapPx * 0.5f else localLeftPx
+        val safeEndPx = safeStartPx + effectiveGapPx
+        leftDp = (safeStartPx / safeDensity).coerceIn(0f, viewportWidthDp)
+        rightDp = (safeEndPx / safeDensity).coerceIn(0f, viewportWidthDp)
+        topDp = (localTopPx / safeDensity).coerceIn(0f, viewportHeightDp)
+        bottomDp = (localBottomPx / safeDensity).coerceIn(0f, viewportHeightDp)
+    } else {
+        val rawGapPx = (localBottomPx - localTopPx).coerceAtLeast(0f)
+        val effectiveGapPx = maxOf(rawGapPx, minGapPx)
+        val midpointPx = (localTopPx + localBottomPx) * 0.5f
+        val safeStartPx = if (rawGapPx < effectiveGapPx) midpointPx - effectiveGapPx * 0.5f else localTopPx
+        val safeEndPx = safeStartPx + effectiveGapPx
+        leftDp = (localLeftPx / safeDensity).coerceIn(0f, viewportWidthDp)
+        rightDp = (localRightPx / safeDensity).coerceIn(0f, viewportWidthDp)
+        topDp = (safeStartPx / safeDensity).coerceIn(0f, viewportHeightDp)
+        bottomDp = (safeEndPx / safeDensity).coerceIn(0f, viewportHeightDp)
+    }
+    if (rightDp <= leftDp || bottomDp <= topDp) return null
+    return HudRect(left = leftDp, top = topDp, right = rightDp, bottom = bottomDp)
+}
+
+/**
  * Collects active HUD obstacle rectangles in viewport dp coordinates for [SoundRadarOverlay]
  * obstacle-aware edge lane and center ring layout.
  *
  * Includes top banners, the expanded or collapsed minimap, Movement Pad, Action Cluster,
  * One-Handed Utility Rail (and stacked one-handed thumb dock), macro strip, Desktop Camera HUD,
- * performance/lag telemetry, and any custom 2D cluster placements from [resolved2dClusterPlacements].
+ * performance/lag telemetry, physical foldable hinge bounds, and any custom 2D cluster placements
+ * from [resolved2dClusterPlacements].
  */
 fun collectSoundRadarHudObstacles(
     viewportWidthDp: Float,
@@ -482,6 +539,7 @@ fun collectSoundRadarHudObstacles(
     extraHudPadTopDp: Float = 0f,
     extraHudPadBottomDp: Float = 0f,
     trailingDrawerClearanceDp: Float = 0f,
+    hingeObstacleBounds: HudRect? = null,
 ): List<HudRect> {
     if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite() || viewportWidthDp <= 0f || viewportHeightDp <= 0f) {
         return emptyList()
@@ -501,6 +559,7 @@ fun collectSoundRadarHudObstacles(
         }
     }
 
+    addIfValid(hingeObstacleBounds)
     addIfValid(topBannerBounds)
     addIfValid(macroStripBounds)
     for (desktopObstacle in desktopCameraHudObstacles) {

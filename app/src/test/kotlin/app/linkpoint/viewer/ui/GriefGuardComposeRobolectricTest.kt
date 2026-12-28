@@ -21,6 +21,8 @@ import app.linkpoint.core.scene.GriefGuardIncidentDetail
 import app.linkpoint.core.scene.GriefGuardSpamChannel
 import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualComfortMode
+import app.linkpoint.core.scene.VisualComfortSettings
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -526,5 +528,135 @@ class GriefGuardComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue(host.griefGuard.antiSpamConfig.enabled)
         assertFalse(host.griefGuard.antiSpamConfig.includeOwnObjects)
+    }
+
+    @Test
+    fun visualComfortPillAndSheetSwitchPresetsAndDisplayVisualStrobeBanner() {
+        var currentSettings = VisualComfortSettings.OFF
+        var quarantineOpened = 0
+        var panicToggled = 0
+        var undoTarget: UUID? = null
+        val strobeObjId = UUID.fromString("33333333-4444-4555-8666-777777777777")
+        val strobeIncident = GriefGuardIncident(
+            id = 42L,
+            targetId = strobeObjId,
+            targetType = AssetBlacklistType.OBJECT,
+            offenderId = UUID.fromString("99999999-8888-4777-8666-555555555555"),
+            offenderName = "Club Strobe",
+            objectId = strobeObjId,
+            objectName = "Flashing Wall",
+            reason = GriefGuardAnomalyKind.VISUAL_STROBE,
+            detail = GriefGuardIncidentDetail.VisualStrobe(flashHz = 8.5f, sustainedMs = 1_500L),
+            timestampMs = 55_000L,
+            regionName = "Neon Plaza",
+            position = Vec3(128f, 128f, 24f),
+        )
+
+        val guardState = GriefGuardState(
+            incidents = listOf(strobeIncident),
+            latestBannerIncident = strobeIncident,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                androidx.compose.foundation.layout.Column {
+                    GriefGuardHudBanner(
+                        panicShield = GriefPanicShieldState(active = false),
+                        griefGuardState = guardState,
+                        onOpenQuarantineTray = { quarantineOpened++ },
+                        onTurnOffPanicShield = {},
+                        onUndoIncident = { undoTarget = it },
+                        onDismissBanner = {},
+                    )
+                    VisualComfortShieldSheet(
+                        settings = currentSettings,
+                        panicShieldActive = false,
+                        activeQuarantineCount = 1,
+                        onSelectMode = { mode -> currentSettings = VisualComfortSettings.forMode(mode) },
+                        onToggleStrobeRateCap = { enabled ->
+                            currentSettings = currentSettings.copy(strobeRateCapEnabled = enabled)
+                        },
+                        onToggleGlareCeiling = { enabled ->
+                            currentSettings = currentSettings.copy(glareBloomCeilingEnabled = enabled)
+                        },
+                        onToggleSmoothSkyLightning = { enabled ->
+                            currentSettings = currentSettings.copy(smoothSkyLightningEnabled = enabled)
+                        },
+                        onToggleAutoQuarantineStrobes = { enabled ->
+                            currentSettings = currentSettings.copy(autoQuarantineStrobesEnabled = enabled)
+                        },
+                        onOpenQuarantineTray = { quarantineOpened++ },
+                        onTogglePanicShield = { panicToggled++ },
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        // Banner displays VISUAL_STROBE incident and Undo works.
+        val _ = composeRule.onNodeWithTag("world_grief_guard_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_grief_guard_undo_button").performClick()
+        assertEquals(strobeObjId, undoTarget)
+
+        // Visual Comfort Shield sheet switches presets and toggles switches.
+        val _ = composeRule.onNodeWithTag("visual_comfort_preset_comfort").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(VisualComfortMode.COMFORT, currentSettings.mode)
+        val _ = composeRule.onNodeWithTag("visual_comfort_preset_strict").performClick()
+        assertEquals(VisualComfortMode.STRICT, currentSettings.mode)
+        val _ = composeRule.onNodeWithTag("visual_comfort_open_quarantine_button").performClick()
+        assertEquals(1, quarantineOpened)
+        val _ = composeRule.onNodeWithTag("visual_comfort_panic_shield_button").performClick()
+        assertEquals(1, panicToggled)
+    }
+
+    @Test
+    fun safetyAndIntegrationsShowsVisualComfortPillAndOpensVisualComfortSheet() {
+        var selectedTool: ActiveWorldTool? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldToolsMenuSheetContent(
+                    avatarPoseEnabled = false,
+                    aoEnabled = false,
+                    aoSlotShortLabel = "AO",
+                    activeTool = ActiveWorldTool.TOOLS_MENU,
+                    miniMapVisible = false,
+                    quickTouch = false,
+                    statsVisible = false,
+                    pictureInPictureEnabled = false,
+                    developerMode = false,
+                    diagnosticPickMode = false,
+                    rlvaEnabled = false,
+                    rlvaRestrictionsCount = 0,
+                    lovenseEnabled = false,
+                    lovensePanicStopped = false,
+                    mcpActiveOrKilled = false,
+                    recentTeleports = emptyList(),
+                    canTeleportNow = false,
+                    rlvaTeleportBlocked = false,
+                    isOffline = false,
+                    onSelectTool = { selectedTool = it },
+                    onToggleMiniMap = {},
+                    onToggleQuickTouch = {},
+                    onTogglePictureInPicture = {},
+                    onToggleStats = {},
+                    onToggleDiagnosticPick = {},
+                    onPanicStopLovense = {},
+                    onTriggerMcpKillSwitch = {},
+                    onOpenMoreDestination = {},
+                    onOpenAreaSearch = {},
+                    onOpenDiagnosticsMore = {},
+                    onTeleportHistoryEntry = {},
+                    onOpenFullTeleportHistory = {},
+                    onClose = {},
+                    onHapticChipTap = {},
+                    visualComfortMode = VisualComfortMode.COMFORT,
+                )
+            }
+        }
+
+        val pill = composeRule.onNodeWithTag("world_visual_comfort_chip")
+        val _ = pill.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(ActiveWorldTool.VISUAL_COMFORT, selectedTool)
     }
 }

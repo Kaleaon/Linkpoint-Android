@@ -2282,6 +2282,7 @@
         <item quantity="other">%1$d de %2$d visíveis · %3$s</item>
     </plurals>
     <string name="settings_nav_layout_panel_title">Layout de navegação</string>
+    <string name="settings_nav_layout_pivot_preview_title">Prévia do pivô</string>
     <string name="settings_nav_layout_preset_builder">Construtor</string>
     <string name="settings_nav_layout_preset_custom">Personalizado</string>
     <string name="settings_nav_layout_preset_default">Padrão</string>
@@ -2295,12 +2296,16 @@
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta e trilho</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
+    <string name="settings_nav_layout_status_pivot_bar">Barra de pivô e trilho</string>
+    <string name="settings_nav_layout_status_pivot_overflow">Mais e trilho largo</string>
     <string name="settings_nav_layout_status_protected">Obrigatório · sempre acessível</string>
     <string name="settings_nav_layout_status_rail_only">Trilho largo e menu extra</string>
     <string name="settings_nav_layout_status_swap_source">Selecionado para trocar · escolha outro destino</string>
+    <string name="settings_nav_layout_status_wide_rail">Trilho largo</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar troca de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Trocar %1$s com %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Trocar %1$s com outro destino</string>
+    <string name="settings_nav_layout_wide_rail_preview_title">Prévia do trilho largo</string>
     <string name="settings_notification_channel_shortcut">Configurações do canal do Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Configurações de notificação</string>
     <string name="settings_notifications_allow_button">Permitir notificações</string>

@@ -49,7 +49,7 @@ enum class NavDestination(
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_RADAR),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_RADAR),
         icon = LinkpointIcons.Nav.Radar,
-        isCompactPrimary = true,
+        isCompactPrimary = false,
         testTagKey = "radar",
     ),
     GROUPS(
@@ -82,7 +82,7 @@ enum class NavDestination(
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         icon = LinkpointIcons.Inventory.Object,
-        isCompactPrimary = false,
+        isCompactPrimary = true,
         testTagKey = "inventory",
     ),
     OUTFITS(
@@ -179,19 +179,19 @@ enum class NavDestination(
     }
 
     companion object {
-        /** All 13 canonical destinations supported for routing, deep links, and More hub navigation. */
-        val ALL_ITEMS: List<NavDestination> = entries
+        /** Canonical primary destinations for wide rails, LCARS spines, and pivots (Radar lives under People Nearby). */
+        val ALL_ITEMS: List<NavDestination> = entries.filterNot { it == RADAR }
 
         /**
          * Canonical 6-item primary destination list rendered by wide navigation rails across all
-         * 21 layout-pack shells, aligned with `wideRailIds` in `navigation-taxonomy.v1.json`.
+         * 21 layout-pack shells, aligned with `compactTabIds` in `navigation-taxonomy.v1.json`.
          */
         val PRIMARY_ITEMS: List<NavDestination> = listOf(
             CHAT,
             FRIENDS,
-            RADAR,
             MAP,
             WORLD,
+            INVENTORY,
             MORE,
         )
 
@@ -201,8 +201,8 @@ enum class NavDestination(
         /** Compact bottom-bar slots that [GROUPS] may replace when opted in via Settings. */
         val COMPACT_SWAPPABLE_SLOTS: List<NavDestination> = listOf(
             FRIENDS,
-            RADAR,
             MAP,
+            INVENTORY,
             CHAT,
         )
 
@@ -218,11 +218,10 @@ enum class NavDestination(
             return COMPACT_ITEMS.map { if (it == target) GROUPS else it }
         }
 
-        /** 5-item canonical compact pivot projection (`compactPivotSections` in navigation-taxonomy.v1.json). */
+        /** 4-item canonical compact pivot projection (`compactPivotSections` in navigation-taxonomy.v1.json). */
         val COMPACT_PIVOT_ITEMS: List<NavDestination> = listOf(
             WORLD,
             CHAT,
-            RADAR,
             FRIENDS,
             INVENTORY,
         )
@@ -301,20 +300,24 @@ fun NavigationLayoutSettings.toProjection(
         NavDestination.PRIMARY_ITEMS
     } else {
         enforceRequiredDestinations(
-            candidates = effective.visibleDestinationOrder().mapNotNull(NavDestination::fromRouteName),
+            candidates = effective.visibleDestinationOrder()
+                .mapNotNull(NavDestination::fromRouteName)
+                .filter { it in NavDestination.ALL_ITEMS },
             required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
         )
     }
     val compact = enforceRequiredDestinations(
-        candidates = effective.compactDestinationOrder().mapNotNull(NavDestination::fromRouteName),
+        candidates = effective.compactDestinationOrder()
+            .mapNotNull(NavDestination::fromRouteName)
+            .filter { it in NavDestination.ALL_ITEMS },
         required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
     )
     val pivot = if (effective.isDefault) {
         NavDestination.COMPACT_PIVOT_ITEMS
     } else {
-        enforceRequiredDestinations(
-            candidates = wide.filter { it in NavDestination.COMPACT_PIVOT_ITEMS },
-            required = setOf(NavDestination.WORLD),
+        buildPivotItems(
+            wide = wide,
+            maxSlots = effective.compactPrimarySlots,
         )
     }
     return NavigationLayoutProjection(
@@ -323,6 +326,24 @@ fun NavigationLayoutSettings.toProjection(
         pivotItems = pivot,
         overflowItems = wide.filterNot { it in pivot },
     )
+}
+
+private fun buildPivotItems(
+    wide: List<NavDestination>,
+    maxSlots: Int,
+): List<NavDestination> {
+    val eligible = wide.filter { it != NavDestination.MORE }.distinct()
+    val slotCap = maxSlots.coerceAtLeast(1)
+    val selected = eligible.take(slotCap).toMutableList()
+    if (NavDestination.WORLD !in selected) {
+        val replaceIndex = selected.indexOfLast { it != NavDestination.WORLD }
+        if (replaceIndex >= 0) {
+            selected[replaceIndex] = NavDestination.WORLD
+        } else {
+            selected += NavDestination.WORLD
+        }
+    }
+    return selected
 }
 
 /**

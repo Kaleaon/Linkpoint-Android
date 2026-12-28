@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = TestLinkpointApp::class, qualifiers = "w840dp-h900dp")
+@Config(qualifiers = "w840dp-h900dp-land")
 class HeaderThreeSlotAndSixTabRailContractTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -71,12 +71,12 @@ class HeaderThreeSlotAndSixTabRailContractTest {
         val initialMuted = host.audioSettings.value.masterMuted
         val _ = composeRule.onNodeWithTag("topbar_sound_button").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("topbar_voice_controls_sheet").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("sound_sheet_master_mute_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_sound_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sound_sheet_master_mute").performClick()
         composeRule.waitForIdle()
         assertEquals(!initialMuted, host.audioSettings.value.masterMuted)
         // Restore audio state
-        val _ = composeRule.onNodeWithTag("sound_sheet_master_mute_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("sound_sheet_master_mute").performClick()
         composeRule.waitForIdle()
         assertEquals(initialMuted, host.audioSettings.value.masterMuted)
     }

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.host.ViewerHostPluralResourceProvider
 import app.linkpoint.viewer.host.ViewerHostStringResourceProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestDispatcher
@@ -977,13 +979,11 @@ class SessionPersistenceScopeRobolectricTest {
         setSessionFlow(host.session, "_inventory", agniInventory)
         scopeScheduler.runCurrent()
 
-        // Wait briefly for the Dispatchers.IO lookbook sync job triggered by the connected collector.
-        val deadline = System.currentTimeMillis() + 5_000L
-        while (
-            host.outfitLookbookStore.loadOutfitMetadata(agniScope.accountKey).isEmpty() &&
-            System.currentTimeMillis() < deadline
-        ) {
-            Thread.sleep(20L)
+        // Wait for the Dispatchers.IO lookbook sync job triggered by the connected collector.
+        runBlocking {
+            val _ = host.outfitThumbnailRevision.awaitState(timeoutMs = 5_000L, what = "Agni lookbook metadata sync") {
+                host.outfitLookbookStore.loadOutfitMetadata(agniScope.accountKey).isNotEmpty()
+            }
         }
         assertEquals(
             listOf("Agni Gala"),
