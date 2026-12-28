@@ -315,8 +315,8 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         previousActiveTool = activeTool
         host.reportWorldTool(activeTool.name)
     }
-    LaunchedEffect(isSplitCockpitDocked) {
-        if (isSplitCockpitDocked && activeTool == ActiveWorldTool.VOICE_MIXER) {
+    LaunchedEffect(isSplitCockpitDocked, isDesktopFloatersActive) {
+        if ((isSplitCockpitDocked || isDesktopFloatersActive) && activeTool == ActiveWorldTool.VOICE_MIXER) {
             activeTool = ActiveWorldTool.NONE
         }
     }
@@ -483,6 +483,8 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             "MCP_CENTER", "MCP_AGENT" -> onOpenMoreDestination("MCP_AGENT")
 
             "DIAGNOSTICS" -> onOpenMoreDestination("DIAGNOSTICS")
+
+            "VOICE_MIXER" -> openOrToggleVoiceControls(toggle = false)
 
             else -> ActiveWorldTool.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
                 openTool(target)
