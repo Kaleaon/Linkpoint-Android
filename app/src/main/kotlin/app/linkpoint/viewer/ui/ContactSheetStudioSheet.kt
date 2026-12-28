@@ -241,7 +241,8 @@ fun ContactSheetStudioSheet(
         scrimTestTag = "contact_sheet_backdrop",
     ) {
         val sheetSpec = LocalAdaptiveSheetSpec.current
-        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val useCompactUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val bodyScrollState = rememberScrollState()
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -286,14 +287,17 @@ fun ContactSheetStudioSheet(
 
             // Scrollable studio canvas, grid layout chips, and toggles
             Column(
-                modifier = if (unifiedScroll) {
-                    Modifier.fillMaxWidth()
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (!useCompactUnifiedScroll) {
+                            Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(bodyScrollState)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (sheetSpec.twoColumn) {

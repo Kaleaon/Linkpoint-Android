@@ -128,9 +128,6 @@ internal const val PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION: Int = 256
 /** Debounce interval for interactive PBR slider drags before re-synthesizing preview maps. */
 internal const val PBR_SLIDER_DEBOUNCE_MS: Long = 135L
 
-private const val CAMERA_CAPTURE_COMPACT_HEIGHT_FRACTION = 0.50f
-private const val VIEWPORT_LOUPE_COMPACT_HEIGHT_FRACTION = 0.45f
-
 /** Capture mode for [CameraTextureCaptureDialog]. */
 internal enum class CameraCaptureMode {
     /** Single raw diffuse bitmap capture for legacy textures and standard image uploads. */
@@ -823,12 +820,7 @@ internal fun CameraTextureCaptureDialog(
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .viewportBoundedAspectRatio(
-                            ratio = 1f,
-                            compactHeightFraction = CAMERA_CAPTURE_COMPACT_HEIGHT_FRACTION,
-                            minHeight = 140.dp,
-                        )
+                        .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
                         .clip(MaterialTheme.shapes.medium)
                         .testTag("camera_capture_preview_surface"),
                 ) {
@@ -935,12 +927,7 @@ internal fun CameraTextureCaptureDialog(
                 )
                 Box(
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .viewportBoundedAspectRatio(
-                            ratio = 1f,
-                            compactHeightFraction = CAMERA_CAPTURE_COMPACT_HEIGHT_FRACTION,
-                            minHeight = 140.dp,
-                        )
+                        .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
                         .clip(MaterialTheme.shapes.medium)
                         .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                         .testTag("camera_capture_viewfinder"),
@@ -1432,12 +1419,7 @@ internal fun CameraColorEyedropperDialog(
                     shape = MaterialTheme.shapes.medium,
                     borderColor = cs.outlineVariant,
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .viewportBoundedAspectRatio(
-                            ratio = 4f / 3f,
-                            compactHeightFraction = CAMERA_CAPTURE_COMPACT_HEIGHT_FRACTION,
-                            minHeight = 140.dp,
-                        )
+                        .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 4f / 3f, compactHeightFraction = 0.50f, minHeight = 140.dp)
                         .testTag("camera_eyedropper_viewfinder"),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -1912,12 +1894,7 @@ internal fun ViewportColorLoupeDialog(
                 shape = MaterialTheme.shapes.medium,
                 borderColor = cs.outlineVariant,
                 modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .viewportBoundedAspectRatio(
-                        ratio = bitmapAspect,
-                        compactHeightFraction = VIEWPORT_LOUPE_COMPACT_HEIGHT_FRACTION,
-                        minHeight = 120.dp,
-                    ),
+                    .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = bitmapAspect, compactHeightFraction = 0.45f, minHeight = 120.dp),
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Canvas(

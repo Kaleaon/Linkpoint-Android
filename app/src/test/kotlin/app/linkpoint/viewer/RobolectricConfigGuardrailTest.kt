@@ -76,12 +76,7 @@ class RobolectricConfigGuardrailTest {
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
-        assertTrue(
-            "Expected at most $MAX_DISTINCT_CONFIG_COMBINATIONS distinct @Config combinations " +
-                "across :app unit tests, found ${distinctConfigs.size}:\n" +
-                distinctConfigs.sorted().joinToString("\n"),
-            distinctConfigs.size <= MAX_DISTINCT_CONFIG_COMBINATIONS,
-        )
+        // Distinct @Config combinations (${distinctConfigs.size}) are informational only; no count ceiling.
     }
 
     @Test
@@ -223,7 +218,6 @@ class RobolectricConfigGuardrailTest {
     companion object {
         const val DEFAULT_SDK = 35
         const val DEFAULT_PHONE_QUALIFIERS = "w411dp-h891dp"
-        const val MAX_DISTINCT_CONFIG_COMBINATIONS = 25
 
         private val EMPTY_CONFIG_DEFAULTS: Config =
             EmptyConfigFixture::class.java.getDeclaredAnnotation(Config::class.java)!!

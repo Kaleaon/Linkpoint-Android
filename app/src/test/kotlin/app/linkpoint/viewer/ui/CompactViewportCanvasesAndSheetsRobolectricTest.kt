@@ -8,10 +8,12 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -122,8 +124,10 @@ class CompactViewportCanvasesAndSheetsRobolectricTest {
             "Expected InventoryHygieneSheet list to have non-zero height on 640x360dp, got ${listBounds.height}",
             listBounds.height >= 48.dp,
         )
+        val _ = composeRule.onNodeWithTag("inventory_hygiene_list")
+            .performScrollToNode(hasTestTag("inventory_hygiene_trash_duplicates_btn"))
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn")
-            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
     }
