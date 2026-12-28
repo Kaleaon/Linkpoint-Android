@@ -365,6 +365,7 @@ internal fun OutfitCameraColorMatcherHost(
     val hasCamera = hasCameraHardwareOverride ?: remember(ctx) { hasCameraHardware(ctx) }
     var cameraPermissionGranted by remember(ctx) { mutableStateOf(hasCameraPermission(ctx)) }
     var cameraPermissionDenied by remember { mutableStateOf(false) }
+    var cameraPermissionPermanentlyDenied by remember { mutableStateOf(false) }
     var showManualPicker by remember { mutableStateOf(false) }
 
     val cameraPermissionRequester = rememberCameraPermissionRequester(
@@ -380,6 +381,7 @@ internal fun OutfitCameraColorMatcherHost(
                 cameraPermissionGranted = grantedNow
                 if (grantedNow) {
                     cameraPermissionDenied = false
+                    cameraPermissionPermanentlyDenied = false
                 }
             }
         }
@@ -392,6 +394,9 @@ internal fun OutfitCameraColorMatcherHost(
     if (!visible) {
         if (showManualPicker) {
             showManualPicker = false
+        }
+        if (cameraPermissionPermanentlyDenied) {
+            cameraPermissionPermanentlyDenied = false
         }
         return
     }
@@ -411,12 +416,6 @@ internal fun OutfitCameraColorMatcherHost(
         return
     }
 
-    val isPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
-        isGranted = cameraPermissionGranted,
-        alreadyRequested = host.hasRequestedCameraPermission(),
-        shouldShowRationale = shouldShowCameraRationale(ctx),
-    )
-
     CameraColorEyedropperDialog(
         hasCameraHardware = hasCamera,
         cameraPermissionGranted = cameraPermissionGranted,
@@ -426,10 +425,15 @@ internal fun OutfitCameraColorMatcherHost(
                 onGranted = {
                     cameraPermissionGranted = true
                     cameraPermissionDenied = false
+                    cameraPermissionPermanentlyDenied = false
                 },
                 onDenied = {
                     cameraPermissionGranted = false
                     cameraPermissionDenied = true
+                    cameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
+                        granted = false,
+                        shouldShowRationale = shouldShowCameraRationale(ctx),
+                    )
                 },
             )
         },
@@ -441,7 +445,7 @@ internal fun OutfitCameraColorMatcherHost(
             showManualPicker = true
         },
         cameraSessionBinder = cameraSessionBinder,
-        isCameraPermissionPermanentlyDenied = isPermanentlyDenied,
+        isCameraPermissionPermanentlyDenied = cameraPermissionPermanentlyDenied,
         onOpenAppSettings = {
             val _ = launchAppDetailsSettings(ctx)
         },

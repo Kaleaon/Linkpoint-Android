@@ -353,6 +353,7 @@ class ProjectorGoboAtlasTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
         )
         for (name in projShaders) {
             val src = readMaterialSource("$name.mat")
@@ -364,11 +365,16 @@ class ProjectorGoboAtlasTest {
             assertTrue("$name must declare uProjUvRect1", src.contains("name : uProjUvRect1"))
             assertTrue("$name must evaluate evalProjectorSlot", src.contains("evalProjectorSlot("))
         }
-        val blendSrc = readMaterialSource("${RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND}.mat")
-        assertTrue(
-            "prim_lit_ext_proj_blend must alpha-scale post-lit projector radiance",
-            blendSrc.contains("PBR_LIT_ALPHA_SCALE_POST_ADD"),
-        )
+        for (blendName in listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+        )) {
+            val blendSrc = readMaterialSource("$blendName.mat")
+            assertTrue(
+                "$blendName must alpha-scale post-lit projector radiance",
+                blendSrc.contains("PBR_LIT_ALPHA_SCALE_POST_ADD"),
+            )
+        }
     }
 
     @Test fun extendedPbrBaseAndProbeShadersEvaluateUntexturedProjectorsWithinNineSamplers() {

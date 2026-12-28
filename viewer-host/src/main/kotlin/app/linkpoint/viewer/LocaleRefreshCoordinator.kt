@@ -35,7 +35,7 @@ object LocaleRefreshCoordinator {
      * [McpBridgeService], refreshes any active foreground, update-ready, and parcel audio media
      * notifications, restarts active on-device voice live caption sessions with the updated app
      * locale, pushes an update to [PresenceGlanceWidget], requests a refresh for Quick Settings
-     * tiles, and re-publishes dynamic launcher shortcuts.
+     * tiles, and refreshes dynamic and pinned launcher shortcuts.
      */
     fun refresh(context: Context) {
         refreshObserverForTest?.invoke(context)
@@ -150,6 +150,13 @@ object LocaleRefreshCoordinator {
                         savedAccounts = host.savedAccounts.value,
                         favoriteLandmarks = host.session.favoriteLandmarks.value,
                     )
+                    LauncherShortcutPublisher.refreshLocalizedLabels(
+                        context = context,
+                        includeDynamic = false,
+                        includePinned = true,
+                    )
+                } else {
+                    LauncherShortcutPublisher.refreshLocalizedLabels(context)
                 }
             },
             refreshPresenceConfig = {

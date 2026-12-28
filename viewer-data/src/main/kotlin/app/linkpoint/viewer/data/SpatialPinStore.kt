@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
@@ -252,8 +251,7 @@ class SpatialPinStore(
     fun clearAccount(accountScope: String): Boolean {
         val scope = sanitizeScope(accountScope)
         val deleted = synchronized(lock) {
-            val dir = File(rootDir, scope)
-            if (dir.exists()) dir.deleteRecursively() else false
+            AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, scope))
         }
         if (deleted) {
             _revision.value += 1L
@@ -265,26 +263,12 @@ class SpatialPinStore(
     fun clearGrid(gridScope: String): Int {
         if (gridScope.isBlank()) return 0
         val deleted = synchronized(lock) {
-            if (!rootDir.isDirectory) return@synchronized 0
-            val safeGrid = sanitizeScope(gridScope)
-            val canonicalGrid = GridCacheKey.sanitize(gridScope)
-            val prefix = "${safeGrid}_"
-            var count = 0
-            rootDir.listFiles()?.forEach { child ->
-                if (!child.isDirectory) return@forEach
-                val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(child.name)
-                val matches = if (parsedCanonical != null) {
-                    parsedCanonical.first == canonicalGrid
-                } else {
-                    child.name == safeGrid ||
-                        child.name.startsWith(prefix) ||
-                        GridCacheKey.sanitize(child.name) == canonicalGrid
-                }
-                if (matches && child.deleteRecursively()) {
-                    count++
-                }
-            }
-            count
+            AccountGridStorageHelper.clearFlatGridDirs(
+                rootDir = rootDir,
+                gridKey = gridScope,
+                rejectBlank = true,
+                sanitizeScope = ::sanitizeScope,
+            )
         }
         if (deleted > 0) {
             _revision.value += 1L
@@ -294,18 +278,7 @@ class SpatialPinStore(
 
     /** Per-grid bytes currently occupied by persisted spatial pin files grouped by canonical grid key. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-            val file = File(dir, INDEX_FILE_NAME)
-            val bytes = if (file.isFile) file.length().coerceAtLeast(0L) else 0L
-            if (bytes > 0L) {
-                val gridKey = ChatLogStore.parseCanonicalAccountScope(dir.name)?.first
-                    ?: GridCacheKey.sanitize(dir.name)
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
-            }
-        }
-        byGrid
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = INDEX_FILE_NAME)
     }
 
     private fun readPinsLocked(accountDir: File): List<SpatialPin> {
@@ -319,24 +292,7 @@ class SpatialPinStore(
         val _ = accountDir.mkdirs()
         val target = File(accountDir, INDEX_FILE_NAME)
         val encoded = SpatialPinCodec.encode(pins).toByteArray(Charsets.UTF_8)
-        val _ = writeAtomically(target, encoded)
-    }
-
-    private fun writeAtomically(target: File, bytes: ByteArray): Boolean {
-        val parent = target.parentFile ?: return false
-        val _ = parent.mkdirs()
-        val tmp = File(parent, "${target.name}.tmp")
-        return runCatching {
-            tmp.writeBytes(bytes)
-            if (!tmp.renameTo(target)) {
-                target.writeBytes(bytes)
-                val _ = tmp.delete()
-            }
-            true
-        }.getOrElse {
-            val _ = runCatching { tmp.delete() }
-            false
-        }
+        val _ = AccountGridStorageHelper.writeAtomically(target, encoded, fallbackToDirectWrite = true)
     }
 
     private fun pruneEmptyAccountDirLocked(accountDir: File) {

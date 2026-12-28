@@ -13,7 +13,14 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import sys
 from typing import Sequence
+
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments  # noqa: E402
 
 SKIP_DIR_NAMES: frozenset[str] = frozenset({"build", ".gradle", ".git"})
 
@@ -59,12 +66,6 @@ UNIT_TEST_GUARDRAIL_EXCLUDED_MODULES: dict[str, str] = {
     ),
 }
 
-_KOTLIN_COMMENT_OR_STRING_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
-)
 _INCLUDE_CALL_RE = re.compile(r"\binclude\s*\(([^)]*)\)", re.DOTALL)
 _INCLUDE_BUILD_CALL_RE = re.compile(r"\bincludeBuild\s*\(([^)]*)\)", re.DOTALL)
 _QUOTED_STRING_RE = re.compile(r'"([^"]+)"')
@@ -242,18 +243,6 @@ def discover_unit_test_module_dirs(repo_root: Path) -> list[Path]:
 
     module_dirs.sort(key=lambda path: path.relative_to(resolved_root).as_posix())
     return module_dirs
-
-
-def _strip_kotlin_comments(source: str) -> str:
-    """Strip ``//`` and ``/* ... */`` comments while preserving string literals."""
-
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        if token.startswith('"'):
-            return token
-        return "\n" * token.count("\n")
-
-    return _KOTLIN_COMMENT_OR_STRING_RE.sub(_replace, source)
 
 
 def parse_settings_gradle_modules(settings_path: Path) -> set[str]:

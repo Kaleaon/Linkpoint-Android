@@ -6,7 +6,9 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -74,18 +76,30 @@ class AvatarRenderSettingsComposeRobolectricTest {
         }
 
         // Both resident rows appear with names and footer count shows 2 of 500.
+        val _ = composeRule.onNodeWithTag("avatar_render_list")
+            .performScrollToNode(hasTestTag("avatar_render_row_$mayaId"))
         composeRule.onNodeWithTag("avatar_render_row_$mayaId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("avatar_render_list")
+            .performScrollToNode(hasTestTag("avatar_render_row_$kaelenId"))
         composeRule.onNodeWithTag("avatar_render_row_$kaelenId").assertIsDisplayed()
         composeRule.onNodeWithTag("avatar_render_footer_count").assertTextContains("2 of 500", substring = true)
 
         // Filter to Always Render only.
+        val _ = composeRule.onNodeWithTag("avatar_render_list")
+            .performScrollToNode(hasTestTag("avatar_render_filter_always_render"))
         composeRule.onNodeWithTag("avatar_render_filter_always_render").performClick()
+        val _ = composeRule.onNodeWithTag("avatar_render_list")
+            .performScrollToNode(hasTestTag("avatar_render_row_$mayaId"))
         composeRule.onNodeWithTag("avatar_render_row_$mayaId").assertIsDisplayed()
         composeRule.onNodeWithTag("avatar_render_row_$kaelenId").assertDoesNotExist()
 
         // Filter back to All and search by name.
+        val _ = composeRule.onNodeWithTag("avatar_render_list")
+            .performScrollToNode(hasTestTag("avatar_render_filter_all"))
         composeRule.onNodeWithTag("avatar_render_filter_all").performClick()
         composeRule.onNodeWithTag("avatar_render_search").performTextInput("Kaelen")
+        val _ = composeRule.onNodeWithTag("avatar_render_list")
+            .performScrollToNode(hasTestTag("avatar_render_row_$kaelenId"))
         composeRule.onNodeWithTag("avatar_render_row_$kaelenId").assertIsDisplayed()
         composeRule.onNodeWithTag("avatar_render_row_$mayaId").assertDoesNotExist()
 

@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +48,10 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGrid
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGridSection
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -127,6 +127,12 @@ private fun resolveTileIcon(icon: GestureTileIcon): ImageVector = when (icon) {
     GestureTileIcon.CHAT -> LinkpointIcons.Comms.Chat
 }
 
+private data class SoundboardGridTileEntry(
+    val sectionIndex: Int,
+    val gesture: ActiveGesture,
+    val usePrimaryTileTags: Boolean,
+)
+
 @Composable
 private fun tileColorLabel(color: GestureTileColor): String = when (color) {
     GestureTileColor.DEFAULT -> stringResource(R.string.world_gestures_soundboard_color_default)
@@ -196,15 +202,14 @@ internal fun WorldGesturesSoundboardView(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        LinkpointHorizontalScrollStrip(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("world_gestures_soundboard_filters"),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
+                    .weight(1f)
                     .selectableGroup()
                     .testTag("world_gestures_soundboard_filter_group"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -307,52 +312,58 @@ internal fun WorldGesturesSoundboardView(
                     .testTag("world_gestures_soundboard_empty"),
             )
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 112.dp),
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val gridSections = visibleSections.mapIndexedNotNull { sectionIndex, (sectionTitle, gestures) ->
+                if (gestures.isEmpty()) return@mapIndexedNotNull null
+                val usePrimaryTileTags = sectionIndex == 0 || activeFilter != SoundboardCategoryFilter.All
+                CompactChromeAdaptiveGridSection(
+                    id = "sb_sec_${sectionIndex}_$sectionTitle",
+                    items = gestures.map { gesture ->
+                        SoundboardGridTileEntry(
+                            sectionIndex = sectionIndex,
+                            gesture = gesture,
+                            usePrimaryTileTags = usePrimaryTileTags,
+                        )
+                    },
+                    key = { entry -> "sb_tile_${entry.sectionIndex}_${entry.gesture.itemId}" },
+                    header = if (sectionTitle.isNotBlank()) {
+                        { ThemedSectionTitle(sectionTitle) }
+                    } else {
+                        null
+                    },
+                )
+            }
+            CompactChromeAdaptiveGrid(
+                sections = gridSections,
+                minCellSize = 112.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false))
                     .testTag("world_gestures_soundboard_grid"),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
                 contentPadding = PaddingValues(bottom = density.compactSpacing),
-            ) {
-                visibleSections.forEachIndexed { sectionIndex, (sectionTitle, gestures) ->
-                    if (gestures.isEmpty()) return@forEachIndexed
-                    if (sectionTitle.isNotBlank()) {
-                        item(
-                            key = "sb_sec_${sectionIndex}_$sectionTitle",
-                            span = { GridItemSpan(maxLineSpan) },
-                        ) {
-                            ThemedSectionTitle(sectionTitle)
-                        }
-                    }
-                    items(
-                        items = gestures,
-                        key = { gesture -> "sb_tile_${sectionIndex}_${gesture.itemId}" },
-                    ) { gesture ->
-                        val isFav = gesture.itemId in soundboardState.favoriteIdSet
-                        val usePrimaryTileTags = sectionIndex == 0 || activeFilter != SoundboardCategoryFilter.All
-                        GestureSoundboardTile(
-                            gesture = gesture,
-                            isFavorite = isFav,
-                            style = soundboardState.tileStyleFor(gesture.itemId),
-                            playEnabled = gesturesEnabled,
-                            onPlay = { onPlayActive(gesture) },
-                            onCustomize = { customizingGesture = gesture },
-                            tileTag = if (usePrimaryTileTags) {
-                                "world_gesture_soundboard_tile_${gesture.itemId}"
-                            } else {
-                                "world_gesture_soundboard_tile_${sectionIndex}_${gesture.itemId}"
-                            },
-                            customizeTag = if (usePrimaryTileTags) {
-                                "world_gesture_soundboard_customize_${gesture.itemId}"
-                            } else {
-                                "world_gesture_soundboard_customize_${sectionIndex}_${gesture.itemId}"
-                            },
-                        )
-                    }
-                }
+            ) { entry ->
+                val gesture = entry.gesture
+                val isFav = gesture.itemId in soundboardState.favoriteIdSet
+                GestureSoundboardTile(
+                    gesture = gesture,
+                    isFavorite = isFav,
+                    style = soundboardState.tileStyleFor(gesture.itemId),
+                    playEnabled = gesturesEnabled,
+                    onPlay = { onPlayActive(gesture) },
+                    onCustomize = { customizingGesture = gesture },
+                    tileTag = if (entry.usePrimaryTileTags) {
+                        "world_gesture_soundboard_tile_${gesture.itemId}"
+                    } else {
+                        "world_gesture_soundboard_tile_${entry.sectionIndex}_${gesture.itemId}"
+                    },
+                    customizeTag = if (entry.usePrimaryTileTags) {
+                        "world_gesture_soundboard_customize_${gesture.itemId}"
+                    } else {
+                        "world_gesture_soundboard_customize_${entry.sectionIndex}_${gesture.itemId}"
+                    },
+                )
             }
         }
     }
@@ -560,7 +571,8 @@ private fun GestureTileCustomizeDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_gesture_customize_toggle_favorite"),
+                    .testTag("world_gesture_customize_toggle_favorite")
+                    .semantics { selected = isFavorite },
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Favorite,

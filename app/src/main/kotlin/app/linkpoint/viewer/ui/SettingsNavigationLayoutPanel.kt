@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -78,8 +80,9 @@ internal fun SettingsNavigationLayoutPanel(
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_nav_layout_panel_title),
-        subtitle = stringResource(
-            R.string.settings_nav_layout_panel_subtitle,
+        subtitle = pluralStringResource(
+            R.plurals.settings_nav_layout_panel_subtitle,
+            visibleCount,
             visibleCount,
             totalCount,
             presetLabel,
@@ -97,9 +100,18 @@ internal fun SettingsNavigationLayoutPanel(
             onMoveDown = { key -> host.updateNavigationLayoutSettings { it.moveDown(key) } },
             onSwap = { first, second -> host.updateNavigationLayoutSettings { it.swap(first, second) } },
             onToggleHidden = { key -> host.updateNavigationLayoutSettings { it.toggleHidden(key) } },
+            onSelectCompactSlots = { slots ->
+                host.updateNavigationLayoutSettings { it.withCompactPrimarySlots(slots) }
+            },
             onSelectPreset = host::applyNavigationLayoutPreset,
-            onReset = {
-                resetNavigationLayoutSettingsWithUndo(host, ctx, scope, snackbarHost)
+            onReset = { onUndoRestored ->
+                resetNavigationLayoutSettingsWithUndo(
+                    host = host,
+                    ctx = ctx,
+                    scope = scope,
+                    snackbarHost = snackbarHost,
+                    onUndoRestored = onUndoRestored,
+                )
             },
         )
     }
@@ -112,15 +124,19 @@ internal fun NavigationLayoutEditorContent(
     onMoveDown: (String) -> Unit,
     onSwap: (String, String) -> Unit,
     onToggleHidden: (String) -> Unit,
+    onSelectCompactSlots: (Int) -> Unit,
     onSelectPreset: (NavigationLayoutPreset) -> Unit,
-    onReset: () -> Unit,
+    onReset: (onUndoRestored: () -> Unit) -> Unit,
 ) {
     val ctx = LocalContext.current
     val density = LocalLinkpointDensity.current
     val normalized = settings.normalized()
     val activePreset = normalized.matchingPreset()
-    val compactKeys = remember(normalized) { normalized.compactDestinationOrder().toSet() }
+    val compactOrder = remember(normalized) { normalized.compactDestinationOrder() }
+    val compactKeys = remember(compactOrder) { compactOrder.toSet() }
     var pendingSwapKey by remember { mutableStateOf<String?>(null) }
+    var lastEditedKey by remember { mutableStateOf<String?>(null) }
+    var lastEditedFeedback by remember { mutableStateOf("") }
     var liveAnnouncement by remember { mutableStateOf("") }
 
     Column(
@@ -132,6 +148,91 @@ internal fun NavigationLayoutEditorContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        ThemedSectionTitle(stringResource(R.string.settings_nav_layout_compact_slots_title))
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            val compactSlotRange =
+                NavigationLayoutSettings.MIN_COMPACT_PRIMARY_SLOTS..NavigationLayoutSettings.MAX_COMPACT_PRIMARY_SLOTS
+            for (slots in compactSlotRange) {
+                val label = pluralStringResource(
+                    R.plurals.settings_nav_layout_compact_slots_option,
+                    slots,
+                    slots,
+                )
+                ThemedChip(
+                    selected = normalized.compactPrimarySlots == slots,
+                    onClick = {
+                        pendingSwapKey = null
+                        lastEditedKey = null
+                        lastEditedFeedback = ""
+                        onSelectCompactSlots(slots)
+                        liveAnnouncement = ctx.resources.getQuantityString(
+                            R.plurals.settings_nav_layout_announce_compact_slots,
+                            slots,
+                            slots,
+                        )
+                    },
+                    label = { Text(label) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_nav_layout_compact_slots_$slots"),
+                )
+            }
+        }
+
+        ThemedSectionTitle(stringResource(R.string.settings_nav_layout_compact_preview_title))
+
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_nav_layout_compact_preview"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.cardPadding),
+                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (key in compactOrder) {
+                    val destination = resolveNavDestination(key)
+                    val label = if (destination != null) {
+                        stringResource(destination.labelRes)
+                    } else {
+                        key
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_nav_layout_compact_preview_item_$key"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        if (destination != null) {
+                            Icon(
+                                imageVector = destination.icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
 
         ThemedSectionTitle(stringResource(R.string.settings_nav_layout_presets_title))
 
@@ -146,6 +247,8 @@ internal fun NavigationLayoutEditorContent(
                     selected = activePreset == preset,
                     onClick = {
                         pendingSwapKey = null
+                        lastEditedKey = null
+                        lastEditedFeedback = ""
                         onSelectPreset(preset)
                         liveAnnouncement = ctx.getString(
                             R.string.settings_nav_layout_announce_preset,
@@ -210,26 +313,37 @@ internal fun NavigationLayoutEditorContent(
                 isInCompactBar = isInCompactBar,
                 isSwapSource = isSwapSource,
                 pendingSwapSourceLabel = pendingSourceLabel,
+                inlineFeedback = if (lastEditedKey == key && lastEditedFeedback.isNotEmpty()) {
+                    lastEditedFeedback
+                } else {
+                    null
+                },
                 onMoveUp = {
                     if (index > 0) {
                         pendingSwapKey = null
                         onMoveUp(key)
-                        liveAnnouncement = ctx.getString(
+                        val feedback = ctx.getString(
                             R.string.settings_nav_layout_announce_moved,
                             destinationLabel,
                             index,
                         )
+                        lastEditedKey = key
+                        lastEditedFeedback = feedback
+                        liveAnnouncement = feedback
                     }
                 },
                 onMoveDown = {
                     if (index < order.lastIndex) {
                         pendingSwapKey = null
                         onMoveDown(key)
-                        liveAnnouncement = ctx.getString(
+                        val feedback = ctx.getString(
                             R.string.settings_nav_layout_announce_moved,
                             destinationLabel,
                             index + 2,
                         )
+                        lastEditedKey = key
+                        lastEditedFeedback = feedback
+                        liveAnnouncement = feedback
                     }
                 },
                 onSwapClick = {
@@ -237,18 +351,24 @@ internal fun NavigationLayoutEditorContent(
                     when {
                         activeSource == null -> {
                             pendingSwapKey = key
-                            liveAnnouncement = ctx.getString(
+                            val feedback = ctx.getString(
                                 R.string.settings_nav_layout_announce_swap_started,
                                 destinationLabel,
                             )
+                            lastEditedKey = key
+                            lastEditedFeedback = feedback
+                            liveAnnouncement = feedback
                         }
 
                         activeSource == key -> {
                             pendingSwapKey = null
-                            liveAnnouncement = ctx.getString(
+                            val feedback = ctx.getString(
                                 R.string.settings_nav_layout_announce_swap_cancelled,
                                 destinationLabel,
                             )
+                            lastEditedKey = key
+                            lastEditedFeedback = feedback
+                            liveAnnouncement = feedback
                         }
 
                         else -> {
@@ -257,11 +377,14 @@ internal fun NavigationLayoutEditorContent(
                             } ?: activeSource
                             pendingSwapKey = null
                             onSwap(activeSource, key)
-                            liveAnnouncement = ctx.getString(
+                            val feedback = ctx.getString(
                                 R.string.settings_nav_layout_announce_swapped,
                                 sourceLabel,
                                 destinationLabel,
                             )
+                            lastEditedKey = key
+                            lastEditedFeedback = feedback
+                            liveAnnouncement = feedback
                         }
                     }
                 },
@@ -269,11 +392,14 @@ internal fun NavigationLayoutEditorContent(
                     if (!isProtected) {
                         pendingSwapKey = null
                         onToggleHidden(key)
-                        liveAnnouncement = if (isHidden) {
+                        val feedback = if (isHidden) {
                             ctx.getString(R.string.settings_nav_layout_announce_shown, destinationLabel)
                         } else {
                             ctx.getString(R.string.settings_nav_layout_announce_hidden, destinationLabel)
                         }
+                        lastEditedKey = key
+                        lastEditedFeedback = feedback
+                        liveAnnouncement = feedback
                     }
                 },
             )
@@ -284,7 +410,14 @@ internal fun NavigationLayoutEditorContent(
         ThemedButton(
             onClick = {
                 pendingSwapKey = null
-                onReset()
+                lastEditedKey = null
+                lastEditedFeedback = ""
+                onReset {
+                    pendingSwapKey = null
+                    lastEditedKey = null
+                    lastEditedFeedback = ""
+                    liveAnnouncement = ctx.getString(R.string.settings_nav_layout_announce_reset_restored)
+                }
                 liveAnnouncement = ctx.getString(R.string.settings_nav_layout_reset_undo)
             },
             enabled = !normalized.isDefault,
@@ -317,6 +450,7 @@ private fun NavigationLayoutDestinationRow(
     isInCompactBar: Boolean,
     isSwapSource: Boolean,
     pendingSwapSourceLabel: String?,
+    inlineFeedback: String?,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onSwapClick: () -> Unit,
@@ -343,6 +477,7 @@ private fun NavigationLayoutDestinationRow(
         else -> stringResource(R.string.settings_nav_layout_hide_cd, destinationLabel)
     }
     val statusText = when {
+        isSwapSource -> stringResource(R.string.settings_nav_layout_status_swap_source)
         isProtected -> stringResource(R.string.settings_nav_layout_status_protected)
         isHidden -> stringResource(R.string.settings_nav_layout_status_hidden)
         isInCompactBar -> stringResource(R.string.settings_nav_layout_status_compact_bar)
@@ -440,14 +575,29 @@ private fun NavigationLayoutDestinationRow(
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("settings_nav_layout_status_$key"),
                     )
                 }
             }
 
-            Row(
+            if (inlineFeedback != null) {
+                Text(
+                    text = inlineFeedback,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_nav_layout_row_feedback_$key"),
+                )
+            }
+
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = density.compactSpacing,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing, Alignment.End),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedIconButton(
                     onClick = onMoveUp,
@@ -523,6 +673,7 @@ internal fun resetNavigationLayoutSettingsWithUndo(
     ctx: Context,
     scope: CoroutineScope,
     snackbarHost: SnackbarHostState?,
+    onUndoRestored: () -> Unit = {},
 ) {
     val previousLayout = host.navigationLayoutSettings.value
     if (previousLayout.isDefault) return
@@ -533,6 +684,7 @@ internal fun resetNavigationLayoutSettingsWithUndo(
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
             host.updateNavigationLayoutSettings { previousLayout }
+            onUndoRestored()
         }
     }
 }

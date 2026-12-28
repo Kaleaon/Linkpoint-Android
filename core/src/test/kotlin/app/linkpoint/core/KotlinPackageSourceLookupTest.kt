@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -114,6 +115,45 @@ class KotlinPackageSourceLookupTest {
             )
             assertTrue(holderSource.contains("class SampleHolder"))
             assertFalse(holderSource.contains("extraFlag"))
+        } finally {
+            KotlinPackageSourceLookup.clearCache()
+            val _ = root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `readPackageSource caches the joined source until clearCache`() {
+        val root = Files.createTempDirectory("pkg_cache_test").toFile()
+        try {
+            File(root, "settings.gradle.kts").writeText("// root\n")
+            val pkgDir = File(root, "app/src/main/kotlin/app/linkpoint/sample")
+            assertTrue(pkgDir.mkdirs())
+            val part = File(pkgDir, "PartA.kt")
+            part.writeText("package app.linkpoint.sample\nfun alpha() = 1\n")
+
+            KotlinPackageSourceLookup.clearCache()
+            val first = KotlinPackageSourceLookup.readPackageSource(
+                moduleDir = "app",
+                packageName = "app.linkpoint.sample",
+                repoRoot = root,
+            )
+            val second = KotlinPackageSourceLookup.readPackageSource(
+                moduleDir = "app",
+                packageName = "app.linkpoint.sample",
+                repoRoot = root,
+            )
+            // Same instance: the joined package string is cached, not
+            // re-allocated on every contract-test call.
+            assertSame(first, second)
+
+            part.writeText("package app.linkpoint.sample\nfun alpha() = 2\n")
+            KotlinPackageSourceLookup.clearCache()
+            val refreshed = KotlinPackageSourceLookup.readPackageSource(
+                moduleDir = "app",
+                packageName = "app.linkpoint.sample",
+                repoRoot = root,
+            )
+            assertTrue(refreshed.contains("fun alpha() = 2"))
         } finally {
             KotlinPackageSourceLookup.clearCache()
             val _ = root.deleteRecursively()

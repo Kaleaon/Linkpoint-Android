@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.tools.SlurlParser
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -106,26 +105,7 @@ class RentLeaseStore(
 
     /** Per-grid lease bytes across canonical `<rootDir>/<gridCacheKey>/<accountHash>/leases.json` dirs. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val children = rootDir.listFiles() ?: return@synchronized emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        for (child in children) {
-            if (!child.isDirectory) continue
-            val grandChildren = child.listFiles() ?: continue
-            val gridKey = GridCacheKey.sanitize(child.name)
-            var gridBytes = 0L
-            for (grandChild in grandChildren) {
-                if (!grandChild.isDirectory) continue
-                val file = leaseFile(grandChild)
-                if (file.isFile) {
-                    gridBytes += file.length().coerceAtLeast(0L)
-                }
-            }
-            if (gridBytes > 0L) {
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + gridBytes
-            }
-        }
-        byGrid
+        AccountGridStorageHelper.perCanonicalGridBytesOnDisk(rootDir, targetFileName = LEASES_FILENAME)
     }
 
     /** Total bytes stored under non-canonical flat `<rootDir>/<accountDir>/leases.json` directories. */
@@ -182,21 +162,14 @@ class RentLeaseStore(
     fun clear(accountKey: String) {
         synchronized(lock) {
             val accountDir = dirForAccount(accountKey)
-            if (accountDir.exists()) {
-                val _ = accountDir.deleteRecursively()
-                pruneEmptyParents(accountDir.parentFile)
-            }
+            val _ = AccountGridStorageHelper.clearAccountDir(rootDir, accountDir, pruneEmptyParents = true)
         }
     }
 
     fun clearGrid(gridCacheKey: String) {
         if (gridCacheKey.isBlank()) return
-        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         synchronized(lock) {
-            val gridDir = File(rootDir, safeGrid)
-            if (gridDir.exists()) {
-                val _ = gridDir.deleteRecursively()
-            }
+            val _ = AccountGridStorageHelper.clearCanonicalGridDir(rootDir, gridCacheKey, rejectBlank = true)
         }
     }
 
@@ -260,19 +233,6 @@ class RentLeaseStore(
         if (!tmp.renameTo(target)) {
             val _ = tmp.copyTo(target, overwrite = true)
             val _ = tmp.delete()
-        }
-    }
-
-    private fun pruneEmptyParents(dir: File?) {
-        var cursor = dir
-        while (cursor != null && cursor != rootDir && cursor.isDirectory) {
-            val children = cursor.list()
-            if (children != null && children.isEmpty()) {
-                val _ = cursor.delete()
-                cursor = cursor.parentFile
-            } else {
-                break
-            }
         }
     }
 

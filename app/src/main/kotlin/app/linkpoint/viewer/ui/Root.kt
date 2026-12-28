@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +109,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -144,7 +144,6 @@ import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -594,7 +593,7 @@ internal fun Main(
     val initialDesktopTaskbarActive = !keypadActive &&
         windowClass.useWideRail &&
         initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
-    var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
+    var destination by rememberSaveable { mutableStateOf(resolveInitialDestination(initialSplitMode)) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
@@ -673,6 +672,21 @@ internal fun Main(
                 onConsumeMoreNavigation = host::consumeMoreNavigation,
                 onOpenDesktopFloater = openDesktopFloater,
                 onOpenDesktopMoreModal = openDesktopMoreModal,
+                onNavigateDestination = { destination = it },
+            )
+        }
+
+    val openSettingsDestination: (String?, Boolean) -> Unit =
+        { targetKey, preserveReturnDestinationFromWorld ->
+            dispatchSettingsNavigation(
+                desktopFloatersModeActive = currentDesktopFloatersMode,
+                currentDestination = destination,
+                targetKey = targetKey,
+                preserveReturnDestinationFromWorld = preserveReturnDestinationFromWorld,
+                onSetSettingsTargetKey = { host.openSettingsTargetKey.value = it },
+                onSetReturnDestination = { returnDestination = it },
+                onRequestMoreSettings = { host.openSettingsRequested.value = true },
+                onOpenDesktopFloater = openDesktopFloater,
                 onNavigateDestination = { destination = it },
             )
         }
@@ -834,6 +848,14 @@ internal fun Main(
 
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+    var previousDesktopFloatersModeActive by remember { mutableStateOf(desktopFloatersModeActive) }
+    LaunchedEffect(desktopFloatersModeActive, pocketModeEnabled) {
+        val enteredDesktopFloaters = !previousDesktopFloatersModeActive && desktopFloatersModeActive
+        previousDesktopFloatersModeActive = desktopFloatersModeActive
+        if (enteredDesktopFloaters && !pocketModeEnabled && destination != NavDestination.WORLD) {
+            destination = NavDestination.WORLD
+        }
+    }
     val appInForeground by host.appInForeground.collectAsStateWithLifecycle()
     val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsStateWithLifecycle()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
@@ -870,6 +892,7 @@ internal fun Main(
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
     // pose, flight state, HUD layout, and open tools survive backend switches.
+    val camHudBridge = remember(host) { DesktopCameraHudOverlayBridge() }
     val worldViewport =
         remember(host, worldViewportOverride) {
             movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
@@ -885,24 +908,10 @@ internal fun Main(
                         onToggleZen = toggleZen,
                         onFocusChat = focusChat,
                         onOpenGraphicsSettings = {
-                            if (currentDesktopFloatersMode) {
-                                openDesktopFloater("settings")
-                            } else {
-                                openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
-                            }
+                            openSettingsDestination(null, true)
                         },
                         onOpenHudLayoutSettings = {
-                            if (currentDesktopFloatersMode) {
-                                host.openSettingsTargetKey.value = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY
-                                openDesktopFloater("settings")
-                            } else {
-                                openSettingsFromWorld(
-                                    host = host,
-                                    targetKey = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
-                                    onSetReturnDestination = { returnDestination = it },
-                                    onNavigate = { destination = it },
-                                )
-                            }
+                            openSettingsDestination(SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY, true)
                         },
                         onOpenMoreDestination = { moreScreen ->
                             if (currentDesktopFloatersMode) {
@@ -949,6 +958,7 @@ internal fun Main(
                         hasDesktopTaskbar = !isZen && desktopTaskbarActive,
                         onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
                         onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
+                        desktopCameraHudOverlayBridge = camHudBridge,
                     )
                 }
             }
@@ -1157,6 +1167,9 @@ internal fun Main(
         )
     }
 
+    val navLayout = rememberRootNavigationLayoutProjection(host)
+    val currentNavLayoutState = rememberUpdatedState(navLayout)
+    val currentHandleSelectDestinationState = rememberUpdatedState(handleSelectDestination)
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
     val activeContent =
@@ -1231,6 +1244,7 @@ internal fun Main(
                                 },
                         ) {
                             val currentWindowClass = currentLinkpointWindowClass()
+                            val activeVisibleNavDestinations = resolveCurrentVisibleNavDestinations(currentNavLayoutState.value, currentWindowClass.useWideRail)
                             val currentPosture = currentWindowClass.posture
                             val layoutDirection = LocalLayoutDirection.current
                             val floatingWorldStartInsetDp = if (currentDestination == NavDestination.WORLD) {
@@ -1289,15 +1303,17 @@ internal fun Main(
                                     onDismissModal = if (showDesktopMoreModal) dismissDesktopMoreModal else null,
                                     modalContent = if (showDesktopMoreModal) {
                                         {
-                                            MoreScreen(
+                                            DesktopMoreModalContent(
                                                 host = host,
-                                                returnDestination = NavDestination.WORLD,
-                                                onReturnToDestination = { dismissDesktopMoreModal() },
+                                                visibleNavDestinations = activeVisibleNavDestinations,
+                                                onDismiss = dismissDesktopMoreModal,
+                                                onSelectNavDestination = currentHandleSelectDestinationState.value,
                                             )
                                         }
                                     } else {
                                         null
                                     },
+                                    desktopCameraHudOverlay = { HoistedDesktopCameraHudOverlay(camHudBridge) },
                                     onDesktopFloaterFocusChanged = { focused ->
                                         desktopFloaterFocused = focused
                                     },
@@ -1352,8 +1368,8 @@ internal fun Main(
                                 val currentPocketModeEnabledState = rememberUpdatedState(pocketModeEnabled)
                                 val currentReturnDestinationState = rememberUpdatedState(returnDestination)
                                 val currentToggleZenState = rememberUpdatedState(toggleZen)
-                                val currentHandleSelectDestinationState = rememberUpdatedState(handleSelectDestination)
                                 val currentWorldViewportState = rememberUpdatedState(worldViewport)
+                                val currentVisibleNavDestinationsState = rememberUpdatedState(activeVisibleNavDestinations)
                                 val destinationBody = remember(host) {
                                     movableContentOf {
                                         RootDestinationBody(
@@ -1373,6 +1389,7 @@ internal fun Main(
                                                 currentHandleSelectDestinationState.value(target)
                                                 returnDestination = null
                                             },
+                                            visibleNavDestinations = currentVisibleNavDestinationsState.value,
                                             worldViewport = currentWorldViewportState.value,
                                         )
                                     }
@@ -1440,7 +1457,7 @@ internal fun Main(
                         }
                         ErrorRecoveryModal(
                             host,
-                            onNavigateFallback = { destination = it },
+                            onNavigateFallback = { target -> applyProgrammaticNavigation(target, null) },
                         )
                     }
                     RootModalAndStatusOverlays(
@@ -1448,7 +1465,7 @@ internal fun Main(
                         isZen = isZen,
                         currentDestination = currentDestination,
                         snack = snack,
-                        onNavigateToMore = { destination = NavDestination.MORE },
+                        onOpenSettings = { targetKey -> openSettingsDestination(targetKey, false) },
                     )
                 }
             }
@@ -1495,21 +1512,22 @@ internal fun Main(
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
-        PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
-            try {
-                progressFlow.collect { event ->
-                    zenBackPreviewState.onEvent(
-                        event = event,
-                        reducedMotion = zenReducedMotion,
-                    )
-                }
+        AudioPredictiveBackHandler(
+            enabled = zenMode && destination == NavDestination.WORLD,
+            onProgress = { event ->
+                zenBackPreviewState.onEvent(
+                    event = event,
+                    reducedMotion = zenReducedMotion,
+                )
+            },
+            onCancel = {
+                zenBackPreviewState.onCancelled(reducedMotion = zenReducedMotion)
+            },
+            onCommit = {
                 zenMode = false
                 zenBackPreviewState.onCompleted()
-            } catch (e: CancellationException) {
-                zenBackPreviewState.onCancelled(reducedMotion = zenReducedMotion)
-                throw e
-            }
-        }
+            },
+        )
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
         var moreSubscreenHeader by remember { mutableStateOf<ShellSubscreenHeader?>(null) }
@@ -1520,12 +1538,6 @@ internal fun Main(
                 .onPreviewKeyEvent(handleShellPreviewKeyEvent)
                 .onKeyEvent(handleShellBubbleKeyEvent),
         ) {
-            val compactGroupsSlot by host.compactGroupsSlot.collectAsStateWithLifecycle()
-            val navLayout = remember(compactGroupsSlot) {
-                NavigationLayoutProjection(
-                    compactItems = NavDestination.resolveCompactItems(NavDestination.fromRouteName(compactGroupsSlot)),
-                )
-            }
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
                 // and Filament WorldRenderEngine via movableContentOf.
@@ -1766,12 +1778,7 @@ internal fun Main(
                             onSelectDestination = handleSelectDestination,
                             compactItems = navLayout.compactItems,
                             onOpenSettings = {
-                                if (destination == NavDestination.WORLD) {
-                                    openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
-                                } else {
-                                    host.openSettingsRequested.value = true
-                                    destination = NavDestination.MORE
-                                }
+                                openSettingsDestination(null, true)
                             },
                             dockedDestination = if (isSplitCockpitOpen) splitPaneTab.toDockedNavDestination() else null,
                             navLayout = navLayout,
@@ -1893,9 +1900,7 @@ internal fun Main(
             host = host,
             onOpenSettings = {
                 host.closeNotificationDrawer()
-                host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
-                host.openSettingsRequested.value = true
-                destination = NavDestination.MORE
+                openSettingsDestination(SETTINGS_NOTIFICATIONS_PANEL_KEY, false)
             },
         )
         val showPlacesDrawer by host.placesDrawerOpen.collectAsStateWithLifecycle()
@@ -1979,7 +1984,7 @@ private fun BoxScope.RootModalAndStatusOverlays(
     isZen: Boolean,
     currentDestination: NavDestination,
     snack: SnackbarHostState,
-    onNavigateToMore: () -> Unit,
+    onOpenSettings: (String?) -> Unit,
 ) {
     val session = host.session
     val context = LocalContext.current
@@ -2008,9 +2013,7 @@ private fun BoxScope.RootModalAndStatusOverlays(
             onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
             onOpenMaturitySettings = {
                 session.cancelTeleportSession()
-                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
-                host.openSettingsRequested.value = true
-                onNavigateToMore()
+                onOpenSettings(SETTINGS_MATURITY_PANEL_KEY)
             },
             canSkipAndRetryLater = canSkipAndRetryLater,
             onSkipAndRetryLater = {
@@ -2341,7 +2344,8 @@ internal fun ShellBodyWithOverlayInsets(
                     0.dp
                 }
                 Box(
-                    modifier = bookLeadingPaneOverlayHost(
+                    modifier = Modifier.bookLeadingPaneOverlayHost(
+                        boxScope = this,
                         bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
                         bookAlignment = Alignment.TopStart,
                         defaultAlignment = Alignment.TopStart,
@@ -2409,7 +2413,7 @@ internal fun RootDestinationBody(
     onExpandSplitCockpit: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
-    visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    visibleNavDestinations: List<NavDestination>? = null,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {

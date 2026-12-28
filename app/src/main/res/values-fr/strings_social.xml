@@ -203,6 +203,7 @@
     <string name="chat_im_compose_meta_friend_offline">Ami · Hors ligne</string>
     <string name="chat_im_compose_meta_friend_online">Ami · En ligne</string>
     <string name="chat_im_compose_meta_nearby_resident">Résident à proximité</string>
+    <string name="chat_im_compose_search_people_label">Rechercher des résidents</string>
     <string name="chat_im_compose_search_people_placeholder">Nom du résident (2 car. min.)</string>
     <string name="chat_im_compose_searching">Recherche dans l’annuaire de la grille…</string>
     <string name="chat_im_compose_subtitle">Choisissez un ami, un résident à proximité ou recherchez dans l’annuaire de la grille</string>
@@ -387,12 +388,17 @@
     <string name="inventory_filter_date_hours">Heures</string>
     <string name="inventory_filter_date_newer_than">Plus récent que</string>
     <string name="inventory_filter_date_older_than">Plus ancien que</string>
+    <string name="inventory_filter_empty_folders_always_show">Toujours afficher</string>
+    <string name="inventory_filter_empty_folders_hide_empty">Masquer les vides</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">Afficher les dossiers système vides</string>
+    <string name="inventory_filter_empty_folders_summary">Choisissez comment afficher les dossiers vides lors de la navigation ou du filtrage.</string>
     <string name="inventory_filter_links_hide">Masquer les liens</string>
     <string name="inventory_filter_links_only">Liens uniquement</string>
     <string name="inventory_filter_links_show">Afficher les liens</string>
     <string name="inventory_filter_more_types_helper">La sélection d\'un type supplémentaire efface le filtre de catégorie.</string>
     <string name="inventory_filter_section_category">Catégorie (sélection unique)</string>
     <string name="inventory_filter_section_date">Date</string>
+    <string name="inventory_filter_section_empty_folders">Dossiers vides</string>
     <string name="inventory_filter_section_folder_sorting">Tri des dossiers</string>
     <string name="inventory_filter_section_links">Liens</string>
     <string name="inventory_filter_section_more_types">Autres types (sélection multiple)</string>
@@ -1104,7 +1110,7 @@
     <string name="social_info_add_stack_desc">Joindre sans remplacer les points existants sur le même point</string>
     <string name="social_info_add_to_client_side_ao">Ajouter à l\'aide client AO…</string>
     <string name="social_info_add_to_outfit">Ajouter à la combinaison</string>
-    <string name="social_info_add_to_outfit_desc">Ajoute des usures et des accessoires sans enlever la tenue actuelle</string>
+    <string name="social_info_add_to_outfit_desc">Ajoute des vêtements et des accessoires sans retirer la tenue actuelle</string>
     <string name="social_info_all">Tous</string>
     <string name="social_info_assign_to_stand_walk_run">Assigner à se tenir debout, marcher, courir, voler, s\'asseoir, ou autre emplacement AO</string>
     <string name="social_info_attach_wear_clothing_body_parts">Remplace les vêtements et pièces jointes actuels par ce dossier</string>
@@ -1563,7 +1569,7 @@
     <string name="social_profile_extras_delete_pick_cd">Supprimer le favori</string>
     <string name="social_profile_extras_description">Désignation des marchandises</string>
     <string name="social_profile_extras_edit_own_profile">Modifier son propre profil</string>
-    <string name="social_profile_extras_first_life_bio_254">Premier cycle biologique (%1$s/254)</string>
+    <string name="social_profile_extras_first_life_bio_254">Bio Première Vie (%1$s/254)</string>
     <string name="social_profile_extras_first_life_photo_cd">Photo Première Vie</string>
     <string name="social_profile_extras_first_life_photo_uuid_optional">Première photo de vie UUID (facultatif)</string>
     <string name="social_profile_extras_item_snapshot_cd">Instantané de %1$s</string>
@@ -1620,6 +1626,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Profil de groupe non disponible pour %1$s.</string>
     <string name="social_profile_groups_empty">Aucun groupe public n\'est inscrit sur la liste.</string>
+    <string name="social_profile_groups_empty_title">Aucun groupe public</string>
     <string name="social_profile_groups_header">Groupes publics (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">Appuyez sur pour inspecter le groupe</string>
     <string name="social_profile_hidden_from_search">Masqué dans la recherche</string>
@@ -2091,7 +2098,7 @@
         <item quantity="many">Appel de groupe connecté · %1$d actif</item>
         <item quantity="other">Appel de groupe connecté · %1$d actif</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">Voix prête (canal de colis)</string>
+    <string name="social_voice_status_ready_spatial">Voix prête (canal spatial de la parcelle)</string>
     <string name="social_voice_status_ready_webrtc">La région prend en charge WebRTC Voice</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="one">Voix spatiale connectée · %1$d active</item>

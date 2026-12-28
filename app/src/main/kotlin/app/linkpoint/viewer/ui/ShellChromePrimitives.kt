@@ -684,7 +684,7 @@ internal fun AdaptiveCompactNavBar(
                     }
                     return if (isScrollable) {
                         defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(initialScrollSnap.trackSelected(selected))
+                            .then(with(initialScrollSnap) { Modifier.trackSelected(selected) })
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -744,6 +744,7 @@ internal fun <T> AdaptiveCompactNavBar(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
+    forceNonScroll: Boolean = false,
     availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
@@ -753,7 +754,8 @@ internal fun <T> AdaptiveCompactNavBar(
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
     val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
+    val thresholdScroll = rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
+    val isScrollable = forceScroll || (!forceNonScroll && thresholdScroll)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val initialScrollSnap = rememberAdaptiveCompactNavBarInitialScrollSnap(
@@ -821,7 +823,7 @@ internal fun <T> AdaptiveCompactNavBar(
                     val baseSlotModifier = if (isScrollable) {
                         Modifier
                             .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(initialScrollSnap.trackSelected(isSelected))
+                            .then(with(initialScrollSnap) { Modifier.trackSelected(isSelected) })
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -2656,21 +2658,6 @@ private fun AdaptiveRailOverflowButton(
     }
 }
 
-@Composable
-private fun resolveRailScrollContentPadding(
-    basePadding: PaddingValues,
-    overflowClearance: Dp,
-): PaddingValues {
-    if (overflowClearance <= 0.dp) return basePadding
-    val layoutDirection = LocalLayoutDirection.current
-    return PaddingValues(
-        start = basePadding.calculateStartPadding(layoutDirection),
-        top = basePadding.calculateTopPadding(),
-        end = basePadding.calculateEndPadding(layoutDirection),
-        bottom = basePadding.calculateBottomPadding() + overflowClearance,
-    )
-}
-
 /**
  * Shared wide-screen navigation rail container that wraps [ScrollableShellRail] in a [Surface]
  * decorated via [themedChromeSurfaceDecoration] while keeping [safeStartRailPadding] inside the
@@ -2896,12 +2883,6 @@ internal fun ScrollableShellRail(
         } else {
             Modifier
         }
-        val overflowClearance = if (showTopOverflow || showBottomOverflow) {
-            SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT
-        } else {
-            0.dp
-        }
-        val resolvedContentPadding = resolveRailScrollContentPadding(contentPadding, overflowClearance)
         val remainingHeight = if (availableHeight.isSpecified && availableHeight.isFinite) {
             (availableHeight - fitMetrics.totalHeight).coerceAtLeast(0.dp)
         } else {
@@ -2934,7 +2915,7 @@ internal fun ScrollableShellRail(
                         .focusGroup()
                         .then(frostedFadeMaskModifier)
                         .verticalScroll(scrollState)
-                        .padding(resolvedContentPadding)
+                        .padding(contentPadding)
                         .selectableGroup(),
                     verticalArrangement = resolvedArrangement,
                     horizontalAlignment = horizontalAlignment,
@@ -2993,15 +2974,14 @@ internal fun ScrollableShellRail(
                     }
                     railScope.content()
                 }
-                if (showBottomOverflow) {
-                    AdaptiveRailOverflowButton(
-                        isTop = false,
-                        scrollState = scrollState,
-                        fadeColor = overflowFadeColor,
-                        surfaceTreatment = surfaceTreatment,
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
+            }
+            if (showBottomOverflow) {
+                AdaptiveRailOverflowButton(
+                    isTop = false,
+                    scrollState = scrollState,
+                    fadeColor = overflowFadeColor,
+                    surfaceTreatment = surfaceTreatment,
+                )
             }
         }
     }
@@ -3106,11 +3086,6 @@ internal fun AdaptiveM3NavigationRail(
                 }
             }
             val isOverflowing = fitMetrics.requiresScroll || showTopOverflow || showBottomOverflow
-            val overflowClearance = if (showTopOverflow || showBottomOverflow) {
-                SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT
-            } else {
-                0.dp
-            }
             val effectiveAvailableHeight = if (fullAvailableHeight.isSpecified && fullAvailableHeight.isFinite) {
                 (fullAvailableHeight - appliedTopSpacerHeight).coerceAtLeast(0.dp)
             } else {
@@ -3146,7 +3121,7 @@ internal fun AdaptiveM3NavigationRail(
                             .fillMaxHeight()
                             .focusGroup()
                             .verticalScroll(scrollState)
-                            .padding(top = appliedTopSpacerHeight, bottom = overflowClearance)
+                            .padding(top = appliedTopSpacerHeight)
                             .selectableGroup(),
                         verticalArrangement = Arrangement.spacedBy(fitMetrics.itemSpacing),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -3199,14 +3174,13 @@ internal fun AdaptiveM3NavigationRail(
                         }
                         railScope.content()
                     }
-                    if (showBottomOverflow) {
-                        AdaptiveRailOverflowButton(
-                            isTop = false,
-                            scrollState = scrollState,
-                            fadeColor = overflowFadeColor,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
-                    }
+                }
+                if (showBottomOverflow) {
+                    AdaptiveRailOverflowButton(
+                        isTop = false,
+                        scrollState = scrollState,
+                        fadeColor = overflowFadeColor,
+                    )
                 }
             }
         }
@@ -3275,7 +3249,6 @@ internal fun ShellVerticalRailItemContent(
     labelFontWeight: FontWeight? = null,
     labelMaxLines: Int = 2,
     labelSoftWrap: Boolean = true,
-    labelOverflow: TextOverflow = TextOverflow.Ellipsis,
     leadingChrome: (@Composable () -> Unit)? = null,
     trailingChrome: (@Composable () -> Unit)? = null,
     uncompressedVerticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
@@ -3323,7 +3296,7 @@ internal fun ShellVerticalRailItemContent(
                 textAlign = TextAlign.Start,
                 softWrap = labelSoftWrap,
                 maxLines = 1,
-                overflow = labelOverflow,
+                overflow = TextOverflow.Ellipsis,
                 modifier = labelModifier.weight(1f),
             )
             trailingChrome?.invoke()
@@ -3370,7 +3343,7 @@ internal fun ShellVerticalRailItemContent(
                 textAlign = TextAlign.Center,
                 softWrap = labelSoftWrap,
                 maxLines = if (isCompressed) 1 else labelMaxLines,
-                overflow = labelOverflow,
+                overflow = TextOverflow.Ellipsis,
                 modifier = labelModifier,
             )
         },

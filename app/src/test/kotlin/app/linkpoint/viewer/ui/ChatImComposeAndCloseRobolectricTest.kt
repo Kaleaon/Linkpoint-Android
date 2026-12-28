@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -10,22 +11,29 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
@@ -38,6 +46,8 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ChatUnreadState
+import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
@@ -54,6 +64,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.chat.ChatIntelligenceController
+import app.linkpoint.viewer.setShowChatTimestamps
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -1127,5 +1138,402 @@ class ChatImComposeAndCloseRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("im_compose_search_timeout").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("im_compose_resident_row_$directUuid").assertIsDisplayed()
+    }
+
+    @Test
+    fun imInboxRowsRenderPresenceMarkersTimestampsAndLureBadgesWithSentinelGuard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val onlineFriendId = UUID.randomUUID()
+        val offlineFriendId = UUID.randomUUID()
+        val blockedPeerId = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+        val lureOnlyId = UUID.randomUUID()
+        val confWithMsgId = UUID.randomUUID()
+        val confEmptyId = UUID.randomUUID()
+
+        val onlineSession = Messages.imSessionId(selfId, onlineFriendId)
+        val offlineSession = Messages.imSessionId(selfId, offlineFriendId)
+        val blockedSession = Messages.imSessionId(selfId, blockedPeerId)
+        val strangerSession = Messages.imSessionId(selfId, strangerId)
+
+        val onlineTs = 1_700_000_000_000L
+        val offlineTs = 1_700_000_060_000L
+        val blockedTs = 1_700_000_120_000L
+        val strangerTs = 1_700_000_180_000L
+        val confTs = 1_700_000_240_000L
+
+        // Verify sentinel and invalid timestamps are guarded directly.
+        assertNull(formatInboxRowTimestamp(null, showTimestamps = true))
+        assertNull(formatInboxRowTimestamp(0L, showTimestamps = true))
+        assertNull(formatInboxRowTimestamp(-10L, showTimestamps = true))
+        assertNull(formatInboxRowTimestamp(Long.MAX_VALUE - 1L, showTimestamps = true))
+        assertNull(formatInboxRowTimestamp(Long.MAX_VALUE, showTimestamps = true))
+        assertNull(formatInboxRowTimestamp(onlineTs, showTimestamps = false))
+
+        setSessionSelfId(host.session, selfId)
+        host.setShowChatTimestamps(true)
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(
+                Friend(id = onlineFriendId, name = "Nyx Vaher", online = true, rightsGiven = FriendRights.ONLINE, rightsHas = FriendRights.ONLINE),
+                Friend(id = offlineFriendId, name = "Mira Solis", online = false, rightsGiven = FriendRights.ONLINE, rightsHas = FriendRights.ONLINE),
+                Friend(id = lureOnlyId, name = "Kaelen Frost", online = true, rightsGiven = FriendRights.ONLINE, rightsHas = FriendRights.ONLINE),
+            ),
+        )
+        setSessionFlow(host.session, "_mutedIds", setOf(blockedPeerId))
+        setSessionFlow(
+            host.session,
+            "_conferenceSessions",
+            mapOf(
+                confWithMsgId to ConferenceSession(
+                    sessionId = confWithMsgId,
+                    title = "Builders Guild",
+                    participantIds = setOf(selfId, onlineFriendId),
+                    startedAtMs = confTs - 10_000L,
+                ),
+                confEmptyId to ConferenceSession(
+                    sessionId = confEmptyId,
+                    title = "Quiet Planning",
+                    participantIds = setOf(selfId),
+                    startedAtMs = confTs - 20_000L,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_conferenceChat",
+            mapOf(
+                confWithMsgId to listOf(
+                    ConferenceChatEntry(
+                        id = 100L,
+                        sessionId = confWithMsgId,
+                        fromId = onlineFriendId,
+                        fromName = "Nyx Vaher",
+                        text = "Meet at the sandbox plaza",
+                        outgoing = false,
+                        timestampMs = confTs,
+                    ),
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.IM,
+                    fromId = onlineFriendId,
+                    fromName = "Nyx Vaher",
+                    text = "Gallery opening soon?",
+                    sessionId = onlineSession,
+                    outgoing = false,
+                    timestampMs = onlineTs,
+                ),
+                ChatEntry(
+                    id = 2L,
+                    kind = ChatKind.IM,
+                    fromId = offlineFriendId,
+                    fromName = "Mira Solis",
+                    text = "Sent the mesh pack",
+                    sessionId = offlineSession,
+                    outgoing = false,
+                    timestampMs = offlineTs,
+                ),
+                ChatEntry(
+                    id = 3L,
+                    kind = ChatKind.IM,
+                    fromId = blockedPeerId,
+                    fromName = "Blocked Peer",
+                    text = "Muted message",
+                    sessionId = blockedSession,
+                    outgoing = false,
+                    timestampMs = blockedTs,
+                ),
+                ChatEntry(
+                    id = 4L,
+                    kind = ChatKind.IM,
+                    fromId = strangerId,
+                    fromName = "New Stranger",
+                    text = "Hi from nearby",
+                    sessionId = strangerSession,
+                    outgoing = false,
+                    timestampMs = strangerTs,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_offers",
+            listOf(
+                PendingOffer.Lure(
+                    id = UUID.randomUUID(),
+                    fromName = "Kaelen Frost",
+                    text = "Teleport offer to Skyward Studio",
+                    fromAgentId = lureOnlyId,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_chatUnreadState",
+            ChatUnreadState(
+                imCounts = mapOf(onlineSession to 2),
+                conferenceCounts = mapOf(confWithMsgId to 3),
+            ),
+        )
+        host.imTarget.value = null
+        host.conferenceTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChatScreen(host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Conference with message displays timestamp; empty conference omits it.
+        val expectedConfTime = formatChatTimestamp(confTs, showTimestamps = true, showSeconds = false)!!
+        val _ = composeRule.onNodeWithTag("im_inbox_list").performScrollToNode(hasTestTag("conference_thread_row_$confWithMsgId"))
+        val _ = composeRule.onNodeWithTag("conference_thread_timestamp_$confWithMsgId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains(expectedConfTime)
+        val _ = composeRule.onNodeWithTag("im_inbox_list").performScrollToNode(hasTestTag("conference_thread_row_$confEmptyId"))
+        composeRule.onNodeWithTag("conference_thread_timestamp_$confEmptyId", useUnmergedTree = true).assertDoesNotExist()
+
+        // Lure-only peer shows online presence, TP badge with Teleport Offer cd, and omits sentinel timestamp.
+        val _ = composeRule.onNodeWithTag("im_inbox_list").performScrollToNode(hasTestTag("im_thread_row_$lureOnlyId"))
+        val _ = composeRule.onNodeWithTag("im_thread_avatar_$lureOnlyId", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_thread_presence_online_$lureOnlyId", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_thread_lure_badge_$lureOnlyId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(app.getString(R.string.social_chat_teleport_offer))
+        composeRule.onNodeWithTag("im_thread_timestamp_$lureOnlyId", useUnmergedTree = true).assertDoesNotExist()
+
+        // Online friend shows online presence and real short timestamp.
+        val expectedOnlineTime = formatChatTimestamp(onlineTs, showTimestamps = true, showSeconds = false)!!
+        val _ = composeRule.onNodeWithTag("im_inbox_list").performScrollToNode(hasTestTag("im_thread_row_$onlineFriendId"))
+        val _ = composeRule.onNodeWithTag("im_thread_presence_online_$onlineFriendId", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_thread_timestamp_$onlineFriendId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains(expectedOnlineTime)
+
+        // Offline friend shows offline presence.
+        val _ = composeRule.onNodeWithTag("im_inbox_list").performScrollToNode(hasTestTag("im_thread_row_$offlineFriendId"))
+        val _ = composeRule.onNodeWithTag("im_thread_presence_offline_$offlineFriendId", useUnmergedTree = true).assertIsDisplayed()
+
+        // Blocked peer shows blocked marker.
+        val _ = composeRule.onNodeWithTag("im_inbox_list").performScrollToNode(hasTestTag("im_thread_row_$blockedPeerId"))
+        val _ = composeRule.onNodeWithTag("im_thread_presence_blocked_$blockedPeerId", useUnmergedTree = true).assertIsDisplayed()
+
+        // Non-friend shows avatar without any friend/blocked presence marker.
+        val _ = composeRule.onNodeWithTag("im_inbox_list").performScrollToNode(hasTestTag("im_thread_row_$strangerId"))
+        val _ = composeRule.onNodeWithTag("im_thread_avatar_$strangerId", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("im_thread_presence_online_$strangerId", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("im_thread_presence_offline_$strangerId", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("im_thread_presence_blocked_$strangerId", useUnmergedTree = true).assertDoesNotExist()
+
+        // Respects showChatTimestamps = false across both 1:1 IM and conference rows.
+        composeRule.runOnIdle { host.setShowChatTimestamps(false) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_thread_timestamp_$onlineFriendId", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("conference_thread_timestamp_$confWithMsgId", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.runOnIdle { host.setShowChatTimestamps(true) }
+    }
+
+    @Test
+    fun imSwitcherStripShowsPresenceDotsUnreadBadgesAndOverflowUnreadCounts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val confId = UUID.randomUUID()
+        val onlineFriendId = UUID.randomUUID()
+        val offlineFriendId = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+        val inlinePeer4 = UUID.randomUUID()
+        val inlinePeer5 = UUID.randomUUID()
+        val overflowPeer1 = UUID.randomUUID()
+        val overflowPeer2 = UUID.randomUUID()
+
+        val onlineSession = Messages.imSessionId(selfId, onlineFriendId)
+        val offlineSession = Messages.imSessionId(selfId, offlineFriendId)
+        val strangerSession = Messages.imSessionId(selfId, strangerId)
+        val inlineSession4 = Messages.imSessionId(selfId, inlinePeer4)
+        val inlineSession5 = Messages.imSessionId(selfId, inlinePeer5)
+        val overflowSession1 = Messages.imSessionId(selfId, overflowPeer1)
+        val overflowSession2 = Messages.imSessionId(selfId, overflowPeer2)
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(
+                Friend(id = onlineFriendId, name = "Nyx Vaher", online = true, rightsGiven = FriendRights.ONLINE, rightsHas = FriendRights.ONLINE),
+                Friend(id = offlineFriendId, name = "Mira Solis", online = false, rightsGiven = FriendRights.ONLINE, rightsHas = FriendRights.ONLINE),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_conferenceSessions",
+            mapOf(
+                confId to ConferenceSession(
+                    sessionId = confId,
+                    title = "Builders Guild",
+                    participantIds = setOf(selfId, onlineFriendId),
+                    startedAtMs = 9_000L,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(id = 1L, kind = ChatKind.IM, fromId = onlineFriendId, fromName = "Nyx Vaher", text = "Hey", sessionId = onlineSession, outgoing = false, timestampMs = 7_000L),
+                ChatEntry(id = 2L, kind = ChatKind.IM, fromId = offlineFriendId, fromName = "Mira Solis", text = "Later", sessionId = offlineSession, outgoing = false, timestampMs = 6_000L),
+                ChatEntry(id = 3L, kind = ChatKind.IM, fromId = strangerId, fromName = "Stranger Resident", text = "Hello", sessionId = strangerSession, outgoing = false, timestampMs = 5_000L),
+                ChatEntry(id = 4L, kind = ChatKind.IM, fromId = inlinePeer4, fromName = "Inline Four", text = "Ping 4", sessionId = inlineSession4, outgoing = false, timestampMs = 4_000L),
+                ChatEntry(id = 5L, kind = ChatKind.IM, fromId = inlinePeer5, fromName = "Inline Five", text = "Ping 5", sessionId = inlineSession5, outgoing = false, timestampMs = 3_000L),
+                ChatEntry(id = 6L, kind = ChatKind.IM, fromId = overflowPeer1, fromName = "Overflow Alpha", text = "Ping 1", sessionId = overflowSession1, outgoing = false, timestampMs = 2_000L),
+                ChatEntry(id = 7L, kind = ChatKind.IM, fromId = overflowPeer2, fromName = "Overflow Beta", text = "Ping 2", sessionId = overflowSession2, outgoing = false, timestampMs = 1_000L),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_chatUnreadState",
+            ChatUnreadState(
+                imCounts = mapOf(
+                    onlineSession to 2,
+                    strangerSession to 1,
+                    overflowSession1 to 4,
+                    overflowSession2 to 7,
+                ),
+                conferenceCounts = mapOf(confId to 3),
+            ),
+        )
+        host.imTarget.value = null
+        host.conferenceTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChatScreen(host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Conference chip shows unread LinkpointBadge with >= 48dp touch target and pluralized cd.
+        val confChip = composeRule.onNodeWithTag("conference_thread_chip_$confId")
+        val _ = confChip.assertIsDisplayed()
+        val _ = confChip.assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("conference_thread_chip_unread_$confId")
+            .assertIsDisplayed()
+            .assertTextContains("3")
+            .assertContentDescriptionEquals(app.resources.getQuantityString(R.plurals.notif_unread_messages_count, 3, 3))
+
+        // Online friend chip shows leading online dot, trailing unread badge, and separate close sibling.
+        val onlineChip = composeRule.onNodeWithTag("im_thread_chip_$onlineFriendId")
+        val _ = onlineChip.assertIsDisplayed()
+        val _ = onlineChip.assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("im_thread_chip_presence_online_$onlineFriendId", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_thread_chip_unread_$onlineFriendId")
+            .assertIsDisplayed()
+            .assertTextContains("2")
+            .assertContentDescriptionEquals(app.resources.getQuantityString(R.plurals.notif_unread_messages_count, 2, 2))
+        val closeOnlineChip = composeRule.onNodeWithTag("im_thread_close_chip_$onlineFriendId")
+        val _ = closeOnlineChip.assertIsDisplayed()
+        val _ = closeOnlineChip.assertWidthIsAtLeast(48.dp)
+        val _ = closeOnlineChip.assertHeightIsAtLeast(48.dp)
+
+        // Offline friend chip shows offline dot and no unread badge.
+        val _ = composeRule.onNodeWithTag("im_thread_chip_presence_offline_$offlineFriendId", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("im_thread_chip_unread_$offlineFriendId", useUnmergedTree = true).assertDoesNotExist()
+
+        // Non-friend chip omits presence dot while showing unread badge.
+        val _ = composeRule.onNodeWithTag("im_thread_chip_$strangerId").assertIsDisplayed()
+        composeRule.onNodeWithTag("im_thread_chip_presence_online_$strangerId", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("im_thread_chip_presence_offline_$strangerId", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("im_thread_chip_presence_blocked_$strangerId", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("im_thread_chip_unread_$strangerId")
+            .assertIsDisplayed()
+            .assertTextContains("1")
+
+        // Overflow menu includes formatted unread counts for overflowed threads.
+        val _ = composeRule.onNodeWithTag("im_thread_switcher_overflow_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_thread_switcher_overflow_menu").assertIsDisplayed()
+        val overflowNode1 = composeRule.onNodeWithTag("im_thread_overflow_$overflowPeer1")
+        val _ = overflowNode1.assertIsDisplayed()
+        val overflowLabel1 = overflowNode1.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+        assertTrue("Expected overflow label to include unread count (4), got: $overflowLabel1", overflowLabel1.contains("(4)"))
+        val overflowNode2 = composeRule.onNodeWithTag("im_thread_overflow_$overflowPeer2")
+        val _ = overflowNode2.assertIsDisplayed()
+        val overflowLabel2 = overflowNode2.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+        assertTrue("Expected overflow label to include unread count (7), got: $overflowLabel2", overflowLabel2.contains("(7)"))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun radarFriendMarkerRendersSolidDiamondWhenOnlineAndHollowStrokedDiamondWhenOffline() {
+        lateinit var rootView: View
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                    Row {
+                        RadarMarkerIcon(
+                            kind = RadarMarkerKind.FRIEND,
+                            color = Color.Green,
+                            outlineColor = Color.White,
+                            filled = true,
+                            modifier = Modifier.testTag("test_friend_marker_filled"),
+                        )
+                        RadarMarkerIcon(
+                            kind = RadarMarkerKind.FRIEND,
+                            color = Color.Gray,
+                            outlineColor = Color.White,
+                            filled = false,
+                            modifier = Modifier.testTag("test_friend_marker_hollow"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val filledBitmap = captureNodeBitmap(rootView, "test_friend_marker_filled")
+        val hollowBitmap = captureNodeBitmap(rootView, "test_friend_marker_hollow")
+        val filledCenterAlpha = android.graphics.Color.alpha(
+            filledBitmap.getPixel(filledBitmap.width / 2, filledBitmap.height / 2),
+        )
+        val hollowCenterAlpha = android.graphics.Color.alpha(
+            hollowBitmap.getPixel(hollowBitmap.width / 2, hollowBitmap.height / 2),
+        )
+
+        assertTrue(
+            "Expected filled friend diamond center pixel to be opaque, alpha=$filledCenterAlpha",
+            filledCenterAlpha > 200,
+        )
+        assertTrue(
+            "Expected hollow offline friend diamond center pixel to be transparent, alpha=$hollowCenterAlpha",
+            hollowCenterAlpha < 30,
+        )
+
+        // Verify the hollow diamond actually stroked its perimeter rather than drawing nothing.
+        var hollowOpaquePixels = 0
+        for (y in 0 until hollowBitmap.height) {
+            for (x in 0 until hollowBitmap.width) {
+                if (android.graphics.Color.alpha(hollowBitmap.getPixel(x, y)) > 100) {
+                    hollowOpaquePixels++
+                }
+            }
+        }
+        assertTrue(
+            "Expected hollow offline friend diamond to draw stroked perimeter pixels, got $hollowOpaquePixels",
+            hollowOpaquePixels > 10,
+        )
     }
 }

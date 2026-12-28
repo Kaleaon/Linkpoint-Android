@@ -199,6 +199,10 @@ internal fun ViewerSession.onAlertMessage(
     if (clean.isEmpty() && extraParams.isEmpty()) return
     val title = if (senderIsObject) "Object Alert" else "Simulator Alert"
     val subtitle = senderName.trim()
+    if (senderId != null || subtitle.isNotEmpty()) {
+        val exemptLinden = !senderIsObject && MuteListCodec.isLinden(subtitle)
+        if (!exemptLinden && isMuted(senderId, subtitle)) return
+    }
 
     if (!senderIsObject) {
         when (
@@ -408,51 +412,6 @@ internal fun ViewerSession.clearRegionRestartState(resolutionSummary: String) {
     }
     _regionRestartState.update { current ->
         if (current?.notificationId == activeRestart.notificationId) null else current
-    }
-}
-
-internal fun ViewerSession.onMeanCollisionAlert(collisions: List<MeanCollisionEntry>) {
-    if (collisions.isEmpty()) return
-    val missingNames = collisions
-        .map { it.perpetratorId }
-        .filter { it != Messages.NULL_UUID && !names.containsKey(it) }
-        .distinct()
-    if (missingNames.isNotEmpty()) {
-        requestNames(missingNames)
-    }
-    val now = clock()
-    val recorded = ArrayList<MeanCollisionEvent>(collisions.size)
-    for (entry in collisions) {
-        val resolvedName = entry.perpetratorId
-            .takeIf { it != Messages.NULL_UUID }
-            ?.let { names[it] }
-            ?.takeIf { it.isNotBlank() }
-        recorded += MeanCollisionEvent(
-            id = nextId(),
-            perpetratorId = entry.perpetratorId,
-            perpetratorName = resolvedName,
-            timeSeconds = entry.timeSeconds,
-            magnitude = entry.magnitude,
-            type = entry.type,
-            rawType = entry.rawType,
-            receivedAtMs = now,
-        )
-        val key = entry.perpetratorId to entry.rawType
-        val lastAlertAt = meanCollisionCooldowns[key]
-        if (lastAlertAt == null || now - lastAlertAt >= meanCollisionCooldownMs) {
-            meanCollisionCooldowns[key] = now
-            val actor = resolvedName ?: "Someone"
-            val formattedMag = String.format(java.util.Locale.US, "%.1f", entry.magnitude)
-            onAlertMessage(
-                message = "$actor ${entry.type.description} (magnitude $formattedMag).",
-                modal = false,
-                senderName = resolvedName.orEmpty(),
-                senderId = entry.perpetratorId.takeIf { it != Messages.NULL_UUID },
-            )
-        }
-    }
-    _meanCollisions.update { existing ->
-        (existing + recorded).takeLast(MAX_MEAN_COLLISIONS)
     }
 }
 
@@ -1404,7 +1363,47 @@ internal fun ViewerSession.setAlwaysRunImpl(enabled: Boolean) {
         return
     }
     _alwaysRun.value = enabled
+    reconcileRunControlFlagsAndLocomotion()
+}
+
+/**
+ * Recompute `AgentControl.FAST_*` flags and `_locomotion.isRunning` from current movement flags,
+ * `_alwaysRun`, `transientRunActive`, RLVa run permissions, and active `scriptControls` blocks
+ * under `autoPilotLock`, then sync `SetAlwaysRun` and emit an immediate `AgentUpdate` when
+ * connected if `controlFlags` changed (or [forceAgentUpdate] is requested).
+ */
+internal fun ViewerSession.reconcileRunControlFlagsAndLocomotion(forceAgentUpdate: Boolean = false) {
+    val rlvaCanAlwaysRun = rlva.canAlwaysRun()
+    val rlvaCanTempRun = rlva.canTempRun()
+    val scriptCtrl = _scriptControls.value
+    val flagsChanged = synchronized(autoPilotLock) {
+        if (!rlvaCanTempRun && transientRunActive) transientRunActive = false
+        val effectiveRun = (_alwaysRun.value && rlvaCanAlwaysRun) || (transientRunActive && rlvaCanTempRun)
+        val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
+        val baseFlags = controlFlags and fastMask.inv()
+        fun isUnblocked(bit: Long) = (baseFlags and bit) != 0L && !scriptCtrl.isBlocked(bit)
+        val movingForward = isUnblocked(AgentControl.AT_POS) || isUnblocked(AgentControl.AT_NEG)
+        val movingStrafe = isUnblocked(AgentControl.LEFT_POS) || isUnblocked(AgentControl.LEFT_NEG)
+        val movingUp = (baseFlags and AgentControl.FLY) != 0L &&
+            (isUnblocked(AgentControl.UP_POS) || isUnblocked(AgentControl.UP_NEG))
+        var nextFlags = baseFlags
+        if (effectiveRun) {
+            if (movingForward) nextFlags = nextFlags or AgentControl.FAST_AT
+            if (movingStrafe) nextFlags = nextFlags or AgentControl.FAST_LEFT
+            if (movingUp) nextFlags = nextFlags or AgentControl.FAST_UP
+        }
+        val changed = nextFlags != controlFlags
+        controlFlags = nextFlags
+        val runActive = effectiveRun && (movingForward || movingStrafe)
+        if (_locomotion.value.isRunning != runActive) {
+            _locomotion.update { cur -> if (cur.isRunning == runActive) cur else cur.copy(isRunning = runActive) }
+        }
+        changed
+    }
     syncSimulatorAlwaysRun()
+    if ((flagsChanged || forceAgentUpdate) && _state.value == ConnectionState.CONNECTED) {
+        sendAgentUpdate()
+    }
 }
 
 /**

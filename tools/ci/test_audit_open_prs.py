@@ -5817,7 +5817,12 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 self.token = token
                 created_clients.append((repo, token))
 
-            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
                 return []
 
         def fake_audit_pull_requests(**kwargs: Any) -> list[dict[str, Any]]:
@@ -5883,7 +5888,12 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 self.token = token
                 created_clients.append((repo, token))
 
-            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
                 return []
 
         def fake_audit_pull_requests(**kwargs: Any) -> list[dict[str, Any]]:
@@ -6071,7 +6081,12 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 self.repo = repo
                 self.token = token
 
-            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
                 return []
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -8931,7 +8946,12 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 self.repo = repo
                 self.token = token
 
-            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
                 return [stale_pr]
 
             def add_labels(self, pr_number: int, labels: Sequence[str]) -> None:
@@ -9387,7 +9407,12 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 self.repo = repo
                 self.token = token
 
-            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
                 return [conflict_pr, stale_pr]
 
             def add_labels(self, pr_number: int, labels: Sequence[str]) -> None:
@@ -9501,11 +9526,101 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertNotIn("PR_CREATE_TOKEN", prune_step["env"])
         self.assertIn("--verify-refresh-token", prune_step["run"])
 
+    def test_pr_branch_cleanup_workflow_shares_pinned_github_app_token(self) -> None:
+        cleanup_path = REPO_ROOT / ".github/workflows/pr-branch-cleanup.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(cleanup_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(ruby_extract.stdout)
+        steps = wf["jobs"]["post-merge-push-guard"]["steps"]
+
+        app_creds_steps = [s for s in steps if s.get("id") == "app-creds"]
+        self.assertEqual(len(app_creds_steps), 1)
+        self.assertEqual(
+            app_creds_steps[0]["env"]["PR_AUDIT_APP_ID"],
+            "${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}",
+        )
+        self.assertEqual(
+            app_creds_steps[0]["env"]["PR_AUDIT_APP_PRIVATE_KEY"],
+            "${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}",
+        )
+
+        # Verify app-creds fails closed when only one App credential is configured.
+        app_creds_script = app_creds_steps[0]["run"]
+        for app_id, private_key, expected_rc, expected_out in (
+            ("12345", "pem-key", 0, "configured=true"),
+            ("", "", 0, "configured=false"),
+            ("12345", "", 1, ""),
+            ("", "pem-key", 1, ""),
+        ):
+            with self.subTest(app_id=bool(app_id), private_key=bool(private_key)):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    out_file = Path(tmpdir) / "github_output"
+                    out_file.write_text("", encoding="utf-8")
+                    proc = subprocess.run(
+                        ["bash", "-c", app_creds_script],
+                        env={
+                            "PATH": audit.os.environ.get("PATH", "/usr/bin:/bin"),
+                            "GITHUB_OUTPUT": str(out_file),
+                            "PR_AUDIT_APP_ID": app_id,
+                            "PR_AUDIT_APP_PRIVATE_KEY": private_key,
+                        },
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, expected_rc, proc.stdout + proc.stderr)
+                    if expected_rc == 0:
+                        self.assertEqual(out_file.read_text(encoding="utf-8").strip(), expected_out)
+                    else:
+                        self.assertIn("Incomplete GitHub App configuration", proc.stdout + proc.stderr)
+
+        app_token_steps = [
+            s
+            for s in steps
+            if str(s.get("uses") or "").startswith("actions/create-github-app-token@")
+        ]
+        self.assertEqual(len(app_token_steps), 1)
+        app_step = app_token_steps[0]
+        app_uses = str(app_step["uses"]).split("#", 1)[0].strip()
+        self.assertRegex(app_uses, r"^actions/create-github-app-token@[0-9a-f]{40}$")
+        self.assertFalse(app_step.get("continue-on-error", False))
+        self.assertEqual(app_step["with"]["owner"], "${{ github.repository_owner }}")
+        self.assertEqual(app_step["with"]["repositories"], "${{ github.event.repository.name }}")
+        self.assertEqual(app_step["with"]["permission-contents"], "write")
+        self.assertEqual(app_step["with"]["permission-pull-requests"], "write")
+
+        checkout = steps[0]
+        self.assertEqual(checkout["with"]["ref"], "${{ github.event.repository.default_branch }}")
+        self.assertFalse(checkout["with"]["persist-credentials"])
+
+        guard_step = steps[-1]
+        self.assertEqual(guard_step["env"]["APP_CONFIGURED"], "${{ steps.app-creds.outputs.configured }}")
+        self.assertEqual(guard_step["env"]["APP_PR_CREATE_TOKEN"], "${{ steps.app-token.outputs.token }}")
+        self.assertEqual(guard_step["env"]["SECRET_PR_AUTOMATION_TOKEN"], "${{ secrets.PR_AUTOMATION_TOKEN }}")
+        self.assertNotIn("PR_CREATE_TOKEN", guard_step["env"])
+        self.assertIn("--verify-refresh-token", guard_step["run"])
+
 
 class RefreshCredentialVerificationTest(unittest.TestCase):
     def test_configured_app_cannot_silently_fallback_in_either_workflow(self) -> None:
         for workflow, begin, finish, selected, app_var in (
             ("branch-hygiene.yml", 'PR_CREATE_TOKEN=""', "unset APP_PR_CREATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "PR_CREATE_TOKEN", "APP_PR_CREATE_TOKEN"),
+            ("pr-branch-cleanup.yml", 'PR_CREATE_TOKEN=""', "unset APP_PR_CREATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "PR_CREATE_TOKEN", "APP_PR_CREATE_TOKEN"),
             ("pr-audit.yml", 'BRANCH_UPDATE_TOKEN=""', "unset APP_BRANCH_UPDATE_TOKEN SECRET_BRANCH_UPDATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "BRANCH_UPDATE_TOKEN", "APP_BRANCH_UPDATE_TOKEN"),
         ):
             source = (REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
@@ -9515,19 +9630,21 @@ class RefreshCredentialVerificationTest(unittest.TestCase):
             end = source.index("          " + finish, start) + len("          " + finish)
             selection = "\n".join(line[10:] for line in source[start:end].splitlines())
             script = "set -euo pipefail\n" + selection + f'\nprintf "%s" "${{{selected}}}"\n'
-            for configured, app_token, expected, status in (
-                ("true", "", "", 1),
-                ("true", "dummy-app", "dummy-app", 0),
-                ("false", "", "dummy-pat", 0),
+            for configured, app_token, pat_token, expected, status in (
+                ("true", "", "dummy-pat", "", 1),
+                ("true", "dummy-app", "dummy-pat", "dummy-app", 0),
+                ("false", "", "dummy-pat", "dummy-pat", 0),
+                ("false", "", "", "", 0),
             ):
-                with self.subTest(workflow=workflow, configured=configured, status=status):
+                with self.subTest(workflow=workflow, configured=configured, pat=bool(pat_token), status=status):
                     proc = subprocess.run(
                         ["bash", "-c", script],
                         env={
                             "PATH": audit.os.environ.get("PATH", "/usr/bin:/bin"),
+                            "GH_TOKEN": "default-github-token",
                             "APP_CONFIGURED": configured,
                             app_var: app_token,
-                            "SECRET_PR_AUTOMATION_TOKEN": "dummy-pat",
+                            "SECRET_PR_AUTOMATION_TOKEN": pat_token,
                             "SECRET_BRANCH_UPDATE_TOKEN": "",
                         },
                         capture_output=True, text=True, check=False,
@@ -9535,6 +9652,7 @@ class RefreshCredentialVerificationTest(unittest.TestCase):
                     self.assertEqual(proc.returncode, status, proc.stderr)
                     if status == 0:
                         self.assertEqual(proc.stdout, expected)
+                        self.assertNotEqual(proc.stdout, "default-github-token")
                     else:
                         self.assertNotIn("dummy-pat", proc.stdout + proc.stderr)
 
@@ -9933,6 +10051,284 @@ class DraftPullRequestAuditTests(unittest.TestCase):
         self.assertIn('--app-credential-status "${APP_CREDENTIAL_STATUS}"', wf_text)
         self.assertIn('--branch-update-token-status "${BRANCH_UPDATE_TOKEN_SLOT_STATUS}"', wf_text)
         self.assertIn('--pr-automation-token-status "${PR_AUTOMATION_TOKEN_SLOT_STATUS}"', wf_text)
+
+
+class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
+    def test_count_first_parent_behind_by_git_reuses_local_commit_without_git_fetch(self) -> None:
+        recorded_cmds: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            recorded_cmds.append(list(cmd))
+            if cmd[:3] == ["git", "cat-file", "-e"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "merge-base"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="c" * 40 + "\n", stderr="")
+            if cmd[:2] == ["git", "rev-list"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="7\n", stderr="")
+            raise AssertionError(f"Unexpected git command (expected no fetch): {cmd}")
+
+        with mock.patch.object(audit.subprocess, "run", side_effect=fake_run):
+            behind = audit.count_first_parent_behind_by_git(
+                repo_root="/tmp/fake-repo",
+                base_sha="a" * 40,
+                pr_number=4201,
+                head_sha="b" * 40,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha="a" * 40,
+                fetch_base_ref=False,
+            )
+
+        self.assertEqual(behind, 7)
+        self.assertEqual(
+            recorded_cmds,
+            [
+                ["git", "cat-file", "-e", f"{'b' * 40}^{{commit}}"],
+                ["git", "merge-base", "a" * 40, "b" * 40],
+                ["git", "rev-list", "--first-parent", "--count", f"{'c' * 40}..{'a' * 40}"],
+            ],
+        )
+
+    def test_count_first_parent_behind_by_git_fetches_pr_head_when_missing_locally(self) -> None:
+        recorded_cmds: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            recorded_cmds.append(list(cmd))
+            if cmd[:3] == ["git", "cat-file", "-e"]:
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="missing")
+            if cmd[:2] == ["git", "fetch"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "merge-base"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="c" * 40 + "\n", stderr="")
+            if cmd[:2] == ["git", "rev-list"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="12\n", stderr="")
+            raise AssertionError(f"Unexpected git command: {cmd}")
+
+        with mock.patch.object(audit.subprocess, "run", side_effect=fake_run):
+            behind = audit.count_first_parent_behind_by_git(
+                repo_root="/tmp/fake-repo",
+                base_sha="a" * 40,
+                pr_number=4202,
+                head_sha="b" * 40,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha="a" * 40,
+                fetch_base_ref=False,
+            )
+
+        self.assertEqual(behind, 12)
+        self.assertEqual(
+            recorded_cmds,
+            [
+                ["git", "cat-file", "-e", f"{'b' * 40}^{{commit}}"],
+                ["git", "fetch", "--no-tags", "origin", "pull/4202/head"],
+                ["git", "merge-base", "a" * 40, "FETCH_HEAD"],
+                ["git", "rev-list", "--first-parent", "--count", f"{'c' * 40}..{'a' * 40}"],
+            ],
+        )
+
+    def test_fetch_open_pull_requests_skip_compare_skips_non_draft_and_keeps_draft(self) -> None:
+        client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+        compare_calls: list[tuple[str, str]] = []
+
+        def fake_graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "repository": {
+                    "pullRequests": {
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        "nodes": [
+                            {
+                                "id": "PR_draft_7101",
+                                "number": 7101,
+                                "title": "Draft PR",
+                                "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/7101",
+                                "updatedAt": "2026-12-20T00:00:00Z",
+                                "author": {"login": "octocat"},
+                                "isDraft": True,
+                                "isCrossRepository": False,
+                                "mergeable": "MERGEABLE",
+                                "mergeStateStatus": "BEHIND",
+                                "reviewDecision": "",
+                                "baseRefName": "main",
+                                "baseRefOid": "1" * 40,
+                                "headRefName": "draft/7101",
+                                "headRefOid": "2" * 40,
+                                "autoMergeRequest": None,
+                                "mergeQueueEntry": None,
+                                "labels": {"nodes": []},
+                                "files": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "reviewThreads": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "latestReviews": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "comments": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "commits": {"nodes": []},
+                            },
+                            {
+                                "id": "PR_ready_7102",
+                                "number": 7102,
+                                "title": "Ready PR",
+                                "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/7102",
+                                "updatedAt": "2026-12-20T00:00:00Z",
+                                "author": {"login": "octocat"},
+                                "isDraft": False,
+                                "isCrossRepository": False,
+                                "mergeable": "MERGEABLE",
+                                "mergeStateStatus": "BEHIND",
+                                "reviewDecision": "APPROVED",
+                                "baseRefName": "main",
+                                "baseRefOid": "1" * 40,
+                                "headRefName": "fix/7102",
+                                "headRefOid": "3" * 40,
+                                "autoMergeRequest": None,
+                                "mergeQueueEntry": None,
+                                "labels": {"nodes": []},
+                                "files": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [{"path": "a.kt"}]},
+                                "reviewThreads": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "latestReviews": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "comments": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "commits": {"nodes": []},
+                            },
+                        ],
+                    }
+                }
+            }
+
+        def fake_compare(base_ref: str, head_sha: str) -> int:
+            compare_calls.append((base_ref, head_sha))
+            return 25
+
+        with (
+            mock.patch.object(client, "graphql", side_effect=fake_graphql),
+            mock.patch.object(client, "fetch_compare_behind_by", side_effect=fake_compare),
+        ):
+            snapshots = client.fetch_open_pull_requests(base_branch="main", skip_compare=True)
+
+        self.assertEqual(len(snapshots), 2)
+        self.assertEqual(snapshots[0].number, 7101)
+        self.assertEqual(snapshots[0].behind_by, 25)
+        self.assertEqual(snapshots[1].number, 7102)
+        self.assertIsNone(snapshots[1].behind_by)
+        # Only the draft PR called /compare; the non-draft PR skipped it.
+        self.assertEqual(compare_calls, [("main", "2" * 40)])
+
+    def test_audit_pull_requests_falls_back_to_compare_when_skipped_and_git_returns_none(self) -> None:
+        compare_calls: list[tuple[str, str]] = []
+
+        class FallbackClient(RecordingClient):
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                compare_calls.append((base_ref, head_sha))
+                return 24
+
+        client = FallbackClient()
+        pr = make_pr(
+            number=7103,
+            mergeable="MERGEABLE",
+            merge_state_status="BEHIND",
+            behind_by=None,
+            base_ref_name="main",
+            base_ref_oid="1" * 40,
+            head_ref_oid="4" * 40,
+            check_contexts=make_passing_checks(),
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with redirect_stderr(io.StringIO()):
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=(pr,),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    repo_root=tmpdir,
+                    sensitive_policy={},
+                )
+        self.assertEqual(compare_calls, [("main", "4" * 40)])
+        self.assertEqual(results[0]["behind_by"], 24)
+        self.assertIn(audit.LABEL_STALE_BRANCH, results[0]["desired_labels"])
+
+    def test_main_passes_skip_compare_based_on_repo_root(self) -> None:
+        captured_skip_compare: list[bool] = []
+
+        class CaptureClient:
+            def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+                self.repo = repo
+                self.token = token
+
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
+                captured_skip_compare.append(skip_compare)
+                return []
+
+        base_argv = [
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--ruleset",
+            str(RULESET_PATH),
+            "--sensitive-paths",
+            str(SENSITIVE_PATHS_FILE),
+        ]
+        with (
+            mock.patch.dict("os.environ", {"GH_TOKEN": "tok"}, clear=True),
+            mock.patch.object(audit, "GitHubClient", CaptureClient),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(audit.main(base_argv), 0)
+            self.assertEqual(audit.main([*base_argv, "--repo-root", ""]), 0)
+        self.assertEqual(captured_skip_compare, [True, False])
+
+    def test_dynamic_queue_telemetry_healthy_saturated_and_fail_open(self) -> None:
+        class HealthyClient:
+            def fetch_workflow_runs_by_status(self, status: str) -> list[dict[str, Any]]:
+                if status == "queued":
+                    return [
+                        {"id": 1, "path": ".github/workflows/ci.yml"},
+                        {"id": 2, "path": "dynamic/dependency-graph/auto-submission"},
+                    ]
+                return [{"id": 3, "path": ".github/workflows/pr-audit.yml"}]
+
+        healthy = audit.collect_dynamic_queue_telemetry(HealthyClient(), warning_threshold=10)
+        assert healthy is not None
+        self.assertEqual(healthy.total_queued, 2)
+        self.assertEqual(healthy.dynamic_queued, 1)
+        self.assertFalse(healthy.queue_saturated)
+        healthy_md = audit.format_step_summary([], dry_run=True, dynamic_queue_telemetry=healthy)
+        self.assertIn("### Actions Queue Health (`dynamic/*` Workflows)", healthy_md)
+        self.assertIn("`OK`", healthy_md)
+
+        class SaturatedClient:
+            def fetch_workflow_runs_by_status(self, status: str) -> list[dict[str, Any]]:
+                if status == "queued":
+                    return [
+                        *[{"id": i, "path": "dynamic/dependency-graph/auto-submission"} for i in range(1, 8)],
+                        *[{"id": i, "path": "dynamic/github-code-scanning/codeql"} for i in range(8, 13)],
+                        {"id": 99, "path": ".github/workflows/ci.yml"},
+                    ]
+                return [{"id": 100, "path": "dynamic/dependency-graph/auto-submission"}]
+
+        saturated = audit.collect_dynamic_queue_telemetry(SaturatedClient(), warning_threshold=10)
+        assert saturated is not None
+        self.assertEqual(saturated.total_queued, 13)
+        self.assertEqual(saturated.dynamic_queued, 12)
+        self.assertEqual(saturated.dynamic_in_progress, 1)
+        self.assertTrue(saturated.queue_saturated)
+        saturated_md = audit.format_step_summary([], dry_run=False, dynamic_queue_telemetry=saturated)
+        self.assertIn("WARNING (queue saturated)", saturated_md)
+        self.assertIn(audit.CUTOVER_RUNBOOK_PATH, saturated_md)
+        self.assertIn(audit.DRAIN_WORKFLOW_PATH, saturated_md)
+
+        class FailingClient:
+            def fetch_workflow_runs_by_status(self, status: str) -> list[dict[str, Any]]:
+                raise RuntimeError("transient 502")
+
+        err_buf = io.StringIO()
+        with redirect_stderr(err_buf):
+            failed = audit.collect_dynamic_queue_telemetry(FailingClient(), warning_threshold=10)
+        assert failed is not None
+        self.assertIsNotNone(failed.error)
+        self.assertFalse(failed.queue_saturated)
+        failed_md = audit.format_step_summary([], dry_run=False, dynamic_queue_telemetry=failed)
+        self.assertIn("unavailable (fail-open)", failed_md)
 
 
 if __name__ == "__main__":

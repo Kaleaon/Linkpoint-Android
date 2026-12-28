@@ -1121,7 +1121,10 @@ fun <T> ThemedSegmentedSelector(
                         )
 
                         val itemBaseModifier = when {
-                            !fillMaxWidth -> Modifier.defaultMinSize(minHeight = minTouchHeight)
+                            !fillMaxWidth -> Modifier.defaultMinSize(
+                                minWidth = 48.dp,
+                                minHeight = minTouchHeight,
+                            )
 
                             useScroll ->
                                 Modifier
@@ -1235,6 +1238,7 @@ fun <T> ThemedSegmentedSelector(
                         CompositionLocalProvider(LocalFocusRingShape provides segShape) {
                             Box(
                                 modifier = itemBaseModifier
+                                    .semantics(mergeDescendants = true) {}
                                     .clip(segShape)
                                     .then(segmentFillModifier)
                                     .retroBevelChrome(
@@ -1255,6 +1259,10 @@ fun <T> ThemedSegmentedSelector(
                                         },
                                     )
                                     .then(underlineModifier)
+                                    .linkpointFocusRingIndicator(
+                                        segmentInteractionSource,
+                                        shape = segShape,
+                                    )
                                     .then(
                                         if (optionContentDescription != null) {
                                             Modifier.semantics {
@@ -1663,6 +1671,7 @@ internal fun ThemedHairlineChipTab(
     semanticsModifier: Modifier = Modifier,
     checked: Boolean? = null,
     role: Role? = null,
+    onClickLabel: String? = null,
 ) {
     val indication = LocalIndication.current
     val isActive = checked ?: (selected == true)
@@ -1675,6 +1684,7 @@ internal fun ThemedHairlineChipTab(
                 indication = indication,
                 enabled = enabled,
                 role = resolvedToggleRole,
+                onClickLabel = onClickLabel,
                 sound = if (playInteractionSound) {
                     { nextValue ->
                         if (nextValue) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
@@ -1694,6 +1704,7 @@ internal fun ThemedHairlineChipTab(
                 indication = indication,
                 enabled = enabled,
                 role = role ?: Role.Tab,
+                onClickLabel = onClickLabel,
                 sound = if (playInteractionSound) sound else null,
                 suppressWhenSelected = suppressSoundWhenSelected,
                 hapticEffect = HapticEffect.SELECTION_TICK,
@@ -1706,6 +1717,7 @@ internal fun ThemedHairlineChipTab(
                 interactionSource = interactionSource,
                 indication = indication,
                 enabled = enabled,
+                onClickLabel = onClickLabel,
                 role = role ?: Role.Button,
                 sound = if (playInteractionSound) sound else null,
                 hapticEffect = HapticEffect.CHIP_TAP,

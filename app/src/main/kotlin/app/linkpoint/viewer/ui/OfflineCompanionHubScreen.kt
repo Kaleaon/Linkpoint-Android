@@ -8,7 +8,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -93,6 +92,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -232,7 +232,7 @@ internal fun OfflineCompanionHubScreen(
         widthPolicy = widthMode.widthPolicy,
         contentModifier = Modifier.testTag("offline_hub_screen"),
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
             val useCompactUnifiedHubScroll =
                 LocalWindowLayoutClass.current.isCompactHeight && selectedTab != OfflineHubTab.BUILD_STUDIO
             val hubHeader: @Composable () -> Unit = {
@@ -846,16 +846,11 @@ private fun OfflineChatLogsTab(
 
             if (initialLoading) {
                 item(key = "offline_hub_chat_loading") {
-                    Box(
+                    SkeletonCardList(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(
-                                vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
-                    }
+                            .padding(vertical = LocalLinkpointDensity.current.listSpacing),
+                    )
                 }
             } else if (window.records.isEmpty()) {
                 item(key = "offline_hub_chat_empty") {
@@ -1118,9 +1113,9 @@ private fun OfflineLandmarksTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.TopStart,
             ) {
-                LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                SkeletonCardList(modifier = Modifier.fillMaxWidth())
             }
         } else if (favorites.isEmpty() && recents.isEmpty()) {
             Box(
@@ -1467,9 +1462,9 @@ private fun OfflineOutfitsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.TopStart,
                 ) {
-                    LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                    SkeletonCardList(modifier = Modifier.fillMaxWidth())
                 }
             }
 

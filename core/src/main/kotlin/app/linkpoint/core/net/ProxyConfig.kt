@@ -78,6 +78,7 @@ sealed class ProxyValidationResult {
     data class Invalid(
         val error: ProxyValidationError,
         val message: String,
+        val invalidHost: String? = null,
     ) : ProxyValidationResult()
 }
 
@@ -159,8 +160,9 @@ data class ProxyConfig(
             }
             if (!isValidHostSyntax(host)) {
                 return ProxyValidationResult.Invalid(
-                    ProxyValidationError.SOCKS5_HOST_INVALID,
-                    "SOCKS5 proxy host '$host' is not a valid hostname or IP address.",
+                    error = ProxyValidationError.SOCKS5_HOST_INVALID,
+                    message = "SOCKS5 proxy host '$host' is not a valid hostname or IP address.",
+                    invalidHost = host,
                 )
             }
             if (socks5Port !in MIN_PORT..MAX_PORT) {
@@ -197,8 +199,9 @@ data class ProxyConfig(
             }
             if (!isValidHostSyntax(host)) {
                 return ProxyValidationResult.Invalid(
-                    ProxyValidationError.HTTP_HOST_INVALID,
-                    "HTTP proxy host '$host' is not a valid hostname or IP address.",
+                    error = ProxyValidationError.HTTP_HOST_INVALID,
+                    message = "HTTP proxy host '$host' is not a valid hostname or IP address.",
+                    invalidHost = host,
                 )
             }
             if (httpPort !in MIN_PORT..MAX_PORT) {

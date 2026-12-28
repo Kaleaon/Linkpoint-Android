@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -538,7 +539,7 @@ class StartupChannelOffloadAndReminderGoAsyncRobolectricTest {
         )
         val chimeCalled = AtomicBoolean(false)
         val deliverThread = AtomicReference<Thread?>(null)
-        val result = runBlocking(Dispatchers.IO) {
+        val result = runBlocking(liveIoTestDispatcher()) {
             deliverThread.set(Thread.currentThread())
             EventReminderNotification.deliver(
                 context = app,

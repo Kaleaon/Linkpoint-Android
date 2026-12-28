@@ -28,9 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,9 +43,11 @@ import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -54,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import java.util.Locale
 
 @StringRes
@@ -220,77 +226,79 @@ private fun QuickPrefsEditPinnedRow(
             .fillMaxWidth()
             .testTag("quick_prefs_edit_pinned_row_${pinned.prefKey}"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedIconButton(
-                onClick = onMoveUp,
-                enabled = canMoveUp,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("quick_prefs_edit_pinned_up_${pinned.prefKey}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronUp,
-                    contentDescription = stringResource(R.string.world_quick_prefs_edit_move_up_cd, title),
-                    tint = if (canMoveUp) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
-                )
-            }
-            ThemedIconButton(
-                onClick = onMoveDown,
-                enabled = canMoveDown,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("quick_prefs_edit_pinned_down_${pinned.prefKey}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronDown,
-                    contentDescription = stringResource(R.string.world_quick_prefs_edit_move_down_cd, title),
-                    tint = if (canMoveDown) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedIconButton(
-                onClick = onRename,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("quick_prefs_edit_pinned_rename_${pinned.prefKey}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Edit,
-                    contentDescription = stringResource(R.string.world_quick_prefs_edit_rename_cd, title),
-                    tint = cs.onSurfaceVariant,
-                )
-            }
-            ThemedIconButton(
-                onClick = onRemove,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("quick_prefs_edit_pinned_remove_${pinned.prefKey}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.world_quick_prefs_edit_remove_cd, title),
-                    tint = cs.onSurfaceVariant,
-                )
-            }
-        }
+        val stateTokens = rememberThemedControlStateTokens()
+        AdaptiveContentActionRow(
+            content = {
+                ThemedIconButton(
+                    onClick = onMoveUp,
+                    enabled = canMoveUp,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("quick_prefs_edit_pinned_up_${pinned.prefKey}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronUp,
+                        contentDescription = stringResource(R.string.world_quick_prefs_edit_move_up_cd, title),
+                        tint = if (canMoveUp) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onMoveDown,
+                    enabled = canMoveDown,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("quick_prefs_edit_pinned_down_${pinned.prefKey}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                        contentDescription = stringResource(R.string.world_quick_prefs_edit_move_down_cd, title),
+                        tint = if (canMoveDown) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            actions = {
+                ThemedIconButton(
+                    onClick = onRename,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("quick_prefs_edit_pinned_rename_${pinned.prefKey}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Edit,
+                        contentDescription = stringResource(R.string.world_quick_prefs_edit_rename_cd, title),
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onRemove,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("quick_prefs_edit_pinned_remove_${pinned.prefKey}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.world_quick_prefs_edit_remove_cd, title),
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -318,6 +326,7 @@ private fun QuickPrefsEditSectionRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             ThemedIconButton(
                 onClick = onMoveUp,
                 enabled = canMoveUp,
@@ -327,7 +336,7 @@ private fun QuickPrefsEditSectionRow(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = stringResource(R.string.world_quick_prefs_edit_move_up_cd, title),
-                    tint = if (canMoveUp) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                    tint = if (canMoveUp) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             ThemedIconButton(
@@ -339,7 +348,7 @@ private fun QuickPrefsEditSectionRow(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = stringResource(R.string.world_quick_prefs_edit_move_down_cd, title),
-                    tint = if (canMoveDown) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                    tint = if (canMoveDown) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             Text(
@@ -388,17 +397,18 @@ internal fun QuickPrefsEditPinnedDialog(
     onSave: (customLabel: String?, customMin: Float?, customMax: Float?, customStep: Float?) -> Unit,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val defaultTitle = stringResource(entry.titleRes)
     var labelText by remember(pinned.id) { mutableStateOf(pinned.customLabel.orEmpty()) }
     val sliderSpec = entry.control as? QuickPrefsControlSpec.Slider
-    var minText by remember(pinned.id) {
-        mutableStateOf(pinned.customMin?.let(::formatBoundNumber).orEmpty())
+    var minText by remember(pinned.id, activeLocale) {
+        mutableStateOf(pinned.customMin?.let { formatBoundNumber(it, activeLocale) }.orEmpty())
     }
-    var maxText by remember(pinned.id) {
-        mutableStateOf(pinned.customMax?.let(::formatBoundNumber).orEmpty())
+    var maxText by remember(pinned.id, activeLocale) {
+        mutableStateOf(pinned.customMax?.let { formatBoundNumber(it, activeLocale) }.orEmpty())
     }
-    var stepText by remember(pinned.id) {
-        mutableStateOf(pinned.customStep?.let(::formatBoundNumber).orEmpty())
+    var stepText by remember(pinned.id, activeLocale) {
+        mutableStateOf(pinned.customStep?.let { formatBoundNumber(it, activeLocale) }.orEmpty())
     }
 
     ThemedAlertDialog(
@@ -431,7 +441,7 @@ internal fun QuickPrefsEditPinnedDialog(
                                 Text(
                                     stringResource(
                                         R.string.world_quick_prefs_edit_bounds_min_label,
-                                        formatBoundNumber(sliderSpec.defaultMin),
+                                        formatBoundNumber(sliderSpec.defaultMin, activeLocale),
                                     ),
                                 )
                             },
@@ -448,7 +458,7 @@ internal fun QuickPrefsEditPinnedDialog(
                                 Text(
                                     stringResource(
                                         R.string.world_quick_prefs_edit_bounds_max_label,
-                                        formatBoundNumber(sliderSpec.defaultMax),
+                                        formatBoundNumber(sliderSpec.defaultMax, activeLocale),
                                     ),
                                 )
                             },
@@ -466,7 +476,7 @@ internal fun QuickPrefsEditPinnedDialog(
                             Text(
                                 stringResource(
                                     R.string.world_quick_prefs_edit_bounds_step_label,
-                                    formatBoundNumber(sliderSpec.defaultStep),
+                                    formatBoundNumber(sliderSpec.defaultStep, activeLocale),
                                 ),
                             )
                         },
@@ -482,9 +492,9 @@ internal fun QuickPrefsEditPinnedDialog(
         confirmButton = {
             ThemedButton(
                 onClick = {
-                    val parsedMin = minText.trim().toFloatOrNull()
-                    val parsedMax = maxText.trim().toFloatOrNull()
-                    val parsedStep = stepText.trim().toFloatOrNull()
+                    val parsedMin = LocaleFormatters.parseDecimalFloat(minText, activeLocale)
+                    val parsedMax = LocaleFormatters.parseDecimalFloat(maxText, activeLocale)
+                    val parsedStep = LocaleFormatters.parseDecimalFloat(stepText, activeLocale)
                     onSave(
                         labelText.trim().takeIf { it.isNotEmpty() },
                         parsedMin,
@@ -604,6 +614,7 @@ internal fun QuickPrefsAddSettingSheet(
             ThemedTextField(
                 value = query,
                 onValueChange = { query = it },
+                accessibilityLabel = stringResource(R.string.world_quick_prefs_catalog_search_placeholder),
                 placeholder = { Text(stringResource(R.string.world_quick_prefs_catalog_search_placeholder)) },
                 leadingIcon = {
                     Icon(
@@ -739,7 +750,8 @@ internal fun QuickPrefsAddSettingSheet(
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("quick_prefs_catalog_pin_${entry.prefKey}"),
+                                    .testTag("quick_prefs_catalog_pin_${entry.prefKey}")
+                                    .semantics { selected = isPinned },
                             ) {
                                 Text(
                                     stringResource(
@@ -759,11 +771,7 @@ internal fun QuickPrefsAddSettingSheet(
     }
 }
 
-private fun formatBoundNumber(value: Float): String {
-    val asInt = value.toInt()
-    return if (value == asInt.toFloat()) {
-        asInt.toString()
-    } else {
-        String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
-    }
-}
+private fun formatBoundNumber(
+    value: Float,
+    locale: Locale,
+): String = LocaleFormatters.formatTrimmedDecimal(value.toDouble(), maxDecimals = 2, locale = locale)

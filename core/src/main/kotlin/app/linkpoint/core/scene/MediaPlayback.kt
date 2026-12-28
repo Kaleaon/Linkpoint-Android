@@ -296,10 +296,12 @@ object ObjectMediaPlayback {
         for ((index, segment) in segments.withIndex()) {
             when (segment.replace("%2e", ".", ignoreCase = true)) {
                 "." -> if (index == segments.lastIndex) normalized.add("")
+
                 ".." -> {
                     normalized.removeLastOrNull()
                     if (index == segments.lastIndex) normalized.add("")
                 }
+
                 else -> normalized.add(segment)
             }
         }
