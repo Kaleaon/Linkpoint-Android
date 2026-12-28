@@ -15,6 +15,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.MiniMapState
@@ -337,7 +338,20 @@ class WorldScreenOverlayScopingTest {
         val minimapSrc = readWorldMinimapHudSource()
         val overlayHelpersStart = statsSrc.indexOf("internal fun WorldStatsAndPerformanceOverlay(")
         assertTrue("WorldStatsAndPerformanceOverlay must exist in WorldStatsOverlay.kt", overlayHelpersStart >= 0)
-        val rootBody = listOf(root, active, viewport, topHud, inputEffects, readWorldUiSource("WorldScreenStateHost.kt")).joinToString("\n")
+        val rootBody = listOf(
+            root,
+            active,
+            viewport,
+            topHud,
+            inputEffects,
+            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "WorldScreenState"),
+            KotlinPackageSourceLookup.readPackageSource(
+                "app",
+                "app.linkpoint.viewer.ui",
+                symbolName = "SyncRendererGraphicsAndDeviceSettings",
+            ),
+            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "solveActive2dClusterLayout"),
+        ).joinToString("\n")
 
         val forbiddenRootSnippets =
             listOf(

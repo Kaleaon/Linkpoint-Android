@@ -134,6 +134,8 @@ import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
  */
 class UiLocalizationCoverageTest {
 
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+
     private fun resolveAppFile(relativePath: String): File {
         val candidates = listOf(
             File(relativePath),
@@ -736,7 +738,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = KotlinPackageSourceLookup.readPackageSource("viewer-contracts", "app.linkpoint.viewer.world")
+        val engineSrc = loadPackage("viewer-contracts", "app.linkpoint.viewer.world")
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -745,7 +747,7 @@ class UiLocalizationCoverageTest {
             engineSrc.contains("Physically based PBR materials"),
         )
 
-        val probeSrc = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
+        val probeSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("RenderBackendProbe must define sealed RenderFallbackReason", probeSrc.contains("sealed interface RenderFallbackReason"))
         assertTrue("RenderFallbackReason must include GlesVersionTooLow", probeSrc.contains("data class GlesVersionTooLow("))
         assertTrue("RenderFallbackReason must include FilamentInitFailed", probeSrc.contains("data class FilamentInitFailed("))
@@ -855,6 +857,8 @@ class UiLocalizationCoverageTest {
         for (surfacePath in listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/AnimationExplorerPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchFilterSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchResultRow.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
@@ -4265,7 +4269,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
             "viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
-            "viewer/ui/WorldScreenStateHost.kt" to setOf("locale_root"),
+            "viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
             "viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
         )
 
@@ -5419,7 +5423,7 @@ class UiLocalizationCoverageTest {
         assertFalse("BuildStudioSheet must not hardcode Transfer", "add(\"Transfer\")" in buildStudioSrc)
         assertFalse("BuildStudioSheet must not hardcode None", "listOf(\"None\")" in buildStudioSrc)
 
-        val appearanceSrc = readUtf8(File(uiDir, "AppearancePicker.kt"))
+        val appearanceSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "AppearancePicker should use settings_appearance_preview_chip_nearby",
             "R.string.settings_appearance_preview_chip_nearby" in appearanceSrc,
