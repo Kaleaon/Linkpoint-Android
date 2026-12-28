@@ -43,6 +43,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.sendOneShotAnimation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
@@ -410,7 +411,7 @@ internal fun InventoryMediaPreviewSheet(
                         activeLocalAnimAvatarId = null
                     }
                     host.animations.request(validAssetId)
-                    host.session.sendAnimations(listOf(validAssetId to true))
+                    host.session.sendOneShotAnimation(validAssetId)
                     activeWorldAnimId = validAssetId
                     transientNotice = PreviewPlaybackNotice.WORLD_ANIMATION
                 }
