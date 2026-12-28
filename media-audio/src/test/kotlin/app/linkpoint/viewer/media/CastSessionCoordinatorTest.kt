@@ -4,10 +4,22 @@ import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainEvaluation
+import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioPlayer
+import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
@@ -73,6 +85,10 @@ class CastSessionCoordinatorTest {
 
         override fun setStateListener(onPlayingChanged: (Boolean) -> Unit) {
             stateListener = onPlayingChanged
+        }
+
+        fun emitLatePlaybackEvent(playing: Boolean) {
+            stateListener?.invoke(playing)
         }
 
         override fun release() {
@@ -287,5 +303,128 @@ class CastSessionCoordinatorTest {
         assertEquals(1, disconnectCallbacks)
         assertFalse(coordinator.routeState.value.isConnected)
         assertFalse(focusCoordinator.isRemoteCastingActive)
+    }
+
+    @Test
+    fun validationCannotRestartStoppedMediaOrSendItToAReplacementReceiver() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        for (invalidation in listOf("stop", "pause", "disconnect", "same-name-replacement")) {
+            val backend = FakeCastSessionBackend()
+            lateinit var coordinator: CastSessionCoordinator
+            val connected = CastBackendSnapshot(
+                isCastAvailable = true,
+                isConnected = true,
+                deviceName = "First receiver",
+                sessionIdentity = Any(),
+            )
+            var invalidateDuringValidation = true
+            val validator = PreCastUrlValidator(
+                okHttpClientOverride = OkHttpClient.Builder().addInterceptor { chain ->
+                    if (invalidateDuringValidation) {
+                        invalidateDuringValidation = false
+                        when (invalidation) {
+                            "stop" -> coordinator.stopRemote()
+
+                            "pause" -> coordinator.pauseRemote()
+
+                            "disconnect" -> {
+                                coordinator.disconnect()
+                                backend.emitSnapshot(connected.copy(deviceName = "Replacement receiver", sessionIdentity = Any()))
+                            }
+
+                            else -> backend.emitSnapshot(connected.copy(sessionIdentity = Any()))
+                        }
+                    }
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body("".toResponseBody("audio/mpeg".toMediaType()))
+                        .build()
+                }.build(),
+            )
+            coordinator = CastSessionCoordinator(
+                context = context,
+                urlValidator = validator,
+                playServicesChecker = PlayServicesAvailabilityChecker { true },
+                backendFactory = { backend },
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
+            )
+            coordinator.initializeIfAvailable()
+            backend.emitSnapshot(connected)
+            val result = runCatching {
+                coordinator.castMedia("https://stream.example.com/old.mp3", CastMediaSource.PARCEL_MUSIC)
+            }
+            assertTrue(result.exceptionOrNull() is CancellationException)
+            assertTrue(backend.playerHandle.loadedItems.isEmpty())
+            assertEquals(CastMediaSource.NONE, coordinator.routeState.value.activeSource)
+
+            // A fresh explicit request on the current route still succeeds.
+            val fresh = coordinator.castMedia("https://stream.example.com/new.mp3", CastMediaSource.PARCEL_MUSIC)
+            assertTrue(fresh is PreCastValidationResult.Allowed)
+            assertEquals(1, backend.playerHandle.loadedItems.size)
+            assertEquals("https://stream.example.com/new.mp3", coordinator.routeState.value.activeMediaUrl)
+            coordinator.stopRemote()
+            backend.playerHandle.emitLatePlaybackEvent(true)
+            val callsAfterStop = backend.playerHandle.playCalls
+            coordinator.playRemote()
+            assertEquals(callsAfterStop, backend.playerHandle.playCalls)
+            assertFalse(coordinator.routeState.value.isRemotePlaying)
+            assertEquals(CastMediaSource.NONE, coordinator.routeState.value.activeSource)
+            coordinator.release()
+        }
+    }
+
+    @Test
+    fun parcelAudioExplicitStopStaysStoppedAndPlayRevalidatesSelectedCustomStream() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val prefs = Prefs(context)
+        val custom = "https://stream.example.com/custom.mp3"
+        prefs.customMusicUrl = custom
+        val backend = FakeCastSessionBackend()
+        val cast = CastSessionCoordinator(
+            context = context,
+            urlValidator = validatorAllowingPublic(),
+            playServicesChecker = PlayServicesAvailabilityChecker { true },
+            backendFactory = { backend },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
+        cast.initializeIfAvailable()
+        backend.emitSnapshot(CastBackendSnapshot(isCastAvailable = true, isConnected = true, deviceName = "Receiver"))
+        val player = ParcelAudioPlayer(
+            context = context,
+            session = ViewerSession(UrlConnectionHttp(), scope),
+            prefs = prefs,
+            scope = scope,
+            settings = MutableStateFlow(AudioSettings(masterMuted = false, musicOn = true, musicVolume = 0.8f)),
+            castCoordinator = cast,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
+        try {
+            runCurrent()
+            assertEquals(custom, cast.routeState.value.activeMediaUrl)
+            val initialLoads = backend.playerHandle.loadedItems.size
+            player.stopFromMediaControls()
+            runCurrent()
+            assertEquals(initialLoads, backend.playerHandle.loadedItems.size)
+            assertEquals(CastMediaSource.NONE, cast.routeState.value.activeSource)
+
+            player.playFromMediaControls()
+            runCurrent()
+            assertEquals(custom, cast.routeState.value.activeMediaUrl)
+            assertTrue(backend.playerHandle.loadedItems.size > initialLoads)
+            assertTrue(cast.routeState.value.isRemotePlaying)
+        } finally {
+            player.release()
+            scope.cancel()
+            cast.release()
+        }
     }
 }

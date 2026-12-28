@@ -1100,6 +1100,10 @@
         <item quantity="many">%1$d объектов</item>
         <item quantity="other">%1$d объекта</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">Некопируемые предметы: %1$d. Они будут удалены из объекта и перемещены в ваш инвентарь.</string>
+    <string name="unpack_move_confirm_cancelled">Распаковка остановлена до передачи предметов.</string>
+    <string name="unpack_move_confirm_cta">Переместить предметы</string>
+    <string name="unpack_move_confirm_title">Переместить некопируемые предметы?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">Перемещён %1$d объект в «%2$s», коробка возвращена в инвентарь.</item>
         <item quantity="few">Перемещены %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
@@ -2659,13 +2663,13 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">Исправить права доступных элементов?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="one">Обновлены права следующего владельца для %1$d элемента в %2$s</item>
-        <item quantity="few">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
-        <item quantity="many">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
-        <item quantity="other">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
+        <item quantity="one">Запрошено изменение прав следующего владельца: %1$d элемент в %2$s; проверьте после обновления содержимого.</item>
+        <item quantity="few">Запрошено изменение прав следующего владельца: %1$d элемента в %2$s; проверьте после обновления содержимого.</item>
+        <item quantity="many">Запрошено изменение прав следующего владельца: %1$d элементов в %2$s; проверьте после обновления содержимого.</item>
+        <item quantity="other">Запрошено изменение прав следующего владельца: %1$d элемента в %2$s; проверьте после обновления содержимого.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">Исправить</string>
-    <string name="world_build_studio_preflight_fix_item_status">Обновлены права следующего владельца для %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">Запрошено изменение прав следующего владельца для %1$s; проверьте после обновления содержимого.</string>
     <string name="world_build_studio_preflight_item_leak_tag">Утечка Копир.+Передача</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">Не совпадает с профилем</string>
     <string name="world_build_studio_preflight_item_read_only_tag">Только чтение</string>

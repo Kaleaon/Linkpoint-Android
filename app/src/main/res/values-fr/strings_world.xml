@@ -1081,6 +1081,10 @@
         <item quantity="many">%1$d éléments</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">Éléments non copiables : %1$d. Ils seront retirés de l’objet et déplacés dans votre inventaire.</string>
+    <string name="unpack_move_confirm_cancelled">Le déballage a été arrêté avant tout transfert.</string>
+    <string name="unpack_move_confirm_cta">Déplacer les éléments</string>
+    <string name="unpack_move_confirm_title">Déplacer les éléments non copiables ?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">%1$d élément déplacé dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
         <item quantity="many">%1$d éléments déplacés dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
@@ -2553,12 +2557,12 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">Corriger les permissions des éléments éligibles ?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="one">Permissions du propriétaire suivant mises à jour sur %1$d élément dans %2$s</item>
-        <item quantity="many">Permissions du propriétaire suivant mises à jour sur %1$d éléments dans %2$s</item>
-        <item quantity="other">Permissions du propriétaire suivant mises à jour sur %1$d éléments dans %2$s</item>
+        <item quantity="one">Mise à jour des permissions du propriétaire suivant demandée pour %1$d élément dans %2$s ; vérifiez après actualisation du contenu.</item>
+        <item quantity="many">Mise à jour des permissions du propriétaire suivant demandée pour %1$d éléments dans %2$s ; vérifiez après actualisation du contenu.</item>
+        <item quantity="other">Mise à jour des permissions du propriétaire suivant demandée pour %1$d éléments dans %2$s ; vérifiez après actualisation du contenu.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">Corriger</string>
-    <string name="world_build_studio_preflight_fix_item_status">Permissions du propriétaire suivant mises à jour pour %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">Mise à jour des permissions du propriétaire suivant demandée pour %1$s ; vérifiez après actualisation du contenu.</string>
     <string name="world_build_studio_preflight_item_leak_tag">Fuite Copier+Transférer</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">Écart de profil</string>
     <string name="world_build_studio_preflight_item_read_only_tag">Lecture seule</string>

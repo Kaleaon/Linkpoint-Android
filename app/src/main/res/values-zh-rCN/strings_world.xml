@@ -1043,6 +1043,10 @@
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">不可复制物品：%1$d。它们将从物体中移除并移入您的物品栏。</string>
+    <string name="unpack_move_confirm_cancelled">已在转移任何物品之前停止拆包。</string>
+    <string name="unpack_move_confirm_cta">移动物品</string>
+    <string name="unpack_move_confirm_title">移动不可复制物品？</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="other">已将 %1$d 个项目移动到“%2$s”，并将盒子退回库存。</item>
     </plurals>
@@ -2341,10 +2345,10 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">修复可修改项的权限？</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="other">已更新 %2$s 中 %1$d 个项目的下一所有者权限</item>
+        <item quantity="other">已请求更新 %2$s 中 %1$d 个项目的下一所有者权限；请在刷新内容后核实。</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">修复</string>
-    <string name="world_build_studio_preflight_fix_item_status">已更新 %1$s 的下一所有者权限</string>
+    <string name="world_build_studio_preflight_fix_item_status">已请求更新 %1$s 的下一所有者权限；请在刷新内容后核实。</string>
     <string name="world_build_studio_preflight_item_leak_tag">复制+转让泄漏</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">与预设不符</string>
     <string name="world_build_studio_preflight_item_read_only_tag">只读</string>
