@@ -1190,7 +1190,7 @@ internal class WorldRendererFrameLoopDelegate(
                         val diffuseShScratch = localProbeDiffuseShScratch
                         for (candidateObj in activeLocalProbes) {
                             val params = candidateObj.reflectionProbe ?: continue
-                            if (params.isMirror || !params.isBox) continue
+                            if (params.isMirror) continue
                             val readyProbe = localProbeCapturePass.readyResultFor(candidateObj.localId) ?: continue
                             if (!session.scene.worldTransformInto(candidateObj, transformScratch)) continue
                             val probeWeight = if (candidateObj.localId == cameraProbeId) {
@@ -1220,6 +1220,7 @@ internal class WorldRendererFrameLoopDelegate(
                                 maxMipLevel = maxMipLevel,
                                 iblIntensity = probeIblIntensity,
                                 weight = probeWeight,
+                                isSphere = !params.isBox,
                                 diffuseSh12 = probeDiffuseSh,
                             )
                             val _ = boundProbeIds.add(candidateObj.localId)

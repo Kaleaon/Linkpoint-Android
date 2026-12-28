@@ -1426,8 +1426,9 @@ class Materials(
         maxMipLevel: Float,
         iblIntensity: Float,
         weight: Float,
+        isSphere: Boolean = false,
         diffuseSh12: FloatArray? = null,
-    ) = bindLocalBoxProbeBucketFromTransformImpl(probeLocalId, probeTexture, centerX, centerY, centerZ, rotX, rotY, rotZ, rotW, halfExtentX, halfExtentY, halfExtentZ, maxMipLevel, iblIntensity, weight, diffuseSh12)
+    ) = bindLocalBoxProbeBucketFromTransformImpl(probeLocalId, probeTexture, centerX, centerY, centerZ, rotX, rotY, rotZ, rotW, halfExtentX, halfExtentY, halfExtentZ, maxMipLevel, iblIntensity, weight, isSphere, diffuseSh12)
 
     /**
      * Unbind any previously bound per-probe buckets whose `localId` is no longer in
