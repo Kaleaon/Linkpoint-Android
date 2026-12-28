@@ -2085,6 +2085,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
                     .fillMaxWidth()
                     .worldTextInputFocus(host.worldInput)
                     .testTag("places_history_search"),
+                accessibilityLabel = stringResource(R.string.world_teleport_history_search_cd),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.shell_teleport_history_dropd_search_region_or_coords),

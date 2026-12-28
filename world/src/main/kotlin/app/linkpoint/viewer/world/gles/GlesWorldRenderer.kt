@@ -311,6 +311,10 @@ class GlesWorldRenderer(
     internal var waterHiddenLocalIds: Set<Long> = emptySet()
     internal val activeLights = ArrayList<GlesLightUniform>()
     internal val activeProjectors = ArrayList<GlesActiveProjector>()
+    internal var lastBudgetedLightIds = LongArray(app.linkpoint.viewer.world.shared.LocalLightBudgeter.DEFAULT_GLES_MAX_LOCAL_LIGHTS)
+    internal var lastBudgetedLightCount = 0
+    internal var lastActiveProjectorIds = LongArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS)
+    internal var lastActiveProjectorCount = 0
     internal val projectorUniformBuffers = GlesProjectorUniformBuffers()
     internal val lightSyncGate = app.linkpoint.core.scene.LightSyncGate()
     internal val lightEntriesScratch = ArrayList<GlesLightSceneEntry>()
