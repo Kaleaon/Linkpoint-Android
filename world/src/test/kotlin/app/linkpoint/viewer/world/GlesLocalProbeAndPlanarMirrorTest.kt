@@ -36,12 +36,16 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblShaderSnippets
+import app.linkpoint.viewer.world.gles.buildGlesLocalProbeUniforms
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
 import app.linkpoint.viewer.world.gles.handleGlesPlanarMirrorDisabled
+import app.linkpoint.viewer.world.gles.isGlesLocalProbeReadyToBind
 import app.linkpoint.viewer.world.gles.isGlesTerrainChunkVisible
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
+import app.linkpoint.viewer.world.gles.resolveGlesLocalProbeBinding
 import app.linkpoint.viewer.world.gles.resolveGlesOffscreenReflectionCaptureColorSpace
 import app.linkpoint.viewer.world.gles.runGlesConstrainedTierOffscreenRelease
+import app.linkpoint.viewer.world.gles.runWithMirroredWindingGuard
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
@@ -53,6 +57,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -875,6 +880,309 @@ class GlesLocalProbeAndPlanarMirrorTest {
         assertTrue("Cross-fade should decay smoothly: $w3", w3 in 0.55f..0.8f)
         fade.reset()
         assertEquals(0f, fade.currentWeight, 1e-6f)
+    }
+
+    private fun captureProbeToReady(
+        pass: GlesLocalProbeCapturePass,
+        probeLocalId: Long,
+        center: Vec3 = Vec3(128f, 128f, 25f),
+        probe: ReflectionProbeParams = testProbe(),
+        structuralVersion: Long = 1L,
+    ): Int {
+        var ready = 0
+        for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+            ready = pass.stepAndRender(
+                probeLocalId = probeLocalId,
+                probeCenter = center,
+                probe = probe,
+                structuralVersion = structuralVersion,
+                cameraNear = 0.1f,
+                cameraFar = 256f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = false,
+                wantHdrColorTarget = true,
+                restoreFbo = 7,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 1080,
+                restoreHeight = 2400,
+            ) { _, _, _ -> }
+        }
+        assertNotEquals("Probe $probeLocalId should become ready after 6 faces", 0, ready)
+        return ready
+    }
+
+    private fun boxUniformsFor(
+        center: Vec3,
+        halfExtents: Vec3 = Vec3(5f, 5f, 4f),
+        weight: Float,
+    ): LocalBoxProbeBindingLogic.BoxProbeUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+        center = center,
+        rotation = Quat(0f, 0f, 0f, 1f),
+        halfExtents = halfExtents,
+        maxMipLevel = 6f,
+        iblIntensity = 1f,
+        weight = weight,
+    )
+
+    @Test
+    fun localProbeBindingPreservesLastValidProbeDuringFadeOutAndClearsAtZero() {
+        val gl = FakeGlHarness()
+        val pass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val probeTex = captureProbeToReady(pass, probeLocalId = 101L)
+        assertTrue(pass.isCachedTexture(probeTex))
+        assertFalse(pass.isCachedTexture(0))
+
+        val fade = GlesLocalProbeCrossFade(tauSeconds = 0.14f)
+        val probeCenter = Vec3(128f, 128f, 25f)
+
+        // Ramp fully into the ready box probe.
+        val active = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 2.0f,
+            readyProbeTex = probeTex,
+            hasReadyBoxProbe = true,
+            previousTexId = 0,
+            previousUniforms = null,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(probeCenter, weight = weight) }
+
+        assertEquals(probeTex, active.texId)
+        val activeUniforms = checkNotNull(active.uniforms)
+        assertEquals(1f, activeUniforms.weight, 1e-4f)
+
+        // Leave the probe volume: binding must retain probeTex and geometry while weight decays.
+        var buildCallsOnFadeOut = 0
+        val decay1 = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 0.05f,
+            readyProbeTex = 0,
+            hasReadyBoxProbe = false,
+            previousTexId = active.texId,
+            previousUniforms = activeUniforms,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight ->
+            buildCallsOnFadeOut++
+            boxUniformsFor(probeCenter, weight = weight)
+        }
+        assertEquals(0, buildCallsOnFadeOut)
+        assertEquals("Fading probe must retain previous texture handle", probeTex, decay1.texId)
+        val decay1Uniforms = checkNotNull(decay1.uniforms)
+        assertEquals(probeCenter, decay1Uniforms.center)
+        assertEquals(activeUniforms.halfExtents, decay1Uniforms.halfExtents)
+        assertTrue("First decay step must stay strictly between 0 and 1: ${decay1Uniforms.weight}", decay1Uniforms.weight in 0.55f..0.8f)
+
+        val decay2 = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 0.05f,
+            readyProbeTex = 0,
+            hasReadyBoxProbe = false,
+            previousTexId = decay1.texId,
+            previousUniforms = decay1Uniforms,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(probeCenter, weight = weight) }
+        assertEquals(probeTex, decay2.texId)
+        val decay2Uniforms = checkNotNull(decay2.uniforms)
+        assertTrue(
+            "Subsequent decay step must decrease monotonically (${decay2Uniforms.weight} < ${decay1Uniforms.weight})",
+            decay2Uniforms.weight < decay1Uniforms.weight && decay2Uniforms.weight > 1e-4f,
+        )
+
+        // Finish decaying to 0f: binding must clear cleanly.
+        val cleared = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 2.0f,
+            readyProbeTex = 0,
+            hasReadyBoxProbe = false,
+            previousTexId = decay2.texId,
+            previousUniforms = decay2Uniforms,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(probeCenter, weight = weight) }
+        assertEquals(0, cleared.texId)
+        assertNull(cleared.uniforms)
+        assertEquals(0f, fade.currentWeight, 1e-6f)
+    }
+
+    @Test
+    fun localProbeBindingSwitchesCleanlyWhenNewProbeBecomesReady() {
+        val gl = FakeGlHarness()
+        val pass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val probeATex = captureProbeToReady(pass, probeLocalId = 201L, center = Vec3(10f, 10f, 20f))
+        val probeBTex = captureProbeToReady(pass, probeLocalId = 202L, center = Vec3(40f, 40f, 20f))
+        assertNotEquals(probeATex, probeBTex)
+
+        val fade = GlesLocalProbeCrossFade(tauSeconds = 0.14f)
+        val boundA = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 2.0f,
+            readyProbeTex = probeATex,
+            hasReadyBoxProbe = true,
+            previousTexId = 0,
+            previousUniforms = null,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(Vec3(10f, 10f, 20f), weight = weight) }
+
+        // Partially fade out from probe A.
+        val fadingA = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 0.08f,
+            readyProbeTex = 0,
+            hasReadyBoxProbe = false,
+            previousTexId = boundA.texId,
+            previousUniforms = boundA.uniforms,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(Vec3(10f, 10f, 20f), weight = weight) }
+        assertEquals(probeATex, fadingA.texId)
+        val fadingAUniforms = checkNotNull(fadingA.uniforms)
+
+        // Enter ready probe B: must switch immediately to probe B with rising fade weight.
+        val boundB = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 0.05f,
+            readyProbeTex = probeBTex,
+            hasReadyBoxProbe = true,
+            previousTexId = fadingA.texId,
+            previousUniforms = fadingAUniforms,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(Vec3(40f, 40f, 20f), halfExtents = Vec3(8f, 6f, 4f), weight = weight) }
+
+        assertEquals(probeBTex, boundB.texId)
+        val boundBUniforms = checkNotNull(boundB.uniforms)
+        assertEquals(Vec3(40f, 40f, 20f), boundBUniforms.center)
+        assertEquals(Vec3(8f, 6f, 4f), boundBUniforms.halfExtents)
+        assertTrue(
+            "Weight should rise again after entering probe B (${boundBUniforms.weight} > ${fadingAUniforms.weight})",
+            boundBUniforms.weight > fadingAUniforms.weight,
+        )
+    }
+
+    @Test
+    fun localProbeBindingImmediatelyUnbindsAndResetsWhenFadingTextureIsEvictedOrReleased() {
+        val gl = FakeGlHarness()
+        val pass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val probe1Tex = captureProbeToReady(pass, probeLocalId = 301L)
+        val fade = GlesLocalProbeCrossFade(tauSeconds = 0.14f)
+
+        val active = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 2.0f,
+            readyProbeTex = probe1Tex,
+            hasReadyBoxProbe = true,
+            previousTexId = 0,
+            previousUniforms = null,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(Vec3(128f, 128f, 25f), weight = weight) }
+        assertEquals(probe1Tex, active.texId)
+
+        // Capture 4 additional probes to evict probe 1 into the retired queue (MAX_CACHED_PROBES = 4).
+        val probe2Tex = captureProbeToReady(pass, probeLocalId = 302L)
+        val _ = captureProbeToReady(pass, probeLocalId = 303L)
+        val _ = captureProbeToReady(pass, probeLocalId = 304L)
+        val _ = captureProbeToReady(pass, probeLocalId = 305L)
+
+        assertTrue("Evicted probe 1 must be queued as retired", pass.hasPendingRetired)
+        assertFalse("Evicted probe 1 must no longer report as cached", pass.isCachedTexture(probe1Tex))
+        assertTrue("Remaining probe 2 must still be cached", pass.isCachedTexture(probe2Tex))
+
+        // Before destroyRetired() runs, resolving binding must drop probe1Tex and reset cross-fade.
+        val afterEviction = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 0.05f,
+            readyProbeTex = 0,
+            hasReadyBoxProbe = false,
+            previousTexId = active.texId,
+            previousUniforms = active.uniforms,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(Vec3(128f, 128f, 25f), weight = weight) }
+
+        assertEquals(0, afterEviction.texId)
+        assertNull(afterEviction.uniforms)
+        assertEquals("Cross-fade must reset when fading texture was evicted", 0f, fade.currentWeight, 1e-6f)
+
+        pass.destroyRetired()
+        assertTrue("Retired probe 1 texture must be deleted after unbind", probe1Tex in gl.deletedTextures)
+
+        // Now bind probe 2, then call releaseTargets() (e.g. FBO allocation failure) before fade-out finishes.
+        val active2 = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 2.0f,
+            readyProbeTex = probe2Tex,
+            hasReadyBoxProbe = true,
+            previousTexId = 0,
+            previousUniforms = null,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(Vec3(128f, 128f, 25f), weight = weight) }
+        assertEquals(probe2Tex, active2.texId)
+
+        pass.releaseTargets()
+        assertFalse(pass.isCachedTexture(probe2Tex))
+
+        val afterRelease = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 0.05f,
+            readyProbeTex = 0,
+            hasReadyBoxProbe = false,
+            previousTexId = active2.texId,
+            previousUniforms = active2.uniforms,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(Vec3(128f, 128f, 25f), weight = weight) }
+
+        assertEquals(0, afterRelease.texId)
+        assertNull(afterRelease.uniforms)
+        assertEquals("Cross-fade must reset when targets were released", 0f, fade.currentWeight, 1e-6f)
+    }
+
+    @Test
+    fun localProbeBindingTinyDtRampUpDoesNotResetCrossFadeAndIsCachedTexturePreservesLruOrder() {
+        val gl = FakeGlHarness()
+        val pass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val probe1Tex = captureProbeToReady(pass, probeLocalId = 401L)
+        val probe2Tex = captureProbeToReady(pass, probeLocalId = 402L)
+        val probe3Tex = captureProbeToReady(pass, probeLocalId = 403L)
+        val probe4Tex = captureProbeToReady(pass, probeLocalId = 404L)
+
+        // Read-only liveness check on the oldest entry must NOT refresh its LRU recency.
+        assertTrue(pass.isCachedTexture(probe1Tex))
+        val probe5Tex = captureProbeToReady(pass, probeLocalId = 405L)
+        assertFalse("Probe 1 should still be the LRU victim after isCachedTexture()", pass.isCachedTexture(probe1Tex))
+        assertTrue(pass.isCachedTexture(probe2Tex))
+        assertTrue(pass.isCachedTexture(probe3Tex))
+        assertTrue(pass.isCachedTexture(probe4Tex))
+        assertTrue(pass.isCachedTexture(probe5Tex))
+
+        // Tiny dtSeconds when entering a ready probe leaves 0 < fadeWeight <= 1e-4f:
+        // binding stays cleared, but crossFade must NOT be reset so next frame continues ramping up.
+        val fade = GlesLocalProbeCrossFade(tauSeconds = 0.14f)
+        val tinyStep = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 1e-6f,
+            readyProbeTex = probe5Tex,
+            hasReadyBoxProbe = true,
+            previousTexId = 0,
+            previousUniforms = null,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(Vec3(128f, 128f, 25f), weight = weight) }
+
+        assertEquals(0, tinyStep.texId)
+        assertNull(tinyStep.uniforms)
+        assertTrue(
+            "Tiny dt ramp-up must preserve positive crossFade weight without resetting: ${fade.currentWeight}",
+            fade.currentWeight > 0f && fade.currentWeight <= 1e-4f,
+        )
+
+        val nextStep = resolveGlesLocalProbeBinding(
+            crossFade = fade,
+            dtSeconds = 0.05f,
+            readyProbeTex = probe5Tex,
+            hasReadyBoxProbe = true,
+            previousTexId = tinyStep.texId,
+            previousUniforms = tinyStep.uniforms,
+            isTextureCached = pass::isCachedTexture,
+        ) { weight -> boxUniformsFor(Vec3(128f, 128f, 25f), weight = weight) }
+        assertEquals(probe5Tex, nextStep.texId)
+        val nextStepUniforms = checkNotNull(nextStep.uniforms)
+        assertTrue(nextStepUniforms.weight > 0.2f)
     }
 
     @Test
@@ -2965,6 +3273,103 @@ class GlesLocalProbeAndPlanarMirrorTest {
     }
 
     @Test
+    fun resolveOpaqueInstanceBatchesForPassSharesScratchAcrossLocalProbePlanarMirrorAndMainPasses() {
+        val probeVolume = LocalProbeCullingVolume(
+            probeLocalId = 99L,
+            center = Vec3(128f, 128f, 25f),
+            radiusMeters = 20f,
+        )
+        val buckets = GlesDrawListPlanner.planDrawLists(
+            listOf(
+                drawItemAt(1L, "crate", Vec3(128f, 120f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(2L, "crate", Vec3(130f, 120f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(3L, "probe_wall", Vec3(124f, 128f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(4L, "probe_wall", Vec3(132f, 128f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(5L, "mirror_prim", Vec3(128f, 136f, 25f), radius = 2f, isMirror = true),
+                drawItemAt(6L, "far_pillar", Vec3(220f, 220f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(7L, "far_pillar", Vec3(224f, 220f, 25f), radius = 2f, isMirror = false),
+            ),
+        )
+        val probeOnlyIds = setOf(3L, 4L)
+        val sharedBatchScratch = GlesOpaqueBatchScratch<String>()
+
+        // 1. Local probe pass filters out far pillars (6, 7) and replans into sharedBatchScratch.
+        val probeFilterOut = ArrayList<GlesDrawItem<String>>()
+        val probeOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForLocalProbePass(
+            opaqueItems = buckets.opaque,
+            out = probeFilterOut,
+            probeVolume = probeVolume,
+            allReflectionOnlyLocalIds = probeOnlyIds,
+            localProbeOnlyLocalIds = probeOnlyIds,
+        )
+        val probeBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = probeOpaque,
+            scratch = sharedBatchScratch,
+            instancingEnabled = true,
+        )
+        val probeInstancedIds = probeBatches.filter { it.isInstanced }.map { batch -> batch.items.map { it.localId } }.toSet()
+        assertEquals(setOf(listOf(1L, 2L), listOf(3L, 4L)), probeInstancedIds)
+        assertFalse(probeBatches.flatMap { it.items }.any { it.localId == 6L || it.localId == 7L })
+
+        // 2. Planar mirror pass excludes mirror prims (5) and probe-only items (3, 4), reusing sharedBatchScratch.
+        val mirrorFilterOut = ArrayList<GlesDrawItem<String>>()
+        val mirrorOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
+            opaqueItems = buckets.opaque,
+            out = mirrorFilterOut,
+            allReflectionOnlyLocalIds = probeOnlyIds,
+            planarMirrorOnlyLocalIds = emptySet(),
+        )
+        val mirrorBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = mirrorOpaque,
+            scratch = sharedBatchScratch,
+            instancingEnabled = true,
+        )
+        assertEquals(2, mirrorBatches.size)
+        assertTrue(mirrorBatches.all { it.isInstanced })
+        assertEquals(
+            setOf(listOf(1L, 2L), listOf(6L, 7L)),
+            mirrorBatches.map { batch -> batch.items.map { it.localId } }.toSet(),
+        )
+        assertFalse(mirrorBatches.flatMap { it.items }.any { it.isMirror || it.localId in probeOnlyIds })
+
+        // 3. Main opaque pass excludes probe-only items (3, 4), keeps mirror prim (5), and reuses sharedBatchScratch.
+        val mainFilterOut = ArrayList<GlesDrawItem<String>>()
+        val mainOpaque = filterDrawItemsForMainPass(
+            items = buckets.opaque,
+            reflectionOnlyLocalIds = probeOnlyIds,
+            out = mainFilterOut,
+        )
+        val mainBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = mainOpaque,
+            scratch = sharedBatchScratch,
+            instancingEnabled = true,
+        )
+        assertEquals(
+            setOf(listOf(1L, 2L), listOf(6L, 7L)),
+            mainBatches.filter { it.isInstanced }.map { batch -> batch.items.map { it.localId } }.toSet(),
+        )
+        assertTrue(mainBatches.flatMap { it.items }.any { it.localId == 5L })
+        assertFalse(mainBatches.flatMap { it.items }.any { it.localId in probeOnlyIds })
+
+        // 4. Disabling instancing (ES 2.0 / unready instance UBO) skips batching for filtered offscreen passes.
+        assertTrue(
+            GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+                sourceOpaque = buckets.opaque,
+                sourceBatches = buckets.opaqueBatches,
+                filteredOpaque = probeOpaque,
+                scratch = sharedBatchScratch,
+                instancingEnabled = false,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun prepareMirrorPassMatricesReusesCallerScratchArraysAcrossCalls() {
         val mirror = testMirror(
             planePoint = Vec3(0f, 10f, 20f),
@@ -3031,5 +3436,263 @@ class GlesLocalProbeAndPlanarMirrorTest {
             assertArrayEquals(refSkyViewProj, skyViewProj, 0f)
             assertArrayEquals(refCamPos, camPos, 0f)
         }
+    }
+
+    @Test
+    fun localProbeProjectionSnippetIncludesSphereEllipsoidBranchAndDegeneracyGuards() {
+        val snippet = GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("")
+        assertTrue("Snippet must branch on uLocalProbeParams.z > 0.5", snippet.contains("uLocalProbeParams.z > 0.5"))
+        assertTrue("Snippet must compute ellipsoid falloff via length()", snippet.contains("length(probeSignedNormPos)"))
+        assertTrue("Snippet must guard quadratic denominator and discriminant", snippet.contains("probeA > 1e-6 && probeDisc >= 0.0"))
+        assertTrue("Snippet must guard hit offset normalization with reflDir fallback", snippet.contains("probeHitLenSq > 1e-8"))
+        assertTrue("Snippet must fall back to reflDir on degenerate hit", snippet.contains(": reflDir;"))
+
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
+            assertTrue(
+                "ES 3.0 $id fragment shader must include sphere/ellipsoid probe projection branch",
+                es3.fragmentSource.contains("uLocalProbeParams.z > 0.5"),
+            )
+        }
+    }
+
+    @Test
+    fun glesLocalProbeBindingAcceptsSphereAndBoxNonMirrorProbesAndRejectsMirrors() {
+        val sphereProbe = ReflectionProbeParams(ambiance = 0.25f, clipDistance = 0.2f, isBox = false, isMirror = false)
+        val boxProbe = ReflectionProbeParams(ambiance = 0.25f, clipDistance = 0.2f, isBox = true, isMirror = false)
+        val mirrorProbe = ReflectionProbeParams(ambiance = 0f, clipDistance = 0.1f, isBox = true, isMirror = true)
+        val sphereMirrorProbe = ReflectionProbeParams(ambiance = 0f, clipDistance = 0.1f, isBox = false, isMirror = true)
+
+        assertTrue(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = sphereProbe, hasProbeTransform = true))
+        assertTrue(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = boxProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = mirrorProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = sphereMirrorProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 0, probeParams = sphereProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = null, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = sphereProbe, hasProbeTransform = false))
+
+        val center = Vec3(128f, 128f, 25f)
+        val scale = Vec3(12f, 8f, 6f)
+        val sphereUniforms = buildGlesLocalProbeUniforms(
+            probeParams = sphereProbe,
+            center = center,
+            rotation = Quat.IDENTITY,
+            scale = scale,
+            cubemapLevels = 7,
+            reflectionProbeAmbiance = 1.0,
+            weight = 0.8f,
+        )
+        assertTrue("Sphere probe must set isSphere = true", sphereUniforms.isSphere)
+        assertEquals(Vec3(6f, 4f, 3f), sphereUniforms.halfExtents)
+        assertEquals(6f, sphereUniforms.maxMipLevel, 1e-5f)
+        assertEquals(0.8f, sphereUniforms.weight, 1e-5f)
+
+        val boxUniforms = buildGlesLocalProbeUniforms(
+            probeParams = boxProbe,
+            center = center,
+            rotation = Quat.IDENTITY,
+            scale = scale,
+            cubemapLevels = 7,
+            reflectionProbeAmbiance = 1.0,
+            weight = 0.8f,
+        )
+        assertFalse("Box probe must set isSphere = false", boxUniforms.isSphere)
+        assertEquals(Vec3(6f, 4f, 3f), boxUniforms.halfExtents)
+    }
+
+    @Test
+    fun planarMirrorCompositeSnippetAppliesSplitSumBrdfLutAndTangentNormalOffset() {
+        val pbrSnippet = GlesSkyIblShaderSnippets.planarMirrorCompositeSnippet("")
+        assertTrue(
+            "PBR planar mirror composite must weight specular by split-sum BRDF LUT (F0 * brdf.x + brdf.y)",
+            pbrSnippet.contains("mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao"),
+        )
+        assertFalse(
+            "PBR planar mirror composite must not bypass the BRDF LUT with Fenv",
+            pbrSnippet.contains("* Fenv *"),
+        )
+        assertTrue(
+            "PBR planar mirror composite must compute clamped tangent-normal UV offset",
+            pbrSnippet.contains("clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04))"),
+        )
+        assertTrue(
+            "PBR planar mirror composite must apply mirrorNormalOffset before clamping mirrorUv",
+            pbrSnippet.contains("clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0))"),
+        )
+
+        val legacySnippet = GlesSkyIblShaderSnippets.legacyPlanarMirrorCompositeSnippet("")
+        assertTrue(
+            "Legacy planar mirror composite must compute clamped tangent-normal UV offset",
+            legacySnippet.contains("clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04))"),
+        )
+        assertTrue(
+            "Legacy planar mirror composite must apply mirrorNormalOffset before clamping mirrorUv",
+            legacySnippet.contains("clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0))"),
+        )
+
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
+            assertTrue(
+                "ES 3.0 $id fragment shader must initialize tangentNormal to vec3(0.0, 0.0, 1.0)",
+                es3.fragmentSource.contains("vec3 tangentNormal = vec3(0.0, 0.0, 1.0);"),
+            )
+            assertTrue(
+                "ES 3.0 $id fragment shader must update tangentNormal = normalize(mapN) when normal-mapped",
+                es3.fragmentSource.contains("tangentNormal = normalize(mapN);"),
+            )
+            assertTrue(
+                "ES 3.0 $id fragment shader must include BRDF-weighted mirrorSpec",
+                es3.fragmentSource.contains("mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao"),
+            )
+        }
+    }
+
+    @Test
+    fun filterPlanarMirrorTransparentExcludesMirrorsRespectsVisibilityAndFrustumCullsWithoutAllocating() {
+        val state = GlesPlanarReflectionCullingState()
+        val pose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 138f, 25f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val mirror = testMirror(
+            localId = 6000L,
+            planePoint = Vec3(128f, 136f, 25f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        state.updatePlanarMirrorFrustum(
+            eligible = true,
+            mirror = mirror,
+            pose = pose,
+            fovDegrees = 60f,
+            safeAspect = 16f / 9f,
+            near = 0.25f,
+            farDist = 128f,
+        )
+        val candidates = listOf(
+            SceneDrawCandidate(
+                obj = testSimObject(6002L, Vec3(128f, 110f, 25f)),
+                pos = Vec3(128f, 110f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 324f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(6003L, Vec3(148f, 128f, 25f)),
+                pos = Vec3(148f, 128f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 400f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_LOCAL_PROBE,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(6004L, Vec3(128f, 145f, 45f)),
+                pos = Vec3(128f, 145f, 45f),
+                rot = Quat.IDENTITY,
+                distSq = 689f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_WATER_REFLECTION,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(6005L, Vec3(128f, 112f, 25f), isAvatar = true),
+                pos = Vec3(128f, 112f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 256f,
+                priorityTier = 1,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR or SceneDrawCandidate.PASS_LOCAL_PROBE,
+            ),
+        )
+        state.recordReflectionOnlyCandidates(candidates)
+
+        // Back-to-front ordered transparent items:
+        // 6000: translucent mirror prim (must be excluded to prevent feedback)
+        // 6001: static translucent glass in front of mirror (inside reflected frustum -> kept)
+        // 6002: mirror-only translucent item (in planarMirrorOnlyLocalIds -> kept)
+        // 6003: local-probe-only translucent item (excluded)
+        // 6004: water-only translucent item (excluded)
+        // 6005: mirror+probe translucent rigged hair (kept)
+        // 6006: static translucent prim far outside reflected frustum (culled)
+        // 6007: rigged translucent avatar hair outside static frustum (kept conservatively)
+        val transparent = listOf(
+            meshDrawItemAt(6000L, mirror.planePoint, isMirror = true, alpha = 0.5f),
+            meshDrawItemAt(6001L, Vec3(128f, 126f, 25f), alpha = 0.4f),
+            meshDrawItemAt(6002L, Vec3(128f, 110f, 25f), alpha = 0.5f),
+            meshDrawItemAt(6003L, Vec3(148f, 128f, 25f), isRigged = true, alpha = 0.5f),
+            meshDrawItemAt(6004L, Vec3(128f, 145f, 45f), alpha = 0.5f),
+            meshDrawItemAt(6005L, Vec3(128f, 112f, 25f), isRigged = true, alpha = 0.6f),
+            meshDrawItemAt(6006L, Vec3(128f, 240f, 25f), alpha = 0.5f),
+            meshDrawItemAt(6007L, Vec3(128f, 240f, 25f), isRigged = true, alpha = 0.5f),
+        )
+
+        val filtered = state.filterPlanarMirrorTransparent(transparent)
+        assertSame(
+            "filterPlanarMirrorTransparent must reuse planarMirrorTransparentScratch without allocating",
+            state.planarMirrorTransparentScratch,
+            filtered,
+        )
+        assertEquals(
+            "Filtered transparent mirror items must preserve back-to-front order and apply all exclusion/culling rules",
+            listOf(6001L, 6002L, 6005L, 6007L),
+            filtered.map { it.localId },
+        )
+    }
+
+    @Test
+    fun mirroredWindingGuardRestoresCcwWindingAndStateOnNormalCompletionAndException() {
+        val events = mutableListOf<String>()
+        var activeFlag = false
+
+        runWithMirroredWindingGuard(
+            setFrontFace = { mode -> events += if (mode == GLES20.GL_CW) "frontFace:CW" else "frontFace:CCW" },
+            setOffscreenReflectionPassActive = { active ->
+                activeFlag = active
+                events += "offscreen:$active"
+            },
+            onCompleted = { events += "completed" },
+            onAborted = { events += "aborted" },
+            onFinallyRestore = { events += "restoreClearColor" },
+        ) {
+            activeFlag = true
+            events += "draw"
+        }
+
+        assertFalse("offscreenReflectionPassActive must be false after normal completion", activeFlag)
+        assertEquals(
+            listOf("frontFace:CW", "draw", "offscreen:false", "frontFace:CCW", "completed", "restoreClearColor"),
+            events,
+        )
+
+        events.clear()
+        var caught: IllegalStateException? = null
+        try {
+            runWithMirroredWindingGuard(
+                setFrontFace = { mode -> events += if (mode == GLES20.GL_CW) "frontFace:CW" else "frontFace:CCW" },
+                setOffscreenReflectionPassActive = { active ->
+                    activeFlag = active
+                    events += "offscreen:$active"
+                },
+                onCompleted = { events += "completed" },
+                onAborted = { events += "aborted" },
+                onFinallyRestore = { events += "restoreClearColor" },
+            ) {
+                activeFlag = true
+                events += "draw:beforeThrow"
+                throw IllegalStateException("simulated offscreen draw error")
+            }
+        } catch (e: IllegalStateException) {
+            caught = e
+        }
+
+        assertNotNull("Exception thrown during offscreen draw must propagate", caught)
+        assertFalse("offscreenReflectionPassActive must be restored to false on exception", activeFlag)
+        assertEquals(
+            listOf("frontFace:CW", "draw:beforeThrow", "offscreen:false", "frontFace:CCW", "aborted", "restoreClearColor"),
+            events,
+        )
     }
 }

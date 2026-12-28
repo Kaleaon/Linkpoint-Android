@@ -2,12 +2,10 @@ package app.linkpoint.core.image
 
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.LegacySurfaceMaterial
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -138,7 +136,7 @@ class LuminanceBumpTextureFetcherTest {
 
     @Test
     fun fetcherDerivesCappedRg8LuminanceNormalMapUnderActiveAstcBlockCompression() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val tmpDir: File = Files.createTempDirectory("lum-bump-fetcher-test").toFile()
         try {
             val j2k256 = rampJ2k(256, levels = 3)
