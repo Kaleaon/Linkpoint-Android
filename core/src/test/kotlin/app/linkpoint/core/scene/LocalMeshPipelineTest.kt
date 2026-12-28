@@ -660,7 +660,7 @@ class LocalMeshPipelineTest {
     @Test
     fun highSourceReplacementAndReloadKeepIdentityAndRejectStaleWatcher() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val session = ViewerSession(http = fakeHttp(), scope = scope)
+        val session = createTestViewerSession(http = fakeHttp(), scope = scope)
         val oldBytes = minimalRiggedGltf()
         val oldParsed = MeshUploadEncoder.parseModel(oldBytes, "old.gltf")
         val encoded = MeshUploadEncoder.encodeMultiLodPackage(oldParsed)
