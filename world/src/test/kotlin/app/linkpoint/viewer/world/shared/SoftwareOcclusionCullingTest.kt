@@ -605,9 +605,9 @@ class SoftwareOcclusionCullingTest {
                     camForward = fwd,
                     occlusionConfig = config,
                 )
-                val deadline = System.nanoTime() + 2_000_000_000L
-                while (System.nanoTime() < deadline) {
-                    val consumed = worker.consumeIfFresh(
+                assertTrue("Timed out waiting for BackgroundFramePrepWorker", worker.awaitIdleForTest(2_000L))
+                return checkNotNull(
+                    worker.consumeIfFresh(
                         sceneVersion = scene.structuralVersion,
                         camPos = pose.eye,
                         drawDistanceMeters = 128f,
@@ -615,11 +615,8 @@ class SoftwareOcclusionCullingTest {
                         filter = RenderDebugFilter(),
                         selfLocalId = null,
                         camForward = fwd,
-                    )
-                    if (consumed != null) return consumed
-                    Thread.sleep(5)
-                }
-                throw AssertionError("Timed out waiting for BackgroundFramePrepWorker")
+                    ),
+                ) { "BackgroundFramePrepWorker completed without a fresh scene snapshot" }
             }
 
             val pass1 = runBackgroundPass()
@@ -980,9 +977,9 @@ class SoftwareOcclusionCullingTest {
                     camForward = fwd,
                     occlusionConfig = config,
                 )
-                val deadline = System.nanoTime() + 2_000_000_000L
-                while (System.nanoTime() < deadline) {
-                    val consumed = worker.consumeIfFresh(
+                assertTrue("Timed out waiting for BackgroundFramePrepWorker", worker.awaitIdleForTest(2_000L))
+                return checkNotNull(
+                    worker.consumeIfFresh(
                         sceneVersion = scene.structuralVersion,
                         camPos = pose.eye,
                         drawDistanceMeters = 180f,
@@ -990,11 +987,8 @@ class SoftwareOcclusionCullingTest {
                         filter = RenderDebugFilter(),
                         selfLocalId = null,
                         camForward = fwd,
-                    )
-                    if (consumed != null) return consumed
-                    Thread.sleep(5)
-                }
-                throw AssertionError("Timed out waiting for BackgroundFramePrepWorker")
+                    ),
+                ) { "BackgroundFramePrepWorker completed without a fresh scene snapshot" }
             }
 
             val pass1 = runPass()

@@ -185,6 +185,8 @@ class SharedTextureStreamer internal constructor(
 
     @Volatile
     var onTexturePooled: ((UUID, SharedTextureEntry) -> Unit)? = null
+    internal var onTextureFailed: ((UUID) -> Unit)? = null
+    internal var onWorkerTaskQueued: ((Int) -> Unit)? = null
 
     fun streamState(id: UUID): TextureStreamState? = if (isNonFetchableId(id)) null else tracks[id]?.status
 
@@ -738,6 +740,7 @@ class SharedTextureStreamer internal constructor(
         val _ = activeIds.remove(id)
         tracks[id]?.status = TextureStreamState.FAILED
         val _ = failedCount.incrementAndGet()
+        onTextureFailed?.invoke(id)
     }
 
     private fun submitOffThread(
@@ -755,6 +758,7 @@ class SharedTextureStreamer internal constructor(
         runCatching {
             if (!workerExecutor.isShutdown) {
                 workerExecutor.execute(priorityTask)
+                onWorkerTaskQueued?.invoke(pendingWorkerTaskCount())
             } else {
                 task()
             }

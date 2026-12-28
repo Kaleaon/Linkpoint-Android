@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.TextureTransform
@@ -369,6 +370,8 @@ class SplitTransmissionThicknessPackerTest {
                 availableProcessors = processors,
             )
             val limiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers = expectedLimit)
+            val limiterSignal = TestSignal()
+            limiter.onStateChanged = { limiterSignal.signal() }
             val specCache = SplitSpecularPackCache(workerPermitLimiter = limiter)
             val transCache = SplitTransmissionThicknessPackCache(workerPermitLimiter = limiter)
             try {
@@ -448,8 +451,13 @@ class SplitTransmissionThicknessPackerTest {
                     "First wave of $expectedLimit workers should enter promptly on tier $tier",
                     firstWaveEntered.await(5, TimeUnit.SECONDS),
                 )
-                // Give queued coroutines a brief window to attempt acquiring permits if limiter were broken.
-                Thread.sleep(40L)
+                // Wait until all remaining queued coroutines have parked on the shared permit limiter.
+                limiterSignal.awaitConditionBlocking(
+                    timeoutMs = 5_000L,
+                    what = "${totalJobs - expectedLimit} queued waiters on $tier",
+                ) {
+                    limiter.pendingWaiterCount >= totalJobs - expectedLimit
+                }
                 assertTrue(
                     "Combined active workers (${maxObservedActive.get()}) must not exceed $expectedLimit on $tier",
                     maxObservedActive.get() <= expectedLimit,
@@ -465,9 +473,8 @@ class SplitTransmissionThicknessPackerTest {
                     "Peak combined concurrency (${maxObservedActive.get()}) must never exceed $expectedLimit on $tier",
                     maxObservedActive.get() <= expectedLimit,
                 )
-                val deadlineMs = System.currentTimeMillis() + 2_000L
-                while (limiter.activeWorkerCount > 0 && System.currentTimeMillis() < deadlineMs) {
-                    Thread.sleep(5L)
+                limiterSignal.awaitConditionBlocking(timeoutMs = 2_000L, what = "limiter activeWorkerCount == 0") {
+                    limiter.activeWorkerCount == 0
                 }
                 assertEquals(0, limiter.activeWorkerCount)
             } finally {
@@ -505,6 +512,8 @@ class SplitTransmissionThicknessPackerTest {
             assertEquals(1, pool.splitSpecularPackCache.maxConcurrentWorkers)
             assertEquals(1, pool.splitTransmissionThicknessPackCache.maxConcurrentWorkers)
 
+            val poolLimiterSignal = TestSignal()
+            pool.splitPackWorkerPermitLimiter.onStateChanged = { poolLimiterSignal.signal() }
             val active = AtomicInteger(0)
             val maxObserved = AtomicInteger(0)
             val entered = CountDownLatch(1)
@@ -566,7 +575,9 @@ class SplitTransmissionThicknessPackerTest {
             )
 
             assertTrue(entered.await(5, TimeUnit.SECONDS))
-            Thread.sleep(40L)
+            poolLimiterSignal.awaitConditionBlocking(timeoutMs = 5_000L, what = "second pack job queued on shared limiter") {
+                pool.splitPackWorkerPermitLimiter.pendingWaiterCount >= 1
+            }
             assertEquals(1, maxObserved.get())
 
             val _ = releaseGate.complete(Unit)

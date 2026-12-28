@@ -1000,6 +1000,7 @@ internal fun SettingsScreen(
                                             onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                                             modifier = Modifier.testTag("settings_reduce_motion_toggle"),
                                         )
+                                        VisualComfortSettingsSection(host = host)
                                     }
                                 }
 

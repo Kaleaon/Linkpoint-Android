@@ -439,12 +439,6 @@ internal fun DesktopFloatersHost(
                                     shaded = isShaded,
                                     headerHeightDp = shadedHeaderHeightDp,
                                 )
-                                val defaultRect = resolveDesktopFloaterRect(
-                                    panelId = panelId,
-                                    panelState = panelState.copy(floatRectDp = null),
-                                    viewport = liveViewport,
-                                    packKey = layoutState.packKey,
-                                )
                                 val isTopFocused = panelId == topVisibleFloaterId
                                 val titleBarExtraAction: (@Composable () -> Unit)? =
                                     if (panelId == LpLayoutModel.INVENTORY_PANEL_ID) {
@@ -487,7 +481,7 @@ internal fun DesktopFloatersHost(
                                     onRectChange = { updatedRect ->
                                         host.floatLayoutPanel(panelId, updatedRect, headerHeightDp = shadedHeaderHeightDp)
                                     },
-                                    onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
+                                    onResetRect = { host.resetLayoutPanelFloatRect(panelId) },
                                     onTransientRectChange = { updatedRect ->
                                         host.floatLayoutPanel(
                                             panelId = panelId,

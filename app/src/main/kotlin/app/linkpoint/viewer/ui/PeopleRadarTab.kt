@@ -713,34 +713,43 @@ internal fun RadarScreenContent(
                 )
                 val scopeSize = minOf(availW * 0.32f, availH * 0.22f, 112.dp).coerceAtLeast(72.dp)
                 val chipBelowScope = availW < 280.dp
+                val portraitPlotLayout = !useTwoPaneRadar
+                val plotScopeSize = if (useTwoPaneRadar) 120.dp else scopeSize
+                val plotChipBelowScope = if (useTwoPaneRadar) false else chipBelowScope
+                val portraitCollapseToggle: (@Composable () -> Unit)? = if (useTwoPaneRadar) {
+                    null
+                } else {
+                    {
+                        ThemedIconButton(
+                            onClick = { portraitPlotExpanded = false },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { stateDescription = toggleStateDesc }
+                                .testTag("radar_portrait_plot_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ExpandLess,
+                                contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
+                            )
+                        }
+                    }
+                }
+                val isPortraitList = !useTwoPaneRadar
+                val scrollableListHeader = if (useTwoPaneRadar) availH < 460.dp else isCompactHeight
                 MovableTwoPaneLayout(
                     primaryContent = { paneMod ->
-                        if (useTwoPaneRadar) {
-                            radarPlot(paneMod, false, 120.dp, false, null)
-                        } else {
-                            radarPlot(paneMod, true, scopeSize, chipBelowScope) {
-                                ThemedIconButton(
-                                    onClick = { portraitPlotExpanded = false },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .semantics { stateDescription = toggleStateDesc }
-                                        .testTag("radar_portrait_plot_toggle"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Nav.ExpandLess,
-                                        contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
-                                    )
-                                }
-                            }
-                        }
+                        radarPlot(
+                            paneMod,
+                            portraitPlotLayout,
+                            plotScopeSize,
+                            plotChipBelowScope,
+                            portraitCollapseToggle,
+                        )
                     },
                     secondaryContent = { paneMod ->
-                        if (useTwoPaneRadar) {
-                            nearbyList(paneMod, false, true, availH < 460.dp)
-                        } else {
-                            nearbyList(paneMod, true, true, isCompactHeight)
-                        }
+                        nearbyList(paneMod, isPortraitList, true, scrollableListHeader)
                     },
+                    layoutKey = useTwoPaneRadar,
                 ) { movableRadarPlot, movableNearbyList ->
                     if (useTwoPaneRadar) {
                         Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
