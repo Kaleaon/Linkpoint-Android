@@ -1,6 +1,8 @@
 package app.linkpoint.core.net
 
 import app.linkpoint.core.liveIoTestScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -175,9 +177,15 @@ class Socks5UdpTransportTest {
         )
         try {
             circuit.start()
-            circuit.send(Outgoing(id = 0xFFFF0050.toInt(), body = byteArrayOf(1, 2, 3), reliable = false))
-
-            val firstReply = withTimeout(5_000L) { circuit.messages.first() }
+            val firstReplyDeferred = scope.async(start = CoroutineStart.UNDISPATCHED) {
+                circuit.messages.first { it.id == 0xFFFF0050.toInt() }
+            }
+            val firstReply = try {
+                circuit.send(Outgoing(id = 0xFFFF0050.toInt(), body = byteArrayOf(1, 2, 3), reliable = false))
+                withTimeout(5_000L) { firstReplyDeferred.await() }
+            } finally {
+                firstReplyDeferred.cancel()
+            }
             assertEquals(0xFFFF0050.toInt(), firstReply.id)
             assertArrayEquals(byteArrayOf(0x7A, 0x7B, 0x7C), firstReply.body)
             assertEquals(1, proxy.associationsCreated.get())
@@ -186,8 +194,15 @@ class Socks5UdpTransportTest {
             assertTrue("Circuit.rebind() should re-associate SOCKS5 UDP relay", circuit.rebind())
             assertEquals(2, proxy.associationsCreated.get())
 
-            circuit.send(Outgoing(id = 0xFFFF0051.toInt(), body = byteArrayOf(4, 5, 6), reliable = false))
-            val secondReply = withTimeout(5_000L) { circuit.messages.first() }
+            val secondReplyDeferred = scope.async(start = CoroutineStart.UNDISPATCHED) {
+                circuit.messages.first { it.id == 0xFFFF0051.toInt() }
+            }
+            val secondReply = try {
+                circuit.send(Outgoing(id = 0xFFFF0051.toInt(), body = byteArrayOf(4, 5, 6), reliable = false))
+                withTimeout(5_000L) { secondReplyDeferred.await() }
+            } finally {
+                secondReplyDeferred.cancel()
+            }
             assertEquals(0xFFFF0051.toInt(), secondReply.id)
             assertArrayEquals(byteArrayOf(0x7A, 0x7B, 0x7C), secondReply.body)
 
