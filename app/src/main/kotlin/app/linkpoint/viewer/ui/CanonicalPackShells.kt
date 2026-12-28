@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +46,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.rememberSkeuomorphBevelRaised
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 
@@ -603,6 +606,12 @@ internal fun SkeuomorphShell(
                 }
                 state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
+                    val tabInteractionSource = remember(dest) { MutableInteractionSource() }
+                    val tabBevelRaised = rememberSkeuomorphBevelRaised(
+                        look = state.look,
+                        interactionSource = tabInteractionSource,
+                        selectedOrActive = active,
+                    )
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,
@@ -610,6 +619,7 @@ internal fun SkeuomorphShell(
                         contentColor = if (active) cs.onPrimary else cs.onSurface,
                         border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                         onClick = { state.onSelectDestination(dest) },
+                        interactionSource = tabInteractionSource,
                         modifier = Modifier
                             .fillMaxWidth()
                             .railItemModifier(selected = active, destination = dest)
@@ -617,7 +627,7 @@ internal fun SkeuomorphShell(
                             .roundedTactileBevel(
                                 cornerRadius = pack.navIndicatorRadius.topStart,
                                 bottomCornerRadius = pack.navIndicatorRadius.bottomStart,
-                                raised = !active,
+                                raised = tabBevelRaised,
                                 drawRim = false,
                             )
                             .shellChatDropTarget(state, dest, navShape)
@@ -695,6 +705,12 @@ internal fun SkeuomorphShell(
                         overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     ) { dest, itemModifier, scrollableBar ->
                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
+                        val tabInteractionSource = remember(dest) { MutableInteractionSource() }
+                        val tabBevelRaised = rememberSkeuomorphBevelRaised(
+                            look = state.look,
+                            interactionSource = tabInteractionSource,
+                            selectedOrActive = active,
+                        )
                         ShellTabSurface(
                             selected = active,
                             shape = navShape,
@@ -702,13 +718,14 @@ internal fun SkeuomorphShell(
                             contentColor = if (active) cs.onPrimary else cs.onSurface,
                             border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                             onClick = { state.onSelectDestination(dest) },
+                            interactionSource = tabInteractionSource,
                             modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clip(navShape)
                                 .roundedTactileBevel(
                                     cornerRadius = pack.navIndicatorRadius.topStart,
                                     bottomCornerRadius = pack.navIndicatorRadius.bottomStart,
-                                    raised = !active,
+                                    raised = tabBevelRaised,
                                     drawRim = false,
                                 )
                                 .shellChatDropTarget(state, dest, navShape)

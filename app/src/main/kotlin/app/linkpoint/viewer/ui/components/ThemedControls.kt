@@ -1142,6 +1142,20 @@ fun ThemedFilledTonalIconButton(
             contentColor = aquaGelStyle.contentColor ?: resolvedColors.contentColor,
         )
 
+        look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled && !useNestedFrostedInset ->
+            resolvedColors.copy(
+                containerColor = if (resolvedColors.containerColor != Color.Transparent && resolvedColors.containerColor.alpha > 0f) {
+                    resolvedColors.containerColor.copy(alpha = 1f)
+                } else {
+                    resolvedColors.containerColor
+                },
+                disabledContainerColor = if (resolvedColors.disabledContainerColor != Color.Transparent && resolvedColors.disabledContainerColor.alpha > 0f) {
+                    resolvedColors.disabledContainerColor.copy(alpha = 1f)
+                } else {
+                    resolvedColors.disabledContainerColor
+                },
+            )
+
         else -> resolvedColors
     }
     val retroBevelModifier = if (isRetroBevel) {

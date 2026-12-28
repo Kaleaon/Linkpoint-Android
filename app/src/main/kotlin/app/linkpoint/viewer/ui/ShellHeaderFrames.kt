@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -497,6 +498,7 @@ internal fun ShellTabSurface(
     contentColor: Color = LocalContentColor.current,
     border: BorderStroke? = null,
     contentAlignment: Alignment = Alignment.Center,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -508,6 +510,7 @@ internal fun ShellTabSurface(
                 selected = selected,
                 shape = shape,
                 onClick = onClick,
+                interactionSource = interactionSource,
             ),
         contentAlignment = contentAlignment,
     ) {
