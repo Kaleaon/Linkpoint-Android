@@ -13484,6 +13484,9 @@ class ViewerHost(
     /** Reverts a prior reset or import using [snapshot] and resyncs all live flows immediately. */
     fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) = settingsBackupController.restoreSettingsRollback(snapshot)
 
+    /** Releases any unreferenced SAF tone read grants retained for [snapshot] once Undo closes. */
+    fun finalizeSettingsRollback(snapshot: SettingsRollbackSnapshot) = settingsBackupController.finalizeSettingsRollback(snapshot)
+
     fun saveContact(c: Contact) {
         val list = contacts.value.filterNot { it.id == c.id } + c
         contacts.value = list
