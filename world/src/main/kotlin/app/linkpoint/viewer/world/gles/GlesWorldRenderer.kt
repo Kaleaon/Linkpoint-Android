@@ -450,6 +450,16 @@ class GlesWorldRenderer(
             }
         }
 
+    @Volatile override var governorDegradationPriority: app.linkpoint.core.scene.GovernorDegradationPriority =
+        app.linkpoint.core.scene.GovernorDegradationPriority.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                val _ = framePacing.updateDegradationPriority(value)
+                forceSync = true
+            }
+        }
+
     @Volatile override var hapticsEnabled: Boolean = true
 
     @Volatile override var predictiveTexturePreloadingEnabled: Boolean = true

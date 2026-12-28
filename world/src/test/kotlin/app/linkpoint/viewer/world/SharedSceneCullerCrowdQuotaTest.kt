@@ -70,6 +70,22 @@ class SharedSceneCullerCrowdQuotaTest {
         )
         assertEquals(maxObjects, unrestricted.size)
         assertEquals(0, unrestricted.count { it.priorityTier == 2 })
+
+        // With PROTECT_AVATARS 15% world share (26 of 175), tier-1 avatars receive more slots than at 40% or 35%
+        // while world geometry still retains its 15% floor.
+        val protectAvatarsSelected = SharedSceneCuller.selectDrawBudgetCandidates(
+            candidates = candidates,
+            maxDrawnObjects = maxObjects,
+            minWorldGeometryShare = 0.15f,
+        )
+        assertEquals(maxObjects, protectAvatarsSelected.size)
+        val protectAvatarsTier0 = protectAvatarsSelected.count { it.priorityTier == 0 }
+        val protectAvatarsTier1 = protectAvatarsSelected.count { it.priorityTier == 1 }
+        val protectAvatarsTier2 = protectAvatarsSelected.count { it.priorityTier == 2 }
+        assertEquals(10, protectAvatarsTier0)
+        assertEquals("PROTECT_AVATARS must reserve 15% (26) of 175 cap for tier-2 world geometry", 26, protectAvatarsTier2)
+        assertEquals("PROTECT_AVATARS must grant remaining 139 slots to tier-1 avatars", 139, protectAvatarsTier1)
+        assertTrue(protectAvatarsTier1 > tier1Count)
     }
 
     @Test

@@ -61,6 +61,7 @@ object SharedCrowdBudgetPolicy {
             ),
             minWorldGeometryShare = tierPolicy.resolveEffectiveMinWorldGeometryShare(
                 floorShare = budget.minWorldGeometryShareFloor,
+                degradationPriority = budget.degradationPriority,
             ),
             cullWorldAnimeshByScreenSize = tierPolicy.tier == DeviceTier.CONSTRAINED ||
                 budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,

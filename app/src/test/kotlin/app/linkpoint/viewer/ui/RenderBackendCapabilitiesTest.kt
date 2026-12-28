@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -15,7 +16,9 @@ import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -980,5 +983,111 @@ class RenderBackendCapabilitiesTest {
         assertFalse(allThree.stereoPreviewEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, allThree.stereoPreviewBadgeKey)
         assertEquals(StereoPreviewSummaryKey.BATTERY_SAVER, allThree.stereoPreviewSummaryKey(true))
+    }
+
+    @Test
+    fun graphicsControlCapabilitiesResolvesGovernorBudgetTierAndSliderBadgePrecedence() {
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+
+        fun statsWithTier(tier: String) = WorldStats(
+            thermalGovernor = ThermalGovernorTelemetry(
+                budgetTier = tier,
+                emaFrameTimeMs = 16.0f,
+                targetFrameTimeMs = 16.67f,
+                thermalPressure = "NONE",
+                thermalHeadroom = null,
+                thermalHeadroomTier = "NORMAL",
+                effectiveBatterySaver = false,
+                androidGameMode = "STANDARD",
+                preferPowerEfficiency = false,
+                gpuOverloaded = false,
+            ),
+        )
+
+        assertNull(resolveActiveGovernorBudgetTier(WorldStats(thermalGovernor = null)))
+        assertNull(resolveActiveGovernorBudgetTier(statsWithTier("")))
+        assertEquals(
+            AdaptiveFrameGovernor.BudgetTier.FULL,
+            resolveActiveGovernorBudgetTier(statsWithTier("FULL")),
+        )
+        assertEquals(
+            AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            resolveActiveGovernorBudgetTier(statsWithTier("BALANCED")),
+        )
+        assertEquals(
+            AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            resolveActiveGovernorBudgetTier(statsWithTier("CONSERVE")),
+        )
+        assertEquals(
+            AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            parseGovernorBudgetTier("balanced"),
+        )
+        assertNull(parseGovernorBudgetTier("invalid_tier"))
+
+        // FULL tier produces no governor badge even if a slider were marked scaled down.
+        val fullCap = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            thermalProtectionActive = false,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.FULL, fullCap.governorBudgetTier)
+        assertNull(fullCap.governorBadgeKey)
+        assertNull(fullCap.sliderGovernorBadgeKey(isScaledDown = true))
+
+        // BALANCED tier exposes GOVERNOR_BALANCED when scaled down, null when not scaled down.
+        val balancedCap = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            thermalProtectionActive = false,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, balancedCap.governorBudgetTier)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED, balancedCap.governorBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED, balancedCap.sliderGovernorBadgeKey(isScaledDown = true))
+        assertNull(balancedCap.sliderGovernorBadgeKey(isScaledDown = false))
+
+        // CONSERVE tier exposes GOVERNOR_CONSERVE when scaled down.
+        val conserveCap = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            thermalProtectionActive = false,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, conserveCap.governorBudgetTier)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, conserveCap.governorBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, conserveCap.sliderGovernorBadgeKey(isScaledDown = true))
+
+        // Thermal protection forces effective CONSERVE tier with THERMAL_THROTTLING badge precedence.
+        val thermalCap = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, thermalCap.governorBudgetTier)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalCap.governorBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalCap.sliderGovernorBadgeKey(isScaledDown = true))
+
+        // Battery Saver forces effective CONSERVE tier with BATTERY_SAVER badge precedence over thermal.
+        val batteryCap = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = true,
+            thermalProtectionActive = true,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, batteryCap.governorBudgetTier)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryCap.governorBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryCap.sliderGovernorBadgeKey(isScaledDown = true))
     }
 }

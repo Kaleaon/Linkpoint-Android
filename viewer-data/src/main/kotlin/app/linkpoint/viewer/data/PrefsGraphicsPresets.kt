@@ -154,6 +154,19 @@ var Prefs.frameRateCapKey: String
         ?: deviceTierDefaults.frameRateCapKey
     set(v) = editPrefs { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
 
+/** Adaptive frame governor degradation priority (`balanced`, `protect_avatars`, `protect_world`; default `balanced`). */
+var Prefs.governorDegradationPriorityKey: String
+    get() = sp.getString(
+        "governor_degradation_priority",
+        app.linkpoint.core.scene.GovernorDegradationPriority.DEFAULT.key,
+    ) ?: app.linkpoint.core.scene.GovernorDegradationPriority.DEFAULT.key
+    set(v) = editPrefs {
+        putString(
+            "governor_degradation_priority",
+            app.linkpoint.core.scene.GovernorDegradationPriority.byKey(v).key,
+        )
+    }
+
 /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
 var Prefs.predictiveTexturePreloading: Boolean
     get() = sp.getBoolean("predictive_texture_preloading", deviceTierDefaults.predictiveTexturePreloading)

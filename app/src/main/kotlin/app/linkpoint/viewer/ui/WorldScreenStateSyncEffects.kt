@@ -209,6 +209,10 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
+    val governorDegradationPriority by host.governorDegradationPriority.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, governorDegradationPriority) {
+        renderer.governorDegradationPriority = governorDegradationPriority
+    }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
     val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()

@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
@@ -111,6 +112,7 @@ interface ViewerHostRenderDomain {
     val vsyncMode: MutableStateFlow<VSyncMode>
     val _frameRateCap: MutableStateFlow<FrameRateCap>
     val frameRateCap: StateFlow<FrameRateCap>
+    val governorDegradationPriority: MutableStateFlow<app.linkpoint.core.scene.GovernorDegradationPriority>
     val predictiveTexturePreloading: MutableStateFlow<Boolean>
     val worldTabActive: StateFlow<Boolean>
     fun setWorldTabActive(active: Boolean)
@@ -212,6 +214,7 @@ interface ViewerHostRenderDomain {
     fun setLodFactor(factor: Float)
     fun setVSyncMode(mode: VSyncMode)
     fun setFrameRateCap(cap: FrameRateCap)
+    fun setGovernorDegradationPriority(priority: app.linkpoint.core.scene.GovernorDegradationPriority)
     fun setPredictiveTexturePreloading(enabled: Boolean)
     fun setAndroidHandoffEnabled(on: Boolean)
     fun setLocalHandoffReleaseEnabled(on: Boolean)
@@ -463,6 +466,11 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Decoupled user frame-rate cap (Auto, 24, 30, 45, 60 FPS). */
     override val frameRateCap: StateFlow<FrameRateCap> = _frameRateCap.asStateFlow()
+
+    /** Adaptive frame governor degradation priority (Balanced, Protect avatars, Protect world). */
+    override val governorDegradationPriority = MutableStateFlow(
+        GovernorDegradationPriority.byKey(prefs.governorDegradationPriorityKey),
+    )
 
     /** Predictive frustum mipmap preloading toggle (preloads low-res mipmaps before viewport entry). */
     override val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
@@ -1190,6 +1198,13 @@ internal class ViewerHostRenderDomainImpl(
         with(host) {
             prefs.frameRateCapKey = cap.key
             _frameRateCap.value = cap
+        }
+    }
+
+    override fun setGovernorDegradationPriority(priority: app.linkpoint.core.scene.GovernorDegradationPriority) {
+        with(host) {
+            prefs.governorDegradationPriorityKey = priority.key
+            governorDegradationPriority.value = priority
         }
     }
 

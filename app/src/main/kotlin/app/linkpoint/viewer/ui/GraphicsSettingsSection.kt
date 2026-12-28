@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.scene.GovernorDegradationPriority
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.TelemetryVerbosity
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -83,6 +86,8 @@ import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
@@ -135,6 +140,22 @@ internal fun GraphicsCapabilityBadgeKey.localizedLabel(): String = when (this) {
     GraphicsCapabilityBadgeKey.THERMAL_THROTTLING -> stringResource(R.string.settings_graphics_badge_thermal_limit)
     GraphicsCapabilityBadgeKey.CONSTRAINED_TIER -> stringResource(R.string.settings_graphics_badge_constrained_tier)
     GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2 -> stringResource(R.string.settings_graphics_badge_vulkan_below_1_2)
+    GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED -> stringResource(R.string.settings_graphics_badge_governor_balanced)
+    GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE -> stringResource(R.string.settings_graphics_badge_governor_conserve)
+}
+
+@StringRes
+private fun GovernorDegradationPriority.labelRes(): Int = when (this) {
+    GovernorDegradationPriority.BALANCED -> R.string.settings_graphics_governor_priority_balanced
+    GovernorDegradationPriority.PROTECT_AVATARS -> R.string.settings_graphics_governor_priority_protect_avatars
+    GovernorDegradationPriority.PROTECT_WORLD -> R.string.settings_graphics_governor_priority_protect_world
+}
+
+@StringRes
+private fun GovernorDegradationPriority.summaryRes(): Int = when (this) {
+    GovernorDegradationPriority.BALANCED -> R.string.settings_graphics_governor_priority_summary_balanced
+    GovernorDegradationPriority.PROTECT_AVATARS -> R.string.settings_graphics_governor_priority_summary_protect_avatars
+    GovernorDegradationPriority.PROTECT_WORLD -> R.string.settings_graphics_governor_priority_summary_protect_world
 }
 
 @Composable
@@ -215,6 +236,8 @@ internal fun GraphicsSettingsPanel(
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val vsyncMode by host.vsyncMode.collectAsStateWithLifecycle()
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
+    val governorDegradationPriority by host.governorDegradationPriority.collectAsStateWithLifecycle()
+    val latestWorldStats by host.latestWorldStats.collectAsStateWithLifecycle()
     val predictivePreloading by host.predictiveTexturePreloading.collectAsStateWithLifecycle()
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     val renderEngineBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
@@ -255,11 +278,15 @@ internal fun GraphicsSettingsPanel(
         telemetry = displayTelemetry,
     )
     val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
+    val activeGovernorTier = remember(latestWorldStats) {
+        resolveActiveGovernorBudgetTier(latestWorldStats)
+    }
     val controlCap = remember(
         renderBackendStatus,
         deviceTier,
         effectiveBatterySaver,
         thermalProtectionActive,
+        activeGovernorTier,
         backendLabels,
     ) {
         resolveGraphicsControlCapabilities(
@@ -268,6 +295,29 @@ internal fun GraphicsSettingsPanel(
             batterySaverEnabled = effectiveBatterySaver,
             labels = backendLabels,
             thermalProtectionActive = thermalProtectionActive,
+            governorBudgetTier = activeGovernorTier,
+        )
+    }
+    val activeGovernorBudget = remember(
+        controlCap.governorBudgetTier,
+        deviceTier,
+        governorDegradationPriority,
+    ) {
+        AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = controlCap.governorBudgetTier ?: AdaptiveFrameGovernor.BudgetTier.FULL,
+            deviceTier = deviceTier,
+            degradationPriority = governorDegradationPriority,
+        )
+    }
+    val activeCrowdBudget = remember(
+        controlCap.tierPolicy,
+        activeGovernorBudget,
+        maxNonImpostorAvatars,
+    ) {
+        SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = controlCap.tierPolicy,
+            budget = activeGovernorBudget,
+            userMaxNonImpostorAvatars = maxNonImpostorAvatars,
         )
     }
     val backendCap = controlCap.backend
@@ -515,6 +565,29 @@ internal fun GraphicsSettingsPanel(
             )
         }
 
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+            ThemedSectionTitle(stringResource(R.string.settings_graphics_governor_priority_title))
+            ThemedSegmentedSelector(
+                options = GovernorDegradationPriority.entries.map { priority ->
+                    ThemedSegmentedOption(
+                        value = priority,
+                        label = stringResource(priority.labelRes()),
+                        testTag = "settings_governor_priority_${priority.key}",
+                    )
+                },
+                selectedValue = governorDegradationPriority,
+                onSelect = { host.setGovernorDegradationPriority(it) },
+                role = Role.RadioButton,
+                compact = true,
+            )
+            Text(
+                text = stringResource(governorDegradationPriority.summaryRes()),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_governor_priority_summary"),
+            )
+        }
+
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // ---- 1. Second Life 7-step Quality & Speed Master Slider ----
@@ -740,6 +813,21 @@ internal fun GraphicsSettingsPanel(
                     modifier = Modifier.testTag("settings_pbr_materials_toggle"),
                 )
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                    userDrawDistanceMeters = drawDistanceMeters,
+                    drawDistanceScale = activeGovernorBudget.drawDistanceScale,
+                )
+                val drawDistanceScaledDown = effectiveDrawDistance < drawDistanceMeters - 0.5f
+                val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
+                val drawDistanceEffectiveLabel = if (drawDistanceBadgeLabel != null) {
+                    stringResource(
+                        R.string.settings_graphics_slider_effective_value,
+                        AccessibleControlsDefaults.formatSliderValue(drawDistanceMeters, SliderValueUnit.METERS),
+                        AccessibleControlsDefaults.formatSliderValue(effectiveDrawDistance, SliderValueUnit.METERS),
+                    )
+                } else {
+                    null
+                }
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_draw_distance_label),
                     summary = stringResource(R.string.settings_graphics_draw_distance_summary),
@@ -747,8 +835,32 @@ internal fun GraphicsSettingsPanel(
                     onValueChange = { host.setDrawDistanceMeters(it) },
                     valueRange = WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS..WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
                     unit = SliderValueUnit.METERS,
+                    valueFormatter = drawDistanceEffectiveLabel?.let { label -> { label } },
+                    titleAccessory = drawDistanceBadgeLabel?.let { badgeLabel ->
+                        {
+                            BackendCapabilityBadge(
+                                label = badgeLabel,
+                                modifier = Modifier.testTag("settings_draw_distance_governor_badge"),
+                            )
+                        }
+                    },
                     sliderModifier = Modifier.testTag("settings_draw_distance_slider"),
                 )
+                val effectiveMaxObjects = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+                    userMaxDrawnObjects = maxDrawnObjects,
+                    drawnObjectsScale = activeGovernorBudget.drawnObjectsScale,
+                )
+                val maxObjectsScaledDown = effectiveMaxObjects < maxDrawnObjects
+                val maxObjectsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxObjectsScaledDown)?.localizedLabel()
+                val maxObjectsEffectiveLabel = if (maxObjectsBadgeLabel != null) {
+                    stringResource(
+                        R.string.settings_graphics_slider_effective_value,
+                        AccessibleControlsDefaults.formatSliderValue(maxDrawnObjects.toFloat(), SliderValueUnit.INTEGER),
+                        AccessibleControlsDefaults.formatSliderValue(effectiveMaxObjects.toFloat(), SliderValueUnit.INTEGER),
+                    )
+                } else {
+                    null
+                }
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_max_objects_label),
                     summary = stringResource(R.string.settings_graphics_max_objects_summary),
@@ -756,6 +868,15 @@ internal fun GraphicsSettingsPanel(
                     onValueChange = { host.setMaxDrawnObjects(it.roundToInt()) },
                     valueRange = WorldRenderOptimization.MIN_DRAWN_OBJECTS.toFloat()..WorldRenderOptimization.MAX_DRAWN_OBJECTS.toFloat(),
                     unit = SliderValueUnit.INTEGER,
+                    valueFormatter = maxObjectsEffectiveLabel?.let { label -> { label } },
+                    titleAccessory = maxObjectsBadgeLabel?.let { badgeLabel ->
+                        {
+                            BackendCapabilityBadge(
+                                label = badgeLabel,
+                                modifier = Modifier.testTag("settings_max_objects_governor_badge"),
+                            )
+                        }
+                    },
                     sliderModifier = Modifier.testTag("settings_max_objects_slider"),
                 )
                 val dynamicResBadgeLabel = backendCap.dynamicResolutionBadge
@@ -804,6 +925,21 @@ internal fun GraphicsSettingsPanel(
             }
 
             GraphicsSettingsTab.MESH_AVATARS -> {
+                val effectiveLod = WorldRenderOptimization.resolveEffectiveLodFactor(
+                    userLodFactor = lodFactor,
+                    lodScaleMultiplier = activeGovernorBudget.lodScaleMultiplier,
+                )
+                val lodScaledDown = effectiveLod < lodFactor - 0.01f
+                val lodBadgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledDown)?.localizedLabel()
+                val lodEffectiveLabel = if (lodBadgeLabel != null) {
+                    stringResource(
+                        R.string.settings_graphics_slider_effective_value,
+                        AccessibleControlsDefaults.formatSliderValue(lodFactor, SliderValueUnit.MULTIPLIER),
+                        AccessibleControlsDefaults.formatSliderValue(effectiveLod, SliderValueUnit.MULTIPLIER),
+                    )
+                } else {
+                    null
+                }
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_lod_factor_label),
                     summary = stringResource(R.string.settings_graphics_lod_factor_summary),
@@ -811,8 +947,34 @@ internal fun GraphicsSettingsPanel(
                     onValueChange = { host.setLodFactor(it) },
                     valueRange = WorldRenderOptimization.MIN_LOD_FACTOR..WorldRenderOptimization.MAX_LOD_FACTOR,
                     unit = SliderValueUnit.MULTIPLIER,
+                    valueFormatter = lodEffectiveLabel?.let { label -> { label } },
+                    titleAccessory = lodBadgeLabel?.let { badgeLabel ->
+                        {
+                            BackendCapabilityBadge(
+                                label = badgeLabel,
+                                modifier = Modifier.testTag("settings_lod_factor_governor_badge"),
+                            )
+                        }
+                    },
                     sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
                 )
+                val effectiveMaxArc = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
+                    userMaxAvatarComplexity = maxArc,
+                    avatarComplexityScale = activeGovernorBudget.avatarComplexityScale,
+                    deviceTier = deviceTier,
+                )
+                val maxArcScaledDown = (maxArc > 0 && effectiveMaxArc in 1 until maxArc) ||
+                    (maxArc <= 0 && effectiveMaxArc > 0)
+                val maxArcBadgeLabel = controlCap.sliderGovernorBadgeKey(maxArcScaledDown)?.localizedLabel()
+                val maxArcEffectiveLabel = if (maxArcBadgeLabel != null) {
+                    stringResource(
+                        R.string.settings_graphics_slider_effective_value,
+                        "$maxArc ARC",
+                        "$effectiveMaxArc ARC",
+                    )
+                } else {
+                    null
+                }
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_max_arc_label),
                     summary = stringResource(R.string.settings_graphics_max_arc_summary),
@@ -820,16 +982,32 @@ internal fun GraphicsSettingsPanel(
                     onValueChange = { host.setMaxAvatarComplexity(it.toInt()) },
                     valueRange = 20_000f..350_000f,
                     unit = SliderValueUnit.INTEGER,
-                    valueFormatter = { "${it.roundToInt()} ARC" },
+                    valueFormatter = { maxArcEffectiveLabel ?: "${it.roundToInt()} ARC" },
+                    titleAccessory = maxArcBadgeLabel?.let { badgeLabel ->
+                        {
+                            BackendCapabilityBadge(
+                                label = badgeLabel,
+                                modifier = Modifier.testTag("settings_arc_governor_badge"),
+                            )
+                        }
+                    },
                     sliderModifier = Modifier.testTag("settings_arc_slider"),
                 )
+                val effectiveMaxNonImpostors = activeCrowdBudget.maxNonImpostorAvatars
+                val maxNonImpostorsCapped = effectiveMaxNonImpostors in 1 until RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
+                    (maxNonImpostorAvatars <= 0 || effectiveMaxNonImpostors < maxNonImpostorAvatars)
+                val maxNonImpostorsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxNonImpostorsCapped)?.localizedLabel()
                 MaxNonImpostorAvatarsSliderCard(
                     maxNonImpostorAvatars = maxNonImpostorAvatars,
                     onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
                     safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
                         thermalProtectionActive ||
-                        effectiveBatterySaver,
+                        effectiveBatterySaver ||
+                        maxNonImpostorsCapped,
                     sliderTestTag = "settings_max_non_impostor_avatars_slider",
+                    effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
+                    governorBadgeLabel = maxNonImpostorsBadgeLabel,
+                    badgeTestTag = "settings_max_non_impostor_avatars_governor_badge",
                 )
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_avatar_physics_label),

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -22,6 +23,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -291,5 +293,61 @@ class AvatarRenderSettingsComposeRobolectricTest {
         composeRule.onNodeWithTag("avatar_render_row_${mayaId}_jellydoll").performClick()
         composeRule.waitForIdle()
         assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+    }
+
+    @Test
+    fun maxNonImpostorAvatarsCardShowsLiveGovernorBadgeInConserveAndClearsOnFull() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        fun statsWithTier(tier: String) = WorldStats(
+            thermalGovernor = ThermalGovernorTelemetry(
+                budgetTier = tier,
+                emaFrameTimeMs = 16.0f,
+                targetFrameTimeMs = 16.67f,
+                thermalPressure = "NONE",
+                thermalHeadroom = null,
+                thermalHeadroomTier = "NORMAL",
+                effectiveBatterySaver = false,
+                androidGameMode = "STANDARD",
+                preferPowerEfficiency = false,
+                gpuOverloaded = false,
+            ),
+        )
+
+        host.setMaxNonImpostorAvatars(25)
+        host.latestWorldStats.value = statsWithTier("FULL")
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                    AvatarRenderSettingsScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("avatar_render_max_non_impostor_avatars_governor_badge").assertDoesNotExist()
+
+            composeRule.runOnUiThread {
+                host.latestWorldStats.value = statsWithTier("CONSERVE")
+            }
+            composeRule.waitForIdle()
+
+            val badge = composeRule.onNodeWithTag("avatar_render_max_non_impostor_avatars_governor_badge")
+            badge.assertExists()
+            badge.assertTextContains("Auto-Conserve", substring = true)
+            val _ = composeRule.onNodeWithText("(now 10)", substring = true).assertExists()
+            assertEquals(25, host.maxNonImpostorAvatars.value)
+
+            composeRule.runOnUiThread {
+                host.latestWorldStats.value = statsWithTier("FULL")
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("avatar_render_max_non_impostor_avatars_governor_badge").assertDoesNotExist()
+            assertEquals(25, host.maxNonImpostorAvatars.value)
+        } finally {
+            host.latestWorldStats.value = WorldStats()
+            host.setMaxNonImpostorAvatars(app.linkpoint.viewer.world.RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO)
+        }
     }
 }

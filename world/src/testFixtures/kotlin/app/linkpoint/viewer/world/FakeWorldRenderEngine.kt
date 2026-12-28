@@ -60,6 +60,8 @@ open class FakeWorldRenderEngine(
     override var pictureInPictureMode: Boolean = false
     override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
     override var frameRateCap: FrameRateCap = FrameRateCap.DEFAULT
+    override var governorDegradationPriority: app.linkpoint.core.scene.GovernorDegradationPriority =
+        app.linkpoint.core.scene.GovernorDegradationPriority.DEFAULT
     override var hapticsEnabled: Boolean = true
     override var sharedMediaEnabled: Boolean = true
     override var predictiveTexturePreloadingEnabled: Boolean = true

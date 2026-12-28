@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
@@ -167,6 +168,15 @@ class SharedFramePacingCoordinator(
             budgetTierChanged = budgetTierChanged,
             budget = nextBudget,
         )
+    }
+
+    /**
+     * Updates the active [GovernorDegradationPriority] on [frameGovernor] and refreshes [currentBudget].
+     */
+    fun updateDegradationPriority(priority: GovernorDegradationPriority): AdaptiveFrameGovernor.BudgetSnapshot {
+        val nextBudget = frameGovernor.updateDegradationPriority(priority)
+        currentBudget = nextBudget
+        return nextBudget
     }
 
     /**

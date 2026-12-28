@@ -1260,6 +1260,17 @@ class WorldRenderer(
             }
         }
 
+    /** User-selected governor degradation priority (`Balanced`, `Protect avatars`, `Protect world`). */
+    @Volatile override var governorDegradationPriority: app.linkpoint.core.scene.GovernorDegradationPriority =
+        app.linkpoint.core.scene.GovernorDegradationPriority.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                val _ = framePacing.updateDegradationPriority(value)
+                forceSync = true
+            }
+        }
+
     /** Tactile haptic feedback flag synchronized from Settings → Controls & Input. */
     @Volatile override var hapticsEnabled: Boolean = true
 

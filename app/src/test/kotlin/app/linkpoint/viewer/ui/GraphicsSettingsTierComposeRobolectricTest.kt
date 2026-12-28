@@ -22,10 +22,13 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.batterySaverEnabled
 import app.linkpoint.viewer.data.dynamicResolutionEnabled
+import app.linkpoint.viewer.data.governorDegradationPriorityKey
 import app.linkpoint.viewer.data.predictiveTexturePreloading
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -39,6 +42,7 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -886,5 +890,136 @@ class GraphicsSettingsTierComposeRobolectricTest {
             Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
             host.displayPowerMonitor.setThermalOverrideForTesting(null)
         }
+    }
+
+    @Test
+    fun governorPriorityModePersistsAndLiveGovernorBadgesUpdateAndClearWithoutMutatingPrefs() {
+        val host = createHostForTier("graphics_governor_priority_badges", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        fun statsWithTier(tier: String) = WorldStats(
+            thermalGovernor = ThermalGovernorTelemetry(
+                budgetTier = tier,
+                emaFrameTimeMs = 16.0f,
+                targetFrameTimeMs = 16.67f,
+                thermalPressure = "NONE",
+                thermalHeadroom = null,
+                thermalHeadroomTier = "NORMAL",
+                effectiveBatterySaver = false,
+                androidGameMode = "STANDARD",
+                preferPowerEfficiency = false,
+                gpuOverloaded = false,
+            ),
+        )
+
+        host.setDrawDistanceMeters(128f)
+        host.setMaxDrawnObjects(600)
+        host.setLodFactor(1.5f)
+        host.setMaxAvatarComplexity(200_000)
+        host.setMaxNonImpostorAvatars(25)
+        host.latestWorldStats.value = statsWithTier("FULL")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        // Priority selector defaults to Balanced and has no governor badges in FULL tier.
+        val balancedBtn = composeRule.onNodeWithTag("settings_governor_priority_balanced")
+        val protectAvatarsBtn = composeRule.onNodeWithTag("settings_governor_priority_protect_avatars")
+        val protectWorldBtn = composeRule.onNodeWithTag("settings_governor_priority_protect_world")
+        val _ = balancedBtn.performScrollTo()
+        val _ = balancedBtn.assertIsSelected()
+        composeRule.onNodeWithTag("settings_draw_distance_governor_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_max_objects_governor_badge").assertDoesNotExist()
+
+        // Selecting Protect Avatars persists to host state and Prefs.
+        val _ = protectAvatarsBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, host.governorDegradationPriority.value)
+        assertEquals(
+            GovernorDegradationPriority.PROTECT_AVATARS.key,
+            host.prefs.governorDegradationPriorityKey,
+        )
+        val _ = protectAvatarsBtn.assertIsSelected()
+
+        // Stepping into BALANCED with PROTECT_AVATARS scales world sliders with Auto-Balanced badge,
+        // while keeping Max Avatar Complexity and Max Non-Impostor Avatars unbadged.
+        composeRule.runOnUiThread {
+            host.latestWorldStats.value = statsWithTier("BALANCED")
+        }
+        composeRule.waitForIdle()
+
+        val drawDistBadge = composeRule.onNodeWithTag("settings_draw_distance_governor_badge")
+        val _ = drawDistBadge.performScrollTo()
+        val _ = drawDistBadge.assertTextContains("Auto-Balanced", substring = true)
+        val _ = composeRule.onNodeWithText("128 m (now 83 m)", substring = true).assertExists()
+
+        val maxObjBadge = composeRule.onNodeWithTag("settings_max_objects_governor_badge")
+        val _ = maxObjBadge.performScrollTo()
+        val _ = maxObjBadge.assertTextContains("Auto-Balanced", substring = true)
+        val _ = composeRule.onNodeWithText("600 (now 360)", substring = true).assertExists()
+
+        val meshTab = composeRule.onNodeWithTag("settings_graphics_tab_mesh_avatars")
+        val _ = meshTab.performScrollTo()
+        val _ = meshTab.performClick()
+        composeRule.waitForIdle()
+
+        val lodBadge = composeRule.onNodeWithTag("settings_lod_factor_governor_badge")
+        val _ = lodBadge.performScrollTo()
+        val _ = lodBadge.assertTextContains("Auto-Balanced", substring = true)
+        val _ = composeRule.onNodeWithText("1.50x (now 1.08x)", substring = true).assertExists()
+        composeRule.onNodeWithTag("settings_arc_governor_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_max_non_impostor_avatars_governor_badge").assertDoesNotExist()
+
+        // Switching to Protect World in BALANCED scales Max Avatar Complexity more aggressively and relaxes LOD.
+        val _ = protectWorldBtn.performScrollTo()
+        val _ = protectWorldBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(GovernorDegradationPriority.PROTECT_WORLD, host.governorDegradationPriority.value)
+
+        val _ = lodBadge.performScrollTo()
+        val _ = composeRule.onNodeWithText("1.50x (now 1.38x)", substring = true).assertExists()
+        val arcBadge = composeRule.onNodeWithTag("settings_arc_governor_badge")
+        val _ = arcBadge.performScrollTo()
+        val _ = arcBadge.assertTextContains("Auto-Balanced", substring = true)
+        val _ = composeRule.onNodeWithText("200000 ARC (now 120000 ARC)", substring = true).assertExists()
+
+        // Stepping into CONSERVE shows Auto-Conserve on avatar cap and complexity.
+        composeRule.runOnUiThread {
+            host.latestWorldStats.value = statsWithTier("CONSERVE")
+        }
+        composeRule.waitForIdle()
+
+        val _ = arcBadge.performScrollTo()
+        val _ = arcBadge.assertTextContains("Auto-Conserve", substring = true)
+        val nonImpostorBadge = composeRule.onNodeWithTag("settings_max_non_impostor_avatars_governor_badge")
+        val _ = nonImpostorBadge.performScrollTo()
+        val _ = nonImpostorBadge.assertTextContains("Auto-Conserve", substring = true)
+        val _ = composeRule.onNodeWithText("(now 10)", substring = true).assertExists()
+
+        // Returning to FULL clears all governor badges automatically.
+        composeRule.runOnUiThread {
+            host.latestWorldStats.value = statsWithTier("FULL")
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_lod_factor_governor_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_arc_governor_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_max_non_impostor_avatars_governor_badge").assertDoesNotExist()
+
+        // Stored user preferences were never mutated by governor scaling.
+        assertEquals(128f, host.drawDistanceMeters.value, 1e-3f)
+        assertEquals(600, host.maxDrawnObjects.value)
+        assertEquals(1.5f, host.lodFactor.value, 1e-3f)
+        assertEquals(200_000, host.maxAvatarComplexity.value)
+        assertEquals(25, host.maxNonImpostorAvatars.value)
     }
 }

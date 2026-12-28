@@ -1691,6 +1691,8 @@
     <string name="settings_graphics_badge_battery_saver">Battery Saver</string>
     <string name="settings_graphics_badge_constrained_tier">Constrained tier</string>
     <string name="settings_graphics_badge_filament_only">Filament only</string>
+    <string name="settings_graphics_badge_governor_balanced">Governor: Balanced</string>
+    <string name="settings_graphics_badge_governor_conserve">Governor: Conserve</string>
     <string name="settings_graphics_badge_thermal_limit">Thermal limit</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Battery Saver (30 FPS)"</string>
@@ -1730,6 +1732,13 @@
     <string name="settings_graphics_god_rays_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_god_rays_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
     <string name="settings_graphics_god_rays_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
+    <string name="settings_graphics_governor_priority_balanced">Balanced</string>
+    <string name="settings_graphics_governor_priority_protect_avatars">Protect avatars</string>
+    <string name="settings_graphics_governor_priority_protect_world">Protect world</string>
+    <string name="settings_graphics_governor_priority_summary_balanced">Steps down world detail and avatar budgets together under frame-time load. Battery Saver and thermal limits always enforce safety caps.</string>
+    <string name="settings_graphics_governor_priority_summary_protect_avatars">Trims draw distance, world LOD, and background geometry first to keep nearby avatars sharp under load. Battery Saver and thermal limits still enforce safety caps.</string>
+    <string name="settings_graphics_governor_priority_summary_protect_world">Preserves draw distance and world geometry longer by trimming avatar budgets first under load. Battery Saver and thermal limits still enforce safety caps.</string>
+    <string name="settings_graphics_governor_priority_title">Load Priority</string>
     <string name="settings_graphics_hw_bone_skinning">Hardware Bone Skinning (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Rigged avatars &amp; Animesh skin on GPU via Filament\'s core prim materials</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Off — CPU vertex skinning fallback for all rigged meshes</string>
@@ -1836,6 +1845,7 @@
     <string name="settings_graphics_sky_aurora_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (active %2$s)</string>
     <string name="settings_graphics_ssao_summary">Adds soft contact shading in corners and crevices (half-res on Low/Med, full-res on High)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssao_summary_constrained">Disabled on constrained devices to keep GPU frame times within budget</string>

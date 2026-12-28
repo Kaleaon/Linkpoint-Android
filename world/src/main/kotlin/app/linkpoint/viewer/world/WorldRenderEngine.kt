@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PickHit
@@ -144,6 +145,9 @@ interface WorldRenderEngine :
     var pictureInPictureMode: Boolean
     var vsyncMode: VSyncMode
     var frameRateCap: FrameRateCap
+    var governorDegradationPriority: GovernorDegradationPriority
+        get() = GovernorDegradationPriority.DEFAULT
+        set(_) {}
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean
     var backgroundWarmupEnabled: Boolean

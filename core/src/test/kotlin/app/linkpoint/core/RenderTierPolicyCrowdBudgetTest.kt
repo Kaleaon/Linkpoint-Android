@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.RenderTierPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -121,5 +122,62 @@ class RenderTierPolicyCrowdBudgetTest {
 
         val standard = RenderTierPolicy.forTier(DeviceTier.STANDARD)
         assertEquals(15, standard.resolveEffectiveMaxNonImpostorAvatars(scale = 1.0f, ceiling = 15))
+    }
+
+    @Test
+    fun `GovernorDegradationPriority byKey resolves known keys and defaults to BALANCED`() {
+        assertEquals(GovernorDegradationPriority.BALANCED, GovernorDegradationPriority.DEFAULT)
+        assertEquals(GovernorDegradationPriority.BALANCED, GovernorDegradationPriority.byKey("balanced"))
+        assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, GovernorDegradationPriority.byKey("protect_avatars"))
+        assertEquals(GovernorDegradationPriority.PROTECT_WORLD, GovernorDegradationPriority.byKey("protect_world"))
+        assertEquals(GovernorDegradationPriority.BALANCED, GovernorDegradationPriority.byKey("unknown"))
+        assertEquals(GovernorDegradationPriority.BALANCED, GovernorDegradationPriority.byKey(null))
+    }
+
+    @Test
+    fun `PROTECT_AVATARS lowers active world geometry share floor to 0_15 while keeping zero floor at zero`() {
+        val standard = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        assertEquals(
+            0f,
+            standard.resolveEffectiveMinWorldGeometryShare(
+                floorShare = 0f,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+            1e-6f,
+        )
+        assertEquals(
+            RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE,
+            standard.resolveEffectiveMinWorldGeometryShare(
+                floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+            1e-6f,
+        )
+        assertEquals(
+            RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+            standard.resolveEffectiveMinWorldGeometryShare(
+                floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+                degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+            ),
+            1e-6f,
+        )
+
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        assertEquals(
+            RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE,
+            constrained.resolveEffectiveMinWorldGeometryShare(
+                floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+            1e-6f,
+        )
+        assertEquals(
+            RenderTierPolicy.CONSTRAINED_MIN_WORLD_GEOMETRY_SHARE,
+            constrained.resolveEffectiveMinWorldGeometryShare(
+                floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+                degradationPriority = GovernorDegradationPriority.BALANCED,
+            ),
+            1e-6f,
+        )
     }
 }
