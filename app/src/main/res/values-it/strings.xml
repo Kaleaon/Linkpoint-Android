@@ -484,6 +484,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Impossibile sostituire l\'allegato bloccato su %1$s a causa delle restrizioni RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">La sostituzione di allegati su %1$s è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">Il rez di oggetti è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">La modifica del gruppo attivo o del titolo è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">La modifica della forma è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_share_restricted">La condivisione dell\'inventario è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Troppo lontano per sedersi (limite RLVa: %1$s).</string>
@@ -493,6 +494,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Il teletrasporto ai segnaposti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">Restrizione RLVa attiva: il teletrasporto verso luoghi è bloccato</string>
     <string name="core_notice_rlva_teleport_lure_restricted">Restrizione RLVa attiva: gli inviti di teletrasporto sono bloccati</string>
+    <string name="core_notice_rlva_teleport_request_restricted">Restrizione RLVa attiva: le richieste di teletrasporto sono bloccate</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Restrizione RLVa attiva: impossibile teletrasportarsi da seduti</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrizione RLVa attiva: l\'oggetto è oltre la distanza di tocco di %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Toccare questo oggetto è bloccato dalle restrizioni RLVa.</string>

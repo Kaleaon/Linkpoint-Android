@@ -17,6 +17,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -37,6 +38,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -1257,6 +1259,154 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
             }
         }
         return false
+    }
+
+    @Test
+    fun sixEmbeddedToolPanelFloatersSuppressDuplicateHeadersAndPreserveSubtitlesAndBadges() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        val regionField = host.session.javaClass.getDeclaredField("_region").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (regionField.get(host.session) as MutableStateFlow<RegionInfo?>).value = RegionInfo(
+            name = "Ahern",
+            access = 13,
+            handle = MapTiles.regionHandle(1000, 1000),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("embedded_floater_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val embeddedPanelIds = listOf(
+            "objects",
+            "voice",
+            "parcel",
+            "search",
+            "transactions",
+            "grid_console",
+        )
+
+        for (panelId in embeddedPanelIds) {
+            val panelState = requireNotNull(host.layoutState.value.panels[panelId])
+            val resolved = resolveDesktopFloaterRect(
+                panelId = panelId,
+                panelState = panelState.copy(floatRectDp = null),
+                viewport = viewport,
+                packKey = "polished",
+            )
+            composeRule.runOnIdle {
+                host.floatLayoutPanel(panelId, resolved)
+            }
+            composeRule.waitForIdle()
+
+            // Outer FloaterWindowFrame titlebar is shown, while duplicate inner PanelChromeHeader is suppressed.
+            val _ = composeRule.onNodeWithTag("floater_body_$panelId", useUnmergedTree = true).assertIsDisplayed()
+            val duplicateHeadersInBody = composeRule.onAllNodes(
+                hasTestTag("tool_panel_chrome_header") and hasAnyAncestor(hasTestTag("floater_body_$panelId")),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes()
+            assertTrue(
+                "[$panelId] Expected duplicate inner PanelChromeHeader to be suppressed inside floater_body_$panelId",
+                duplicateHeadersInBody.isEmpty(),
+            )
+
+            // Compact inline status row preserves live status subtitles inside the floater body.
+            val _ = composeRule.onNode(
+                hasTestTag("tool_panel_embedded_status_row") and hasAnyAncestor(hasTestTag("floater_body_$panelId")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+
+            if (panelId == "parcel") {
+                val _ = composeRule.onNode(
+                    hasTestTag("parcel_maturity_badge") and hasAnyAncestor(hasTestTag("floater_body_parcel")),
+                    useUnmergedTree = true,
+                ).assertIsDisplayed()
+            }
+
+            composeRule.runOnIdle {
+                host.closeLayoutPanel(panelId)
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun offlineGridFloaterPreservesFramedInnerThemedToolPanelCards() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("offline_grid_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val panelState = requireNotNull(host.layoutState.value.panels["offline_grid"])
+        val resolved = resolveDesktopFloaterRect(
+            panelId = "offline_grid",
+            panelState = panelState.copy(floatRectDp = null),
+            viewport = viewport,
+            packKey = "polished",
+        )
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("offline_grid", resolved)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floater_body_offline_grid", useUnmergedTree = true).assertIsDisplayed()
+        // Inner ThemedToolPanel cards in OfflineGridScreen do not opt into embeddedInFloater and keep their headers.
+        val assetsCardTitle = app.getString(R.string.dest_offline_grid_assets_title)
+        val innerEmbeddedStatusRows = composeRule.onAllNodes(
+            hasTestTag("tool_panel_embedded_status_row") and hasAnyAncestor(hasTestTag("floater_body_offline_grid")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected OfflineGridScreen inner ThemedToolPanel cards not to enter embeddedInFloater mode",
+            innerEmbeddedStatusRows.isEmpty(),
+        )
+        val listNode = composeRule.onNode(
+            hasScrollAction() and hasAnyAncestor(hasTestTag("floater_body_offline_grid")),
+            useUnmergedTree = true,
+        )
+        val _ = listNode.performScrollToNode(hasText(assetsCardTitle, ignoreCase = true))
+        val innerCardHeaders = composeRule.onAllNodes(
+            hasTestTag("tool_panel_chrome_header") and hasAnyAncestor(hasTestTag("floater_body_offline_grid")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected OfflineGridScreen inner ThemedToolPanel cards to retain PanelChromeHeader",
+            innerCardHeaders.isNotEmpty(),
+        )
+        val _ = composeRule.onNode(
+            hasText(assetsCardTitle, ignoreCase = true) and hasAnyAncestor(hasTestTag("floater_body_offline_grid")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
     }
 
     private companion object {

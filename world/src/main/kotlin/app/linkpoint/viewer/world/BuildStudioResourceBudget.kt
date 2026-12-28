@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.world
 
+import android.util.Log
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -16,6 +18,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.util.UUID
 
@@ -950,8 +953,86 @@ internal data class BuildStudioTrimResult(
 )
 
 /**
- * Pure-Kotlin coordinator for non-aggressive memory-trim eviction and lazy post-trim texture
- * reload in [OfflineBuildStudioRenderer].
+ * Shared Filament resource cleanup contract used by [BuildStudioTrimCoordinator] across
+ * [OfflineBuildStudioRenderer] and [ArSpatialInspectorRenderer].
+ */
+internal interface FilamentBuildStudioTrimHost<T : Any> {
+    fun cancelTextureLoad()
+    fun clearSceneGeometry()
+    fun flushAndWait(reason: String): Boolean
+    fun onBeforeDestroyTexture(texture: T)
+    fun destroyTexture(texture: T)
+    fun trimMaterials(aggressive: Boolean)
+    fun reclaimRetiredMaterials()
+    fun clearStagingPool()
+    fun clearSessionCaches() = Unit
+    fun releaseScratchBuffers() = Unit
+    fun markSceneGeometryDirty()
+    fun requestPostDrainFrame(fromStoppedHandler: Boolean)
+}
+
+/**
+ * Reusable Filament-backed [FilamentBuildStudioTrimHost] implementation shared by
+ * [OfflineBuildStudioRenderer] and [ArSpatialInspectorRenderer].
+ */
+internal class FilamentEngineBuildStudioTrimHost(
+    private val engine: Engine,
+    private val logTag: String,
+    private val logScope: String,
+    private val materialsProvider: () -> Materials?,
+    private val stagingBufferPool: DressingRoomStagingBufferPool,
+    private val textureLoadQueue: BuildStudioTextureLoadQueue,
+    private val onCancelTextureLoadJobs: () -> Unit,
+    private val onClearSceneGeometry: () -> Unit,
+    private val onReclaimRetiredMaterials: () -> Unit,
+    private val onClearSessionCaches: () -> Unit = {},
+    private val onMarkSceneGeometryDirty: () -> Unit,
+    private val onRequestPostDrainFrame: (fromStoppedHandler: Boolean) -> Unit,
+) : FilamentBuildStudioTrimHost<Texture> {
+    override fun cancelTextureLoad() {
+        textureLoadQueue.clearPendingAndInFlight()
+        onCancelTextureLoadJobs()
+    }
+
+    override fun clearSceneGeometry() = onClearSceneGeometry()
+
+    override fun flushAndWait(reason: String): Boolean = flushFilamentEngineBounded(
+        timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+        flushAndWait = { ns -> engine.flushAndWait(ns) },
+        onTimeout = { waitedNanos ->
+            Log.w(
+                logTag,
+                "Filament engine.flushAndWait($waitedNanos ns) timed out during $logScope $reason; deferring teardown",
+            )
+        },
+    )
+
+    override fun onBeforeDestroyTexture(texture: Texture) {
+        materialsProvider()?.onBeforeDestroyTexture(texture, null)
+    }
+
+    override fun destroyTexture(texture: Texture) = engine.destroyTexture(texture)
+
+    override fun trimMaterials(aggressive: Boolean) {
+        materialsProvider()?.trimCaches(aggressive = aggressive)
+    }
+
+    override fun reclaimRetiredMaterials() = onReclaimRetiredMaterials()
+
+    override fun clearStagingPool() = stagingBufferPool.clear()
+
+    override fun clearSessionCaches() = onClearSessionCaches()
+
+    override fun releaseScratchBuffers() = Geometry.releaseScratchBuffers()
+
+    override fun markSceneGeometryDirty() = onMarkSceneGeometryDirty()
+
+    override fun requestPostDrainFrame(fromStoppedHandler: Boolean) = onRequestPostDrainFrame(fromStoppedHandler)
+}
+
+/**
+ * Pure-Kotlin coordinator for memory-trim eviction, GPU cache flushes, and lazy post-trim texture
+ * reload across [OfflineBuildStudioRenderer] and [ArSpatialInspectorRenderer].
  */
 internal class BuildStudioTrimCoordinator<T : Any>(
     private val textureController: BuildStudioTextureBudgetController<T>,
@@ -961,42 +1042,65 @@ internal class BuildStudioTrimCoordinator<T : Any>(
         private set
 
     fun executeNormalTrim(
-        cancelTextureLoad: () -> Unit,
-        clearPrimScene: () -> Unit,
-        flushAndWait: () -> Boolean,
-        onBeforeDestroyTexture: (T) -> Unit,
-        destroyTexture: (T) -> Unit,
-        trimMaterials: () -> Unit,
-        reclaimRetiredMaterials: () -> Unit,
-        clearStagingPool: () -> Unit,
-        clearSessionCaches: () -> Unit,
-        releaseScratchBuffers: () -> Unit,
-        markSceneGeometryDirty: () -> Unit,
-        requestActiveFrameIfVisible: () -> Unit,
+        host: FilamentBuildStudioTrimHost<T>,
+        aggressive: Boolean = false,
+        fromStoppedHandler: Boolean = false,
+        flushReason: String = "memory trim",
     ): BuildStudioTrimResult {
-        cancelTextureLoad()
-        if (!flushAndWait()) {
-            clearStagingPool()
-            clearSessionCaches()
-            releaseScratchBuffers()
+        host.cancelTextureLoad()
+        if (!host.flushAndWait(flushReason)) {
+            host.clearStagingPool()
+            host.clearSessionCaches()
+            host.releaseScratchBuffers()
             return BuildStudioTrimResult(completed = false, evictedTextures = 0)
         }
-        clearPrimScene()
+        host.clearSceneGeometry()
         val evictedCount = textureController.evictAll(
-            onBeforeDestroyTexture = onBeforeDestroyTexture,
-            destroyTexture = destroyTexture,
+            onBeforeDestroyTexture = host::onBeforeDestroyTexture,
+            destroyTexture = host::destroyTexture,
         )
-        trimMaterials()
-        reclaimRetiredMaterials()
-        clearStagingPool()
-        clearSessionCaches()
-        releaseScratchBuffers()
+        host.trimMaterials(aggressive = aggressive)
+        host.reclaimRetiredMaterials()
+        host.clearStagingPool()
+        host.clearSessionCaches()
+        host.releaseScratchBuffers()
         if (evictedCount > 0) {
             texturesEvictedByTrim = true
         }
-        markSceneGeometryDirty()
-        requestActiveFrameIfVisible()
+        host.markSceneGeometryDirty()
+        host.requestPostDrainFrame(fromStoppedHandler = fromStoppedHandler)
         return BuildStudioTrimResult(completed = true, evictedTextures = evictedCount)
+    }
+
+    /**
+     * Executes a pending memory trim for [tier] through [host], synchronizes [textureLoadQueue]
+     * with remaining attempted texture IDs, runs [onAggressiveTrimCompleted] if an aggressive
+     * recoverable trim succeeded, and updates [trimDispatcher] retries based on completion.
+     */
+    fun drainTrim(
+        tier: MemoryTrimTier,
+        host: FilamentBuildStudioTrimHost<T>,
+        textureLoadQueue: BuildStudioTextureLoadQueue,
+        trimDispatcher: RenderThreadTrimDispatcher,
+        fromStoppedHandler: Boolean = false,
+        onAggressiveTrimCompleted: () -> Unit = {},
+    ): BuildStudioTrimResult {
+        val result = executeNormalTrim(
+            host = host,
+            aggressive = tier.isAggressive,
+            fromStoppedHandler = fromStoppedHandler,
+            flushReason = "memory trim ($tier)",
+        )
+        if (result.completed && tier.isAggressive) {
+            onAggressiveTrimCompleted()
+        }
+        textureLoadQueue.retainAttempted(textureController.attemptedTextureIds)
+        if (!result.completed) {
+            val _ = trimDispatcher.scheduleRetry(tier)
+        } else {
+            trimDispatcher.resetRetries()
+        }
+        return result
     }
 
     /**
@@ -1010,55 +1114,77 @@ internal class BuildStudioTrimCoordinator<T : Any>(
     fun executeGpuCacheFlush(
         flushTextures: Boolean,
         flushGeometry: Boolean,
-        cancelTextureLoad: () -> Unit,
-        clearPrimScene: () -> Unit,
-        flushAndWait: () -> Boolean,
-        onBeforeDestroyTexture: (T) -> Unit,
-        destroyTexture: (T) -> Unit,
-        trimMaterials: () -> Unit,
-        reclaimRetiredMaterials: () -> Unit,
-        clearStagingPool: () -> Unit,
-        clearSessionCaches: () -> Unit,
-        releaseScratchBuffers: () -> Unit,
-        markSceneGeometryDirty: () -> Unit,
-        requestActiveFrameIfVisible: () -> Unit,
+        host: FilamentBuildStudioTrimHost<T>,
+        fromStoppedHandler: Boolean = false,
+        flushReason: String = "GPU cache flush",
     ): BuildStudioTrimResult {
         if (!flushTextures && !flushGeometry) {
             return BuildStudioTrimResult(completed = true, evictedTextures = 0)
         }
-        cancelTextureLoad()
+        host.cancelTextureLoad()
         if (flushTextures) {
-            if (!flushAndWait()) {
-                clearStagingPool()
-                clearSessionCaches()
-                releaseScratchBuffers()
+            if (!host.flushAndWait(flushReason)) {
+                host.clearStagingPool()
+                host.clearSessionCaches()
+                host.releaseScratchBuffers()
                 return BuildStudioTrimResult(completed = false, evictedTextures = 0)
             }
-            clearPrimScene()
+            host.clearSceneGeometry()
             val evictedCount = textureController.evictAll(
-                onBeforeDestroyTexture = onBeforeDestroyTexture,
-                destroyTexture = destroyTexture,
+                onBeforeDestroyTexture = host::onBeforeDestroyTexture,
+                destroyTexture = host::destroyTexture,
             )
-            trimMaterials()
-            reclaimRetiredMaterials()
-            clearStagingPool()
-            clearSessionCaches()
-            releaseScratchBuffers()
+            host.trimMaterials(aggressive = false)
+            host.reclaimRetiredMaterials()
+            host.clearStagingPool()
+            host.clearSessionCaches()
+            host.releaseScratchBuffers()
             texturesEvictedByTrim = true
-            markSceneGeometryDirty()
-            requestActiveFrameIfVisible()
+            host.markSceneGeometryDirty()
+            host.requestPostDrainFrame(fromStoppedHandler = fromStoppedHandler)
             return BuildStudioTrimResult(completed = true, evictedTextures = evictedCount)
         }
-        clearPrimScene()
-        trimMaterials()
-        reclaimRetiredMaterials()
-        clearStagingPool()
-        clearSessionCaches()
-        releaseScratchBuffers()
+        host.clearSceneGeometry()
+        host.trimMaterials(aggressive = false)
+        host.reclaimRetiredMaterials()
+        host.clearStagingPool()
+        host.clearSessionCaches()
+        host.releaseScratchBuffers()
         texturesEvictedByTrim = true
-        markSceneGeometryDirty()
-        requestActiveFrameIfVisible()
+        host.markSceneGeometryDirty()
+        host.requestPostDrainFrame(fromStoppedHandler = fromStoppedHandler)
         return BuildStudioTrimResult(completed = true, evictedTextures = 0)
+    }
+
+    /**
+     * Consumes and drains any pending GPU cache flush signal through [host], synchronizing
+     * [textureLoadQueue], re-queueing the signal on timeout, and invoking [onFlushResult] so
+     * callers can apply renderer-specific stopped-state retry policy.
+     */
+    fun drainGpuCacheFlush(
+        pendingSignal: PendingGpuCacheFlushSignal,
+        host: FilamentBuildStudioTrimHost<T>,
+        textureLoadQueue: BuildStudioTextureLoadQueue,
+        fromStoppedHandler: Boolean = false,
+        onFlushResult: (completed: Boolean) -> Unit = {},
+    ): BuildStudioTrimResult? {
+        val request = pendingSignal.consume() ?: return null
+        val result = executeGpuCacheFlush(
+            flushTextures = request.flushTextures,
+            flushGeometry = request.flushGeometry,
+            host = host,
+            fromStoppedHandler = fromStoppedHandler,
+        )
+        textureLoadQueue.retainAttempted(textureController.attemptedTextureIds)
+        if (!result.completed) {
+            pendingSignal.request(
+                flushTextures = request.flushTextures,
+                flushGeometry = request.flushGeometry,
+                flushMedia = request.flushMedia,
+            )
+        }
+        onFlushResult(result.completed)
+        return result
     }
 
     /**

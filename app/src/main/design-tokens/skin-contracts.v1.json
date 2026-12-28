@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
   "sourceCommit": "325b2e363d778aad14dff34cf98421174078455b",
-  "contentHash": "sha256:2b93c4a38fb02240dbe5655d66fc3dc434afeebe40478ba9f8c3db1975aa7b70",
-  "sourceContentHash": "sha256:2b93c4a38fb02240dbe5655d66fc3dc434afeebe40478ba9f8c3db1975aa7b70",
+  "contentHash": "sha256:c851f894de43acea06b1f55afc5c7973cc056f36a2cf35655e66e45ddbd9ab31",
+  "sourceContentHash": "sha256:c851f894de43acea06b1f55afc5c7973cc056f36a2cf35655e66e45ddbd9ab31",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -13,7 +13,7 @@
       "layoutSchema": "docs/layout-schema.v3.json",
       "webLookHelpers": "docs/shared/look.js",
       "androidShaders": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt",
-      "androidLookResolver": "app/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt",
+      "androidLookResolver": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt",
       "androidSkinControls": "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt"
     }
   },
