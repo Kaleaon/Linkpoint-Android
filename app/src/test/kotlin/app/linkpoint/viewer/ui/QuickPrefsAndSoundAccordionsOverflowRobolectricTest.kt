@@ -1,0 +1,272 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.ParcelAudioPlayer
+import app.linkpoint.viewer.data.TrackJournalEntry
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Behavioral Compose Robolectric tests verifying:
+ * - [QuickPrefsDrawer] keeps everyday essentials visible by default and collapses secondary groups
+ *   into accessible 48dp accordions with preserved child test tags when expanded.
+ * - [SoundScreen] keeps Voice and Master Mixer expanded by default while collapsing the 7 secondary
+ *   panels, and auto-expands & scrolls to [SOUND_NOTIFICATIONS_PANEL_KEY] on deep-link.
+ * - Bookmark and recent-track rows render one primary 48dp action button plus one 48dp overflow
+ *   trigger opening a `ThemedDropdownMenu` with preserved secondary action test tags.
+ */
+@RunWith(RobolectricTestRunner::class)
+class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun quickPrefsDrawerKeepsEssentialsVisibleAndCollapsesSecondaryAccordions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val collapsedLabel = app.getString(R.string.world_action_accordion_collapsed)
+        val expandedLabel = app.getString(R.string.world_action_accordion_expanded)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Routine essentials stay visible by default.
+        val essentialTags = listOf(
+            "quick_routines_section",
+            "quick_prefs_privacy_shield",
+            "quick_prefs_presence_online",
+            "quick_prefs_audio_master_mute",
+            "quick_prefs_draw_distance",
+            "quick_prefs_hud_layout_settings_row",
+        )
+        for (tag in essentialTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo()
+            val _ = node.assertIsDisplayed()
+        }
+
+        // Secondary accordions start collapsed with >= 48dp headers and Collapsed stateDescription.
+        val accordionTags = listOf(
+            "quick_prefs_accordion_lookat_privacy",
+            "quick_prefs_accordion_audio_chimes",
+            "quick_prefs_accordion_sky_presets",
+            "quick_prefs_accordion_graphics_advanced",
+            "quick_prefs_accordion_camera_motion",
+            "quick_prefs_accordion_touch_input",
+            "quick_prefs_accordion_labels",
+            "quick_prefs_accordion_parcel",
+            "quick_prefs_accordion_beacons",
+        )
+        for (tag in accordionTags) {
+            val header = composeRule.onNodeWithTag(tag)
+            val _ = header.performScrollTo()
+            val _ = header.assertIsDisplayed()
+            val _ = header.assertHeightIsAtLeast(48.dp)
+            val _ = header.assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel),
+            )
+        }
+
+        // Secondary child controls are hidden while collapsed.
+        composeRule.onNodeWithTag("quick_prefs_my_environments").assertDoesNotExist()
+        composeRule.onNodeWithTag("quick_prefs_property_lines").assertDoesNotExist()
+        composeRule.onNodeWithTag("quick_prefs_highlight_transparent").assertDoesNotExist()
+
+        // Tapping a collapsed header expands it, updates stateDescription, and preserves child tags.
+        val beaconsHeader = composeRule.onNodeWithTag("quick_prefs_accordion_beacons")
+        val _ = beaconsHeader.performScrollTo()
+        val _ = beaconsHeader.performClick()
+        composeRule.waitForIdle()
+
+        val _ = beaconsHeader.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel),
+        )
+        val highlightToggle = composeRule.onNodeWithTag("quick_prefs_highlight_transparent")
+        val _ = highlightToggle.performScrollTo()
+        val _ = highlightToggle.assertIsDisplayed()
+
+        // Tapping again collapses the section.
+        val _ = beaconsHeader.performScrollTo()
+        val _ = beaconsHeader.performClick()
+        composeRule.waitForIdle()
+
+        val _ = beaconsHeader.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel),
+        )
+        composeRule.onNodeWithTag("quick_prefs_highlight_transparent").assertDoesNotExist()
+    }
+
+    @Test
+    fun soundScreenCollapsesSecondaryPanelsByDefaultAndDeepLinkExpandsNotifications() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.openSoundTargetKey.value = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SoundScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val list = composeRule.onNodeWithTag("sound_mixer_list")
+
+        // Voice and Master Mixer stay expanded by default.
+        val _ = composeRule.onNodeWithTag("voice_controls_sheet").assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("sound_master_slider"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_master_slider").assertIsDisplayed()
+
+        // Secondary panels start collapsed with collapse toggle buttons exposed.
+        val toggleTags = listOf(
+            "sound_panel_toggle_parcel_music",
+            "sound_panel_toggle_local_3d",
+            "sound_panel_toggle_local_ui_sounds",
+            "sound_panel_toggle_notifications",
+            "sound_panel_toggle_spoken_readout",
+            "sound_panel_toggle_parcel_media",
+            "sound_panel_toggle_disk_caches",
+        )
+        for (toggleTag in toggleTags) {
+            val _ = list.performScrollToNode(hasTestTag(toggleTag))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(toggleTag).assertIsDisplayed()
+        }
+
+        // Secondary bodies are not rendered while collapsed.
+        composeRule.onNodeWithTag("sound_music_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_3d_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_ui_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_spoken_readout_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_media_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_clear_sounds_cache").assertDoesNotExist()
+
+        // Deep-link targeting SOUND_NOTIFICATIONS_PANEL_KEY auto-expands and scrolls to Notifications.
+        host.openSoundTargetKey.value = SOUND_NOTIFICATIONS_PANEL_KEY
+        composeRule.waitForIdle()
+
+        assertNull(host.openSoundTargetKey.value)
+        val privateImSwitchTag = "sound_notif_${BackgroundNotificationChannel.PRIVATE_IM.channelId}_switch"
+        val _ = list.performScrollToNode(hasTestTag(privateImSwitchTag))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(privateImSwitchTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun soundBookmarksAndRecentTracksUsePrimaryButtonAndOverflowMenu() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.openSoundTargetKey.value = null
+
+        val bookmark = host.parcelAudio.addBookmark(
+            label = "Night Lounge",
+            url = "https://stream.example.com/night-lounge",
+        )
+        assertNotNull("Expected bookmark to be added", bookmark)
+        val bookmarkId = bookmark!!.id
+
+        val track = TrackJournalEntry(
+            id = "track-overflow-test",
+            title = "Midnight Grid — Synthwave",
+            station = "Night Lounge",
+            streamUrl = "https://stream.example.com/night-lounge",
+            recordedAtMs = 1_700_000_000_000L,
+            parcelName = "Sandbar",
+            regionName = "Ahern",
+        )
+
+        val trackField = ParcelAudioPlayer::class.java.getDeclaredField("_trackJournal").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val trackFlow = trackField.get(host.parcelAudio) as MutableStateFlow<List<TrackJournalEntry>>
+        trackFlow.value = listOf(track)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SoundScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val list = composeRule.onNodeWithTag("sound_mixer_list")
+
+        // Expand Parcel Music Stream panel.
+        val _ = list.performScrollToNode(hasTestTag("sound_panel_toggle_parcel_music"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_panel_toggle_parcel_music").performClick()
+        composeRule.waitForIdle()
+
+        // Bookmark row exposes Play + More (>= 48dp), hiding Rename & Delete inside overflow menu.
+        val _ = list.performScrollToNode(hasTestTag("sound_bookmark_row_$bookmarkId"))
+        composeRule.waitForIdle()
+        val playBtn = composeRule.onNodeWithTag("sound_bookmark_play_$bookmarkId")
+        val bookmarkMoreBtn = composeRule.onNodeWithTag("sound_bookmark_more_$bookmarkId")
+        val _ = playBtn.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = bookmarkMoreBtn.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("sound_bookmark_rename_$bookmarkId").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_bookmark_delete_$bookmarkId").assertDoesNotExist()
+
+        val _ = bookmarkMoreBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_bookmark_menu_$bookmarkId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sound_bookmark_rename_$bookmarkId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sound_bookmark_delete_$bookmarkId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sound_bookmark_delete_$bookmarkId").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected bookmark to be removed after tapping Delete in overflow menu",
+            host.parcelAudio.bookmarks.value.none { it.id == bookmarkId },
+        )
+
+        // Recent track row exposes Copy + More (>= 48dp), hiding Share & Search inside overflow menu.
+        // Scroll the next panel into view so the bottom of the expanded Parcel Music panel is on screen.
+        val _ = list.performScrollToNode(hasTestTag("sound_panel_toggle_local_3d"))
+        composeRule.waitForIdle()
+        val copyBtn = composeRule.onNodeWithTag("sound_recent_track_copy_${track.id}")
+        val trackMoreBtn = composeRule.onNodeWithTag("sound_recent_track_more_${track.id}")
+        val _ = copyBtn.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = trackMoreBtn.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("sound_recent_track_share_${track.id}").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_recent_track_search_${track.id}").assertDoesNotExist()
+
+        val _ = trackMoreBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_recent_track_menu_${track.id}").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sound_recent_track_share_${track.id}").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sound_recent_track_search_${track.id}").assertIsDisplayed()
+    }
+}

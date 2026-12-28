@@ -34,12 +34,15 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -113,7 +116,7 @@ internal fun GroupThreadSwitcherStrip(
                 } else {
                     null
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = g.name.ifBlank { "—" },
                     icon = if (g.id in activeSessions) LinkpointIcons.Avatar.NearbyGroup else null,
                     selected = g.id == openGroupId,
@@ -124,7 +127,7 @@ internal fun GroupThreadSwitcherStrip(
                             LinkpointBadge(
                                 count = unreadCount,
                                 contentDescription = unreadCd,
-                                tag = "group_thread_chip_unread_${g.id}",
+                                tag = groupIdTestTag("group_thread_chip_unread", g.id),
                             )
                         }
                     } else {
@@ -132,7 +135,7 @@ internal fun GroupThreadSwitcherStrip(
                     },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("group_thread_chip_${g.id}"),
+                        .testTagForGroupId("group_thread_chip", g.id),
                 )
             }
             if (partitionedGroups.overflow.isNotEmpty()) {
@@ -149,7 +152,7 @@ internal fun GroupThreadSwitcherStrip(
                     OverflowMenuAction(
                         label = overflowLabel,
                         icon = if (g.id in activeSessions) LinkpointIcons.Avatar.NearbyGroup else null,
-                        testTag = "group_thread_overflow_${g.id}",
+                        testTag = groupIdTestTag("group_thread_overflow", g.id),
                         onClick = { onSelectGroup(g) },
                     )
                 }
@@ -191,7 +194,7 @@ internal fun GroupHeaderRosterToggle(
     val toggleStateDescription = stringResource(
         if (isOpen) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
     )
-    ThemedHudChip(
+    ThemedChip(
         label = stringResource(R.string.social_chat_roster),
         icon = LinkpointIcons.Avatar.NearbyGroup,
         selected = isOpen,
@@ -292,6 +295,7 @@ internal fun LiveGroupRosterPanel(
     var pendingEjectIds by remember(groupId) { mutableStateOf<Set<UUID>>(emptySet()) }
     var confirmEjectTarget by remember(groupId) { mutableStateOf<Pair<UUID, String>?>(null) }
     var moderationError by remember(groupId) { mutableStateOf<String?>(null) }
+    var ejectStatus by remember(groupId) { mutableStateOf<String?>(null) }
 
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val groupProfiles by host.session.groupProfiles.collectAsStateWithLifecycle()
@@ -346,8 +350,11 @@ internal fun LiveGroupRosterPanel(
             pendingMuteOverrides = pendingMuteOverrides,
             moderationError = moderationError,
             onDismissError = { moderationError = null },
+            moderationStatus = ejectStatus,
+            onDismissStatus = { ejectStatus = null },
             onToggleGroupMute = { targetId, nextTextMuted, nextVoiceMuted ->
                 moderationError = null
+                ejectStatus = null
                 pendingMuteOverrides = pendingMuteOverrides + (targetId to (nextTextMuted to nextVoiceMuted))
                 scope.launch {
                     val result = host.session.setGroupParticipantMute(
@@ -388,6 +395,7 @@ internal fun LiveGroupRosterPanel(
                     onClick = {
                         confirmEjectTarget = null
                         moderationError = null
+                        ejectStatus = null
                         pendingEjectIds = pendingEjectIds + targetId
                         scope.launch {
                             try {
@@ -396,6 +404,11 @@ internal fun LiveGroupRosterPanel(
                                 }.getOrDefault(false)
                                 if (!ok) {
                                     moderationError = ejectFailedCopy
+                                } else {
+                                    ejectStatus = context.getString(
+                                        R.string.group_eject_succeeded,
+                                        LocaleFormatters.isolateBidi(targetName),
+                                    )
                                 }
                             } finally {
                                 pendingEjectIds = pendingEjectIds - targetId
@@ -488,4 +501,66 @@ internal fun GroupRosterStateCollector(
         )
     }
     content(rosterParticipants)
+}
+
+@Composable
+internal fun GroupRosterModerationBanners(
+    moderationError: String?,
+    onDismissError: (() -> Unit)?,
+    moderationStatus: String?,
+    onDismissStatus: (() -> Unit)?,
+) {
+    if (!moderationError.isNullOrBlank()) {
+        ThemedInlineStatusBanner(
+            message = moderationError,
+            tone = StatusBadgeTone.ERROR,
+            trailingAction = onDismissError?.let { dismiss ->
+                {
+                    ThemedIconButton(
+                        onClick = dismiss,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("group_roster_error_dismiss"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_error_cd),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.testTag("group_roster_error_banner"),
+        )
+    }
+
+    // Mirror c1170 / iOS s2101: eject outcome is dynamic —
+    // failure stays on the assertive error banner above,
+    // success lands here as a neutral polite status with
+    // no bottom action and explicit bodySmall (footnote
+    // analog); tag matches the iOS identifier.
+    if (!moderationStatus.isNullOrBlank()) {
+        ThemedInlineStatusBanner(
+            message = moderationStatus,
+            tone = StatusBadgeTone.NEUTRAL,
+            textStyle = MaterialTheme.typography.bodySmall,
+            trailingAction = onDismissStatus?.let { dismiss ->
+                {
+                    ThemedIconButton(
+                        onClick = dismiss,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("group_roster_status_dismiss"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_status_cd),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.testTag("group_roster_eject_status_banner"),
+        )
+    }
 }

@@ -133,6 +133,7 @@ internal class WornWearablesStore {
     val wearablesSynced: StateFlow<Boolean> = _wearablesSynced.asStateFlow()
 
     private var initialWearablesSyncPending: Boolean = false
+    private var regionSyncPending: Boolean = false
     private val wearableSerial = AtomicLong(1L)
 
     /** Current committed wearable snapshot. */
@@ -164,6 +165,7 @@ internal class WornWearablesStore {
     fun resetServerSerialForRegionChange() {
         synchronized(wearablesSyncLock) {
             lastAppliedWearablesSerial = -1L
+            regionSyncPending = true
         }
     }
 
@@ -172,7 +174,8 @@ internal class WornWearablesStore {
      *
      * Rejects stale serials (`serialNum < lastAppliedWearablesSerial`). Otherwise builds the
      * next wearable map against the latest committed snapshot, advances serials and sync flags,
-     * and returns `true` if the caller should immediately trigger legacy appearance sync.
+     * and returns `true` if the caller should immediately trigger legacy appearance sync (on
+     * initial login / region-change sync or when the worn wearables actually changed).
      */
     fun applyServerUpdate(
         serialNum: Long,
@@ -182,16 +185,20 @@ internal class WornWearablesStore {
         if (serialNum < lastAppliedWearablesSerial) {
             return@synchronized false
         }
-        val nextWearables = buildWearables(_wornWearables.value)
+        val previousWearables = _wornWearables.value
+        val isInitialOrRegionSync = !wearablesSyncedFromServer || initialWearablesSyncPending || regionSyncPending
+        val nextWearables = buildWearables(previousWearables)
         lastAppliedWearablesSerial = serialNum
         val nextSerial = serialNum + 1L
         val _ = wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
         wearablesSyncedFromServer = true
         _wornWearables.value = nextWearables
         _wearablesSynced.value = true
+        val wearablesChanged = hasAppearanceRelevantWearableChange(previousWearables, nextWearables)
         if (isCircuitConnected) {
             initialWearablesSyncPending = false
-            true
+            regionSyncPending = false
+            isInitialOrRegionSync || wearablesChanged
         } else {
             initialWearablesSyncPending = true
             false
@@ -319,6 +326,7 @@ internal class WornWearablesStore {
             wearablesSyncedFromServer = false
             _wearablesSynced.value = false
             initialWearablesSyncPending = false
+            regionSyncPending = false
             lastAppliedWearablesSerial = -1L
             _wornWearables.value = emptyMap()
             wearableSerial.set(1L)
@@ -345,6 +353,32 @@ internal class WornWearablesStore {
     }
 
     companion object {
+        private fun hasAppearanceRelevantWearableChange(
+            previous: Map<WearableType, List<WornWearable>>,
+            next: Map<WearableType, List<WornWearable>>,
+        ): Boolean {
+            val allSlots = LinkedHashSet<WearableType>(previous.size + next.size).apply {
+                val _ = addAll(previous.keys)
+                val _ = addAll(next.keys)
+            }
+            for (slot in allSlots) {
+                val prevList = previous[slot].orEmpty()
+                val nextList = next[slot].orEmpty()
+                if (prevList.size != nextList.size) return true
+                for (i in prevList.indices) {
+                    val prevItem = prevList[i]
+                    val nextItem = nextList[i]
+                    if (prevItem.wearableType != nextItem.wearableType ||
+                        prevItem.itemId != nextItem.itemId ||
+                        prevItem.assetId != nextItem.assetId
+                    ) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
         internal fun dispatchDirtyInvalidation(
             before: Map<WearableType, List<WornWearable>>,
             after: Map<WearableType, List<WornWearable>>,

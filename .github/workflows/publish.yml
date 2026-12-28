@@ -137,7 +137,7 @@ jobs:
 
           LATEST_COMMIT=""
           if [ -z "$LATEST_TAG" ]; then
-            echo "No existing v2.0.0.* release found; searching recent main commits for a green ci.yml run."
+            echo "No existing v2.0.0.* release found; checking main HEAD (${HEAD_SHA}) for a green ci.yml run."
           else
             LATEST_COMMIT="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${LATEST_TAG}" --jq '.sha')"
             echo "Latest release tag: ${LATEST_TAG} (target commit: ${LATEST_COMMIT}), current main: ${HEAD_SHA}"
@@ -160,7 +160,7 @@ jobs:
 
             FILE_COUNT="$(printf '%s' "$COMPARE_JSON" | jq '.files | length')"
             if [ "$FILE_COUNT" -ge 300 ]; then
-              echo "${FILE_COUNT} changed files since ${LATEST_TAG} (API cap); searching recent main commits for a green ci.yml run."
+              echo "${FILE_COUNT} changed files since ${LATEST_TAG} (API cap); checking main HEAD (${HEAD_SHA}) for a green ci.yml run."
             else
               NON_DOC="$(printf '%s' "$COMPARE_JSON" | jq -r '.files[].filename' | grep -vE '(\.md$|^docs/)' || true)"
               if [ -z "$NON_DOC" ]; then
@@ -169,7 +169,7 @@ jobs:
                 emit_outputs "false" "" "" ""
                 exit 0
               fi
-              echo "Non-docs changes detected since ${LATEST_TAG}; searching recent main commits for a green ci.yml run."
+              echo "Non-docs changes detected since ${LATEST_TAG}; checking main HEAD (${HEAD_SHA}) for a green ci.yml run."
             fi
           fi
 
@@ -203,61 +203,11 @@ jobs:
             fi
           }
 
-          SUCCESS_CI_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=100")"
-
-          SELECTED_SHA=""
-          SELECTED_CI_RUN_ID=""
-          declare -A SEEN_CANDIDATE_SHAS=()
-          while IFS=$'\t' read -r candidate_sha candidate_ci_id; do
-            [ -n "$candidate_sha" ] || continue
-            if [ -n "${SEEN_CANDIDATE_SHAS[$candidate_sha]:-}" ]; then
-              continue
-            fi
-            SEEN_CANDIDATE_SHAS["$candidate_sha"]=1
-
-            if [ "$candidate_sha" != "$HEAD_SHA" ]; then
-              if ! ANCESTRY_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${candidate_sha}...${HEAD_SHA}" 2>/dev/null)"; then
-                echo "Could not compare candidate green commit ${candidate_sha} against ${HEAD_SHA}; skipping."
-                continue
-              fi
-              ANCESTRY_STATUS="$(printf '%s' "$ANCESTRY_JSON" | jq -r '.status // ""')"
-              if [ "$ANCESTRY_STATUS" != "ahead" ] && [ "$ANCESTRY_STATUS" != "identical" ]; then
-                echo "Candidate green commit ${candidate_sha} is not an ancestor of ${HEAD_SHA} (status=${ANCESTRY_STATUS:-unknown}); skipping."
-                continue
-              fi
-
-              if [ -n "$LATEST_COMMIT" ]; then
-                if [ "$candidate_sha" = "$LATEST_COMMIT" ]; then
-                  echo "Candidate green commit ${candidate_sha} matches ${LATEST_TAG}; skipping."
-                  continue
-                fi
-                if ! CANDIDATE_COMPARE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${LATEST_COMMIT}...${candidate_sha}" 2>/dev/null)"; then
-                  echo "Could not compare ${LATEST_TAG} (${LATEST_COMMIT}) against candidate green commit ${candidate_sha}; skipping."
-                  continue
-                fi
-                CANDIDATE_COMPARE_STATUS="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq -r '.status // ""')"
-                if [ "$CANDIDATE_COMPARE_STATUS" != "ahead" ]; then
-                  echo "Candidate green commit ${candidate_sha} is not strictly ahead of ${LATEST_TAG} (status=${CANDIDATE_COMPARE_STATUS:-unknown}); skipping."
-                  continue
-                fi
-                CANDIDATE_FILE_COUNT="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq '.files | length')"
-                if [ "$CANDIDATE_FILE_COUNT" -lt 300 ]; then
-                  CANDIDATE_NON_DOC="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq -r '.files[].filename' | grep -vE '(\.md$|^docs/)' || true)"
-                  if [ -z "$CANDIDATE_NON_DOC" ]; then
-                    echo "Candidate green commit ${candidate_sha} contains only docs/Markdown changes since ${LATEST_TAG}; skipping."
-                    continue
-                  fi
-                fi
-              fi
-            fi
-
-            # The success-filtered discovery query may hide a newer failure or
-            # active run on this same commit. Revalidate the exact candidate.
-            if ! CANDIDATE_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${candidate_sha}&per_page=100" 2>/dev/null)"; then
-              echo "Could not revalidate candidate green commit ${candidate_sha}; skipping."
-              continue
-            fi
-            LATEST_CANDIDATE_RUN="$(printf '%s' "$CANDIDATE_RUNS_JSON" | jq -c --arg sha "$candidate_sha" '
+          # Scheduled releases strictly target main HEAD (github.sha) so SLSA
+          # provenance OIDC claims always match the compiled commit and release tag.
+          HEAD_CI_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100")"
+          LATEST_HEAD_CI_RUN="$(
+            printf '%s' "$HEAD_CI_RUNS_JSON" | jq -c --arg sha "$HEAD_SHA" '
               (.workflow_runs // [])
               | map(select(
                   ((.head_sha // "") == $sha)
@@ -268,74 +218,44 @@ jobs:
                 ))
               | sort_by(.created_at // "", (.id // 0))
               | last // empty
-            ')"
-            if [ -z "$LATEST_CANDIDATE_RUN" ] || ! printf '%s' "$LATEST_CANDIDATE_RUN" | jq -e --arg id "$candidate_ci_id" '(.id | tostring) == $id and .status == "completed" and .conclusion == "success"' >/dev/null; then
-              echo "Candidate ${candidate_sha} is not green in its latest non-cancelled ci.yml run; skipping."
-              continue
-            fi
-
-            SELECTED_SHA="$candidate_sha"
-            SELECTED_CI_RUN_ID="$candidate_ci_id"
-            break
-          done < <(
-            printf '%s' "$SUCCESS_CI_RUNS_JSON" | jq -r --arg head_sha "$HEAD_SHA" '
-              (.workflow_runs // [])
-              | map(select(
-                  ((.head_branch // "") == "main")
-                  and ((.event // "") != "pull_request")
-                  and ((.status // "") == "completed")
-                  and ((.conclusion // "") == "success")
-                  and (((.head_sha // "") | length) > 0)
-                  and ((.id // null) != null)
-                ))
-              | sort_by((.head_sha == $head_sha), (.created_at // ""), (.id // 0))
-              | reverse
-              | .[]
-              | "\(.head_sha)\t\(.id)"
             '
-          )
+          )"
 
-          if [ -z "$SELECTED_SHA" ] || [ -z "$SELECTED_CI_RUN_ID" ]; then
-            HEAD_CI_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100")"
-            HEAD_FAILED_CI_RUN="$(
-              printf '%s' "$HEAD_CI_RUNS_JSON" | jq -c --arg sha "$HEAD_SHA" '
-                (.workflow_runs // [])
-                | map(select(
-                    ((.head_sha // "") == $sha)
-                    and ((.head_branch // "") == "main")
-                    and ((.event // "") != "pull_request")
-                    and ((.status // "") == "completed")
-                    and ((.conclusion // "") == "failure")
-                  ))
-                | sort_by(.created_at // "", (.id // 0))
-                | last // empty
-              '
-            )"
-            if [ -n "$HEAD_FAILED_CI_RUN" ]; then
-              FAILED_CI_RUN_ID="$(printf '%s' "$HEAD_FAILED_CI_RUN" | jq -r '.id // "none"')"
-              echo "ERROR: Unreleased non-docs changes exist on main (${HEAD_SHA}) since ${LATEST_TAG:-none}, no eligible earlier green ci.yml commit exists, and HEAD has failed ci.yml run ${FAILED_CI_RUN_ID}." >&2
-              write_summary "Blocked (failed)" "Unreleased non-docs changes exist since ${LATEST_TAG:-none}, no eligible earlier green ci.yml commit exists, and HEAD has failed ci.yml run ${FAILED_CI_RUN_ID}." "${LATEST_TAG:-none}" "$HEAD_SHA" "$FAILED_CI_RUN_ID" "none"
-              exit 1
-            fi
-
-            check_prior_publish_runs "$HEAD_SHA" "none"
-
-            echo "No eligible green ci.yml run found on main since ${LATEST_TAG:-none} and main HEAD ${HEAD_SHA} has no failed ci.yml run; falling back to full reusable-verify.yml."
-            write_summary "Proceeding (scheduled verify fallback)" "No eligible green ci.yml run found on main since ${LATEST_TAG:-none}; running full reusable-verify.yml on main HEAD." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "reusable-verify"
-            emit_outputs "true" "$HEAD_SHA" "reusable-verify" ""
+          if [ -n "$LATEST_HEAD_CI_RUN" ] && printf '%s' "$LATEST_HEAD_CI_RUN" | jq -e '.status == "completed" and .conclusion == "success" and ((.id // null) != null)' >/dev/null; then
+            HEAD_CI_RUN_ID="$(printf '%s' "$LATEST_HEAD_CI_RUN" | jq -r '.id')"
+            check_prior_publish_runs "$HEAD_SHA" "$HEAD_CI_RUN_ID"
+            echo "Promoting main HEAD ${HEAD_SHA} verified by green ci.yml run ${HEAD_CI_RUN_ID}."
+            write_summary "Proceeding (promoting main HEAD)" "Selected main HEAD with completed green ci.yml run." "${LATEST_TAG:-none}" "$HEAD_SHA" "$HEAD_CI_RUN_ID" "ci-run"
+            emit_outputs "true" "$HEAD_SHA" "ci-run" "$HEAD_CI_RUN_ID"
             exit 0
           fi
 
-          check_prior_publish_runs "$SELECTED_SHA" "$SELECTED_CI_RUN_ID"
-
-          if [ "$SELECTED_SHA" = "$HEAD_SHA" ]; then
-            echo "Promoting main HEAD ${SELECTED_SHA} verified by green ci.yml run ${SELECTED_CI_RUN_ID}."
-            write_summary "Proceeding (promoting main HEAD)" "Selected main HEAD with completed green ci.yml run." "${LATEST_TAG:-none}" "$SELECTED_SHA" "$SELECTED_CI_RUN_ID" "ci-run"
-          else
-            echo "Promoting newest verified main commit ${SELECTED_SHA} (behind unverified HEAD ${HEAD_SHA}) via green ci.yml run ${SELECTED_CI_RUN_ID}."
-            write_summary "Proceeding (promoting verified commit)" "Selected newest verified main commit ahead of ${LATEST_TAG:-none} (main HEAD ${HEAD_SHA} is not yet green)." "${LATEST_TAG:-none}" "$SELECTED_SHA" "$SELECTED_CI_RUN_ID" "ci-run"
+          HEAD_FAILED_CI_RUN="$(
+            printf '%s' "$HEAD_CI_RUNS_JSON" | jq -c --arg sha "$HEAD_SHA" '
+              (.workflow_runs // [])
+              | map(select(
+                  ((.head_sha // "") == $sha)
+                  and ((.head_branch // "") == "main")
+                  and ((.event // "") != "pull_request")
+                  and ((.status // "") == "completed")
+                  and ((.conclusion // "") == "failure")
+                ))
+              | sort_by(.created_at // "", (.id // 0))
+              | last // empty
+            '
+          )"
+          if [ -n "$HEAD_FAILED_CI_RUN" ]; then
+            FAILED_CI_RUN_ID="$(printf '%s' "$HEAD_FAILED_CI_RUN" | jq -r '.id // "none"')"
+            echo "ERROR: Unreleased non-docs changes exist on main (${HEAD_SHA}) since ${LATEST_TAG:-none}, and main HEAD has failed ci.yml run ${FAILED_CI_RUN_ID}." >&2
+            write_summary "Blocked (failed)" "Unreleased non-docs changes exist since ${LATEST_TAG:-none}, and main HEAD has failed ci.yml run ${FAILED_CI_RUN_ID}." "${LATEST_TAG:-none}" "$HEAD_SHA" "$FAILED_CI_RUN_ID" "none"
+            exit 1
           fi
-          emit_outputs "true" "$SELECTED_SHA" "ci-run" "$SELECTED_CI_RUN_ID"
+
+          check_prior_publish_runs "$HEAD_SHA" "none"
+
+          echo "No completed green ci.yml run found for main HEAD ${HEAD_SHA} since ${LATEST_TAG:-none} and HEAD has no failed ci.yml run; falling back to full reusable-verify.yml."
+          write_summary "Proceeding (scheduled verify fallback)" "No completed green ci.yml run found for main HEAD since ${LATEST_TAG:-none}; running full reusable-verify.yml on main HEAD." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "reusable-verify"
+          emit_outputs "true" "$HEAD_SHA" "reusable-verify" ""
 
   verify-full:
     needs: [check-changes]
@@ -388,13 +308,19 @@ jobs:
             exit 1
           fi
 
+          if ! [[ "${HEAD_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "ERROR: Invalid or missing github.sha: '${HEAD_SHA:-}'." >&2
+            exit 1
+          fi
+
+          if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then
+            echo "ERROR: target_sha (${TARGET_SHA}) must match workflow github.sha (${HEAD_SHA}) for SLSA build provenance parity." >&2
+            exit 1
+          fi
+
           if [ "${VERIFICATION_MODE:-}" = "reusable-verify" ]; then
             if [ "${EVENT_NAME:-}" != "workflow_dispatch" ] && [ "${EVENT_NAME:-}" != "schedule" ]; then
               echo "ERROR: verification_mode=reusable-verify is only allowed for workflow_dispatch or schedule runs (got event=${EVENT_NAME:-unknown})." >&2
-              exit 1
-            fi
-            if [ "$TARGET_SHA" != "${HEAD_SHA:-}" ]; then
-              echo "ERROR: reusable-verify target_sha (${TARGET_SHA}) must match event HEAD commit (${HEAD_SHA:-missing})." >&2
               exit 1
             fi
             if [ "${VERIFY_FULL_RESULT:-}" != "success" ]; then
@@ -554,7 +480,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
@@ -563,10 +489,7 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-
+          profile: release-arm
 
       - name: Decode release signing keystore
         id: release-keystore
@@ -601,7 +524,6 @@ jobs:
           :app:assembleRelease
           :app:mergeReleaseNativeDebugMetadata
           -x lintVitalRelease
-          "-Plinkpoint.ccachePath=$(command -v ccache)"
           -Plinkpoint.enableSpotless=false
           --dependency-verification=strict
           --continue
@@ -655,7 +577,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
       - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
         id: apk
@@ -839,7 +761,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-wear-test-
             gradle-build-cache-v2-${{ runner.os }}-core-
@@ -869,19 +791,25 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: >-
-          ./gradlew
-          :wear:checkReleaseAarMetadata
-          :wear:lintRelease
-          :wear:assembleRelease
-          -x lintVitalRelease
-          -Plinkpoint.enableSpotless=false
-          --dependency-verification=strict
-          --continue
-          --build-cache
-          --no-daemon
-          --stacktrace
-          "-PrequireReleaseSigning=true"
+          VERIFICATION_MODE: ${{ needs.verify.outputs.verification_mode }}
+        run: |
+          set -euo pipefail
+          WEAR_TASKS=(:wear:checkReleaseAarMetadata)
+          if [ "${VERIFICATION_MODE}" != "ci-run" ]; then
+            WEAR_TASKS+=(:wear:lintRelease)
+          fi
+          WEAR_TASKS+=(:wear:assembleRelease)
+          ./gradlew \
+            "${WEAR_TASKS[@]}" \
+            -x lintVitalRelease \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            --dependency-verification=strict \
+            --continue \
+            --build-cache \
+            --no-daemon \
+            --stacktrace \
+            "-PrequireReleaseSigning=true"
 
       - name: Shred and remove temporary release keystore
         if: always()
@@ -1249,6 +1177,27 @@ jobs:
           echo "should_publish=true" >> "$GITHUB_OUTPUT"
           echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
           echo "release_state=${RELEASE_STATE}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify SLSA OIDC commit parity
+        id: verify-slsa-parity
+        env:
+          TARGET_SHA: ${{ needs.verify.outputs.target_sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${TARGET_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "ERROR: Invalid or missing target_sha: '${TARGET_SHA:-}'." >&2
+            exit 1
+          fi
+          if ! [[ "${HEAD_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "ERROR: Invalid or missing github.sha: '${HEAD_SHA:-}'." >&2
+            exit 1
+          fi
+          if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then
+            echo "ERROR: Refusing SLSA attestation because target_sha (${TARGET_SHA}) does not match workflow github.sha (${HEAD_SHA})." >&2
+            exit 1
+          fi
+          echo "Verified SLSA OIDC commit parity: target_sha == github.sha (${HEAD_SHA})."
 
       - name: Attest APK and symbol archive build provenance
         if: steps.release-guard.outputs.should_publish == 'true'

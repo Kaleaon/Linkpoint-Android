@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -88,6 +86,7 @@ internal fun BuildStudioContentsTab(
     loadState: TaskInventoryLoadState?,
     scriptStatusMap: Map<Pair<UUID, UUID>, ScriptRunStatus>,
     isConnected: Boolean = backend.canMutate,
+    rlvaAllowsEdit: Boolean = true,
     host: ViewerHost? = null,
     copyingContents: Boolean = false,
     copyWearFeedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
@@ -97,6 +96,7 @@ internal fun BuildStudioContentsTab(
     onEditScript: (TaskInventoryItem) -> Unit = {},
     onViewNotecard: (TaskInventoryItem) -> Unit = {},
     onRequestDeleteItem: (TaskInventoryItem) -> Unit = {},
+    onOpenBulkContentPermissions: (() -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val cs = MaterialTheme.colorScheme
@@ -113,21 +113,24 @@ internal fun BuildStudioContentsTab(
         null
     }
     val selfId = backend.selfId ?: host?.session?.selfId ?: UUID(0L, 0L)
+    val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
     val canModify =
-        remember(backend.isLiveSession, inspectInfo, selfId, activeGroupId) {
+        remember(backend.isLiveSession, inspectInfo, selfId, activeGroupId, isOfflineLocked, rlvaAllowsEdit) {
             if (!backend.isLiveSession) {
-                true
+                !isOfflineLocked
             } else {
-                ObjectPermissionsLogic.canModifyObject(inspectInfo, selfId, activeGroupId)
+                rlvaAllowsEdit && ObjectPermissionsLogic.canModifyObject(inspectInfo, selfId, activeGroupId)
             }
         }
     val canMutateContents = if (!backend.isLiveSession) {
-        canMutate
+        canMutate && !isOfflineLocked
     } else {
-        canMutateTaskContents(canMutate, inspectInfo, selfId, activeGroupId)
+        rlvaAllowsEdit && canMutateTaskContents(canMutate, inspectInfo, selfId, activeGroupId)
     }
     val canControlLiveScripts = canMutateContents && supportsLiveScripts
     val readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only)
+    val rlvaEditRestrictedMsg = stringResource(R.string.core_notice_rlva_edit_restricted)
+    val lockedReadOnlyMsg = if (backend.isLiveSession && !rlvaAllowsEdit) rlvaEditRestrictedMsg else readOnlyMsg
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val boxName = inspectInfo?.name?.ifBlank { null } ?: stringResource(R.string.world_object_fallback_name, selectedObject.localId)
     val scriptItems = remember(items) { items?.filter { it.isScript }.orEmpty() }
@@ -199,7 +202,7 @@ internal fun BuildStudioContentsTab(
     }
     if (!canModify) {
         LinkpointInlineStatusBanner(
-            feedback = AsyncActionFeedback.Error(readOnlyMsg),
+            feedback = AsyncActionFeedback.Error(lockedReadOnlyMsg),
             onDismiss = null,
             testTag = "contents_read_only_banner",
         )
@@ -245,7 +248,7 @@ internal fun BuildStudioContentsTab(
             Icon(
                 LinkpointIcons.Action.Add,
                 contentDescription = null,
-                modifier = Modifier.padding(end = 6.dp),
+                modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
             )
             Text(stringResource(R.string.world_build_studio_new_script))
         }
@@ -258,7 +261,7 @@ internal fun BuildStudioContentsTab(
             Icon(
                 LinkpointIcons.Inventory.Object,
                 contentDescription = null,
-                modifier = Modifier.padding(end = 6.dp),
+                modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
             )
             Text(stringResource(R.string.world_build_studio_add_item))
         }
@@ -285,6 +288,14 @@ internal fun BuildStudioContentsTab(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
+                if (backend.isLiveSession && !rlvaAllowsEdit) {
+                    Text(
+                        text = rlvaEditRestrictedMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier.testTag("contents_scripts_rlva_locked_notice"),
+                    )
+                }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -316,7 +327,7 @@ internal fun BuildStudioContentsTab(
                                             failureMessage = it
                                         }
                                         if (!ok) {
-                                            if (failureMessage == null) failureMessage = readOnlyMsg
+                                            if (failureMessage == null) failureMessage = lockedReadOnlyMsg
                                             break
                                         }
                                     }
@@ -355,7 +366,7 @@ internal fun BuildStudioContentsTab(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            Icons.Filled.Stop,
+                            LinkpointIcons.Media.Stop,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp),
                         )
@@ -518,6 +529,7 @@ internal fun BuildStudioContentsTab(
             onSelectPreset = { selectedPreset = it },
             canFixPermissions = canFixPermissions,
             onRequestFixAll = { pendingPermissionFixes = auditReport },
+            onOpenBulkContentPermissions = onOpenBulkContentPermissions,
         )
     }
     when {
@@ -541,7 +553,7 @@ internal fun BuildStudioContentsTab(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ErrorOutline,
+                        imageVector = LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
                         tint = cs.onErrorContainer,
                     )
@@ -806,7 +818,7 @@ internal fun BuildStudioContentsTab(
                                     Icon(
                                         imageVector = when {
                                             !isStatusKnown -> Icons.Filled.HourglassEmpty
-                                            isScriptRunning -> Icons.Filled.Stop
+                                            isScriptRunning -> LinkpointIcons.Media.Stop
                                             else -> LinkpointIcons.Media.Play
                                         },
                                         contentDescription = when {
@@ -1043,7 +1055,7 @@ internal fun BuildStudioContentsTab(
         objId = objId,
         boxName = boxName,
         canModify = canModify,
-        readOnlyMsg = readOnlyMsg,
+        readOnlyMsg = lockedReadOnlyMsg,
         backend = backend,
         onStatus = onStatus,
     )
@@ -1249,6 +1261,7 @@ private fun BuildStudioPreflightSummaryStrip(
     onSelectPreset: (BoxPermissionPreset) -> Unit,
     canFixPermissions: Boolean,
     onRequestFixAll: () -> Unit,
+    onOpenBulkContentPermissions: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1418,16 +1431,35 @@ private fun BuildStudioPreflightSummaryStrip(
                         }
                     }
                 }
-                if (report.mismatchCount > 0) {
-                    ThemedButton(
-                        enabled = canFixPermissions && report.fixableItems.isNotEmpty(),
-                        onClick = onRequestFixAll,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("contents_preflight_fix_all"),
-                        variant = ThemedButtonVariant.OUTLINED,
+                if (report.mismatchCount > 0 || onOpenBulkContentPermissions != null) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
                     ) {
-                        Text(stringResource(R.string.world_build_studio_preflight_fix_all))
+                        if (report.mismatchCount > 0) {
+                            ThemedButton(
+                                enabled = canFixPermissions && report.fixableItems.isNotEmpty(),
+                                onClick = onRequestFixAll,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("contents_preflight_fix_all"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(stringResource(R.string.world_build_studio_preflight_fix_all))
+                            }
+                        }
+                        if (onOpenBulkContentPermissions != null) {
+                            ThemedButton(
+                                onClick = onOpenBulkContentPermissions,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("contents_preflight_bulk_perms"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(stringResource(R.string.world_build_studio_bulk_content_perms_short))
+                            }
+                        }
                     }
                 }
             }
@@ -1508,6 +1540,7 @@ private fun PermissionBitBadge(
             ),
             color = fg,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

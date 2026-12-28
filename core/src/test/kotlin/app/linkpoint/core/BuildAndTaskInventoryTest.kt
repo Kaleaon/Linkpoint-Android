@@ -30,7 +30,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -699,7 +698,7 @@ class BuildAndTaskInventoryTest {
                 sim.send(Messages.sendXferPacket(xferId, 0, pkt0, isLast = false, totalSizePrefix = payloadBytes.size))
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -737,7 +736,7 @@ class BuildAndTaskInventoryTest {
                 sim.send(Messages.abortXfer(xferId, -1))
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -763,7 +762,7 @@ class BuildAndTaskInventoryTest {
                 sim.send(Messages.sendXferPacket(xferId, 0, byteArrayOf(0x01, 0x02), isLast = true, totalSizePrefix = null))
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -789,7 +788,7 @@ class BuildAndTaskInventoryTest {
                 // Simulator never sends SendXferPacket; client timeout must fail cleanly.
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.taskInventoryXferTimeoutMs = 150L
             try {
@@ -825,7 +824,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.maxTaskInventoryXferBytes = 64
             try {
@@ -866,7 +865,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.maxTaskInventoryXferBytes = 32
             try {
@@ -1767,7 +1766,7 @@ class BuildAndTaskInventoryTest {
                 return HttpResponse(200, app.linkpoint.core.llsd.Llsd.toXml(emptyMap<String, Any>()).toByteArray())
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -1955,7 +1954,7 @@ class BuildAndTaskInventoryTest {
                 maxResponseBytes: Int,
             ) = HttpResponse(200, app.linkpoint.core.llsd.Llsd.toXml(emptyMap<String, Any>()).toByteArray())
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -2282,7 +2281,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -2334,7 +2333,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -2453,7 +2452,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(scriptHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login().copy(seedCapability = "http://127.0.0.1/seed"))
@@ -2584,7 +2583,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -2674,7 +2673,7 @@ class BuildAndTaskInventoryTest {
                 udpTransfers += transferId
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login(seedCapability = "http://127.0.0.1/seed"))
@@ -2731,7 +2730,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -3054,7 +3053,7 @@ class BuildAndTaskInventoryTest {
                 raw = emptyMap(),
             )
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = sc)
             try {
                 session.connect(login)
