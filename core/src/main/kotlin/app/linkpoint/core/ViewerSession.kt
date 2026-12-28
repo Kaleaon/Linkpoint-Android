@@ -996,6 +996,40 @@ class ViewerSession(
     /** Live simulator and UDP circuit telemetry, throttled to at most 1 Hz to protect 3D frame pacing. */
     val simTelemetry: StateFlow<SimTelemetry> = _simTelemetry
 
+    internal val simTelemetryLock = Any()
+
+    internal fun clearSimTelemetry() {
+        synchronized(simTelemetryLock) {
+            lastSimTelemetryEmitAtMs = 0L
+            _simTelemetry.value = SimTelemetry()
+        }
+    }
+
+    /** Change the root simulator and reset its stats atomically with respect to SimStats delivery. */
+    internal fun replaceCircuitAndResetTelemetry(replacement: Circuit?) {
+        synchronized(simTelemetryLock) {
+            circuit = replacement
+            clearSimTelemetry()
+        }
+    }
+
+    internal fun clearCircuitAndTelemetryIfCurrent(expected: Circuit) {
+        synchronized(simTelemetryLock) {
+            if (circuit === expected) replaceCircuitAndResetTelemetry(null)
+        }
+    }
+
+    /** Only SimStats needs this fence; all other packets retain their existing dispatch behavior. */
+    internal fun dispatchRootCircuitMessage(source: Circuit, rx: Received) {
+        if (rx.id == Msg.SimStats) {
+            synchronized(simTelemetryLock) {
+                if (circuit === source) onMessage(rx)
+            }
+        } else {
+            onMessage(rx)
+        }
+    }
+
     /** Sounds the simulator asks us to play; object sounds that arrive inside object updates are in [scene] instead. */
     val soundEvents: SharedFlow<app.linkpoint.core.audio.SoundEvent> = _soundEvents
 
