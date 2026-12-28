@@ -703,6 +703,7 @@ internal fun DesktopInlineChatInput(
     height: Dp,
     modifier: Modifier = Modifier,
     onFocusChanged: (Boolean) -> Unit = {},
+    onReturnFocusToViewport: () -> Unit = {},
     shape: Shape = LookResolver.resolveDesktopCornerShape(
         radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
         isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
@@ -900,6 +901,7 @@ internal fun DesktopInlineChatInput(
 
                             keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape -> {
                                 focusManager.clearFocus(force = true)
+                                onReturnFocusToViewport()
                                 true
                             }
 

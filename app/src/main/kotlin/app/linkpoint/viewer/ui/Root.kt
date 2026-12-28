@@ -471,6 +471,7 @@ internal fun Main(
     isInPictureInPictureMode: Boolean = false,
     onFirstViewportFrameReady: () -> Unit = {},
     worldViewportOverride: (@Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit)? = null,
+    onViewportFocusReturnNonceChanged: ((Int) -> Unit)? = null,
 ) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
@@ -505,6 +506,11 @@ internal fun Main(
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
     val rootFocusManager = LocalFocusManager.current
+    val returnFocusToViewport: () -> Unit = {
+        rootFocusManager.clearFocus(force = true)
+        viewportFocusReturnNonce++
+        onViewportFocusReturnNonceChanged?.invoke(viewportFocusReturnNonce)
+    }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
@@ -1199,10 +1205,7 @@ internal fun Main(
                                     onDesktopModalOverlayOpenChanged = { open ->
                                         desktopModalOverlayOpen = open
                                     },
-                                    onReturnFocusToViewport = {
-                                        rootFocusManager.clearFocus(force = true)
-                                        viewportFocusReturnNonce++
-                                    },
+                                    onReturnFocusToViewport = returnFocusToViewport,
                                 )
                             } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(
@@ -1217,10 +1220,7 @@ internal fun Main(
                                     mountWorldViewport = mountWorldViewport,
                                     splitPaneTab = splitPaneTab,
                                     focusRequestNonce = splitCockpitFocusNonce,
-                                    onReturnFocusToViewport = {
-                                        rootFocusManager.clearFocus(force = true)
-                                        viewportFocusReturnNonce++
-                                    },
+                                    onReturnFocusToViewport = returnFocusToViewport,
                                     onSelectSplitPaneTab = { splitPaneTab = it },
                                     onCollapseSplitCockpit = { splitCockpitEnabled = false },
                                     onNavigateToDestination = { destination = it },
@@ -1619,10 +1619,8 @@ internal fun Main(
                         hasOpenModal = { hasOpenModalState.value },
                         hasOpenWorldOverlay = { host.worldInput.overlayOpen },
                         menuBarActivationNonce = desktopMenuBarActivationNonce,
-                        onReleaseMenuFocus = {
-                            rootFocusManager.clearFocus(force = true)
-                            viewportFocusReturnNonce++
-                        },
+                        onReleaseMenuFocus = returnFocusToViewport,
+                        onReturnFocusToViewport = returnFocusToViewport,
                     )
                     val effectiveNavChrome = resolveEffectiveNavChrome(
                         requested = layout.navChrome,
