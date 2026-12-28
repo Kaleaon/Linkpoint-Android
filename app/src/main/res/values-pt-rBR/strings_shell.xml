@@ -824,6 +824,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">As taxas de envio (L$%1$d) excedem o limite de L$ aprovado. Edite o item na fila para aprovar.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Não foi possível ler o arquivo .pfs na fila.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Sincronização interrompida. Tente novamente para retomar sem duplicar prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">A construção foi gerada com avisos de vinculação. Alguns prims não puderam ser vinculados ou desvinculados corretamente. Revise no mundo ou tente novamente.</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">Você não está no terreno de destino desta construção na fila.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Permissões do terreno, impacto no terreno ou RLVa bloquearam esta construção.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Você não está na região de destino desta construção.</string>
@@ -1826,7 +1827,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE DISCAGEM SGC // LINK DE GRID</string>
     <string name="shell_login_show_password_cd">Mostrar senha</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Entrada no grid</string>
-    <string name="shell_login_sound">Som</string>
     <string name="shell_login_start_at">Começar em.</string>
     <string name="shell_login_start_custom_placeholder">Região personalizada ou SLurl</string>
     <string name="shell_login_start_favorites">Favoritos</string>
@@ -2299,11 +2299,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Amigos</string>
     <string name="tab_groups">Grupos</string>
     <string name="tab_inventory">Inventário</string>
-    <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Mapa</string>
     <string name="tab_more">Mais</string>
     <string name="tab_mute_list">Silenciados</string>
-    <string name="tab_mute_list_rail">Silenciado</string>
     <string name="tab_objects">Objetos</string>
     <string name="tab_outfits">Roupas</string>
     <string name="tab_parcel">Terreno</string>

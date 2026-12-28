@@ -1379,7 +1379,8 @@ class AutoPilotStepTest {
     @Test
     fun queuedAutoPilotAndFollowCannotReportSuccessAfterGroundSit() = runBlocking {
         FakeSim().use { sim ->
-            val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L)
+            val nowMs = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L, monotonicClock = nowMs::get)
             try {
                 s.setAgentPositionForTest(Vec3(128f, 128f, 25f))
                 val targetId = UUID.randomUUID()
