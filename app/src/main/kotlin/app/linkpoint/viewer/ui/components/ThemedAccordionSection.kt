@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,7 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,18 +34,18 @@ import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 
 /**
- * Resolves the border for [ThemedAccordionSection] headers from [look].
- * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
- * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
- * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
+ * Resolves the header surface shape for [ThemedAccordionSection] from [look].
+ * Returns `null` under [CardStyle.QUIET] (`LayoutPacks.PRESS`) and [CardStyle.RULE]
+ * (`LayoutPacks.RULE_RAIL`) so [ThemedSurface] uses the look-derived card shape (`RectangleShape`)
+ * instead of a hardcoded rounded shape, while preserving [fallbackShape] for all other packs.
  */
-internal fun resolveThemedAccordionBorder(
+internal fun resolveThemedAccordionHeaderShape(
     look: ResolvedLook,
-    borderColor: Color,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
+    fallbackShape: Shape,
+): Shape? = if (look.look.card == CardStyle.QUIET || look.look.card == CardStyle.RULE) {
     null
 } else {
-    look.borderStroke(color = borderColor)
+    fallbackShape
 }
 
 /**
@@ -104,15 +103,16 @@ fun ThemedAccordionSection(
 
     Column(
         modifier = containerModifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             containerColor = headerBg,
-            shape = look.tileShape,
-            border = resolveThemedAccordionBorder(
+            shape = resolveThemedAccordionHeaderShape(
                 look = look,
-                borderColor = headerBorder,
+                fallbackShape = look.tileShape,
             ),
+            borderColor = headerBorder,
             modifier = Modifier.fillMaxWidth(),
         ) {
             ThemedExpandableRow(
@@ -217,7 +217,7 @@ fun ThemedAccordionSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = density.compactSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 content = content,
             )
         }
