@@ -509,6 +509,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Телепортация по закладкам заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">Активно ограничение RLVa: телепортация по координатам заблокирована</string>
     <string name="core_notice_rlva_teleport_lure_restricted">Активно ограничение RLVa: приглашения на телепортацию заблокированы</string>
+    <string name="core_notice_rlva_teleport_request_restricted">Активно ограничение RLVa: запросы на телепортацию заблокированы</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Активно ограничение RLVa: нельзя телепортироваться сидя</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Активно ограничение RLVa: объект дальше допустимой дистанции касания (%1$s)</string>
     <string name="core_notice_rlva_touch_restricted">Касание этого объекта заблокировано ограничениями RLVa.</string>

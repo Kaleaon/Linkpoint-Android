@@ -1989,4 +1989,5 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">%1$d의 1</string>
     <string name="system_dialog_script_owner">소유자: %1$s</string>
+    <string name="system_dialog_tp_request_rlva_blocked">활성 RLVa @tprequest 제한에 의해 차단되었습니다.</string>
 </resources>
