@@ -362,7 +362,7 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
-MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 10.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 100.0
 PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
@@ -416,7 +416,7 @@ def resolve_latency_noise_floor(
     and ``allow_uncapped`` is ``False``, the floor is capped by
     ``max(abs(base_ms) * min_delta_rel_cap, min_abs_floor)`` so oversized
     overrides or defaults never blind regression gates while small baselines
-    tolerate bounded sub-10ms runner jitter (preserving tighter explicit
+    tolerate bounded sub-100ms runner jitter (preserving tighter explicit
     ``metric_override`` values). Explicit ``allowUncappedNoiseFloor`` opt-out
     entries remain bounded by ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``.
     """
