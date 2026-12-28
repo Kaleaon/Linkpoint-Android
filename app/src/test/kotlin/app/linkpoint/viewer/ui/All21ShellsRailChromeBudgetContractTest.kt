@@ -291,7 +291,7 @@ class All21ShellsRailChromeBudgetContractTest(
                 val scaledSgcLabelHeight = 20.dp * safeScale
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
-                    baseItemHeight = 68.dp,
+                    baseItemHeight = if (mergeHeaderIntoRail) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 68.dp,
                     baseGap = railBaseGap,
                     verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
                     baseHeaderHeight = budget.baseHeaderHeight,

@@ -197,7 +197,7 @@ internal fun StargateCommandShell(
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
-                baseItemHeight = 68.dp,
+                baseItemHeight = if (compactPolicy.isCompactHeight) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 68.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,

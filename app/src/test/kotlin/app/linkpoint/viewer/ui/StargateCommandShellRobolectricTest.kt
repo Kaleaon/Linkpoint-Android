@@ -697,6 +697,112 @@ class StargateCommandShellRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640dp_initiallySelectedTrailingTabScrollsWithinRailBounds() {
+        val trailingDestination = NavDestination.MORE
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_sg1"),
+                layout = stargatePack,
+            ) {
+                Box(Modifier.size(width = 640.dp, height = 360.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.STARGATE_COMMAND,
+                        state = makeState(
+                            isWide = true,
+                            selected = trailingDestination,
+                            onSelect = {},
+                            isCompactHeight = true,
+                            viewportWidthDp = 640.dp,
+                            viewportHeightDp = 360.dp,
+                        ),
+                    ) {
+                        Text("Stargate compact landscape trailing destination")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_stargate_rail").getUnclippedBoundsInRoot()
+        val trailingTabBounds = composeRule
+            .onNodeWithTag("nav_tab_${trailingDestination.testTagKey}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Stargate trailing tab height ${trailingTabBounds.height} must preserve >= 48.dp touch target",
+            trailingTabBounds.height >= 47.5.dp,
+        )
+        assertTrue(
+            "Initially selected trailing tab top ${trailingTabBounds.top} must be >= rail top ${railBounds.top}",
+            trailingTabBounds.top >= railBounds.top - 1.dp,
+        )
+        assertTrue(
+            "Initially selected trailing tab bottom ${trailingTabBounds.bottom} must be <= rail bottom ${railBounds.bottom}",
+            trailingTabBounds.bottom <= railBounds.bottom + 1.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640dp_initiallySelectedTopTabPreservesSgcAndMergedHeaderVisibility() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sgcLabel = app.getString(R.string.shell_design_pack_sgc)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_sg1"),
+                layout = stargatePack,
+            ) {
+                Box(Modifier.size(width = 640.dp, height = 360.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.STARGATE_COMMAND,
+                        state = makeState(
+                            isWide = true,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                            isCompactHeight = true,
+                            viewportWidthDp = 640.dp,
+                            viewportHeightDp = 360.dp,
+                        ),
+                    ) {
+                        Text("Stargate compact landscape top destination")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_stargate_rail").getUnclippedBoundsInRoot()
+        val mergedHeaderBounds = composeRule
+            .onNodeWithTag("shell_compact_rail_header")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val sgcBounds = composeRule
+            .onNodeWithText(sgcLabel)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val chatTabBounds = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Merged header top ${mergedHeaderBounds.top} must remain inside rail top ${railBounds.top}",
+            mergedHeaderBounds.top >= railBounds.top - 1.dp,
+        )
+        assertTrue(
+            "SGC header top ${sgcBounds.top} must remain inside rail top ${railBounds.top}",
+            sgcBounds.top >= railBounds.top - 1.dp,
+        )
+        assertTrue(
+            "Stargate compact-height Chat tab height ${chatTabBounds.height} must preserve >= 48.dp touch target",
+            chatTabBounds.height >= 47.5.dp,
+        )
+    }
+
+    @Test
     fun resolveStargateChevronSegments_keepsAllSevenChevronsVisibleAcrossRailWidthRange() {
         val railWidths = listOf(SHELL_PACK_RAIL_MIN_WIDTH, 88.dp, SHELL_ADAPTIVE_RAIL_MAX_WIDTH)
         for (railWidth in railWidths) {
