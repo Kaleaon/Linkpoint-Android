@@ -1,10 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.app.Activity
-import android.content.ClipData
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -42,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.Ics
@@ -59,6 +54,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -78,17 +74,12 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
-import java.util.UUID
 
 internal data class CalendarFormValidation(
     val titleError: UiText? = null,
@@ -247,6 +238,7 @@ internal fun CalendarScreen(
                 val selectedTabIndex = if (activeTabId == "watchdog") 1 else 0
                 ThemedTabRow(
                     selectedTabIndex = selectedTabIndex,
+                    scrollable = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calendar_tab_row"),
@@ -278,40 +270,39 @@ internal fun CalendarScreen(
                 if (host != null && activeTabId == "watchdog") {
                     LandWatchdogPanel(host = host)
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedSectionTitle(
-                            title = stringResource(R.string.event_planner_upcoming_title),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                        ThemedButton(
-                            onClick = {
-                                if (title.isBlank()) {
-                                    startDateTime = nextHalfHourLocalDateTime(nowMs = clock())
-                                }
-                                titleError = null
-                                startError = null
-                                minutesError = null
-                                exportError = null
-                                showNewEventSheet = true
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("calendar_new_event_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                    AdaptiveCompactEntityHeader(
+                        horizontalSpacing = LocalLinkpointDensity.current.itemSpacing,
+                        title = {
+                            ThemedSectionTitle(
+                                title = stringResource(R.string.event_planner_upcoming_title),
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.event_planner_new_event_action))
-                        }
-                    }
+                        },
+                        trailing = {
+                            ThemedButton(
+                                onClick = {
+                                    if (title.isBlank()) {
+                                        startDateTime = nextHalfHourLocalDateTime(nowMs = clock())
+                                    }
+                                    titleError = null
+                                    startError = null
+                                    minutesError = null
+                                    exportError = null
+                                    showNewEventSheet = true
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("calendar_new_event_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.event_planner_new_event_action))
+                            }
+                        },
+                    )
 
                     if (reminders.isEmpty()) {
                         ThemedCard(
@@ -330,7 +321,7 @@ internal fun CalendarScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("calendar_upcoming_events_section"),
-                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                         ) {
                             reminders.forEach { reminder ->
                                 UpcomingReminderCard(
@@ -602,18 +593,17 @@ internal fun CalendarScreen(
                     ) {
                         Text(stringResource(R.string.event_action_save_to_calendar))
                     }
-                    Row(
+                    AdaptiveActionButtonGroup(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ) { itemModifier ->
                         ThemedButton(
                             onClick = {
                                 val draft = validateAndBuildDraft() ?: return@ThemedButton
                                 reminderDraft = draft
                             },
                             variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .weight(1f)
+                            modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("calendar_remind_me_button"),
                         ) {
@@ -650,8 +640,7 @@ internal fun CalendarScreen(
                                 }
                             },
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
+                            modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("calendar_export_ics_button"),
                         ) {
@@ -993,69 +982,5 @@ private fun UpcomingReminderCard(
                 }
             }
         }
-    }
-}
-
-internal fun buildCalendarShareIntent(
-    ctx: Context,
-    uri: Uri,
-    chooserTitle: CharSequence = ctx.getString(R.string.social_calendar_save_event_chooser_title),
-    addNewTaskFlag: Boolean = ctx !is Activity,
-): Intent {
-    val sendIntent =
-        Intent(Intent.ACTION_SEND).apply {
-            type = "text/calendar"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newUri(ctx.contentResolver, chooserTitle, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-    return Intent.createChooser(sendIntent, chooserTitle).apply {
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        if (addNewTaskFlag) {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-    }
-}
-
-private fun uniqueCalendarIcsFileName(name: String): String {
-    val withoutExt =
-        if (name.endsWith(".ics", ignoreCase = true)) {
-            name.dropLast(4)
-        } else {
-            name
-        }
-    val stem =
-        withoutExt
-            .replace(Regex("[^A-Za-z0-9._-]+"), "-")
-            .trim('-', '.')
-            .take(40)
-            .ifEmpty { "notice" }
-    return "$stem-${UUID.randomUUID()}.ics"
-}
-
-internal suspend fun shareCalendarIcs(
-    ctx: Context,
-    name: String,
-    ics: String,
-): Result<Unit> {
-    val uriResult =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val dir = File(ctx.cacheDir, "shared").apply { val _ = mkdirs() }
-                val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(dir)
-                val file = File(dir, uniqueCalendarIcsFileName(name)).apply { writeText(ics) }
-                FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
-            }
-        }
-    val uri =
-        uriResult.getOrElse { error ->
-            if (error is CancellationException) throw error
-            return Result.failure(error)
-        }
-    val chooser = buildCalendarShareIntent(ctx = ctx, uri = uri)
-    return runCatching {
-        ctx.startActivity(chooser)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
     }
 }

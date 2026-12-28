@@ -133,7 +133,7 @@ class DesktopFloaterFocusComposeRobolectricTest {
         input.worldActive = true
         input.viewportFocused = true
         input.overlayOpen = false
-        input.textInputFocused = false
+        assertFalse(input.textInputFocused)
 
         var gestureTriggerCount = 0
         val waveGesture = ActiveGesture(

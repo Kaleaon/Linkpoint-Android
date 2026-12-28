@@ -75,6 +75,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
         )
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
@@ -95,6 +96,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
                 hasPrimLitExt = false,
                 hasPrimLitExtMask = false,
                 hasPrimLitExtBlend = false,
+                hasPrimLitExtBlend2Pass = false,
             )
             for (name in newlyIncludedPhase1) {
                 assertFalse("$tier Phase 1 must omit $name when not yet loaded", name in deferredPhase1)
@@ -111,6 +113,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
         )
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
@@ -126,6 +129,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
                 hasPrimLitExtProbe = false,
                 hasPrimLitExtProbeMask = false,
                 hasPrimLitExtProbeBlend = false,
+                hasPrimLitExtProbeBlend2Pass = false,
             )
             assertEquals(listOf("underwater"), onlyUnderwater)
         }

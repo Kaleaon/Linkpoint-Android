@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +22,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,10 +47,16 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsBackupError
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.captureSettingsSnapshot
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.restoreSettingsRollback
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -67,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,6 +116,52 @@ internal fun BackupRestoreResetSection(
     var showResetSheet by remember { mutableStateOf(false) }
     var resetSelectedCategories by remember { mutableStateOf(SettingsCategory.entries.toSet()) }
     var confirmResetDialog by remember { mutableStateOf(false) }
+    var activeRollbackSnapshot by remember { mutableStateOf<SettingsRollbackSnapshot?>(null) }
+
+    DisposableEffect(host) {
+        onDispose {
+            val pending = activeRollbackSnapshot
+            activeRollbackSnapshot = null
+            if (pending != null) {
+                host.finalizeSettingsRollback(pending)
+            }
+        }
+    }
+
+    fun launchUndoSnackbar(
+        snapshot: SettingsRollbackSnapshot,
+        message: String,
+        undoLabel: String,
+    ) {
+        val previous = activeRollbackSnapshot
+        if (previous != null && previous !== snapshot) {
+            host.finalizeSettingsRollback(previous)
+        }
+        activeRollbackSnapshot = snapshot
+        scope.launch {
+            var undone = false
+            try {
+                undone = showUndoSnackbar(snack, message, undoLabel) {
+                    if (activeRollbackSnapshot === snapshot) {
+                        activeRollbackSnapshot = null
+                    }
+                    host.restoreSettingsRollback(snapshot)
+                }
+            } catch (e: CancellationException) {
+                if (activeRollbackSnapshot === snapshot) {
+                    activeRollbackSnapshot = null
+                }
+                host.finalizeSettingsRollback(snapshot)
+                throw e
+            }
+            if (!undone) {
+                if (activeRollbackSnapshot === snapshot) {
+                    activeRollbackSnapshot = null
+                }
+                host.finalizeSettingsRollback(snapshot)
+            }
+        }
+    }
 
     val createDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(SettingsBackupCodec.MIME_TYPE_JSON),
@@ -235,24 +285,22 @@ internal fun BackupRestoreResetSection(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+        AdaptiveActionButtonGroup(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        ) { buttonModifier ->
             ThemedButton(
                 onClick = {
                     exportSelectedCategories = SettingsCategory.entries.toSet()
                     showExportSheet = true
                 },
                 shape = buttonShape,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = buttonModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_backup_export_button"),
                 variant = ThemedButtonVariant.TONAL,
             ) {
-                Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Icon(LinkpointIcons.Action.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.settings_backup_export_button))
             }
 
@@ -264,14 +312,13 @@ internal fun BackupRestoreResetSection(
                     }
                 },
                 shape = buttonShape,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = buttonModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_backup_restore_button"),
                 variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.settings_backup_restore_button))
             }
         }
@@ -288,8 +335,8 @@ internal fun BackupRestoreResetSection(
                 .testTag("settings_backup_reset_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Icon(LinkpointIcons.Action.Restart, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.settings_backup_reset_button))
         }
 
@@ -353,16 +400,14 @@ internal fun BackupRestoreResetSection(
                         modifier = Modifier.testTag("settings_backup_export_cat_${category.wireKey}"),
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
+                AdaptiveActionButtonGroup(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { buttonModifier ->
                     ThemedButton(
                         onClick = { showExportSheet = false },
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -384,8 +429,7 @@ internal fun BackupRestoreResetSection(
                         },
                         enabled = exportSelectedCategories.isNotEmpty(),
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_backup_export_confirm_button"),
                     ) {
@@ -468,16 +512,15 @@ internal fun BackupRestoreResetSection(
                         )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                Row(
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = { pendingRestoreDoc = null },
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -496,16 +539,15 @@ internal fun BackupRestoreResetSection(
                             )
                             statusBanner = msg
                             val undoLabel = ctx.getString(R.string.shell_undo_action)
-                            scope.launch {
-                                val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                                    host.restoreSettingsRollback(result.rollbackSnapshot)
-                                }
-                            }
+                            launchUndoSnackbar(
+                                snapshot = result.rollbackSnapshot,
+                                message = msg,
+                                undoLabel = undoLabel,
+                            )
                         },
                         enabled = doc.totalEntryCount > 0 && restoreSelectedCategories.isNotEmpty(),
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_backup_restore_confirm_button"),
                     ) {
@@ -574,16 +616,14 @@ internal fun BackupRestoreResetSection(
                         modifier = Modifier.testTag("settings_backup_reset_cat_${category.wireKey}"),
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
+                AdaptiveActionButtonGroup(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { buttonModifier ->
                     ThemedButton(
                         onClick = { showResetSheet = false },
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -596,8 +636,7 @@ internal fun BackupRestoreResetSection(
                         },
                         enabled = resetSelectedCategories.isNotEmpty(),
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_backup_reset_continue_button"),
                     ) {
@@ -626,11 +665,11 @@ internal fun BackupRestoreResetSection(
                 )
                 statusBanner = msg
                 val undoLabel = ctx.getString(R.string.shell_undo_action)
-                scope.launch {
-                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                        host.restoreSettingsRollback(rollback)
-                    }
-                }
+                launchUndoSnackbar(
+                    snapshot = rollback,
+                    message = msg,
+                    undoLabel = undoLabel,
+                )
             },
             onDismiss = { confirmResetDialog = false },
             confirmTestTag = "settings_backup_reset_confirm_dialog",
@@ -644,15 +683,13 @@ private fun SelectAllNoneRow(
     onSelectNone: () -> Unit,
     buttonShape: androidx.compose.ui.graphics.Shape,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
+    AdaptiveActionButtonGroup(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) { buttonModifier ->
         ThemedButton(
             onClick = onSelectAll,
             shape = buttonShape,
-            modifier = Modifier
-                .weight(1f)
+            modifier = buttonModifier
                 .defaultMinSize(minHeight = 48.dp),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
@@ -661,8 +698,7 @@ private fun SelectAllNoneRow(
         ThemedButton(
             onClick = onSelectNone,
             shape = buttonShape,
-            modifier = Modifier
-                .weight(1f)
+            modifier = buttonModifier
                 .defaultMinSize(minHeight = 48.dp),
             variant = ThemedButtonVariant.OUTLINED,
         ) {

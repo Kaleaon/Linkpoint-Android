@@ -1586,5 +1586,106 @@ class WorkloadSamplesTests(unittest.TestCase):
             fake_sim.stop.assert_called_once()
 
 
+class OpenSimDistSetupTests(unittest.TestCase):
+    def test_resolve_dist_prints_and_writes_github_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github_output = os.path.join(tmp, "github_output.txt")
+            stdout_lines = []
+            with mock.patch.object(live, "CACHE", tmp), \
+                 mock.patch.dict(os.environ, {"GITHUB_OUTPUT": github_output}), \
+                 mock.patch("builtins.print", side_effect=lambda *args, **kwargs: stdout_lines.append(" ".join(str(a) for a in args))):
+                rc = live.main(["--resolve-dist"])
+
+            self.assertEqual(rc, 0)
+            expected_archive = os.path.join(tmp, f"opensim-{live.VERSION}.zip")
+            expected_lines = [
+                f"version={live.VERSION}",
+                f"sha256={live.DEFAULT_DIST_SHA256}",
+                f"cache_key=opensim-dist-{live.VERSION}-r04ca1d9-{live.DEFAULT_DIST_SHA256[:8]}",
+                f"archive_path={expected_archive}",
+            ]
+            self.assertEqual(stdout_lines, expected_lines)
+            with open(github_output, encoding="utf-8") as fh:
+                self.assertEqual(fh.read().splitlines(), expected_lines)
+
+    def test_resolve_dist_rejects_invalid_sha256(self):
+        with self.assertRaises(SystemExit) as ctx:
+            live.resolve_dist_metadata(dist_sha256="not-a-valid-sha256")
+        self.assertIn("missing or invalid expected SHA-256", str(ctx.exception))
+
+    def test_prepare_dist_verifies_cache_hit_without_downloading(self):
+        payload = b"valid cached opensim zip bytes"
+        digest = sha256_bytes(payload)
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = os.path.join(tmp, f"opensim-{live.VERSION}.zip")
+            with open(archive, "wb") as fh:
+                fh.write(payload)
+
+            with mock.patch.object(live, "CACHE", tmp), \
+                 mock.patch.object(live, "DIST_SHA256", digest), \
+                 mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call") as mock_call, \
+                 mock.patch.object(live.urllib.request, "urlopen") as mock_urlopen, \
+                 mock.patch.object(live, "need") as mock_need:
+                rc = live.main(["--prepare-dist"])
+
+            self.assertEqual(rc, 0)
+            mock_call.assert_not_called()
+            mock_urlopen.assert_not_called()
+            mock_need.assert_not_called()
+
+    def test_prepare_dist_downloads_on_cache_miss(self):
+        payload = b"fresh opensim dist archive"
+        digest = sha256_bytes(payload)
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = os.path.join(tmp, f"opensim-{live.VERSION}.zip")
+
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as fh:
+                    fh.write(payload)
+                return 0
+
+            with mock.patch.object(live, "CACHE", tmp), \
+                 mock.patch.object(live, "DIST_SHA256", digest), \
+                 mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live, "preflight_url_status", return_value=200), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl) as mock_call, \
+                 mock.patch.object(live, "need") as mock_need:
+                rc = live.main(["--prepare-dist"])
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(mock_call.call_count, 1)
+            mock_need.assert_not_called()
+            with open(archive, "rb") as fh:
+                self.assertEqual(fh.read(), payload)
+
+    def test_prepare_dist_redownloads_on_sha256_mismatch(self):
+        good_payload = b"authentic opensim dist archive"
+        good_digest = sha256_bytes(good_payload)
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = os.path.join(tmp, f"opensim-{live.VERSION}.zip")
+            with open(archive, "wb") as fh:
+                fh.write(b"corrupted cached opensim zip")
+
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as fh:
+                    fh.write(good_payload)
+                return 0
+
+            with mock.patch.object(live, "CACHE", tmp), \
+                 mock.patch.object(live, "DIST_SHA256", good_digest), \
+                 mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live, "preflight_url_status", return_value=200), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl) as mock_call:
+                result = live.prepare_dist(cache=tmp)
+
+            self.assertEqual(result, archive)
+            self.assertEqual(mock_call.call_count, 1)
+            with open(archive, "rb") as fh:
+                self.assertEqual(fh.read(), good_payload)
+
+
 if __name__ == "__main__":
     unittest.main()

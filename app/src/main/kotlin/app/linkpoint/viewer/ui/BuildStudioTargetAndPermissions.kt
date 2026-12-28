@@ -195,6 +195,7 @@ internal fun BuildStudioObjectNameDescSection(
     onNameChange: (String) -> Unit,
     onDescChange: (String) -> Unit,
     onStatus: (String, Boolean) -> Unit,
+    onMetadataSaved: (String, String) -> Unit = { _, _ -> },
 ) {
     val resources = LocalContext.current.resources
     ThemedTextField(
@@ -215,6 +216,7 @@ internal fun BuildStudioObjectNameDescSection(
         enabled = isConnected,
         onClick = {
             if (backend.renameObject(selectedObject.localId, name, desc, onError = { onStatus(it, true) })) {
+                onMetadataSaved(name, desc)
                 onStatus(resources.getString(R.string.world_build_studio_status_saved_object_info), false)
             }
         },

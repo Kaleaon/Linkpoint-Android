@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -216,12 +218,99 @@ class TeleportScreenComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("teleport_landmark_maturity_${freshItem.id}").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_landmark_agents_${freshItem.id}").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_landmark_health_${freshItem.id}").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_landmark_pin_${freshItem.id}").assertIsOn().assertIsEnabled()
         val _ = composeRule.onNodeWithText("Moderate").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("24 in region").assertIsDisplayed()
 
         composeRule.onNodeWithTag("teleport_landmark_maturity_${staleItem.id}").assertDoesNotExist()
         composeRule.onNodeWithTag("teleport_landmark_agents_${staleItem.id}").assertDoesNotExist()
         composeRule.onNodeWithTag("teleport_landmark_health_${staleItem.id}").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("teleport_landmark_pin_${staleItem.id}").assertIsOff().assertIsEnabled()
+    }
+
+    @Test
+    fun landmarkCardPinButtonExposesToggleSemanticsAndDisabledState() {
+        val pinnedItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Pinned Landmark",
+            assetType = 3,
+            invType = 3,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val unpinnedItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Unpinned Landmark",
+            assetType = 3,
+            invType = 3,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val offlinePinnedItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Offline Pinned Landmark",
+            assetType = 3,
+            invType = 3,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+
+        val emptyMetadata = resolveTeleportLandmarkMetadata(null, 0L, 0L)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column {
+                    TeleportLandmarkCard(
+                        item = pinnedItem,
+                        resolvedDestination = null,
+                        metadata = emptyMetadata,
+                        isPinned = true,
+                        canTogglePin = true,
+                        canTeleport = true,
+                        hideLocation = false,
+                        onTogglePin = {},
+                        onTeleport = {},
+                        onShowOnMap = {},
+                        onCopySlurl = {},
+                    )
+                    TeleportLandmarkCard(
+                        item = unpinnedItem,
+                        resolvedDestination = null,
+                        metadata = emptyMetadata,
+                        isPinned = false,
+                        canTogglePin = true,
+                        canTeleport = true,
+                        hideLocation = false,
+                        onTogglePin = {},
+                        onTeleport = {},
+                        onShowOnMap = {},
+                        onCopySlurl = {},
+                    )
+                    TeleportLandmarkCard(
+                        item = offlinePinnedItem,
+                        resolvedDestination = null,
+                        metadata = emptyMetadata,
+                        isPinned = true,
+                        canTogglePin = false,
+                        canTeleport = false,
+                        hideLocation = false,
+                        onTogglePin = {},
+                        onTeleport = {},
+                        onShowOnMap = {},
+                        onCopySlurl = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("teleport_landmark_pin_${pinnedItem.id}").assertIsOn().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("teleport_landmark_pin_${unpinnedItem.id}").assertIsOff().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("teleport_landmark_pin_${offlinePinnedItem.id}")
+            .assertIsOn()
+            .assertIsNotEnabled()
     }
 
     @Suppress("UNCHECKED_CAST")

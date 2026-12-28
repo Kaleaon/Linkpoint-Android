@@ -124,27 +124,27 @@ internal fun PhototoolsEnvironmentTabContent(
                     matchResetSignal++
                     when (preset) {
                         "Region" -> {
-                            host.setPhototoolsSkyPreset("Region")
+                            host.auroraWeather.setPhototoolsSkyPreset("Region")
                             host.session.clearFixedEnvironment()
                         }
 
                         "Midday" -> {
-                            host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
+                            host.auroraWeather.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
                             host.session.setFixedEnvironment(middaySky(), Env.DEFAULT_WATER)
                         }
 
                         "Golden Hour" -> {
-                            host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
+                            host.auroraWeather.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
                             host.session.setFixedEnvironment(goldenHourSky(), Env.DEFAULT_WATER)
                         }
 
                         "Sunset" -> {
-                            host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
+                            host.auroraWeather.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
                             host.session.setFixedEnvironment(sunsetSky(), Env.DEFAULT_WATER)
                         }
 
                         "Midnight" -> {
-                            host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
+                            host.auroraWeather.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
                             host.session.setFixedEnvironment(midnightSky(), Env.DEFAULT_WATER)
                         }
                     }
@@ -162,7 +162,7 @@ internal fun PhototoolsEnvironmentTabContent(
             enabled = !envLockedByRlva,
             onValueChange = {
                 if (envLockedByRlva) return@ThemedLabeledSlider
-                host.setPhototoolsSkyPreset("Custom", azimuthDeg = it, elevationDeg = skyState.sunElevationDeg)
+                host.auroraWeather.setPhototoolsSkyPreset("Custom", azimuthDeg = it, elevationDeg = skyState.sunElevationDeg)
                 applyCustomSun(it, skyState.sunElevationDeg)
             },
             valueRange = 0f..360f,
@@ -175,7 +175,7 @@ internal fun PhototoolsEnvironmentTabContent(
             enabled = !envLockedByRlva,
             onValueChange = {
                 if (envLockedByRlva) return@ThemedLabeledSlider
-                host.setPhototoolsSkyPreset("Custom", azimuthDeg = skyState.sunAzimuthDeg, elevationDeg = it)
+                host.auroraWeather.setPhototoolsSkyPreset("Custom", azimuthDeg = skyState.sunAzimuthDeg, elevationDeg = it)
                 applyCustomSun(skyState.sunAzimuthDeg, it)
             },
             valueRange = -35f..88f,
@@ -238,8 +238,12 @@ internal fun PhototoolsEnvironmentTabContent(
     }
     ThemedChip(
         selected = controlCap.skyAuroraEnabled && auroraSettings.skyAuroraForcePreview,
-        enabled = controlCap.skyAuroraEnabled,
-        onClick = { host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview) },
+        enabled = controlCap.skyAuroraEnabled && !envLockedByRlva,
+        onClick = {
+            if (!envLockedByRlva) {
+                host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview)
+            }
+        },
         label = { Text(stringResource(R.string.world_phototools_force_sky_aurora_preview)) },
         modifier =
         Modifier
@@ -262,8 +266,9 @@ internal fun PhototoolsEnvironmentTabContent(
             OptionalPostFxSummaryKey.AVAILABLE -> null
         },
         value = auroraSettings.godRaysIntensity,
-        enabled = controlCap.godRaysEnabled,
+        enabled = controlCap.godRaysEnabled && !envLockedByRlva,
         onValueChange = {
+            if (envLockedByRlva) return@ThemedLabeledSlider
             if (!auroraSettings.godRaysEnabled && it > 0.01f) {
                 host.setAuroraGodRaysEnabled(true)
             }
@@ -292,12 +297,13 @@ internal fun PhototoolsEnvironmentTabContent(
             OptionalPostFxSummaryKey.AVAILABLE -> null
         },
         value = auroraSettings.skyAuroraIntensity,
-        enabled = controlCap.skyAuroraEnabled,
+        enabled = controlCap.skyAuroraEnabled && !envLockedByRlva,
         onValueChange = {
+            if (envLockedByRlva) return@ThemedLabeledSlider
             if (!auroraSettings.skyAuroraEnabled && it > 0.01f) {
-                host.setAuroraSkyEnabled(true)
+                host.auroraWeather.setAuroraSkyEnabled(true)
             }
-            host.setAuroraSkyIntensity(it)
+            host.auroraWeather.setAuroraSkyIntensity(it)
         },
         valueRange = 0f..1f,
         unit = SliderValueUnit.PERCENT,
@@ -309,7 +315,12 @@ internal fun PhototoolsEnvironmentTabContent(
     ThemedLabeledSlider(
         label = stringResource(R.string.world_phototools_fog_density),
         value = auroraSettings.fogDensityMultiplier,
-        onValueChange = host::setAuroraFogDensityMultiplier,
+        enabled = !envLockedByRlva,
+        onValueChange = {
+            if (!envLockedByRlva) {
+                host.setAuroraFogDensityMultiplier(it)
+            }
+        },
         valueRange = 0f..2f,
         unit = SliderValueUnit.MULTIPLIER,
         sliderModifier = Modifier.testTag("phototools_fog_density"),
@@ -348,7 +359,7 @@ internal fun PhototoolsEnvironmentTabContent(
         title = stringResource(R.string.world_phototools_bloom_lens_flare),
         summary = stringResource(R.string.world_phototools_bloom_lens_flare_summary),
         checked = controlCap.effectiveBloomLensFlareChecked(glowOn, cinematicLook.bloomLensFlare),
-        onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(bloomLensFlare = it)) },
+        onCheckedChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(bloomLensFlare = it)) },
         enabled = filamentBloomEnabled,
         titleAccessory = filamentBloomBadgeLabel?.let { badgeLabel ->
             { BackendCapabilityBadge(badgeLabel) }
@@ -402,7 +413,12 @@ internal fun PhototoolsEnvironmentTabContent(
         for (preset in WeatherPreset.entries) {
             ThemedChip(
                 selected = weatherSettings.preset == preset,
-                onClick = { host.setWeatherPreset(preset) },
+                enabled = !envLockedByRlva,
+                onClick = {
+                    if (!envLockedByRlva) {
+                        host.auroraWeather.setWeatherPreset(preset)
+                    }
+                },
                 label = { Text(stringResource(preset.labelRes())) },
                 modifier = Modifier.testTag("phototools_weather_${preset.name.lowercase()}"),
             )
@@ -412,7 +428,12 @@ internal fun PhototoolsEnvironmentTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_precipitation_intensity),
             value = weatherSettings.intensity,
-            onValueChange = { host.updateWeatherSettings(weatherSettings.copy(intensity = it)) },
+            enabled = !envLockedByRlva,
+            onValueChange = {
+                if (!envLockedByRlva) {
+                    host.auroraWeather.updateWeatherSettings(weatherSettings.copy(intensity = it))
+                }
+            },
             valueRange = 0f..1f,
             unit = SliderValueUnit.PERCENT,
             sliderModifier = Modifier.testTag("phototools_weather_intensity"),
@@ -420,7 +441,12 @@ internal fun PhototoolsEnvironmentTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_wind_strength),
             value = weatherSettings.windSpeed,
-            onValueChange = { host.updateWeatherSettings(weatherSettings.copy(windSpeed = it)) },
+            enabled = !envLockedByRlva,
+            onValueChange = {
+                if (!envLockedByRlva) {
+                    host.auroraWeather.updateWeatherSettings(weatherSettings.copy(windSpeed = it))
+                }
+            },
             valueRange = 0f..1f,
             unit = SliderValueUnit.PERCENT,
             sliderModifier = Modifier.testTag("phototools_weather_wind"),
@@ -428,7 +454,12 @@ internal fun PhototoolsEnvironmentTabContent(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_lightning_activity),
             value = weatherSettings.lightningFrequency,
-            onValueChange = { host.updateWeatherSettings(weatherSettings.copy(lightningFrequency = it)) },
+            enabled = !envLockedByRlva,
+            onValueChange = {
+                if (!envLockedByRlva) {
+                    host.auroraWeather.updateWeatherSettings(weatherSettings.copy(lightningFrequency = it))
+                }
+            },
             valueRange = 0f..1f,
             unit = SliderValueUnit.PERCENT,
             sliderModifier = Modifier.testTag("phototools_weather_lightning"),
@@ -437,8 +468,11 @@ internal fun PhototoolsEnvironmentTabContent(
             title = stringResource(R.string.world_phototools_indoor_shelter_title),
             summary = stringResource(R.string.world_phototools_indoor_shelter_summary),
             checked = weatherSettings.shelterCullingEnabled,
+            enabled = !envLockedByRlva,
             onCheckedChange = {
-                host.updateWeatherSettings(weatherSettings.copy(shelterCullingEnabled = it))
+                if (!envLockedByRlva) {
+                    host.auroraWeather.updateWeatherSettings(weatherSettings.copy(shelterCullingEnabled = it))
+                }
             },
             modifier = Modifier.testTag("phototools_weather_shelter"),
         )
