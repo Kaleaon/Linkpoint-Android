@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.model.AssetUploadQuote
@@ -99,6 +100,8 @@ import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
+import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -110,6 +113,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private const val DEFAULT_ESTIMATED_TEXTURE_UPLOAD_FEE_LINDENS = 10
+private const val ALPHA_SILHOUETTE_COMPACT_HEIGHT_FRACTION = 0.52f
 
 /**
  * Interactive 2D anatomical body-zone map and Bakes on Mesh (BoM) alpha wearable generator sheet.
@@ -490,10 +494,31 @@ internal fun AlphaBodyMapSheet(
                 val nextZoneActionLabel = stringResource(R.string.alpha_body_map_action_next_zone)
                 val previousZoneActionLabel = stringResource(R.string.alpha_body_map_action_previous_zone)
 
+                val ambientLayout = LocalWindowLayoutClass.current
+                val effectiveWindowHeightDp = if (ambientLayout != WindowLayoutClass.DEFAULT) {
+                    ambientLayout.heightDp.dp
+                } else {
+                    currentLinkpointWindowClass().heightDp.dp
+                }
+                val compactSilhouetteMaxHeight = resolveViewportBoundedCanvasMaxHeight(
+                    windowHeightDp = effectiveWindowHeightDp,
+                    compactHeightFraction = ALPHA_SILHOUETTE_COMPACT_HEIGHT_FRACTION,
+                    minHeight = 140.dp,
+                )
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 240.dp, max = 380.dp),
+                    modifier = if (compactSilhouetteMaxHeight.isSpecified) {
+                        Modifier
+                            .fillMaxWidth()
+                            .viewportBoundedHeightIn(
+                                availableMaxHeight = compactSilhouetteMaxHeight,
+                                minHeight = 140.dp,
+                                maxHeight = compactSilhouetteMaxHeight,
+                            )
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp, max = 380.dp)
+                    },
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(
