@@ -89,39 +89,15 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                         clearFlightState(clearPending = true)
                         needsAgentUpdate = true
                     }
-                    var runStateCleared = false
                     if (!rlva.canAlwaysRun() && _alwaysRun.value) {
                         _alwaysRun.value = false
-                        runStateCleared = true
                     }
-                    if (!rlva.canTempRun() && transientRunActive) {
-                        transientRunActive = false
-                        runStateCleared = true
-                    }
-                    val effectiveRunAllowed = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
-                    if (!effectiveRunAllowed) {
-                        val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
-                        synchronized(autoPilotLock) {
-                            if ((controlFlags and fastMask) != 0L) {
-                                controlFlags = controlFlags and fastMask.inv()
-                                needsAgentUpdate = true
-                            }
-                            if (_locomotion.value.isRunning) {
-                                _locomotion.update { it.copy(isRunning = false) }
-                            }
-                        }
-                    }
+                    reconcileRunControlFlagsAndLocomotion(forceAgentUpdate = needsAgentUpdate)
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
                     _rlvaAuditLog.value = rlva.auditLog()
                     if (!rlva.canReceiveChat()) {
                         clearLocalTypingPeers()
-                    }
-                    if (runStateCleared || !effectiveRunAllowed) {
-                        syncSimulatorAlwaysRun()
-                    }
-                    if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
-                        sendAgentUpdate()
                     }
                     enforceRlvaPendingSitRestrictions()
                     dispatchRlvaEffects(effects)
@@ -320,36 +296,42 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 receivedAt = now,
                 isFromWornHud = isWornHudObject(m.objectId),
             )
+            val isTextBox = queuedDialog.isTextBox
             _dialogs.update { queue ->
                 replacedDialogs.clear()
-                val existingIndex = queue.indexOfFirst { it.objectId == m.objectId }
-                if (existingIndex >= 0) {
-                    var maxExistingReceivedAt = Long.MIN_VALUE
-                    for (existing in queue) {
-                        if (existing.objectId == m.objectId) {
-                            replacedDialogs += existing
-                            if (existing.receivedAt > maxExistingReceivedAt) {
-                                maxExistingReceivedAt = existing.receivedAt
-                            }
+                var maxSameChannelReceivedAt = Long.MIN_VALUE
+                for (existing in queue) {
+                    if (existing.objectId == m.objectId && existing.channel == m.channel) {
+                        if (existing.receivedAt > maxSameChannelReceivedAt) {
+                            maxSameChannelReceivedAt = existing.receivedAt
                         }
                     }
-                    val nextReceivedAt = if (now <= maxExistingReceivedAt) {
-                        maxExistingReceivedAt + 1L
-                    } else {
-                        now
+                }
+                val nextReceivedAt = if (maxSameChannelReceivedAt != Long.MIN_VALUE && now <= maxSameChannelReceivedAt) {
+                    maxSameChannelReceivedAt + 1L
+                } else {
+                    now
+                }
+                queuedDialog = queuedDialog.copy(receivedAt = nextReceivedAt)
+                val existingIndex = queue.indexOfFirst {
+                    it.objectId == m.objectId && it.channel == m.channel && it.isTextBox == isTextBox
+                }
+                if (existingIndex >= 0) {
+                    for (existing in queue) {
+                        if (existing.objectId == m.objectId && existing.channel == m.channel && existing.isTextBox == isTextBox) {
+                            replacedDialogs += existing
+                        }
                     }
-                    queuedDialog = queuedDialog.copy(receivedAt = nextReceivedAt)
                     val updated = ArrayList<ScriptDialog>(queue.size)
                     queue.forEachIndexed { index, existing ->
                         if (index == existingIndex) {
                             updated += queuedDialog
-                        } else if (existing.objectId != m.objectId) {
+                        } else if (existing.objectId != m.objectId || existing.channel != m.channel || existing.isTextBox != isTextBox) {
                             updated += existing
                         }
                     }
                     updated
                 } else {
-                    queuedDialog = queuedDialog.copy(receivedAt = now)
                     (queue + queuedDialog).takeLast(MAX_PENDING_DIALOGS)
                 }
             }
@@ -385,6 +367,8 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         }
 
         is Incoming.MeanCollisionAlert -> onMeanCollisionAlert(m.collisions)
+
+        is Incoming.HealthMessage -> onHealthMessageInternal(m.health)
 
         is Incoming.LoadURL -> {
             onLoadUrl(m.objectName, m.objectId, m.ownerId, m.ownerIsGroup, m.message, m.url)
@@ -464,6 +448,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 newRegionId = m.regionId,
             )
             onRegionDebugConsoleRegionChangedInternal(m.regionName)
+            recomputeParcelAllowsDamageInternal()
             refreshSwimmingState()
             if (activeCircuit != null && selfId != null && sid != null) {
                 activeCircuit.send(Messages.requestRegionInfo(selfId, sid))
@@ -883,6 +868,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     _selfAnimationSources.value = cleanSources
                 }
                 val activeAnims = m.animations.filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
+                localAnimationTracker.reconcileSimulatorAnimations(activeAnims)
                 if (_selfActiveAnimations.value != activeAnims) {
                     _selfActiveAnimations.value = activeAnims
                 }
@@ -1213,6 +1199,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     regionSizeY = existing?.regionSizeY ?: activeRegionSizeY,
                 )
             }
+            recomputeParcelAllowsDamageInternal()
         }
 
         is Incoming.EstateOwnerMessage -> handleEstateOwnerReply(m.reply)

@@ -166,19 +166,6 @@ internal suspend fun ViewerSession.renameInventoryFolderAsyncImpl(folderId: UUID
     }
 }
 
-internal fun ViewerSession.renameInventoryFolderImpl(folderId: UUID, newName: String) {
-    requireConnected()
-    scope.launch {
-        try {
-            renameInventoryFolderAsync(folderId, newName)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.RENAME_FOLDER, e.message?.takeIf { it.isNotBlank() })))
-        }
-    }
-}
-
 /**
  * Updates or clears an inventory folder's synced AISv3 thumbnail (`thumbnail.asset_id`).
  * Returns `true` when persisted to the grid via AISv3, or `false` when AISv3 is unavailable
@@ -421,19 +408,6 @@ internal suspend fun ViewerSession.renameInventoryItemAsyncImpl(itemId: UUID, ne
             }
         }
         st.copy(items = updatedItems)
-    }
-}
-
-internal fun ViewerSession.renameInventoryItemImpl(itemId: UUID, newName: String) {
-    requireConnected()
-    scope.launch {
-        try {
-            renameInventoryItemAsync(itemId, newName)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.RENAME_ITEM, e.message?.takeIf { it.isNotBlank() })))
-        }
     }
 }
 

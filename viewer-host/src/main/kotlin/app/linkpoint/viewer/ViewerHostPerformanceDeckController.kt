@@ -381,14 +381,6 @@ class ViewerHostPerformanceDeckController(
         publishNotificationSummaryIfChanged()
     }
 
-    fun clearFeedback() {
-        synchronized(lock) {
-            if (_state.value.lastFeedback != null) {
-                _state.value = _state.value.copy(lastFeedback = null)
-            }
-        }
-    }
-
     /** Updates and persists per-account [PerformanceDeckConfig] (clamping cooldown >= 15s). */
     fun updateConfig(transform: (PerformanceDeckConfig) -> PerformanceDeckConfig) {
         val previousJob: Job?

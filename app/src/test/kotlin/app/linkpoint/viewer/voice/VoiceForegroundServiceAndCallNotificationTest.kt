@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.ViewerService
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -922,10 +923,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
             serviceDismissIdx < nmCancelIdx,
         )
 
-        val viewerHostSrc = listOf(
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostAudioVoiceCollectors.kt",
-        ).joinToString("\n") { File(repoRoot(), it).readText() }
+        val viewerHostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         val bgBranch = viewerHostSrc.substringAfter("IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {")
             .substringBefore("IncomingCallAlertMode.NONE -> {")
         assertTrue("ViewerHost must capture showIncomingCall result", bgBranch.contains("val posted = withContext(Dispatchers.IO) {") && bgBranch.contains("VoiceCallNotifications.showIncomingCall("))

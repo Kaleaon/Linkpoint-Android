@@ -455,6 +455,11 @@ sealed class Incoming {
         val collisions: List<MeanCollisionEntry>,
     ) : Incoming()
 
+    /** HealthMessage (Low 138): simulator-reported avatar health (0..100). */
+    data class HealthMessage(
+        val health: Float,
+    ) : Incoming()
+
     /** LoadURL (Low 194): an object script's `llLoadURL` web page request. */
     data class LoadURL(
         val objectName: String,

@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -35,8 +36,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -47,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -56,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -337,10 +342,11 @@ internal fun GesturesScreenContent(
             subtitle = pluralStringResource(R.plurals.world_gestures_subtitle, activeGestures.size, activeGestures.size),
             modifier = Modifier.fillMaxSize().testTag("gestures_screen"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            Column(modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
                 LazyColumn(
                     modifier = Modifier
-                        .weight(1f)
+                        .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                         .fillMaxWidth()
                         .testTag("gestures_list"),
                     contentPadding = PaddingValues().withShellOverlayBottom(),
@@ -372,6 +378,23 @@ internal fun GesturesScreenContent(
                                 )
                             }
 
+                            // Mirror c1171 / iOS s2096: create-capability
+                            // warning. Android cause is the target
+                            // gestures folder being unavailable, which
+                            // previously only disabled New silently.
+                            // Warning tone with assertive override
+                            // (warning defaults polite), explicit
+                            // bodySmall (footnote analog), no action.
+                            if (!canCreateGesture) {
+                                ThemedInlineStatusBanner(
+                                    message = stringResource(R.string.world_gestures_create_unavailable_banner),
+                                    tone = StatusBadgeTone.WARNING,
+                                    textStyle = MaterialTheme.typography.bodySmall,
+                                    liveRegionMode = LiveRegionMode.Assertive,
+                                    modifier = Modifier.testTag("gestures_create_capability_banner"),
+                                )
+                            }
+
                             if (!gesturesEnabled) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.CARD,
@@ -391,6 +414,7 @@ internal fun GesturesScreenContent(
                                         Text(
                                             text = stringResource(R.string.world_gestures_disabled_banner),
                                             style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.linkpointPoliteStatus(mergeDescendants = true),
                                         )
                                         ThemedButton(
                                             onClick = { onSetGesturesEnabled(true) },
@@ -602,6 +626,7 @@ private fun GesturesSearchAndFilterBar(
     ThemedTextField(
         value = searchQuery,
         onValueChange = onSearchQueryChange,
+        accessibilityLabel = stringResource(R.string.world_gestures_search_placeholder),
         placeholder = { Text(stringResource(R.string.world_gestures_search_placeholder)) },
         leadingIcon = {
             Icon(

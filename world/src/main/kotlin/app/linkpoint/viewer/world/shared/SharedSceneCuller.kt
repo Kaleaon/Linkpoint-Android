@@ -9,6 +9,7 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
@@ -1581,7 +1582,44 @@ object LocalLightBudgeter {
     const val DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS = 24
     const val DEFAULT_GLES_MAX_LOCAL_LIGHTS = 24
     const val DEFAULT_GLES_ES2_MAX_LOCAL_LIGHTS = 8
+    internal const val FORWARD_WEIGHT_MAX_PENALTY = 1.0f
+    internal const val HYSTERESIS_SCORE_MULTIPLIER = 0.85f
     private const val INSERTION_SORT_THRESHOLD = 16
+
+    /**
+     * Bounded directional score penalty (`[1.0, 1.0 + FORWARD_WEIGHT_MAX_PENALTY]`) applied to
+     * lights whose influence spheres do not contain the camera position. Lower score = higher
+     * priority, so forward-facing lights (`dot = +1`) receive `1.0` while grazing and
+     * rear-overlapping lights are penalized without ever dropping camera-enclosing lights.
+     */
+    internal fun forwardPenaltyMultiplier(
+        dx: Float,
+        dy: Float,
+        dz: Float,
+        distSq: Float,
+        radius: Float,
+        fwdX: Float,
+        fwdY: Float,
+        fwdZ: Float,
+    ): Float {
+        if (distSq <= radius * radius) return 1f
+        val dist = sqrt(distSq)
+        if (dist <= 1e-6f) return 1f
+        val dot = ((dx * fwdX + dy * fwdY + dz * fwdZ) / dist).coerceIn(-1f, 1f)
+        return 1f + (1f - dot) * 0.5f * FORWARD_WEIGHT_MAX_PENALTY
+    }
+
+    /** Allocation-free membership check over the first [count] entries of [ids]. */
+    internal fun containsId(ids: LongArray?, count: Int, target: Long): Boolean {
+        if (ids == null || count <= 0) return false
+        val limit = minOf(count, ids.size)
+        var i = 0
+        while (i < limit) {
+            if (ids[i] == target) return true
+            i++
+        }
+        return false
+    }
 
     /**
      * Reusable primitive scratch buffers for [selectTopLightsInto] to avoid per-frame `Pair`
@@ -1610,6 +1648,14 @@ object LocalLightBudgeter {
     /**
      * Select up to [maxLights] highest-priority lights within [maxRangeMeters] of [cameraPos].
      * Preserves deterministic ordering (best-scored first, tie-broken by [idOf]).
+     *
+     * When [frustumCuller] is provided, candidates whose influence spheres (`posOf`, `radiusOf`)
+     * lie completely outside the frustum are discarded. When [cameraForward] is provided,
+     * frustum-intersecting lights whose influence spheres do not contain [cameraPos] receive a
+     * bounded directional penalty so lights in front of the camera rank ahead of grazing or
+     * rear-overlapping lights at equal distance and intensity. When [previousActiveIds] is
+     * provided, previously selected lights receive a small priority hysteresis bonus to avoid
+     * slot thrashing at the cap boundary.
      */
     fun <T> selectTopLights(
         candidates: List<T>,
@@ -1620,6 +1666,10 @@ object LocalLightBudgeter {
         posOf: (T) -> Vec3,
         radiusOf: (T) -> Float,
         intensityOf: (T) -> Float,
+        frustumCuller: FrustumCuller? = null,
+        cameraForward: Vec3? = null,
+        previousActiveIds: LongArray? = null,
+        previousActiveCount: Int = previousActiveIds?.size ?: 0,
     ): List<T> {
         if (candidates.isEmpty() || maxLights <= 0) return emptyList()
         val out = ArrayList<T>(minOf(candidates.size, maxLights))
@@ -1634,6 +1684,10 @@ object LocalLightBudgeter {
             posOf = posOf,
             radiusOf = radiusOf,
             intensityOf = intensityOf,
+            frustumCuller = frustumCuller,
+            cameraForward = cameraForward,
+            previousActiveIds = previousActiveIds,
+            previousActiveCount = previousActiveCount,
         )
         return out
     }
@@ -1653,6 +1707,10 @@ object LocalLightBudgeter {
         posOf: (T) -> Vec3,
         radiusOf: (T) -> Float,
         intensityOf: (T) -> Float,
+        frustumCuller: FrustumCuller? = null,
+        cameraForward: Vec3? = null,
+        previousActiveIds: LongArray? = null,
+        previousActiveCount: Int = previousActiveIds?.size ?: 0,
     ) {
         out.clear()
         if (candidates.isEmpty() || maxLights <= 0) return
@@ -1661,6 +1719,24 @@ object LocalLightBudgeter {
         val ids = scratch.ids
         val candidateIndices = scratch.candidateIndices
         val order = scratch.order
+        var hasForward = false
+        var fwdX = 0f
+        var fwdY = 0f
+        var fwdZ = 0f
+        if (cameraForward != null) {
+            val lenSq =
+                cameraForward.x * cameraForward.x +
+                    cameraForward.y * cameraForward.y +
+                    cameraForward.z * cameraForward.z
+            if (lenSq > 1e-12f) {
+                val invLen = 1f / sqrt(lenSq)
+                fwdX = cameraForward.x * invLen
+                fwdY = cameraForward.y * invLen
+                fwdZ = cameraForward.z * invLen
+                hasForward = true
+            }
+        }
+        val prevCount = if (previousActiveIds != null) minOf(previousActiveCount, previousActiveIds.size) else 0
         var count = 0
         for (i in 0 until candidates.size) {
             val c = candidates[i]
@@ -1674,11 +1750,19 @@ object LocalLightBudgeter {
             val distSq = dx * dx + dy * dy + dz * dz
             val reach = maxRangeMeters + radius
             if (distSq > reach * reach) continue
+            if (frustumCuller != null && !frustumCuller.intersectsSphere(p.x, p.y, p.z, radius)) continue
             // Lower score = higher priority: reward closer lights, larger radius, and higher intensity.
             val effectiveDistSq = (distSq - radius * radius * 0.5f).coerceAtLeast(0f)
-            val score = effectiveDistSq / intensity.coerceAtLeast(0.1f)
+            var score = effectiveDistSq / intensity.coerceAtLeast(0.1f)
+            if (hasForward) {
+                score *= forwardPenaltyMultiplier(dx, dy, dz, distSq, radius, fwdX, fwdY, fwdZ)
+            }
+            val id = idOf(c)
+            if (prevCount > 0 && containsId(previousActiveIds, prevCount, id)) {
+                score *= HYSTERESIS_SCORE_MULTIPLIER
+            }
             scores[count] = score
-            ids[count] = idOf(c)
+            ids[count] = id
             candidateIndices[count] = i
             order[count] = count
             count++

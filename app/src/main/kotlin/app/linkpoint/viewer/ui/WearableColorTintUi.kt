@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -273,7 +272,6 @@ internal fun WearableColorTintCard(
  * Interactive HSV + Hex + Quick Swatch color picker dialog for tintable wearables.
  * Commits all three RGB channels atomically when the resident taps Apply.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WearableColorTintPickerDialog(
     slotLabel: String,

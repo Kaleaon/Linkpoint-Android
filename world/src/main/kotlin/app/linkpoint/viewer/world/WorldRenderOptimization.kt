@@ -1817,12 +1817,15 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_EXT = "prim_lit_ext"
     const val SHADER_PATH_PRIM_LIT_EXT_MASK = "prim_lit_ext_mask"
     const val SHADER_PATH_PRIM_LIT_EXT_BLEND = "prim_lit_ext_blend"
+    const val SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS
     const val SHADER_PATH_PRIM_LIT_EXT_PROBE = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE
     const val SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK
     const val SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND
+    const val SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS
     const val SHADER_PATH_PRIM_LIT_EXT_PROJ = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ
     const val SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK
     const val SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND
+    const val SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS
     const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
     const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
@@ -1900,24 +1903,7 @@ object WorldRenderOptimization {
      * `WorldRenderer.attachOptionalMaterial` must trigger `forceSync = true` so existing
      * scene faces re-evaluate their shader binding on the next sync pass.
      */
-    fun shouldForceSyncOnOptionalMaterialAttach(materialName: String): Boolean = when (materialName) {
-        RenderTierPolicy.MATERIAL_PRIM_MIRROR,
-        RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
-        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
-        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
-        -> true
-
-        else -> false
-    }
+    fun shouldForceSyncOnOptionalMaterialAttach(materialName: String): Boolean = shouldForceSyncOnOptionalMaterialAttachImpl(materialName)
 
     /** Resolve the effective lit shader label across extended PBR projector/probe/anisotropy variants. */
     fun selectLitExtShaderPath(
@@ -1928,6 +1914,9 @@ object WorldRenderOptimization {
         extProbeMaterialReady: Boolean = false,
         hasActiveProjector: Boolean = false,
         extProjMaterialReady: Boolean = false,
+        extTwoPassMaterialReady: Boolean = extMaterialReady,
+        extProbeTwoPassMaterialReady: Boolean = extProbeMaterialReady,
+        extProjTwoPassMaterialReady: Boolean = extProjMaterialReady,
     ): String = selectLitExtShaderPathImpl(
         baseShaderPath,
         hasExtendedTexture,
@@ -1936,22 +1925,18 @@ object WorldRenderOptimization {
         extProbeMaterialReady,
         hasActiveProjector,
         extProjMaterialReady,
+        extTwoPassMaterialReady,
+        extProbeTwoPassMaterialReady,
+        extProjTwoPassMaterialReady,
     )
 
     /**
      * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided
-     * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`), extended lit blend (`prim_lit_ext_blend`,
-     * `prim_lit_ext_probe_blend`, `prim_lit_ext_proj_blend`), and the unlit Highlight Transparent
+     * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`), extended lit blend (`prim_lit_ext_blend*`,
+     * `prim_lit_ext_probe_blend*`, `prim_lit_ext_proj_blend*`), and the unlit Highlight Transparent
      * diagnostic shader (`prim_blend_highlight`).
      */
-    fun isBlendShaderPath(path: String): Boolean = path == SHADER_PATH_PRIM_BLEND ||
-        path == SHADER_PATH_PRIM_LIT_BLEND ||
-        path == SHADER_PATH_PRIM_BLEND_2PASS ||
-        path == SHADER_PATH_PRIM_LIT_BLEND_2PASS ||
-        path == SHADER_PATH_PRIM_LIT_EXT_BLEND ||
-        path == SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND ||
-        path == SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND ||
-        path == SHADER_PATH_PRIM_BLEND_HIGHLIGHT
+    fun isBlendShaderPath(path: String): Boolean = isBlendShaderPathImpl(path)
 
     /**
      * Partitioning plan for a multi-face Filament renderable.

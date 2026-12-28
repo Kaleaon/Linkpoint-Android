@@ -1208,8 +1208,11 @@ class LitMaterialTest {
             "prim_lit_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_blend_2pass_instanced.mat" to ("add" to "default"),
             "prim_lit_ext_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_ext_probe_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_probe_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_ext_proj_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_proj_blend_2pass.mat" to ("add" to "default"),
             "water_lit.mat" to (null to "default"),
         )
 
@@ -1620,9 +1623,11 @@ class LitMaterialTest {
             "prim_lit_ext.mat",
             "prim_lit_ext_mask.mat",
             "prim_lit_ext_blend.mat",
+            "prim_lit_ext_blend_2pass.mat",
             "prim_lit_ext_probe.mat",
             "prim_lit_ext_probe_mask.mat",
             "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
         )
         for (name in litPrimMaterials) {
             val src = mat(name)
@@ -1648,6 +1653,7 @@ class LitMaterialTest {
             "prim_lit_ext.mat",
             "prim_lit_ext_mask.mat",
             "prim_lit_ext_blend.mat",
+            "prim_lit_ext_blend_2pass.mat",
         )
         for (name in extMats) {
             val src = mat(name)
@@ -1673,6 +1679,7 @@ class LitMaterialTest {
             "prim_lit_ext_probe.mat",
             "prim_lit_ext_probe_mask.mat",
             "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
         )
         for (name in extProbeMats) {
             val src = mat(name)
@@ -1751,9 +1758,11 @@ class LitMaterialTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
         )) {
             assertFalse("CONSTRAINED must disable $matName", constrained.isMaterialEnabled(matName))
             assertTrue("STANDARD must enable $matName", standard.isMaterialEnabled(matName))
@@ -1827,10 +1836,44 @@ class LitMaterialTest {
             WorldRenderOptimization.selectLitExtShaderPath("prim_lit_blend", hasExtendedTexture = true, extMaterialReady = true),
         )
         assertEquals(
-            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS,
             WorldRenderOptimization.selectLitExtShaderPath("prim_lit_blend_2pass", hasExtendedTexture = true, extMaterialReady = true),
         )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_blend_2pass",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                extTwoPassMaterialReady = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_blend_2pass",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_blend_2pass",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+            ),
+        )
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK))
     }

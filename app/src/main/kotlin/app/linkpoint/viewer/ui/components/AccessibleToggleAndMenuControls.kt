@@ -287,6 +287,7 @@ fun ThemedCheckboxRow(
     modifier: Modifier = Modifier,
     summary: String? = null,
     enabled: Boolean = true,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -347,6 +348,10 @@ fun ThemedCheckboxRow(
                         color = if (enabled) cs.onSurfaceVariant else stateTokens.disabledSupportingTextColor,
                     )
                 }
+            }
+            if (trailingContent != null) {
+                Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
+                trailingContent()
             }
         }
     }

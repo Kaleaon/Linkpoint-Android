@@ -264,6 +264,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     scope.launch {
         session.teleportHistory.collect { hist ->
             if (hist.recentLocations.isEmpty()) return@collect
+            if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) return@collect
             val persistenceScope = connectedPersistenceScope() ?: return@collect
             if (!isPersistenceScopeActive(persistenceScope)) return@collect
             val sessionGridKey = persistenceScope.gridKey
@@ -287,6 +288,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     scope.launch {
         session.resolvedFavoriteLandmarks.collect { snapshot ->
             if (!snapshot.loaded) return@collect
+            if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) return@collect
             val persistenceScope = connectedPersistenceScope() ?: return@collect
             if (!isPersistenceScopeActive(persistenceScope)) return@collect
             val cached = snapshot.items.map { lm ->
@@ -517,6 +519,13 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                 is ViewerNotice.Info -> {
                     bugReporter.recordBreadcrumb("notice", notice.text)
                 }
+            }
+        }
+    }
+    scope.launch {
+        session.healthDrops.collect { drop ->
+            if (audioSettings.value.shouldPlayHealthReductionAlert(drop.dropAmount)) {
+                playUiSound(UiSoundEffect.HEALTH_REDUCTION, respectDoNotDisturb = false)
             }
         }
     }
