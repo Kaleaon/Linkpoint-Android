@@ -394,15 +394,25 @@ fun ThemedButton(
         null
     }
     val treatmentModifier = when {
-        applySkeuomorphBevel ->
+        applySkeuomorphBevel -> {
+            val buttonCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
+            val buttonCornerRadius = buttonCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
+                ?: resolveThemedSurfaceUniformCornerRadius(resolvedShape)
+                ?: layout.cornerSmall.coerceAtLeast(8.dp)
+            val buttonBottomCornerRadius = buttonCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
+                ?: buttonCornerRadius
             Modifier
                 .clip(resolvedShape)
                 .roundedTactileBevel(
-                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    cornerRadius = buttonCornerRadius,
+                    bottomCornerRadius = buttonBottomCornerRadius,
                     raised = !isPressed,
                     drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
+                    omitBottomEdgeWhenFlat = false,
+                    cornerRadii = buttonCornerRadii,
                     enabled = enabled,
                 )
+        }
 
         !applySurfaceTreatment -> Modifier
 

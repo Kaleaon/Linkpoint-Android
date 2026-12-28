@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
@@ -18,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -55,6 +59,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.THEMED_TAB_ROW_INDICATOR_TAG
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -79,6 +84,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1436,6 +1442,157 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
             assertTrue("DEFAULT $tag must attach zero RoundedTactileBevelElements", collectRoundedBevels(node).isEmpty())
             assertTrue("DEFAULT $tag must attach zero Bevel3DFrameElements", collectSharpBevels(node).isEmpty())
+        }
+    }
+
+    @Test
+    fun themedButtonPropagatesResolvedShapeRadiiToRoundedTactileBevelUnderSkeuomorph() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        val asymmetricShape = RoundedCornerShape(
+            topStart = 16.dp,
+            topEnd = 6.dp,
+            bottomEnd = 12.dp,
+            bottomStart = 4.dp,
+        )
+        val customGenericShape = GenericShape { size, _ ->
+            moveTo(0f, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette(), layout = pack) {
+                val look = LocalLinkpointLook.current
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedButton(
+                        onClick = {},
+                        modifier = Modifier.testTag("bevel_btn_default"),
+                    ) {
+                        Text("Default")
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        shape = CircleShape,
+                        modifier = Modifier.testTag("bevel_btn_circle"),
+                    ) {
+                        Text("Circle")
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        shape = look.chipShape,
+                        modifier = Modifier.testTag("bevel_btn_chip"),
+                    ) {
+                        Text("Chip")
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.testTag("bevel_btn_large"),
+                    ) {
+                        Text("Large")
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.testTag("bevel_btn_medium"),
+                    ) {
+                        Text("Medium")
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        shape = RectangleShape,
+                        modifier = Modifier.testTag("bevel_btn_rect"),
+                    ) {
+                        Text("Rect")
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        shape = asymmetricShape,
+                        modifier = Modifier.testTag("bevel_btn_asymmetric"),
+                    ) {
+                        Text("Asymmetric")
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        shape = customGenericShape,
+                        modifier = Modifier.testTag("bevel_btn_generic"),
+                    ) {
+                        Text("Generic")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val defaultBevel = collectRoundedBevels(composeRule.onNodeWithTag("bevel_btn_default").fetchSemanticsNode()).single()
+        assertEquals(10.dp, defaultBevel.cornerRadius)
+        assertEquals(10.dp, defaultBevel.bottomCornerRadius)
+        assertNull(defaultBevel.cornerRadii)
+        assertFalse(defaultBevel.omitBottomEdgeWhenFlat)
+
+        val circleBevel = collectRoundedBevels(composeRule.onNodeWithTag("bevel_btn_circle").fetchSemanticsNode()).single()
+        assertEquals(999.dp, circleBevel.cornerRadius)
+        assertEquals(999.dp, circleBevel.bottomCornerRadius)
+        assertNull(circleBevel.cornerRadii)
+        assertFalse(circleBevel.omitBottomEdgeWhenFlat)
+
+        val chipBevel = collectRoundedBevels(composeRule.onNodeWithTag("bevel_btn_chip").fetchSemanticsNode()).single()
+        assertEquals(999.dp, chipBevel.cornerRadius)
+        assertEquals(999.dp, chipBevel.bottomCornerRadius)
+        assertNull(chipBevel.cornerRadii)
+        assertFalse(chipBevel.omitBottomEdgeWhenFlat)
+
+        val largeBevel = collectRoundedBevels(composeRule.onNodeWithTag("bevel_btn_large").fetchSemanticsNode()).single()
+        assertEquals(18.dp, largeBevel.cornerRadius)
+        assertEquals(18.dp, largeBevel.bottomCornerRadius)
+        assertNull(largeBevel.cornerRadii)
+
+        val mediumBevel = collectRoundedBevels(composeRule.onNodeWithTag("bevel_btn_medium").fetchSemanticsNode()).single()
+        assertEquals(12.dp, mediumBevel.cornerRadius)
+        assertEquals(12.dp, mediumBevel.bottomCornerRadius)
+        assertNull(mediumBevel.cornerRadii)
+
+        val rectBevel = collectRoundedBevels(composeRule.onNodeWithTag("bevel_btn_rect").fetchSemanticsNode()).single()
+        assertEquals(0.dp, rectBevel.cornerRadius)
+        assertEquals(0.dp, rectBevel.bottomCornerRadius)
+        assertNull(rectBevel.cornerRadii)
+        assertFalse(
+            "RectangleShape button must keep all four bevel edges (omitBottomEdgeWhenFlat = false)",
+            rectBevel.omitBottomEdgeWhenFlat,
+        )
+
+        val asymmetricBevel = collectRoundedBevels(composeRule.onNodeWithTag("bevel_btn_asymmetric").fetchSemanticsNode()).single()
+        assertEquals(
+            SurfaceCornerRadii(
+                topStart = 16.dp,
+                topEnd = 6.dp,
+                bottomEnd = 12.dp,
+                bottomStart = 4.dp,
+            ),
+            asymmetricBevel.cornerRadii,
+        )
+        assertEquals(16.dp, asymmetricBevel.cornerRadius)
+        assertEquals(12.dp, asymmetricBevel.bottomCornerRadius)
+        assertFalse(asymmetricBevel.omitBottomEdgeWhenFlat)
+
+        val genericBevel = collectRoundedBevels(composeRule.onNodeWithTag("bevel_btn_generic").fetchSemanticsNode()).single()
+        assertEquals(LayoutPacks.SKEUOMORPH.cornerSmall.coerceAtLeast(8.dp), genericBevel.cornerRadius)
+        assertEquals(LayoutPacks.SKEUOMORPH.cornerSmall.coerceAtLeast(8.dp), genericBevel.bottomCornerRadius)
+        assertNull(genericBevel.cornerRadii)
+
+        // Non-Skeuomorph packs attach zero RoundedTactileBevelElements.
+        for (nonSkeuoPack in listOf(LayoutPacks.WIN95, LayoutPacks.DEFAULT)) {
+            composeRule.runOnUiThread { pack = nonSkeuoPack }
+            composeRule.waitForIdle()
+            for (tag in listOf("bevel_btn_default", "bevel_btn_circle", "bevel_btn_rect", "bevel_btn_asymmetric")) {
+                assertTrue(
+                    "${nonSkeuoPack.key} $tag must attach zero RoundedTactileBevelElements",
+                    collectRoundedBevels(composeRule.onNodeWithTag(tag).fetchSemanticsNode()).isEmpty(),
+                )
+            }
         }
     }
 }

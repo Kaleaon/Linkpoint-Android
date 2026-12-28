@@ -1206,4 +1206,124 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             }
         }
     }
+
+    @Test
+    fun skeuomorphNearbyChatToastDepressesBevelOnPressAndRestoresOnRelease() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var useLight by mutableStateOf(true)
+        var toastTaps by mutableIntStateOf(0)
+        val firstToast = NearbyChatToastItem(
+            entry = ChatEntry(
+                id = 101L,
+                timestampMs = 1_700_000_000_000L,
+                kind = ChatKind.LOCAL,
+                fromId = null,
+                fromName = "Alice",
+                text = "First tactile toast",
+            ),
+            expiresAtMs = 1_700_000_010_000L,
+        )
+        val secondToast = NearbyChatToastItem(
+            entry = ChatEntry(
+                id = 102L,
+                timestampMs = 1_700_000_001_000L,
+                kind = ChatKind.LOCAL,
+                fromId = null,
+                fromName = "Bob",
+                text = "Second tactile toast",
+            ),
+            expiresAtMs = 1_700_000_011_000L,
+        )
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack) {
+                val look = LocalLinkpointLook.current
+                NearbyChatOverlayStripForTest(
+                    toasts = listOf(firstToast, secondToast),
+                    translationStates = emptyMap(),
+                    privacyShieldActive = false,
+                    shape = look.feedShape,
+                    onTapToast = { toastTaps += 1 },
+                )
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = light
+            }
+            composeRule.waitForIdle()
+
+            val firstNode = composeRule.onNodeWithTag("world_chat_toast_item_101")
+            val _ = firstNode.assertExists().assertIsDisplayed()
+
+            val idleFirstBevel = modifierInfoForTag("world_chat_toast_item_101")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            val idleSecondBevel = modifierInfoForTag("world_chat_toast_item_102")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Idle first toast bevel must be raised (light=$light)", idleFirstBevel.raised)
+            assertFalse("Toast bevel must not draw duplicate rim (light=$light)", idleFirstBevel.drawRim)
+            assertTrue("Idle second toast bevel must be raised (light=$light)", idleSecondBevel.raised)
+
+            val _ = firstNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+
+            val pressedFirstBevel = modifierInfoForTag("world_chat_toast_item_101")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            val siblingBevelWhileFirstPressed = modifierInfoForTag("world_chat_toast_item_102")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse(
+                "Pressed Skeuomorph chat toast must depress bevel (raised = false) (light=$light)",
+                pressedFirstBevel.raised,
+            )
+            assertTrue(
+                "Sibling chat toast must stay raised while another toast is pressed (light=$light)",
+                siblingBevelWhileFirstPressed.raised,
+            )
+
+            val tapsBeforeRelease = toastTaps
+            val _ = firstNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+
+            val releasedFirstBevel = modifierInfoForTag("world_chat_toast_item_101")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue(
+                "Released Skeuomorph chat toast must restore raised bevel (light=$light)",
+                releasedFirstBevel.raised,
+            )
+            assertEquals(
+                "Releasing touch on chat toast must fire onTapToast callback (light=$light)",
+                tapsBeforeRelease + 1,
+                toastTaps,
+            )
+        }
+
+        // Non-Skeuomorph packs attach zero RoundedTactileBevelElements to chat toasts.
+        for (nonSkeuoPack in listOf(LayoutPacks.DEFAULT, LayoutPacks.WIN95)) {
+            composeRule.runOnUiThread {
+                pack = nonSkeuoPack
+                useLight = true
+            }
+            composeRule.waitForIdle()
+            val nonSkeuoBevels = modifierInfoForTag("world_chat_toast_item_101")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+            assertTrue(
+                "${nonSkeuoPack.key} chat toast must not install RoundedTactileBevelElement",
+                nonSkeuoBevels.isEmpty(),
+            )
+        }
+    }
 }
