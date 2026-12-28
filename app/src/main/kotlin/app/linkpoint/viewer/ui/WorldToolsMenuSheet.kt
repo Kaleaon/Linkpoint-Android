@@ -285,6 +285,7 @@ internal fun WorldToolsMenuSheetContent(
     onCaptureSnapshot: () -> Unit = {},
     onOpenCameraPresets: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
+    onOpenShoppingWishlist: () -> Unit = {},
     onDropSpatialPin: () -> Unit = {},
     onToggleMiniMap: () -> Unit,
     onToggleQuickTouch: () -> Unit,
@@ -438,6 +439,13 @@ internal fun WorldToolsMenuSheetContent(
                     onClick = onToggleLiveFace,
                     modifier = Modifier.testTag("world_tools_live_face_chip"),
                 ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.world_tools_avatar_health),
+                    icon = LinkpointIcons.System.PermissionsShield,
+                    selected = activeTool == ActiveWorldTool.AVATAR_HEALTH,
+                    onClick = { onSelectTool(ActiveWorldTool.AVATAR_HEALTH) },
+                    modifier = Modifier.testTag("world_avatar_health_chip"),
+                ),
             )
             val spatialPinDropDescription = stringResource(R.string.spatial_pin_drop_cd)
             val navigationWorldChips = listOf(
@@ -454,6 +462,13 @@ internal fun WorldToolsMenuSheetContent(
                     selected = false,
                     onClick = onOpenWorldMap,
                     modifier = Modifier.testTag("world_map_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.commerce_wishlist_chip),
+                    icon = LinkpointIcons.World.Bookmark,
+                    selected = false,
+                    onClick = onOpenShoppingWishlist,
+                    modifier = Modifier.testTag("world_wishlist_chip"),
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_teleports),
@@ -524,6 +539,13 @@ internal fun WorldToolsMenuSheetContent(
                     onClick = { onSelectTool(ActiveWorldTool.LSL_BRIDGE) },
                     modifier = Modifier.testTag("world_lsl_bridge_chip"),
                 ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.world_tools_quick_routines),
+                    icon = LinkpointIcons.System.EffectsSparkle,
+                    selected = activeTool == ActiveWorldTool.QUICK_PREFS,
+                    onClick = { onSelectTool(ActiveWorldTool.QUICK_PREFS) },
+                    modifier = Modifier.testTag("world_quick_routines_chip"),
+                ),
             )
             val lagMeterStateDescription = if (lagMeterVisible) {
                 stringResource(R.string.world_lag_meter_visible_state)
@@ -536,15 +558,6 @@ internal fun WorldToolsMenuSheetContent(
                 stringResource(R.string.world_render_stats_hidden_state)
             }
             val diagnosticsChips = buildList {
-                add(
-                    WorldToolChipSpec(
-                        label = stringResource(R.string.world_tools_quick_routines),
-                        icon = LinkpointIcons.System.EffectsSparkle,
-                        selected = activeTool == ActiveWorldTool.QUICK_PREFS,
-                        onClick = { onSelectTool(ActiveWorldTool.QUICK_PREFS) },
-                        modifier = Modifier.testTag("world_quick_routines_chip"),
-                    ),
-                )
                 add(
                     WorldToolChipSpec(
                         label = stringResource(
@@ -590,15 +603,6 @@ internal fun WorldToolsMenuSheetContent(
                 )
                 add(
                     WorldToolChipSpec(
-                        label = stringResource(R.string.world_tools_avatar_health),
-                        icon = LinkpointIcons.System.PermissionsShield,
-                        selected = activeTool == ActiveWorldTool.AVATAR_HEALTH,
-                        onClick = { onSelectTool(ActiveWorldTool.AVATAR_HEALTH) },
-                        modifier = Modifier.testTag("world_avatar_health_chip"),
-                    ),
-                )
-                add(
-                    WorldToolChipSpec(
                         label = stringResource(R.string.world_hud_complexity_xray_chip),
                         icon = LinkpointIcons.System.PerformanceFps,
                         selected = complexityXRayEnabled,
@@ -624,39 +628,33 @@ internal fun WorldToolsMenuSheetContent(
                         modifier = Modifier.testTag("world_tools_object_budget_xray_chip"),
                     ),
                 )
-                // Declutter slice 8 (#2444): developer diagnostics stay behind developerMode;
-                // user-facing lag/stats/cache/avatar-health chips above remain ungated.
-                if (developerMode) {
-                    add(
-                        WorldToolChipSpec(
-                            label = stringResource(R.string.world_tools_animation_explorer),
-                            icon = LinkpointIcons.Avatar.Animation,
-                            selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
-                            onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
-                            modifier = Modifier.testTag("world_animation_explorer_chip"),
-                        ),
-                    )
-                    add(
-                        WorldToolChipSpec(
-                            label = stringResource(R.string.world_script_debug_hud_chip),
-                            icon = LinkpointIcons.System.BugReport,
-                            selected = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
-                            onClick = { onSelectTool(ActiveWorldTool.SCRIPT_DEBUG) },
-                            modifier = Modifier.testTag("world_script_debug_tools_chip"),
-                        ),
-                    )
-                }
-                if (developerMode) {
-                    add(
-                        WorldToolChipSpec(
-                            label = stringResource(R.string.world_world_diagnostics_inspect),
-                            icon = LinkpointIcons.World.FocusCamera,
-                            selected = diagnosticPickMode,
-                            onClick = onToggleDiagnosticPick,
-                            modifier = Modifier.testTag("world_inspect_3d_button"),
-                        ),
-                    )
-                }
+                add(
+                    WorldToolChipSpec(
+                        label = stringResource(R.string.world_tools_animation_explorer),
+                        icon = LinkpointIcons.Avatar.Animation,
+                        selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
+                        onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
+                        modifier = Modifier.testTag("world_animation_explorer_chip"),
+                    ),
+                )
+                add(
+                    WorldToolChipSpec(
+                        label = stringResource(R.string.world_script_debug_hud_chip),
+                        icon = LinkpointIcons.System.BugReport,
+                        selected = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
+                        onClick = { onSelectTool(ActiveWorldTool.SCRIPT_DEBUG) },
+                        modifier = Modifier.testTag("world_script_debug_tools_chip"),
+                    ),
+                )
+                add(
+                    WorldToolChipSpec(
+                        label = stringResource(R.string.world_world_diagnostics_inspect),
+                        icon = LinkpointIcons.World.FocusCamera,
+                        selected = diagnosticPickMode,
+                        onClick = onToggleDiagnosticPick,
+                        modifier = Modifier.testTag("world_inspect_3d_button"),
+                    ),
+                )
             }
             val quickToolsChips = listOf(
                 WorldToolChipSpec(
@@ -923,20 +921,22 @@ internal fun WorldToolsMenuSheetContent(
                                 .stripFocusableItem()
                                 .testTag("world_asset_blacklist_chip"),
                         )
-                        WorldToolMoreLinkPill(
-                            label = stringResource(R.string.world_tools_more_mcp_agent),
-                            onClick = { onOpenMoreDestination("MCP_AGENT") },
-                            modifier = Modifier
-                                .stripFocusableItem()
-                                .testTag("world_mcp_agent_chip"),
-                        )
-                        WorldToolMoreLinkPill(
-                            label = stringResource(R.string.world_tools_more_diagnostics),
-                            onClick = onOpenDiagnosticsMore,
-                            modifier = Modifier
-                                .stripFocusableItem()
-                                .testTag("world_diagnostics_more_chip"),
-                        )
+                        if (developerMode) {
+                            WorldToolMoreLinkPill(
+                                label = stringResource(R.string.world_tools_more_mcp_agent),
+                                onClick = { onOpenMoreDestination("MCP_AGENT") },
+                                modifier = Modifier
+                                    .stripFocusableItem()
+                                    .testTag("world_mcp_agent_chip"),
+                            )
+                            WorldToolMoreLinkPill(
+                                label = stringResource(R.string.world_tools_more_diagnostics),
+                                onClick = onOpenDiagnosticsMore,
+                                modifier = Modifier
+                                    .stripFocusableItem()
+                                    .testTag("world_diagnostics_more_chip"),
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))

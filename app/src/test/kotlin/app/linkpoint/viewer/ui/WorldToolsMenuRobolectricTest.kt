@@ -99,6 +99,7 @@ class WorldToolsMenuRobolectricTest {
             "world_outfits_chip",
             "world_body_shape_chip",
             "world_gestures_chip",
+            "world_avatar_health_chip",
         )) {
             assertInCategory("world_tools_category_avatar_appearance", tag)
         }
@@ -113,25 +114,28 @@ class WorldToolsMenuRobolectricTest {
             "world_quick_touch_chip",
             "world_tools_target_picker_chip",
             "world_tools_command_palette_chip",
+            "world_quick_routines_chip",
         )) {
             assertInCategory("world_tools_category_navigation_world", tag)
         }
-        assertNotInCategory("world_tools_category_navigation_world", "world_quick_routines_chip")
 
-        // Category 4: Diagnostics
+        // Category 4: Diagnostics (visible when developerMode = true)
         expandCategoryAccordion("world_tools_accordion_diagnostics")
         for (tag in listOf(
-            "world_quick_routines_chip",
+            "world_lag_meter_toggle_chip",
             "world_stats_toggle_chip",
             "world_cache_assets_chip",
-            "world_avatar_health_chip",
             "world_tools_complexity_xray_chip",
+            "world_tools_parcel_budget_chip",
+            "world_tools_object_budget_xray_chip",
             "world_animation_explorer_chip",
             "world_script_debug_tools_chip",
             "world_inspect_3d_button",
         )) {
             assertInCategory("world_tools_category_diagnostics", tag)
         }
+        val _ = composeRule.onNodeWithTag("world_mcp_agent_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_diagnostics_more_chip").assertExists()
     }
 
     @Test
@@ -144,16 +148,34 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
+        // Entire Diagnostics category, all 9 diagnostic chips, and diagnostic More pills stay hidden.
+        composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_tools_category_diagnostics").assertDoesNotExist()
+        for (tag in listOf(
+            "world_lag_meter_toggle_chip",
+            "world_stats_toggle_chip",
+            "world_cache_assets_chip",
+            "world_tools_complexity_xray_chip",
+            "world_tools_parcel_budget_chip",
+            "world_tools_object_budget_xray_chip",
+            "world_animation_explorer_chip",
+            "world_script_debug_tools_chip",
+            "world_inspect_3d_button",
+            "world_mcp_agent_chip",
+            "world_diagnostics_more_chip",
+        )) {
+            composeRule.onNodeWithTag(tag).assertDoesNotExist()
+        }
+        // Expand accordions to verify user-facing tools and More deep links remain visible when Developer Mode is off.
+        expandCategoryAccordion("world_tools_accordion_avatar_appearance")
         expandCategoryAccordion("world_tools_accordion_navigation_world")
-        expandCategoryAccordion("world_tools_accordion_diagnostics")
-        composeRule.onNodeWithTag("world_animation_explorer_chip").assertDoesNotExist()
-        composeRule.onNodeWithTag("world_script_debug_tools_chip").assertDoesNotExist()
-        composeRule.onNodeWithTag("world_inspect_3d_button").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("world_stats_toggle_chip").assertExists()
-        val _ = composeRule.onNodeWithTag("world_cache_assets_chip").assertExists()
+        expandCategoryAccordion("world_tools_accordion_more")
+        val _ = composeRule.onNodeWithTag("world_avatar_health_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_quick_routines_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_tools_command_palette_chip").assertExists()
-        val _ = composeRule.onNodeWithTag("world_tools_complexity_xray_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_area_search_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_asset_blacklist_chip").assertExists()
     }
 
     @Test
@@ -165,7 +187,7 @@ class WorldToolsMenuRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
                     RenderDefaultToolsMenu(
-                        developerMode = false,
+                        developerMode = true,
                         onSelectTool = { selectedTools += it },
                         onToggleComplexityXRay = { xrayToggles++ },
                     )
@@ -214,6 +236,7 @@ class WorldToolsMenuRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
                     RenderDefaultToolsMenu(
+                        developerMode = true,
                         onSelectTool = { tool -> activeTool = tool },
                         onCaptureSnapshot = {
                             activeTool = ActiveWorldTool.NONE
@@ -496,6 +519,7 @@ class WorldToolsMenuRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
                     RenderDefaultToolsMenu(
+                        developerMode = true,
                         onSelectTool = { tool -> selectedTool = tool },
                         onToggleComplexityXRay = { complexityXRayToggles++ },
                     )

@@ -150,7 +150,7 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
                 trayBounds.height <= SHELL_COMPACT_HEADER_MAX_HEIGHT + 0.5.dp,
             )
 
-            assertContainedInTray("topbar_master_mute_button", trayBounds, paletteKey)
+            assertContainedInTray("topbar_sound_button", trayBounds, paletteKey)
             assertContainedInTray("topbar_balance_pill", trayBounds, paletteKey, checkMinTouchTarget = false)
             assertContainedInTray("topbar_more_actions_button", trayBounds, paletteKey)
 
@@ -208,7 +208,7 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
                 trayBounds.height <= SHELL_COMPACT_HEADER_MAX_HEIGHT + 0.5.dp,
             )
 
-            assertContainedInTray("topbar_master_mute_button", trayBounds, paletteKey)
+            assertContainedInTray("topbar_sound_button", trayBounds, paletteKey)
             assertContainedInTray("topbar_balance_pill", trayBounds, paletteKey, checkMinTouchTarget = false)
             assertContainedInTray("topbar_notifications_button", trayBounds, paletteKey)
             assertContainedInTray("topbar_appearance_button", trayBounds, paletteKey)
@@ -261,7 +261,7 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
             trayBounds.height <= SHELL_COMPACT_HEADER_MAX_HEIGHT + 0.5.dp,
         )
 
-        assertContainedInTray("topbar_master_mute_button", trayBounds, "win95_classic")
+        assertContainedInTray("topbar_sound_button", trayBounds, "win95_classic")
         assertContainedInTray("topbar_more_actions_button", trayBounds, "win95_classic")
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
 
@@ -301,7 +301,7 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
         }
 
         composeRule.onNodeWithTag("shell_win95_compact_action_tray").assertDoesNotExist()
-        composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_sound_button").assertIsDisplayed()
         composeRule.onNodeWithTag("topbar_more_actions_button").assertIsDisplayed()
     }
 
