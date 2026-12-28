@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
@@ -118,6 +119,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
+import app.linkpoint.viewer.ui.components.drawStargateRadialPiePerimeter
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.macAquaGelColorStops
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -131,6 +133,7 @@ import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import app.linkpoint.viewer.ui.components.resolveMacAquaPorcelainEnvelope
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.resolveStargateRadialPieReticleColors
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.UUID
@@ -1068,6 +1071,7 @@ internal fun WorldRadialPieMenuContent(
         val glassEnabled = LocalGlassEffectsEnabled.current
         val highContrast = LocalHighContrastEnabled.current
         val isPipBoy = isPipBoyRadialPieLook(look)
+        val isStargate = look.navChrome == NavChrome.STARGATE_COMMAND
         val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
@@ -1128,6 +1132,24 @@ internal fun WorldRadialPieMenuContent(
         }
         val pipBoyReticleRimStroke = remember(sliceStrokeWidthPx) {
             Stroke(width = sliceStrokeWidthPx * 1.25f)
+        }
+        val stargateActiveLockHaloStroke = remember(sliceStrokeWidthPx) {
+            Stroke(width = sliceStrokeWidthPx * 5.0f, cap = StrokeCap.Round)
+        }
+        val stargateActiveLockRimStroke = remember(sliceStrokeWidthPx) {
+            Stroke(width = sliceStrokeWidthPx * 2.5f, cap = StrokeCap.Round)
+        }
+        val stargateColors = remember(isStargate, cs, lp, inactiveSliceStroke, highContrast) {
+            if (isStargate) {
+                resolveStargateRadialPieReticleColors(
+                    colorScheme = cs,
+                    extra = lp,
+                    preferredPerimeterRing = inactiveSliceStroke,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
         }
         val sliceFocusRingShape = resolveRadialPieSliceFocusRingShape(look)
         val wedgePath = remember { Path() }
@@ -1365,6 +1387,24 @@ internal fun WorldRadialPieMenuContent(
                         primaryTickColor = pipBoyTokens.scopeCardinalTick,
                         secondaryTickColor = pipBoyTokens.scopeMinorTick,
                         haloColor = pipBoyTokens.scopeHalo,
+                    )
+                }
+
+                if (isStargate && stargateColors != null) {
+                    val activeSliceMidAngleDeg = if (!moreActionsFocused && slices.getOrNull(focusedIndex)?.enabled == true) {
+                        RADIAL_PIE_START_OFFSET_DEG + (focusedIndex + 0.5f) * RADIAL_PIE_SLICE_SWEEP_DEG
+                    } else {
+                        null
+                    }
+                    drawStargateRadialPiePerimeter(
+                        center = ringCenter,
+                        outerRadius = outerRadiusPx,
+                        colors = stargateColors,
+                        activeSliceMidAngleDeg = activeSliceMidAngleDeg,
+                        perimeterHaloStroke = pipBoyReticleHaloStroke,
+                        perimeterRingStroke = pipBoyReticleRimStroke,
+                        activeLockHaloStroke = stargateActiveLockHaloStroke,
+                        activeLockStroke = stargateActiveLockRimStroke,
                     )
                 }
 

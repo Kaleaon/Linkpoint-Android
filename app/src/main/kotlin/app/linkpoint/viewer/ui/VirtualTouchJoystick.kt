@@ -77,12 +77,14 @@ import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawMacAquaGelOrb
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
+import app.linkpoint.viewer.ui.components.drawStargateJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+import app.linkpoint.viewer.ui.components.resolveStargateJoystickReticleColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -602,6 +604,7 @@ fun VirtualTouchJoystick(
             )
         }
         val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
+        val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
         val strokePx = with(density) { layout.borderWidth.coerceAtLeast(1.dp).toPx() }
         val outerStrokeWidth = if (isRunDetent) strokePx * 2.2f else strokePx * 1.6f
         val pipBoyRunDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f) }
@@ -619,8 +622,26 @@ fun VirtualTouchJoystick(
         }
         val pipBoyKnobHaloStroke = remember(strokePx) { Stroke(width = strokePx * 3.4f) }
         val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
+        val stargateRunHaloStroke = remember(strokePx) { Stroke(width = strokePx * 2.4f) }
+        val stargateRunStroke = remember(strokePx) { Stroke(width = strokePx * 1.25f) }
         val cyberpunkOctagonPath = remember { Path() }
         val highContrast = LocalHighContrastEnabled.current
+        val stargateColors = remember(isStargate, cs, lp, look, contrastColors, isPressed, isRunDetent, highContrast) {
+            if (isStargate) {
+                resolveStargateJoystickReticleColors(
+                    colorScheme = cs,
+                    extra = lp,
+                    look = look,
+                    baseFill = contrastColors.baseFill,
+                    preferredOuterBorder = contrastColors.outerBorder,
+                    isPressed = isPressed,
+                    isRunDetent = isRunDetent,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+        }
         val pipBoyRunKnobFill = remember(cs, highContrast) {
             cs.subtleContainerTint(ContainerTone.TERTIARY, highContrast = highContrast)
         }
@@ -637,6 +658,27 @@ fun VirtualTouchJoystick(
                 y = center.y - knobNormY * maxRadiusPx,
             )
             val knobRadius = outerRadius * 0.40f
+
+            if (isStargate && stargateColors != null) {
+                drawStargateJoystickReticle(
+                    center = center,
+                    outerRadius = outerRadius,
+                    runRingRadius = runRingRadius,
+                    knobCenter = knobCenter,
+                    knobRadius = knobRadius,
+                    strokePx = strokePx,
+                    colors = stargateColors,
+                    isPressed = isPressed,
+                    isRunDetent = isRunDetent,
+                    outerHaloStroke = pipBoyOuterHaloStroke,
+                    outerBorderStroke = pipBoyOuterBorderStroke,
+                    runGuideHaloStroke = stargateRunHaloStroke,
+                    runGuideStroke = stargateRunStroke,
+                    knobHaloStroke = pipBoyKnobHaloStroke,
+                    knobRingStroke = pipBoyKnobRingStroke,
+                )
+                return@Canvas
+            }
 
             if (isPipBoy) {
                 val knobAccentColor = when {
