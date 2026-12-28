@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.HardwarePttKeyRouter
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +75,8 @@ interface ViewerHostSettingsDiagnosticsDomain {
     var activeColladaStagedExportPath: String?
     val showFavoritesBar: MutableStateFlow<Boolean>
     fun setShowFavoritesBar(enabled: Boolean)
+    val showFavoritesBarOnChat: MutableStateFlow<Boolean>
+    fun setShowFavoritesBarOnChat(enabled: Boolean)
     val sculpts: SculptFetcher
     val headTrackingStatus: StateFlow<HeadTrackingStatus>
     val hardwarePttKeyRouter: HardwarePttKeyRouter
@@ -376,6 +379,19 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
             prefs.showFavoritesBar = enabled
             showFavoritesBar.value = enabled
             if (enabled) {
+                session.loadPlacesFolders()
+            }
+        }
+    }
+
+    /** Explicit opt-in toggle controlling whether the Favorites bar also appears on Chat. */
+    override val showFavoritesBarOnChat = MutableStateFlow(prefs.showFavoritesBarOnChat)
+
+    override fun setShowFavoritesBarOnChat(enabled: Boolean) {
+        with(host) {
+            prefs.showFavoritesBarOnChat = enabled
+            showFavoritesBarOnChat.value = enabled
+            if (enabled && showFavoritesBar.value) {
                 session.loadPlacesFolders()
             }
         }
@@ -876,6 +892,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
                 customTheme.value = null
             }
             layoutPackController.updatePalette(resolved)
+            val _ = WearPresencePublisher.publishPaletteUpdate(app)
         }
     }
 

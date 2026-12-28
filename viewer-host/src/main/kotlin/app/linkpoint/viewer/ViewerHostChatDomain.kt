@@ -239,7 +239,8 @@ interface ViewerHostChatDomain {
     )
     fun stopTrackingMiniMapAvatar()
     fun updateMiniMapRegionPins(pins: List<SpatialPin>)
-    fun dismissSpatialPinImport()
+    fun confirmSpatialPinImport(expected: PendingSpatialPinImport): Int
+    fun dismissSpatialPinImport(expected: PendingSpatialPinImport)
     fun setMcpApprovalTimeoutMs(timeoutMs: Long)
     fun importSettingsBackup(
         document: SettingsBackupDocument,
@@ -269,6 +270,7 @@ interface ViewerHostChatDomain {
     fun clearAllChatAiThreadOptOuts()
     fun setChatTranslationWifiOnly(wifiOnly: Boolean)
     fun defaultChatLogDisplayWindow(): Int
+    fun captureChatLogAccountScope(): ChatLogAccountScope
     suspend fun exportChatLogsToStream(
         output: java.io.OutputStream,
         query: String = "",
@@ -278,7 +280,11 @@ interface ViewerHostChatDomain {
         startTimestampMs: Long? = null,
         endTimestampMs: Long? = null,
     ): Int
-    suspend fun clearChatLogs()
+    suspend fun exportChatLogsToStream(
+        output: java.io.OutputStream,
+        request: ChatLogExportRequest,
+    ): Int
+    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope())
     fun stopAvatarAnimationsForRecovery(): app.linkpoint.core.AvatarHealthActionResult
     fun stopAnimationsAndRevokeForRecovery(): app.linkpoint.core.AvatarHealthActionResult
     fun stopSingleAnimationForExplorer(animationId: UUID): app.linkpoint.core.AvatarHealthActionResult
@@ -1375,25 +1381,27 @@ internal class ViewerHostChatDomainImpl(
         }
     }
 
-    internal fun confirmSpatialPinImport(
-        accountScope: String,
-        gridKey: String,
+    override fun confirmSpatialPinImport(
+        expected: PendingSpatialPinImport,
     ): Int {
         with(host) {
-            val pending = pendingSpatialPinImport.value ?: return 0
-            pendingSpatialPinImport.value = null
+            // A queued callback must consume exactly the request the user saw, never its replacement.
+            if (!pendingSpatialPinImport.compareAndSet(expected, null)) return 0
+            val accountScope = resolveActiveAccountScopeOrNull() ?: return 0
+            val gridKey = activeSpatialPinGridKey()
+            if (!expected.canImportInto(accountScope, gridKey, activeGrid.value)) return 0
             val imported = spatialPinStore.importPins(
                 accountScope = accountScope,
-                entries = pending.pins,
+                entries = expected.pins,
                 gridScope = gridKey,
             )
             return imported.size
         }
     }
 
-    override fun dismissSpatialPinImport() {
+    override fun dismissSpatialPinImport(expected: PendingSpatialPinImport) {
         with(host) {
-            pendingSpatialPinImport.value = null
+            val _ = pendingSpatialPinImport.compareAndSet(expected, null)
         }
     }
 
@@ -1518,6 +1526,10 @@ internal class ViewerHostChatDomainImpl(
         defaultChatLogDisplayWindowImpl()
     }
 
+    override fun captureChatLogAccountScope(): ChatLogAccountScope = with(host) {
+        captureChatLogAccountScopeImpl()
+    }
+
     internal suspend fun loadChatLogWindow(
         query: String,
         channelKey: String,
@@ -1525,8 +1537,9 @@ internal class ViewerHostChatDomainImpl(
         icOnly: Boolean,
         startTimestampMs: Long?,
         endTimestampMs: Long?,
+        accountScope: ChatLogAccountScope,
     ): ChatLogWindow = with(host) {
-        loadChatLogWindowImpl(query, channelKey, limit, icOnly, startTimestampMs, endTimestampMs)
+        loadChatLogWindowImpl(query, channelKey, limit, icOnly, startTimestampMs, endTimestampMs, accountScope)
     }
 
     override suspend fun exportChatLogsToStream(
@@ -1541,8 +1554,15 @@ internal class ViewerHostChatDomainImpl(
         exportChatLogsToStreamImpl(output, query, channelKey, channelLabel, icOnly, startTimestampMs, endTimestampMs)
     }
 
-    override suspend fun clearChatLogs() = with(host) {
-        clearChatLogsImpl()
+    override suspend fun exportChatLogsToStream(
+        output: java.io.OutputStream,
+        request: ChatLogExportRequest,
+    ): Int = with(host) {
+        exportChatLogsToStreamImpl(output, request)
+    }
+
+    override suspend fun clearChatLogs(accountScope: ChatLogAccountScope) = with(host) {
+        clearChatLogsImpl(accountScope)
     }
 
     /**

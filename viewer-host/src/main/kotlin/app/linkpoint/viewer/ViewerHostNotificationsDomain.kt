@@ -1406,6 +1406,10 @@ internal class ViewerHostNotificationsDomainImpl(
         activePrimaryCompanionScopeImpl()
     }
 
+    internal fun activePrimaryCanonicalCompanionScope(): String = with(host) {
+        activePrimaryCanonicalCompanionScopeImpl()
+    }
+
     override fun recordOutfitWear(
         folderId: UUID,
         fallbackName: String?,

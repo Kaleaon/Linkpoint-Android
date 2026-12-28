@@ -399,8 +399,9 @@ internal fun createViewerHostRoleplayController(runtime: ViewerHostRuntime): Rol
         isConnected = { with(runtime.host) { session.state.value == ConnectionState.CONNECTED } },
         wearOutfitFolder = { folderId, replace ->
             with(runtime.host) {
+                val owner = roleplayController.accountScope.value
                 val res = session.wearOutfitFolderResult(folderId, replace)
-                if (res.isSuccess) {
+                if (res.isSuccess && roleplayController.isCurrentScope(owner)) {
                     recordOutfitWear(folderId, fallbackName = session.inventory.value.folders[folderId]?.name)
                 }
                 res
@@ -509,6 +510,7 @@ internal fun createViewerHostBoxUnpackCoordinator(runtime: ViewerHostRuntime, do
                 override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
                 override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID = session.createInventoryFolderAsync(parentId, name)
                 override suspend fun removeInventoryFolderAsync(folderId: UUID) = session.removeInventoryFolderAsync(folderId)
+                override fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID) = session.captureTaskInventoryTransferFence(localId, objectId)
                 override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
                 override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
                 override fun sceneContext(): BoxUnpackSceneContext? {

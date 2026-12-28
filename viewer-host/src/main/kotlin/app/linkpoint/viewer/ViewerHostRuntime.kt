@@ -1007,10 +1007,12 @@ internal class ViewerHostRuntime(
     internal fun clearSessionTransientState(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
+        clearOutboundChat: Boolean = true,
     ) = with(host) {
         clearSessionTransientStateImpl(
             userInitiated = userInitiated,
             clearTransientUserStores = clearTransientUserStores,
+            clearOutboundChat = clearOutboundChat,
         )
     }
 

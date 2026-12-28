@@ -6,6 +6,7 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.griefGuard
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.net.Messages
@@ -65,6 +66,7 @@ interface ViewerHostSocialPresenceDomain {
     val outboxSyncNotice: MutableStateFlow<String?>
     val contactSetState: MutableStateFlow<ContactSetState>
     val vipFriendIds: MutableStateFlow<Set<UUID>>
+    val roleplayPersonaAccountScope: StateFlow<RoleplayPersonaSessionScope?>
     val roleplayPersonas: StateFlow<List<RoleplayPersona>>
     val activeRoleplayPersonaId: StateFlow<String?>
     val roleplayOocMode: StateFlow<Boolean>
@@ -96,6 +98,9 @@ interface ViewerHostSocialPresenceDomain {
         attachmentStates: Map<UUID, NoticeAttachmentState> = snapshot?.attachmentStateMap().orEmpty(),
     )
     suspend fun loadGroupNoticeDigestForAccount(accountScope: String)
+    fun isDigestSnapshotCurrent(snapshot: GroupNoticeDigestSnapshot?): Boolean
+    fun isDigestNoticeActionAllowed(groupId: UUID, noticeId: UUID): Boolean
+    fun currentDigestAttachmentNotice(notice: GroupNotice): GroupNotice?
     fun markDigestNoticeRead(noticeId: UUID)
     fun recordDigestAttachmentState(noticeId: UUID, state: NoticeAttachmentState)
     fun locateFriendOnMap(friendId: UUID)
@@ -134,9 +139,9 @@ interface ViewerHostSocialPresenceDomain {
     fun setRoleplayOocMode(enabled: Boolean)
     fun setRoleplayOocStyle(style: OocBracketStyle)
     fun loadRoleplayPersonasForAvatar(avatarId: UUID)
-    fun saveRoleplayPersona(persona: RoleplayPersona)
-    fun deleteRoleplayPersona(personaId: String)
-    fun activateRoleplayPersona(persona: RoleplayPersona)
+    fun saveRoleplayPersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value)
+    fun deleteRoleplayPersona(personaId: String, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value)
+    fun activateRoleplayPersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value)
     fun saveContact(c: Contact)
     fun deleteContact(id: String)
     fun setPresenceStatus(status: PresenceStatus)
@@ -311,7 +316,24 @@ internal class ViewerHostSocialPresenceDomainImpl(
         rootDir = File(app.filesDir, GroupNoticeDigestCacheStore.DIRECTORY_NAME),
     ).also { groupNoticeDigestCacheStoreRef = it }
 
-    private val groupNoticeDigestMemoryLock = Any()
+    internal val groupNoticeDigestMemoryLock = Any()
+    private var digestScopeGeneration = 0L
+
+    @Volatile
+    internal var loadedDigestConnection: ViewerHost.DigestConnectionScope? = null
+        private set
+
+    internal fun currentDigestConnectionScope(): ViewerHost.DigestConnectionScope? = with(host) {
+        synchronized(groupNoticeDigestMemoryLock) {
+            if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) return@synchronized null
+            val token = session.groupNoticeDigestConnectionToken() ?: return@synchronized null
+            val agent = session.selfId ?: return@synchronized null
+            val grid = activeSessionGridKey.trim()
+            val name = activeSessionResidentName.trim()
+            if (grid.isEmpty() || name.isEmpty() || session.groupNoticeDigestConnectionToken() != token) return@synchronized null
+            ViewerHost.DigestConnectionScope(prefs.canonicalAccountScope(grid, name), agent, token, digestScopeGeneration)
+        }
+    }
 
     private val _cachedGroupNoticeDigest = MutableStateFlow<GroupNoticeDigestSnapshot?>(null)
 
@@ -355,6 +377,8 @@ internal class ViewerHostSocialPresenceDomainImpl(
     override val contactSetState = MutableStateFlow(prefs.loadContactSets(runtime.activeAccountKey()))
 
     override val vipFriendIds = MutableStateFlow(prefs.loadVipFriendIds(runtime.activeAccountKey()))
+
+    override val roleplayPersonaAccountScope: StateFlow<RoleplayPersonaSessionScope?> = roleplayController.accountScope
 
     override val roleplayPersonas: StateFlow<List<RoleplayPersona>> = roleplayController.roleplayPersonas
 
@@ -510,7 +534,9 @@ internal class ViewerHostSocialPresenceDomainImpl(
     internal fun clearInMemoryGroupNoticeDigest() {
         with(host) {
             synchronized(groupNoticeDigestMemoryLock) {
+                digestScopeGeneration++
                 this@ViewerHostSocialPresenceDomainImpl.loadedDigestAccountScope = null
+                this@ViewerHostSocialPresenceDomainImpl.loadedDigestConnection = null
                 _cachedGroupNoticeDigest.value = null
                 _digestReadNoticeIds.value = emptySet()
                 _digestAttachmentStates.value = emptyMap()
@@ -549,6 +575,7 @@ internal class ViewerHostSocialPresenceDomainImpl(
         with(host) {
             synchronized(groupNoticeDigestMemoryLock) {
                 this@ViewerHostSocialPresenceDomainImpl.loadedDigestAccountScope = accountScope.trim().takeIf { it.isNotEmpty() }
+                this@ViewerHostSocialPresenceDomainImpl.loadedDigestConnection = currentDigestConnectionScope()?.takeIf { it.account == loadedDigestAccountScope }
                 _cachedGroupNoticeDigest.value = snapshot
                 _digestReadNoticeIds.value = readNoticeIds
                 _digestAttachmentStates.value = attachmentStates
@@ -559,19 +586,11 @@ internal class ViewerHostSocialPresenceDomainImpl(
     override suspend fun loadGroupNoticeDigestForAccount(accountScope: String) {
         with(host) {
             val normalizedScope = accountScope.trim()
-            if (normalizedScope.isEmpty()) {
-                clearInMemoryGroupNoticeDigest()
-                return
-            }
-            synchronized(groupNoticeDigestMemoryLock) {
-                if (session.state.value != ConnectionState.CONNECTED ||
-                    resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
-                ) {
-                    return
-                }
-                if (loadedDigestAccountScope != normalizedScope) {
-                    clearInMemoryGroupNoticeDigest()
-                }
+            val connection = synchronized(groupNoticeDigestMemoryLock) {
+                val current = currentDigestConnectionScope()
+                if (current?.account != normalizedScope) return
+                if (loadedDigestConnection != current) clearInMemoryGroupNoticeDigest()
+                currentDigestConnectionScope() ?: return
             }
             val loadEpoch = groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
             val snapshot = withContext(Dispatchers.IO) {
@@ -579,17 +598,15 @@ internal class ViewerHostSocialPresenceDomainImpl(
             }
             val _ = groupNoticeDigestCacheStore.publishIfEpochCurrent(normalizedScope, loadEpoch) {
                 synchronized(groupNoticeDigestMemoryLock) {
-                    if (session.state.value != ConnectionState.CONNECTED ||
-                        resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
-                    ) {
-                        return@synchronized
-                    }
+                    if (currentDigestConnectionScope() != connection) return@synchronized
                     this@ViewerHostSocialPresenceDomainImpl.loadedDigestAccountScope = normalizedScope
-                    _cachedGroupNoticeDigest.value = snapshot
-                    if (snapshot != null) {
-                        _digestReadNoticeIds.update { cur -> cur + snapshot.readNoticeUuidSet() }
+                    this@ViewerHostSocialPresenceDomainImpl.loadedDigestConnection = connection
+                    val visible = filterDigestSnapshotForMembership(snapshot)
+                    _cachedGroupNoticeDigest.value = visible
+                    if (visible != null) {
+                        _digestReadNoticeIds.update { cur -> cur + visible.readNoticeUuidSet() }
                         _digestAttachmentStates.update { cur ->
-                            val merged = LinkedHashMap(snapshot.attachmentStateMap())
+                            val merged = LinkedHashMap(visible.attachmentStateMap())
                             merged.putAll(cur)
                             merged
                         }
@@ -599,25 +616,64 @@ internal class ViewerHostSocialPresenceDomainImpl(
         }
     }
 
+    private fun filterDigestSnapshotForMembership(snapshot: GroupNoticeDigestSnapshot?): GroupNoticeDigestSnapshot? = with(host) {
+        snapshot?.forEligibleGroups(session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id })
+    }
+
+    override fun isDigestSnapshotCurrent(snapshot: GroupNoticeDigestSnapshot?): Boolean = synchronized(groupNoticeDigestMemoryLock) {
+        val connection = currentDigestConnectionScope() ?: return@synchronized false
+        loadedDigestConnection == connection && _cachedGroupNoticeDigest.value === snapshot
+    }
+
+    override fun isDigestNoticeActionAllowed(groupId: UUID, noticeId: UUID): Boolean = with(host) {
+        synchronized(groupNoticeDigestMemoryLock) {
+            val connection = currentDigestConnectionScope() ?: return@synchronized false
+            if (loadedDigestConnection != connection || session.groups.value.none { it.id == groupId && it.acceptNotices }) {
+                return@synchronized false
+            }
+            session.groupNotices.value.any { it.id == noticeId && it.groupId == groupId } ||
+                session.groupNoticeSummaries.value[groupId].orEmpty().any { it.noticeId == noticeId } ||
+                _cachedGroupNoticeDigest.value?.notices.orEmpty().any {
+                    it.noticeId == noticeId.toString() && it.groupId == groupId.toString()
+                }
+        }
+    }
+
+    override fun currentDigestAttachmentNotice(notice: GroupNotice): GroupNotice? = with(host) {
+        synchronized(groupNoticeDigestMemoryLock) {
+            if (!isDigestNoticeActionAllowed(notice.groupId, notice.id)) return@synchronized null
+            // The digest may copy a live row to decorate its group name. Always use the
+            // current raw live offer, not that presentation copy, for the protocol action.
+            session.groupNotices.value.firstOrNull {
+                it.attachmentState == NoticeAttachmentState.AVAILABLE &&
+                    it.copy(groupName = notice.groupName) == notice
+            }
+        }
+    }
+
     override fun markDigestNoticeRead(noticeId: UUID) {
         with(host) {
-            val added = _digestReadNoticeIds.value.none { it == noticeId }
-            if (added) {
-                _digestReadNoticeIds.update { it + noticeId }
+            synchronized(groupNoticeDigestMemoryLock) {
+                val accountScope = currentDigestConnectionScope()?.account ?: return
+                if (loadedDigestConnection != currentDigestConnectionScope()) return
+                val added = _digestReadNoticeIds.value.none { it == noticeId }
+                if (added) {
+                    _digestReadNoticeIds.update { it + noticeId }
+                }
+                val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
             }
-            if (session.state.value != ConnectionState.CONNECTED) return
-            val accountScope = resolveActiveAccountScopeOrNull() ?: return
-            val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
         }
     }
 
     override fun recordDigestAttachmentState(noticeId: UUID, state: NoticeAttachmentState) {
         with(host) {
-            if (state == NoticeAttachmentState.AVAILABLE) return
-            _digestAttachmentStates.update { it + (noticeId to state) }
-            if (session.state.value != ConnectionState.CONNECTED) return
-            val accountScope = resolveActiveAccountScopeOrNull() ?: return
-            val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
+            synchronized(groupNoticeDigestMemoryLock) {
+                if (state == NoticeAttachmentState.AVAILABLE) return
+                val accountScope = currentDigestConnectionScope()?.account ?: return
+                if (loadedDigestConnection != currentDigestConnectionScope()) return
+                _digestAttachmentStates.update { it + (noticeId to state) }
+                val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
+            }
         }
     }
 
@@ -629,9 +685,19 @@ internal class ViewerHostSocialPresenceDomainImpl(
     ): Job? {
         with(host) {
             val normalizedScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val connection = synchronized(groupNoticeDigestMemoryLock) {
+                val current = currentDigestConnectionScope()
+                if (current != null) {
+                    if (normalizedScope != current.account || loadedDigestConnection != current) return null
+                } else if (loadedDigestAccountScope != normalizedScope) {
+                    return null
+                }
+                current
+            }
             val capturedEpoch = expectedEpoch ?: groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
-            val live = session.groupNotices.value
-            val summaries = session.groupNoticeSummaries.value
+            val eligibleIds = session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id }
+            val live = session.groupNotices.value.filter { it.groupId in eligibleIds }
+            val summaries = session.groupNoticeSummaries.value.filterKeys { it in eligibleIds }
             val groupNames = buildMap {
                 session.knownGroupNames.value.forEach { (id, name) ->
                     if (name.isNotBlank() && name != "—") put(id, name)
@@ -648,6 +714,7 @@ internal class ViewerHostSocialPresenceDomainImpl(
                 }
                 if (!currentCoroutineContext().isActive) return@trackGroupNoticeDigestWriteJob
                 if (session.state.value != ConnectionState.CONNECTED) return@trackGroupNoticeDigestWriteJob
+                if (connection != null && currentDigestConnectionScope() != connection) return@trackGroupNoticeDigestWriteJob
                 if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope) return@trackGroupNoticeDigestWriteJob
                 if (groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) != epoch) {
                     return@trackGroupNoticeDigestWriteJob
@@ -670,9 +737,10 @@ internal class ViewerHostSocialPresenceDomainImpl(
                             if (context.isActive &&
                                 session.state.value == ConnectionState.CONNECTED &&
                                 resolveActiveAccountScopeOrNull()?.trim() == normalizedScope &&
-                                loadedDigestAccountScope == normalizedScope
+                                loadedDigestAccountScope == normalizedScope &&
+                                (connection == null || loadedDigestConnection == connection)
                             ) {
-                                _cachedGroupNoticeDigest.value = snapshot
+                                _cachedGroupNoticeDigest.value = filterDigestSnapshotForMembership(snapshot)
                             }
                         }
                     }
@@ -912,21 +980,21 @@ internal class ViewerHostSocialPresenceDomainImpl(
         }
     }
 
-    override fun saveRoleplayPersona(persona: RoleplayPersona) {
+    override fun saveRoleplayPersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope?) {
         with(host) {
-            roleplayController.savePersona(persona)
+            roleplayController.savePersona(persona, expected)
         }
     }
 
-    override fun deleteRoleplayPersona(personaId: String) {
+    override fun deleteRoleplayPersona(personaId: String, expected: RoleplayPersonaSessionScope?) {
         with(host) {
-            roleplayController.deletePersona(personaId)
+            roleplayController.deletePersona(personaId, expected)
         }
     }
 
-    override fun activateRoleplayPersona(persona: RoleplayPersona) {
+    override fun activateRoleplayPersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope?) {
         with(host) {
-            val _ = roleplayController.activatePersona(persona)
+            val _ = roleplayController.activatePersona(persona, expected)
         }
     }
 

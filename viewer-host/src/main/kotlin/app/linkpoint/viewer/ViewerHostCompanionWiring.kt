@@ -210,6 +210,7 @@ internal fun createViewerHostCompanionSessionManager(runtime: ViewerHostRuntime,
         CompanionSessionManager(
             parentScope = scope,
             activePrimaryAccountScope = ::activePrimaryCompanionScope,
+            activePrimaryCanonicalAccountScope = ::activePrimaryCanonicalCompanionScope,
             endpointPolicyForGrid = { grid -> runtime.host.endpointPolicyForGrid(grid) },
             sessionFactory = { grid, _, gridPolicy, sessionScope ->
                 with(runtime.host) {
@@ -248,13 +249,17 @@ internal fun createViewerHostCompanionSessionManager(runtime: ViewerHostRuntime,
                         criticalRead = true,
                     )
                     val result = LoginClient.login(compCapHttp, req, endpointPolicy = gridPolicy)
-                    result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+                    val currentGrid = Grid.byKey(profile.gridKey, customGrids.value)
+                    if (sameCompanionGridEndpoint(grid, currentGrid)) {
+                        result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+                    }
                     result
                 }
             },
             listener = object : CompanionEventListener {
                 override fun onCompanionSessionDetached(accountScope: String) {
                     companionAlertFilterPolicy.evictAccount(accountScope)
+                    with(runtime.host) { spokenReadout.stopCompanionUtterances(accountScope) }
                     backgroundNotifications.clearCompanionNotifications(accountScope)
                     if (selectedCompanionAccountScope.value == accountScope) {
                         selectedCompanionAccountScope.value = companionSessionManager.companionAlts.value
@@ -365,12 +370,20 @@ internal fun createViewerHostCompanionSessionManager(runtime: ViewerHostRuntime,
             credentialsProvider = { profile ->
                 with(runtime.host) {
                     val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
-                    CompanionReconnectCredentials(
-                        grid = targetGrid,
-                        password = prefs.savedPassword(profile.gridKey, profile.residentName),
-                        mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
-                        tosAccepted = prefs.tosAccepted(targetGrid.key),
-                    )
+                    // Grid.byKey intentionally defaults to Agni for UI selection. Never use
+                    // that fallback to transmit a removed custom grid's saved credentials.
+                    if (profile.gridKey != targetGrid.key &&
+                        !(profile.gridKey == Grid.LEGACY_MOCK_KEY && targetGrid.key == Grid.LOCAL.key)
+                    ) {
+                        null
+                    } else {
+                        CompanionReconnectCredentials(
+                            grid = targetGrid,
+                            password = prefs.savedPassword(profile.gridKey, profile.residentName),
+                            mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
+                            tosAccepted = prefs.tosAccepted(targetGrid.key),
+                        )
+                    }
                 }
             },
             withWakeLock = { reason, block ->

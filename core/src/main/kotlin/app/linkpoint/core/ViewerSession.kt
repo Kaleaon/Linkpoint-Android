@@ -180,100 +180,6 @@ class ViewerSession(
     internal val attachmentStateReconciler = appearanceState.attachmentStateReconciler
     internal val socialState = ViewerSessionSocialState(this, initialDisplayNameFormat, initialTypingSettings)
     internal val pathfindingHandler = ViewerSessionPathfindingHandler(this)
-    internal val _agentExperiences = worldState._agentExperiences
-    internal val _agentPaused = worldState._agentPaused
-    internal val _capabilities = worldState._capabilities
-    internal val _estateAccess = worldState._estateAccess
-    internal val _estateCovenant = worldState._estateCovenant
-    internal val _estateSettings = worldState._estateSettings
-    internal val _isSeated = worldState._isSeated
-    internal val _nearby = worldState._nearby
-    internal val _objectProperties = worldState._objectProperties
-    internal val _parcel = worldState._parcel
-    internal val _parcelExperiences = worldState._parcelExperiences
-    internal val _parcelObjectOwners = worldState._parcelObjectOwners
-    internal val _parcelOverlay = worldState._parcelOverlay
-    internal val _parcelPropertiesRevision = worldState._parcelPropertiesRevision
-    internal val _pathfindingState = worldState._pathfindingState
-    internal val _reconnectSnapshotActive = worldState._reconnectSnapshotActive
-    internal val _region = worldState._region
-    internal val _regionExperiences = worldState._regionExperiences
-    internal val _state = worldState._state
-    internal val _telehubState = worldState._telehubState
-    internal val objectPropertiesBacking = worldState.objectPropertiesBacking
-    internal val requestedObjectProps = worldState.requestedObjectProps
-    internal val _activeGestures = inventoryState._activeGestures
-    internal val _activeOutfitOperationFolderId = inventoryState._activeOutfitOperationFolderId
-    internal val _allLandmarks = inventoryState._allLandmarks
-    internal val _favoriteLandmarks = inventoryState._favoriteLandmarks
-    internal val _inventory = inventoryState._inventory
-    internal val _inventoryCrawlProgress = inventoryState._inventoryCrawlProgress
-    internal val _marketplaceListings = inventoryState._marketplaceListings
-    internal val _offers = inventoryState._offers
-    internal val _resolvedLandmarks = inventoryState._resolvedLandmarks
-    internal val _rlvaRestrictions = inventoryState._rlvaRestrictions
-    internal val _taskInventories = inventoryState._taskInventories
-    internal val _taskInventoryStates = inventoryState._taskInventoryStates
-    internal val inventoryLock = inventoryState.inventoryLock
-    internal val itemParentIndex = inventoryState.itemParentIndex
-    internal val knownInventoryIds = inventoryState.knownInventoryIds
-    internal val _appearanceSyncState = appearanceState._appearanceSyncState
-    internal val _avatarGroups = appearanceState._avatarGroups
-    internal val _avatarNames = appearanceState._avatarNames
-    internal val _isOutfitMutationBusy = appearanceState._isOutfitMutationBusy
-    internal val _localTypingPeers = appearanceState._localTypingPeers
-    internal val lastBakeCacheHashes = appearanceState.lastBakeCacheHashes
-    internal val lastBakedTextures = appearanceState.lastBakedTextures
-    internal val outfitMutationMutex = appearanceState.outfitMutationMutex
-    internal val wornWearablesStore = appearanceState.wornWearablesStore
-    internal val _activeGroupId = socialState._activeGroupId
-    internal val _activeGroupSessions = socialState._activeGroupSessions
-    internal val _balance = socialState._balance
-    internal val _chat = socialState._chat
-    internal val _chatUnreadState = socialState._chatUnreadState
-    internal val _conferenceChat = socialState._conferenceChat
-    internal val _conferenceSessions = socialState._conferenceSessions
-    internal val _dialogHistory = socialState._dialogHistory
-    internal val _dialogs = socialState._dialogs
-    internal val _friendLocations = socialState._friendLocations
-    internal val _friends = socialState._friends
-    internal val _gridCapabilityProfile = socialState._gridCapabilityProfile
-    internal val _gridSearch = socialState._gridSearch
-    internal val _groupChat = socialState._groupChat
-    internal val _groupMembers = socialState._groupMembers
-    internal val _groupNoticeDigestRefresh = socialState._groupNoticeDigestRefresh
-    internal val _groupNoticeSummaries = socialState._groupNoticeSummaries
-    internal val _groupNotices = socialState._groupNotices
-    internal val _groupProfiles = socialState._groupProfiles
-    internal val _groupRoles = socialState._groupRoles
-    internal val _groupSessionRosters = socialState._groupSessionRosters
-    internal val _groupTitles = socialState._groupTitles
-    internal val _groups = socialState._groups
-    internal val _knownNames = socialState._knownNames
-    internal val _liveNotifications = socialState._liveNotifications
-    internal val _mapBlocks = socialState._mapBlocks
-    internal val _meanCollisions = socialState._meanCollisions
-    internal val _muteList = socialState._muteList
-    internal val _mutedIds = socialState._mutedIds
-    internal val _notices = socialState._notices
-    internal val _notifications = socialState._notifications
-    internal val _outgoingFriendRequests = socialState._outgoingFriendRequests
-    internal val _paymentNotices = socialState._paymentNotices
-    internal val _presenceConfig = socialState._presenceConfig
-    internal val _scriptDialogRecording = socialState._scriptDialogRecording
-    internal val _simTelemetry = socialState._simTelemetry
-    internal val _trackedFriendLocation = socialState._trackedFriendLocation
-    internal val _unreadGroupNoticeCounts = socialState._unreadGroupNoticeCounts
-    internal val _unreadNoticeCount = socialState._unreadNoticeCount
-    internal val _viewerTime = socialState._viewerTime
-    internal val _waterPrims = socialState._waterPrims
-    internal val _agentPosition = teleportState._agentPosition
-    internal val _resolvedLures = teleportState._resolvedLures
-    internal val _sitCamera = teleportState._sitCamera
-    internal val _teleportHistory = teleportState._teleportHistory
-    internal val _mediaPlayback = mediaState._mediaPlayback
-    internal val _parcelMedia = mediaState._parcelMedia
-    internal val mediaFetchJobs = mediaState.mediaFetchJobs
 
     @Volatile internal var agentIdBacking: UUID? = null
 
@@ -995,6 +901,8 @@ class ViewerSession(
 
     /** Live simulator and UDP circuit telemetry, throttled to at most 1 Hz to protect 3D frame pacing. */
     val simTelemetry: StateFlow<SimTelemetry> = _simTelemetry
+
+    internal val simTelemetryLock = Any()
 
     /** Sounds the simulator asks us to play; object sounds that arrive inside object updates are in [scene] instead. */
     val soundEvents: SharedFlow<app.linkpoint.core.audio.SoundEvent> = _soundEvents
@@ -2144,6 +2052,9 @@ class ViewerSession(
 
     suspend fun joinGroup(groupId: UUID): Boolean = joinGroupImpl(groupId)
     fun requestGroupNotices(groupId: UUID) = requestGroupNoticesImpl(groupId)
+    /** Opaque generation for UI cache publication; never exposes session credentials. */
+    fun groupNoticeDigestConnectionToken(): Long? =
+        groupNoticeDigestConnectionGeneration.get().takeIf { state.value == ConnectionState.CONNECTED && !isTearingDown && circuit != null }
     fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean = refreshGroupNoticeDigestImpl(throttleMs)
     fun cancelGroupNoticeDigestRefresh() = cancelGroupNoticeDigestRefreshImpl()
     fun requestGroupNoticeBody(noticeId: UUID) = requestGroupNoticeBodyImpl(noticeId)
@@ -2317,8 +2228,21 @@ class ViewerSession(
     fun restoreInventoryItemToWorldResult(item: InventoryItem, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld): OutfitActionResult = restoreInventoryItemToWorldResultImpl(item, allowNoCopyOverride)
     suspend fun restoreInventoryItemsToWorldResult(items: List<InventoryItem>, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): BulkInventoryResult = restoreInventoryItemsToWorldResultImpl(items, allowNoCopyOverride, onProgress)
     suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = wearFolderOutfitItemsResultImpl(folderId)
+    /** A short-lived, simulator- and resident-bound handle for a confirmed bulk task transfer. */
+    interface TaskInventoryTransferFence {
+        fun isCurrent(): Boolean
+        fun copyToFolder(folderId: UUID, itemId: UUID): Boolean
+    }
+
+    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence? =
+        captureTaskInventoryTransferFenceImpl(localId, objectId)
+
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = copyTaskInventoryToFolderImpl(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = sendAnimationsImpl(updates)
+
+    /** Explicit viewer-owned gesture/Play in World animation; opt in to one-shot expiry. */
+    fun sendOneShotAnimation(animationId: UUID) =
+        sendAnimationsImpl(listOf(animationId to true), autoStopOneShots = true)
     fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean = playSoundInWorldImpl(soundId, gain)
     fun setPresence(status: PresenceStatus) = setPresenceImpl(status)
     fun setPresenceFromOsDnd(status: PresenceStatus) = setPresenceFromOsDndImpl(status)

@@ -156,6 +156,8 @@ interface ViewerHostWorldNavigationDomain {
     fun stopWalkToWaypoint(reason: String = "Stopped")
     fun activeSpatialPinGridKey(): String
     fun activeSpatialPinAccountScope(): String
+    val spatialPinAccountEpoch: MutableStateFlow<Long>
+    fun currentSpatialPinRenderScope(): SpatialPinRenderScope?
     fun runRoutineFromTrigger(
         routineId: String,
         triggerSource: String,
@@ -299,6 +301,12 @@ internal class ViewerHostWorldNavigationDomainImpl(
     private val systemAudioPolicyGate get() = runtime.systemAudioPolicyGate
     private val tryOnSandboxController get() = runtime.tryOnSandboxController
     override val systemSearchIndexingEnabled = MutableStateFlow(prefs.systemSearchIndexingEnabled)
+
+    /** Bumps even when two consecutive logins reach the same named region/grid. */
+    override val spatialPinAccountEpoch = MutableStateFlow(0L)
+
+    @Volatile
+    internal var spatialPinLoginResidentId: UUID? = null
 
     override fun setSystemSearchIndexingEnabled(enabled: Boolean) {
         with(host) {
@@ -1028,6 +1036,20 @@ internal class ViewerHostWorldNavigationDomainImpl(
 
     override fun activeSpatialPinAccountScope(): String = with(host) {
         resolveActiveSpatialPinAccountScope()
+    }
+
+    /** Only a currently connected account and matching grid namespace may publish world pins. */
+    override fun currentSpatialPinRenderScope(): SpatialPinRenderScope? = with(host) {
+        resolveSpatialPinRenderScope(
+            connected = session.state.value == ConnectionState.CONNECTED,
+            expectedResidentId = spatialPinLoginResidentId,
+            residentId = session.selfId,
+            accountScope = resolveActiveAccountScopeOrNull(),
+            sessionGrid = prefs.canonicalGridCacheKey(activeSessionGridKey, prefs.loadCustomGrids()),
+            activeGrid = activeGridCacheKey.value,
+            region = session.region.value,
+            accountEpoch = spatialPinAccountEpoch.value,
+        )
     }
 
     override fun runRoutineFromTrigger(

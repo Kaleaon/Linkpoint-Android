@@ -210,8 +210,8 @@ interface ViewerHostInventoryAppearanceDomain {
     fun stepAoSlotNow(direction: AoStepDirection)
     fun selectedAoIndexForSlot(slot: AoSlot): Int
     fun dismissUnpackProgress()
-    fun takeUnpackedBox(localId: Long)
-    fun deleteUnpackedBox(localId: Long)
+    fun takeUnpackedBox(expected: UnpackProgressState.Unconfirmed)
+    fun deleteUnpackedBox(expected: UnpackProgressState.Unconfirmed)
     fun unpackBoxItem(
         item: InventoryItem,
         alsoTryOn: Boolean = false,
@@ -1194,13 +1194,13 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     }
 
     /** Manual safe recovery invoked when the resident taps Take Box on the unconfirmed banner. */
-    override fun takeUnpackedBox(localId: Long) = with(host) {
-        takeUnpackedBoxImpl(localId)
+    override fun takeUnpackedBox(expected: UnpackProgressState.Unconfirmed) = with(host) {
+        takeUnpackedBoxImpl(expected)
     }
 
     /** Manual cleanup invoked only when the resident explicitly confirms box deletion. */
-    override fun deleteUnpackedBox(localId: Long) = with(host) {
-        deleteUnpackedBoxImpl(localId)
+    override fun deleteUnpackedBox(expected: UnpackProgressState.Unconfirmed) = with(host) {
+        deleteUnpackedBoxImpl(expected)
     }
 
     /**

@@ -457,7 +457,7 @@ class ViewerHost private constructor(
     internal fun trackInventorySnapshotWriteJob(accountScope: String, block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit): Job = runtime.trackInventorySnapshotWriteJob(accountScope, block)
 
     @JvmName("clearSessionTransientState")
-    internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores)
+    internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated, clearOutboundChat: Boolean = true) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, clearOutboundChat)
     internal fun syncLookAtPrivacyToSession() = runtime.syncLookAtPrivacyToSession()
     internal fun mapTileMaxDimensionPx(tier: DeviceTier): Int = runtime.mapTileMaxDimensionPx(tier)
     internal fun resolveRoleplayAvatarId(): UUID? = runtime.resolveRoleplayAvatarId()
@@ -537,9 +537,11 @@ class ViewerHost private constructor(
             chatDomain.miniMapTrackingBeaconOwned = value
         }
     fun refreshChatTranslationTargetLocale(refreshContext: Context = app) = chatDomain.refreshChatTranslationTargetLocale(refreshContext)
-    fun confirmSpatialPinImport(accountScope: String = activeSpatialPinAccountScope(), gridKey: String = activeSpatialPinGridKey()): Int = chatDomain.confirmSpatialPinImport(accountScope, gridKey)
     fun applyRuntimeDeviceTierReclassification(newTier: DeviceTier, profile: DeviceHardwareProfile = _deviceHardwareProfile.value) = chatDomain.applyRuntimeDeviceTierReclassification(newTier, profile)
-    suspend fun loadChatLogWindow(query: String = "", channelKey: String = ChatLogStore.CHANNEL_ALL, limit: Int = defaultChatLogDisplayWindow(), icOnly: Boolean = false, startTimestampMs: Long? = null, endTimestampMs: Long? = null): ChatLogWindow = chatDomain.loadChatLogWindow(query, channelKey, limit, icOnly, startTimestampMs, endTimestampMs)
+    suspend fun loadChatLogWindow(query: String = "", channelKey: String = ChatLogStore.CHANNEL_ALL, limit: Int = defaultChatLogDisplayWindow(), icOnly: Boolean = false, startTimestampMs: Long? = null, endTimestampMs: Long? = null, accountScope: ChatLogAccountScope = captureChatLogAccountScope()): ChatLogWindow = chatDomain.loadChatLogWindow(query, channelKey, limit, icOnly, startTimestampMs, endTimestampMs, accountScope)
+    internal val groupNoticeDigestMemoryLock get() = socialPresenceDomain.groupNoticeDigestMemoryLock
+    internal val loadedDigestConnection get() = socialPresenceDomain.loadedDigestConnection
+    internal fun currentDigestConnectionScope(): DigestConnectionScope? = socialPresenceDomain.currentDigestConnectionScope()
     internal val groupChatSilenceLock get() = socialPresenceDomain.groupChatSilenceLock
     internal val _groupChatSilence get() = socialPresenceDomain._groupChatSilence
     internal val _digestAttachmentStates get() = socialPresenceDomain._digestAttachmentStates
@@ -584,6 +586,7 @@ class ViewerHost private constructor(
     internal fun applyPocketModeRuntime(enabled: Boolean) = notificationsDomain.applyPocketModeRuntime(enabled)
     internal fun recordDndOverrideLostChannelIds(newlyLostChannelIds: Set<String>) = notificationsDomain.recordDndOverrideLostChannelIds(newlyLostChannelIds)
     internal fun activePrimaryCompanionScope(): String = notificationsDomain.activePrimaryCompanionScope()
+    internal fun activePrimaryCanonicalCompanionScope(): String = notificationsDomain.activePrimaryCanonicalCompanionScope()
     fun scheduleAppSearchLandmarksSync(accountScope: String = activeAccountKey(), gridKey: String = activeGridAndResident().first, residentName: String = activeGridAndResident().second) = notificationsDomain.scheduleAppSearchLandmarksSync(accountScope, gridKey, residentName)
     fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) = notificationsDomain.scheduleAppSearchOutfitsSync(accountScope)
     fun scheduleAppSearchFriendsSync(accountScope: String = activeAccountKey(), friends: List<app.linkpoint.core.model.Friend> = session.friends.value) = notificationsDomain.scheduleAppSearchFriendsSync(accountScope, friends)
@@ -591,6 +594,11 @@ class ViewerHost private constructor(
         get() = worldNavigationDomain.activeWorldGrid
         set(value) {
             worldNavigationDomain.activeWorldGrid = value
+        }
+    internal var spatialPinLoginResidentId: UUID?
+        get() = worldNavigationDomain.spatialPinLoginResidentId
+        set(value) {
+            worldNavigationDomain.spatialPinLoginResidentId = value
         }
     internal val worldTransitionEpoch get() = worldNavigationDomain.worldTransitionEpoch
     internal val _shareLanguageWithObjects get() = worldNavigationDomain._shareLanguageWithObjects
@@ -681,7 +689,7 @@ class ViewerHost private constructor(
     suspend fun switchActiveGridCache(grid: Grid, updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD, clearUntilRelogGroupSnoozes: Boolean = true, drainPendingPurges: Boolean = updateLindenSession || worldSession.value == null, shouldProceedLocked: () -> Boolean = { true }) = accountGridDomain.switchActiveGridCache(grid, updateLindenSession, clearUntilRelogGroupSnoozes, drainPendingPurges, shouldProceedLocked)
     internal fun reloadGridScopedPrefs(targetKey: String, gridKey: String, clearUntilRelogGroupSnoozes: Boolean = true) = accountGridDomain.reloadGridScopedPrefs(targetKey, gridKey, clearUntilRelogGroupSnoozes)
     internal fun resolveActiveAccountScopeOrNull(): String? = accountGridDomain.resolveActiveAccountScopeOrNull()
-    internal fun clearSessionTransientStateBridge(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated) = accountGridDomain.clearSessionTransientStateBridge(userInitiated, clearTransientUserStores)
+    internal fun clearSessionTransientStateBridge(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated, clearOutboundChat: Boolean = true) = accountGridDomain.clearSessionTransientStateBridge(userInitiated, clearTransientUserStores, clearOutboundChat)
     internal var disconnectAllInProgress: Boolean
         get() = accountGridDomain.disconnectAllInProgress
         set(value) {
@@ -743,6 +751,8 @@ class ViewerHost private constructor(
         val autoReconnectState: AutoReconnectState,
         val inForeground: Boolean,
     )
+
+    internal data class DigestConnectionScope(val account: String, val agent: UUID, val connectionToken: Long, val generation: Long)
 
     internal data class KeepaliveSyncInputs(
         val state: ConnectionState,

@@ -729,10 +729,12 @@ internal class ViewerHostAccountGridDomainImpl(
     internal fun clearSessionTransientStateBridge(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
+        clearOutboundChat: Boolean = true,
     ) = with(host) {
         clearSessionTransientState(
             userInitiated = userInitiated,
             clearTransientUserStores = clearTransientUserStores,
+            clearOutboundChat = clearOutboundChat,
         )
     }
 
