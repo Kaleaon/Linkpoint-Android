@@ -98,6 +98,7 @@ internal fun BuildStudioObjectTab(
     onBufferedMetadataDirtyChange: (Boolean) -> Unit = {},
     transformClipboard: BuildTransformClipboard? = null,
     onTransformClipboardChange: ((BuildTransformClipboard) -> Unit)? = null,
+    resetRevision: Int = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -113,11 +114,11 @@ internal fun BuildStudioObjectTab(
     var committedDesc by remember(selectedObject.localId, inspectDescription) {
         mutableStateOf(baselineDesc)
     }
-    var name by remember(selectedObject.localId, inspectName, defaultObjectName) {
-        mutableStateOf(baselineName)
+    var name by remember(selectedObject.localId, inspectName, defaultObjectName, resetRevision) {
+        mutableStateOf(committedName)
     }
-    var desc by remember(selectedObject.localId, inspectDescription) {
-        mutableStateOf(baselineDesc)
+    var desc by remember(selectedObject.localId, inspectDescription, resetRevision) {
+        mutableStateOf(committedDesc)
     }
     val hasBufferedMetadataEdits = name != committedName || desc != committedDesc
     androidx.compose.runtime.LaunchedEffect(hasBufferedMetadataEdits) {
