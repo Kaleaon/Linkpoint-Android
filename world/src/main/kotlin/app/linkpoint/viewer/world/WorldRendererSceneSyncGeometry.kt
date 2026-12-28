@@ -12,8 +12,10 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_READY_FLEX_GEOMETR
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
+import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import com.google.android.filament.*
 import java.util.UUID
@@ -75,6 +77,7 @@ internal fun WorldRendererSceneSyncDelegate.signatureImpl(
     ownerKey: Long = 0L,
     attachmentPoint: Int = 0,
     animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
+    isJellyDolled: Boolean = false,
 ): Int = with(host) {
     computeWorldObjectSignature(
         o = o,
@@ -86,7 +89,27 @@ internal fun WorldRendererSceneSyncDelegate.signatureImpl(
         pbrOverridesHash = session.scene.overridesFor(o.localId)?.hashCode() ?: 0,
         animeshRootLocalId = animeshRootLocalId,
         foliageTerrainKey = if (o.isGrass) FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap) else 0L,
+        isJellyDolled = isJellyDolled,
     )
+}
+
+internal fun WorldRendererSceneSyncDelegate.ensureJellyDollSilhouetteFaces(
+    retainWireframeIndices: Boolean,
+): List<GpuFace> = with(host) {
+    val existing = jellyDollSilhouetteFaces
+    if (existing != null && (!retainWireframeIndices || existing.all { it.wireframeTriangleIndices != null })) {
+        return existing
+    }
+    existing?.forEach { it.destroy(engine) }
+    val uploaded = listOf(
+        Geometry.upload(
+            engine = engine,
+            f = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
+            retainWireframeIndices = retainWireframeIndices,
+        ),
+    )
+    jellyDollSilhouetteFaces = uploaded
+    uploaded
 }
 
 internal fun WorldRendererSceneSyncDelegate.clearReadyFlexGeometryImpl() {
@@ -139,12 +162,51 @@ internal fun WorldRendererSceneSyncDelegate.drainReadyGeometry(budget: AdaptiveF
     }
 }
 
+internal fun <F> installReadyRiggedMeshEntry(
+    key: SharedGeometryKey.RiggedMesh,
+    ready: ReadyPackedGeometry,
+    riggedMeshCache: BoundedGpuGeometryCache<RiggedMeshCacheKey, F>,
+    riggedCompactedActiveJoints: MutableMap<RiggedMeshCacheKey, IntArray>,
+    riggedCompactedJointBounds: MutableMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>,
+    uploadPacked: (List<PackedFilamentMeshFace>) -> List<F>,
+) {
+    val cacheKey = RiggedMeshCacheKey(
+        assetId = key.assetId,
+        lod = key.lod,
+        maxBoneIndex = key.maxBoneIndex,
+        maxBonesLimit = key.maxBonesLimit,
+        meshLevelCompacted = ready.meshLevelCompacted,
+    )
+    if (riggedMeshCache[cacheKey] == null) {
+        val uploaded = uploadPacked(ready.packedFaces)
+        if (uploaded.isNotEmpty()) {
+            riggedMeshCache[cacheKey] = uploaded
+            if (ready.meshLevelCompacted) {
+                ready.activeJointIndices?.let { riggedCompactedActiveJoints[cacheKey] = it }
+                ready.jointBounds?.let { riggedCompactedJointBounds[cacheKey] = it }
+            }
+        }
+    }
+}
+
+internal fun pinReadyGeometryToSharedPoolIfNeeded(
+    sharedPool: SharedRenderResourcePool,
+    ready: ReadyPackedGeometry,
+) {
+    if (!sharedPool.isBackendSwapPinned || ready.cpuFaces == null) return
+    val key = ready.key
+    val poolKey = if (key is SharedGeometryKey.RiggedMesh && key.meshLevelCompacted != ready.meshLevelCompacted) {
+        key.copy(meshLevelCompacted = ready.meshLevelCompacted)
+    } else {
+        key
+    }
+    val _ = sharedPool.putGeometry(poolKey, ready.cpuFaces, filamentPacked = ready.packedFaces)
+}
+
 private fun WorldRendererSceneSyncDelegate.installReadyGeometry(ready: ReadyPackedGeometry) {
     with(host) {
         val key = ready.key
-        if (sharedPool.isBackendSwapPinned && ready.cpuFaces != null) {
-            val _ = sharedPool.putGeometry(key, ready.cpuFaces, filamentPacked = ready.packedFaces)
-        }
+        pinReadyGeometryToSharedPoolIfNeeded(sharedPool, ready)
         val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
         val retainWireframe = renderDebugFilter.showWireframe
         when (key) {
@@ -197,7 +259,24 @@ private fun WorldRendererSceneSyncDelegate.installReadyGeometry(ready: ReadyPack
                 }
             }
 
-            is SharedGeometryKey.RiggedMesh -> Unit
+            is SharedGeometryKey.RiggedMesh -> {
+                installReadyRiggedMeshEntry(
+                    key = key,
+                    ready = ready,
+                    riggedMeshCache = riggedMeshCache,
+                    riggedCompactedActiveJoints = riggedCompactedActiveJoints,
+                    riggedCompactedJointBounds = riggedCompactedJointBounds,
+                ) { packedFaces ->
+                    Geometry.uploadPacked(
+                        engine,
+                        packedFaces,
+                        stagingPool,
+                        retainWireframeIndices = retainWireframe,
+                    )
+                }
+            }
+
+            SharedGeometryKey.AvatarJellyDollSilhouette -> Unit
         }
     }
 }

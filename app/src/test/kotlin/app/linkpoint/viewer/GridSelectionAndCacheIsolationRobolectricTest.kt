@@ -1371,7 +1371,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         )
         val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Preservation Resident")
         val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
-        val draft = NotecardDraft(draftKey, "Important Draft", "Do not evict on routine sweep", 1_000L)
+        val draft = NotecardDraft(
+            draftKey,
+            "Important Draft",
+            "Do not evict on routine sweep " + "x".repeat(120 * 1024),
+            1_000L,
+        )
         val ledgerRecord = LindenLedgerRecord(
             recordKey = "tx_preserve_1",
             direction = PaymentDirection.OUTGOING,
@@ -1411,12 +1416,17 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                 meta,
                 ByteArray(32 * 1024) { 4 },
             )
-            host.caches.textures.putImmediate("evict-active-tex", ByteArray(32 * 1024) { 9 })
+            assertTrue(
+                "Initial active-grid texture write should succeed",
+                host.caches.textures.putImmediate("evict-active-tex", ByteArray(32 * 1024) { 9 }),
+            )
             assertTrue(host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry.id).isFile)
             assertTrue(host.caches.textures.bytesUsed() >= 32L * 1024L)
 
-            // 1. Lower budget below preserved user store size and call enforceGlobalBudget():
-            //    expendable thumbnails and active-grid textures reclaim, preserved user stores stay intact.
+            // 1. Lower budget below preserved user store size while keeping the TEXTURES bucket
+            //    share (0.30f * 128 KiB = 39,322 B) above 32 KiB so textures remain cached until
+            //    enforceGlobalBudget() runs: expendable thumbnails and active-grid textures reclaim,
+            //    while preserved user stores stay intact.
             host.caches.setDiskSpacePolicy(
                 DiskSpacePolicy(
                     minFreeDiskBytes = 0L,
@@ -1426,7 +1436,11 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                     maxAssetAgeMs = 0L,
                 ),
             )
-            host.caches.setTotalLimitBytes(128L)
+            host.caches.setTotalLimitBytes(128L * 1024L)
+            assertTrue(
+                "Active-grid texture should remain cached before enforceGlobalBudget",
+                host.caches.textures.bytesUsed() >= 32L * 1024L,
+            )
             host.caches.enforceGlobalBudget()
 
             assertFalse(
@@ -1449,7 +1463,14 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                 meta,
                 ByteArray(32 * 1024) { 5 },
             )
-            host.caches.textures.putImmediate("evict-active-tex-2", ByteArray(32 * 1024) { 8 })
+            assertTrue(
+                "Active-grid texture write should succeed before CACHE_HIGH_WATER sweep",
+                host.caches.textures.putImmediate("evict-active-tex-2", ByteArray(32 * 1024) { 8 }),
+            )
+            assertTrue(
+                "Active-grid texture should be cached before CACHE_HIGH_WATER sweep",
+                host.caches.textures.bytesUsed() >= 32L * 1024L,
+            )
             val highWaterSummary = host.caches.autoPurgeIfNeeded(forceSweep = false)
             assertEquals(PurgeReason.CACHE_HIGH_WATER, highWaterSummary.reason)
             assertFalse(host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry2.id).exists())
@@ -1466,7 +1487,14 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             assertEquals(1, host.offlineOutboxStore.loadItems(agniScope).size)
 
             // 3. Under critical LOW_DISK_SPACE emergency, active-grid caches drain first and Tier 4 preserved stores can reclaim.
-            host.caches.textures.putImmediate("evict-active-tex-3", ByteArray(32 * 1024) { 7 })
+            assertTrue(
+                "Active-grid texture write should succeed before LOW_DISK_SPACE sweep",
+                host.caches.textures.putImmediate("evict-active-tex-3", ByteArray(32 * 1024) { 7 }),
+            )
+            assertTrue(
+                "Active-grid texture should be cached before LOW_DISK_SPACE sweep",
+                host.caches.textures.bytesUsed() >= 32L * 1024L,
+            )
             host.caches.setDiskSpacePolicy(
                 DiskSpacePolicy(
                     minFreeDiskBytes = Long.MAX_VALUE / 4L,

@@ -201,6 +201,7 @@ internal fun ViewerSession.setLocalChatTypingImpl(typing: Boolean) {
         c.send(Messages.chatFromViewer(agentId, sessionId, "", chatType, 0))
     }
     animToSend?.let { anim ->
+        localAnimationTracker.recordUpdate(anim.first, anim.second)
         c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
     }
     if (typingStateChanged) {

@@ -421,8 +421,25 @@ class SharedFramePacingCoordinator(
         } else {
             (safeSwapWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
         }
+        val isCompensatedHardwareGpu =
+            !isSoftwareGlRenderer &&
+                hasMeasuredGpuExecution &&
+                gpuTimingMode == GpuTimingMode.COMPENSATED_SWAP_COMPLETION
+        val healthyCompensatedGpuNanos = if (isCompensatedHardwareGpu) {
+            AdaptiveFrameGovernor.compensatedHardwareGpuDurationNanos(
+                gpuExecutionNanos = gpuExecutionNanos,
+                targetFps = safeTargetFps,
+                displayRefreshHz = displayRefreshHz,
+                swapInterval = swapInterval,
+                clampForHealthyFrame = true,
+            )
+        } else {
+            0L
+        }
         val healthyAdpfGpuNanos = if (hasActiveGpuExecution) {
             activeGpuExecutionNanos
+        } else if (isCompensatedHardwareGpu) {
+            maxOf(healthyCompensatedGpuNanos, healthySwapGpuNanos)
         } else {
             healthySwapGpuNanos
         }
@@ -431,6 +448,8 @@ class SharedFramePacingCoordinator(
             maxOf(effectiveFrameDurationNanos, effectiveWorkNanos, backpressureFloorNanos)
         } else if (hasActiveGpuExecution) {
             maxOf(blockingWorkNanos, activeGpuExecutionNanos)
+        } else if (isCompensatedHardwareGpu) {
+            maxOf(safeWorkNanos + healthySwapGpuNanos, healthyCompensatedGpuNanos)
         } else {
             safeWorkNanos + healthySwapGpuNanos
         }
@@ -438,6 +457,15 @@ class SharedFramePacingCoordinator(
             val backpressureGpuFloorNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
             val measuredBackpressureGpuNanos = if (hasActiveGpuExecution) {
                 activeGpuExecutionNanos
+            } else if (isCompensatedHardwareGpu) {
+                val rawCompensatedGpuNanos = AdaptiveFrameGovernor.compensatedHardwareGpuDurationNanos(
+                    gpuExecutionNanos = gpuExecutionNanos,
+                    targetFps = safeTargetFps,
+                    displayRefreshHz = displayRefreshHz,
+                    swapInterval = swapInterval,
+                    clampForHealthyFrame = false,
+                )
+                maxOf(rawCompensatedGpuNanos, healthySwapGpuNanos)
             } else {
                 healthySwapGpuNanos
             }

@@ -321,9 +321,9 @@ internal fun WorldGesturesSheetContent(
                     modifier = Modifier
                         .linkpointPoliteStatus(mergeDescendants = true)
                         .padding(
-                        horizontal = LocalLinkpointDensity.current.screenPadding,
-                        vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                    ),
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        ),
                 )
             }
         }
@@ -404,6 +404,7 @@ internal fun WorldGesturesSheetContent(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
+                    accessibilityLabel = stringResource(R.string.world_gestures_search_placeholder),
                     placeholder = { Text(stringResource(R.string.world_gestures_search_placeholder)) },
                     leadingIcon = {
                         Icon(

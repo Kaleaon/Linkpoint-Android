@@ -664,6 +664,7 @@ internal fun ViewerSession.syncEffectiveDoNotDisturb() {
 
 internal fun ViewerSession.advanceSimulatorAnimationEpoch() {
     _simulatorAnimationEpoch.update { it + 1L }
+    scene.advanceAnimationEpoch()
 }
 
 /**
