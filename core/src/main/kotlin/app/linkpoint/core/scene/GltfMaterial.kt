@@ -209,6 +209,23 @@ data class GltfMaterial(
     val attenuationColor: FloatArray = floatArrayOf(1f, 1f, 1f),
 ) {
     /**
+     * Returns all distinct non-null texture UUIDs referenced by this material across
+     * [textures], [specularTextureId], [specularColorTextureId], [transmissionTextureId],
+     * and [thicknessTextureId].
+     */
+    fun referencedTextureIds(): List<UUID> {
+        val seen = LinkedHashSet<UUID>(textures.size + 4)
+        for (texId in textures.values) {
+            val _ = seen.add(texId)
+        }
+        specularTextureId?.let { val _ = seen.add(it) }
+        specularColorTextureId?.let { val _ = seen.add(it) }
+        transmissionTextureId?.let { val _ = seen.add(it) }
+        thicknessTextureId?.let { val _ = seen.add(it) }
+        return seen.toList()
+    }
+
+    /**
      * Serialize this material as a glTF 2.0 JSON string with the material at index 0 —
      * the inverse of [parseGltf], and the `gltf_json` payload `queueModify` sends
      * (the official viewer's `LLGLTFMaterial::asJSON`, used by
@@ -529,7 +546,21 @@ data class GltfMaterial(
         }.toString()
     }
 
+    /**
+     * Wrap [toGltfJson] inside Second Life's binary LLSD material asset envelope
+     * (`version = "1.1"`, `type = "GLTF 2.0"`, `data = <glTF JSON>`), the inverse of
+     * [parseAsset] and the payload uploaded via `UpdateMaterialAgentInventory`.
+     */
+    fun encodeAsset(): ByteArray = LlsdBinary.encode(
+        mapOf(
+            "version" to ASSET_VERSION,
+            "type" to ASSET_TYPE,
+            "data" to toGltfJson(),
+        ),
+    )
+
     companion object {
+        const val ASSET_VERSION = "1.1"
         const val ASSET_TYPE = "GLTF 2.0"
         const val DEFAULT_IOR = 1.5f
         val ACCEPTED_ASSET_VERSIONS = setOf("1.0", "1.1")
@@ -1098,6 +1129,49 @@ data class ResolvedPbr(
      * or `(0, 0, 0)` otherwise.
      */
     fun computeAbsorption(): FloatArray = computeAbsorption(attenuationColor, attenuationDistance)
+
+    /**
+     * Projects this resolved PBR state back into a full [GltfMaterial] carrying every base and
+     * extended PBR property (clearcoat, sheen, anisotropy, unlit, transmission, thickness, and
+     * volume attenuation) so wire serialization via [GltfMaterial.toGltfJson] preserves full fidelity.
+     */
+    fun toGltfMaterial(): GltfMaterial = GltfMaterial(
+        baseColor = baseColor.copyOf(),
+        metallicFactor = metallic,
+        roughnessFactor = roughness,
+        emissive = emissive.copyOf(),
+        alphaMode = alphaMode,
+        alphaCutoff = alphaCutoff,
+        doubleSided = doubleSided,
+        textures = textures.toMap(),
+        transforms = transforms.toMap(),
+        normalScale = normalScale,
+        occlusionStrength = occlusionStrength,
+        emissiveStrength = emissiveStrength,
+        ior = ior,
+        specularFactor = specularFactor,
+        specularColorFactor = specularColorFactor.copyOf(),
+        specularTextureId = specularTextureId,
+        specularTextureTransform = specularTextureTransform,
+        specularColorTextureId = specularColorTextureId,
+        specularColorTextureTransform = specularColorTextureTransform,
+        clearcoatFactor = clearcoatFactor,
+        clearcoatRoughnessFactor = clearcoatRoughnessFactor,
+        clearcoatNormalScale = clearcoatNormalScale,
+        sheenColorFactor = sheenColorFactor.copyOf(),
+        sheenRoughnessFactor = sheenRoughnessFactor,
+        anisotropyStrength = anisotropyStrength,
+        anisotropyRotation = anisotropyRotation,
+        unlit = unlit,
+        transmissionFactor = transmissionFactor,
+        transmissionTextureId = transmissionTextureId,
+        transmissionTextureTransform = transmissionTextureTransform,
+        thicknessFactor = thicknessFactor,
+        thicknessTextureId = thicknessTextureId,
+        thicknessTextureTransform = thicknessTextureTransform,
+        attenuationDistance = attenuationDistance,
+        attenuationColor = attenuationColor.copyOf(),
+    )
 
     companion object {
         private const val MIN_ATTENUATION_CHANNEL: Float = 1e-5f
