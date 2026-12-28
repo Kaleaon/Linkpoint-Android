@@ -63,12 +63,12 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /**
  * Full Local Asset Upload Studio supporting on-device encoding and two-step server fee quotes:
