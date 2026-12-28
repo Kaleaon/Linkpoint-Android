@@ -191,6 +191,8 @@ internal fun ViewerHost.createViewerUriRouter(): ViewerUriRouter = ViewerUriRout
                 pins = action.pins,
                 packTitle = action.packTitle,
                 sourceLabel = sourceLabel,
+                accountScope = resolveActiveAccountScopeOrNull(),
+                gridScope = activeSpatialPinGridKey(),
             )
         }
 
@@ -266,6 +268,10 @@ internal fun ViewerHost.handleNotificationDeepLinkImpl(deepLink: NotificationDee
             }
         },
         openAltMonitor = { openAltMonitorSheet() },
+        openTransactions = {
+            requestAppNavigation(tab = "MORE", moreScreen = "TRANSACTIONS")
+            backgroundNotifications.clearLindenSales()
+        },
         residentFallback = ViewerHostBridge.getString(app, ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT),
         conferenceFallback = ViewerHostBridge.getString(app, ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE),
         groupFallback = ViewerHostBridge.getString(app, ViewerHostStringKey.NOTIF_FALLBACK_GROUP),

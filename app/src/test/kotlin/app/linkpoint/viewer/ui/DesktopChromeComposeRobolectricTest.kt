@@ -1129,7 +1129,7 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
 
         // Non-duplicated session controls remain visible, interactive, and meet 48dp touch targets in the LED strip.
-        for (tag in listOf("topbar_master_mute_button", "topbar_notifications_button", "topbar_account_hub_button")) {
+        for (tag in listOf("topbar_sound_button", "topbar_notifications_button", "topbar_account_hub_button")) {
             val node = composeRule.onNodeWithTag(tag)
             val _ = node.assertIsDisplayed()
             val bounds = node.getUnclippedBoundsInRoot()
@@ -1235,7 +1235,7 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_sound_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("topbar_notifications_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
@@ -4110,6 +4110,8 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        val stripAtNormalScale = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        assertEquals(10f, stripAtNormalScale.getUnclippedBoundsInRoot().height.value, 1f)
         val wideStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
             .assertIsDisplayed()
             .getBoundsInRoot()
@@ -4141,6 +4143,8 @@ class DesktopChromeComposeRobolectricTest {
             fontScale = 1.5f
         }
         composeRule.waitForIdle()
+        val stripAtHighScale = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        assertEquals(15f, stripAtHighScale.getUnclippedBoundsInRoot().height.value, 1f)
         val scaledStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
             .assertIsDisplayed()
             .getBoundsInRoot()
@@ -4831,7 +4835,7 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertTextContains("60 FPS")
         val _ = composeRule.onNodeWithTag("desktop_status_clock").assertTextContains("14:25")
         val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
-        composeRule.onNodeWithTag("topbar_master_mute_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_sound_button").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_balance_button").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
 
@@ -4851,7 +4855,7 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
-        composeRule.onNodeWithTag("topbar_master_mute_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_sound_button").assertDoesNotExist()
         val narrowTelemetryBounds = composeRule.onNodeWithTag("desktop_menu_status_strip").getUnclippedBoundsInRoot()
         assertTrue(
             "Telemetry strip must not overflow 840.dp viewport (right=${narrowTelemetryBounds.right})",

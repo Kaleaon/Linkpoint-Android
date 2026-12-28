@@ -770,4 +770,51 @@ class WorldInlineSubViewOverlayTest {
         assertEquals(1, shadowClicks)
         assertEquals(1, batteryClicks)
     }
+
+    @Test
+    fun tabletopInlineClearanceAndBottomPaddingClampAgainstLowerPaneHeight() {
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            isSeparating = true,
+        )
+        val tabletopPanes = resolveWorldHudFoldableSafePaneMetrics(
+            posture = tabletopPosture,
+            viewportWidthDp = 720.dp,
+            viewportHeightDp = 900.dp,
+            density = 1f,
+        )
+        assertTrue(tabletopPanes.isTabletopConstrained)
+
+        val effectiveHeight = resolveWorldInlineEffectiveViewportHeightDp(
+            viewportHeightDp = 900.dp,
+            foldableSafePanes = tabletopPanes,
+        )
+        assertEquals(tabletopPanes.bottomPaneHeightDp, effectiveHeight)
+
+        val effectiveTopClearance = resolveWorldInlineEffectiveTopClearanceDp(
+            topClearanceDp = 160.dp,
+            foldableSafePanes = tabletopPanes,
+        )
+        assertEquals(0.dp, effectiveTopClearance)
+
+        val clamped = clampTabletopOverlayBottomPaddingDp(
+            bottomPaddingDp = 420.dp,
+            paneHeightDp = tabletopPanes.bottomPaneHeightDp,
+            isTabletopConstrained = true,
+        )
+        assertEquals((tabletopPanes.bottomPaneHeightDp - HUD_MIN_TOUCH_TARGET).coerceAtLeast(0.dp), clamped)
+
+        val flatPanes = WorldHudFoldableSafePaneMetrics.unconstrained(720.dp, 900.dp)
+        assertEquals(900.dp, resolveWorldInlineEffectiveViewportHeightDp(900.dp, flatPanes))
+        assertEquals(160.dp, resolveWorldInlineEffectiveTopClearanceDp(160.dp, flatPanes))
+        assertEquals(
+            420.dp,
+            clampTabletopOverlayBottomPaddingDp(
+                bottomPaddingDp = 420.dp,
+                paneHeightDp = 900.dp,
+                isTabletopConstrained = false,
+            ),
+        )
+    }
 }

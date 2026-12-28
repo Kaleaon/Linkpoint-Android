@@ -19,24 +19,37 @@ internal data class CameraRlvaFovBounds(
 }
 
 /**
- * Convert RLVa camera zoom factors (`60° / zoomFactor`) into clamped vertical FOV degree bounds.
+ * Convert RLVa camera zoom factors (`60° / zoomFactor`) and optional `@setcam_fovmin` /
+ * `@setcam_fovmax` radian bounds into clamped vertical FOV degree bounds.
  *
- * Non-positive or non-finite factors are ignored. When [minZoomFactor] exceeds [maxZoomFactor]
- * (producing an inverted FOV range), the bounds collapse cleanly inside
+ * Non-positive or non-finite values are ignored. When zoom and radian constraints combine,
+ * the most restrictive lower and upper FOV bounds win; inverted ranges collapse cleanly inside
  * `[CameraRig.MIN_FOV_DEGREES, CameraRig.MAX_FOV_DEGREES]`.
  */
 internal fun resolveRlvaFovBounds(
     minZoomFactor: Float?,
     maxZoomFactor: Float?,
+    minFovRadians: Float? = null,
+    maxFovRadians: Float? = null,
 ): CameraRlvaFovBounds {
-    val rawMinFov = maxZoomFactor
+    val zoomMinFov = maxZoomFactor
         ?.takeIf { it.isFinite() && it > 0f }
         ?.let { (RLVA_DEFAULT_FOV_DEGREES / it).coerceIn(CameraRig.MIN_FOV_DEGREES, CameraRig.MAX_FOV_DEGREES) }
         ?: CameraRig.MIN_FOV_DEGREES
-    val rawMaxFov = minZoomFactor
+    val zoomMaxFov = minZoomFactor
         ?.takeIf { it.isFinite() && it > 0f }
         ?.let { (RLVA_DEFAULT_FOV_DEGREES / it).coerceIn(CameraRig.MIN_FOV_DEGREES, CameraRig.MAX_FOV_DEGREES) }
         ?: CameraRig.MAX_FOV_DEGREES
+    val radMinFov = minFovRadians
+        ?.takeIf { it.isFinite() && it > 0f }
+        ?.let { Math.toDegrees(it.toDouble()).toFloat().coerceIn(CameraRig.MIN_FOV_DEGREES, CameraRig.MAX_FOV_DEGREES) }
+        ?: CameraRig.MIN_FOV_DEGREES
+    val radMaxFov = maxFovRadians
+        ?.takeIf { it.isFinite() && it > 0f }
+        ?.let { Math.toDegrees(it.toDouble()).toFloat().coerceIn(CameraRig.MIN_FOV_DEGREES, CameraRig.MAX_FOV_DEGREES) }
+        ?: CameraRig.MAX_FOV_DEGREES
+    val rawMinFov = maxOf(zoomMinFov, radMinFov)
+    val rawMaxFov = minOf(zoomMaxFov, radMaxFov)
     return CameraRlvaFovBounds(
         minFovDegrees = minOf(rawMinFov, rawMaxFov),
         maxFovDegrees = rawMaxFov,

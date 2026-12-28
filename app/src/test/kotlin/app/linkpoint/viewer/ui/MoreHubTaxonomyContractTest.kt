@@ -47,7 +47,7 @@ class MoreHubTaxonomyContractTest {
          */
         private val TAXONOMY_ID_TO_MORE_SCREEN: Map<String, MoreScreen> = linkedMapOf(
             "Inventory" to MoreScreen.INVENTORY,
-            "Teleport" to MoreScreen.TELEPORT,
+            "Places" to MoreScreen.PLACES,
             "Outfits" to MoreScreen.OUTFITS,
             "Objects" to MoreScreen.AREA_SEARCH,
             "Parcel" to MoreScreen.PARCEL,
@@ -65,7 +65,6 @@ class MoreHubTaxonomyContractTest {
             "GESTURES" to MoreScreen.GESTURES,
             "ASSET_UPLOAD" to MoreScreen.ASSET_UPLOAD,
             "CONTROLS" to MoreScreen.CONTROLS,
-            "DESTINATIONS" to MoreScreen.DESTINATIONS,
             "SOUND" to MoreScreen.SOUND,
             "PERFORMANCE_DECK" to MoreScreen.PERFORMANCE_DECK,
             "ASSET_BLACKLIST" to MoreScreen.ASSET_BLACKLIST,
@@ -95,9 +94,14 @@ class MoreHubTaxonomyContractTest {
             "More" to NavDestination.MORE,
         )
 
-        /** Deduplicated from More hub sections because Inventory is pinned in compact bottom tabs. */
+        /** Deduplicated from More hub sections when Inventory is visible in the active primary nav (e.g. wide rail). */
         private val DEDUPLICATED_MORE_SCREENS: Set<MoreScreen> = setOf(
             MoreScreen.INVENTORY,
+        )
+
+        /** Android-only internal sub-routes launched from another More screen rather than the top-level canonical taxonomy. */
+        private val ANDROID_INTERNAL_SUBROUTES: Set<MoreScreen> = setOf(
+            MoreScreen.DEBUG_SETTINGS,
         )
     }
 
@@ -208,8 +212,8 @@ class MoreHubTaxonomyContractTest {
             val resolvedSection = resolveMoreScreenSection(screen, visibleNavDestinations)
             when {
                 screen in DEDUPLICATED_MORE_SCREENS && inventoryVisibleInPrimaryNav -> {
-                    if (screen.section != null) {
-                        violations += "Deduplicated screen ${screen.name} ('$id') must have static section=null"
+                    if (screen.section != expectedSection) {
+                        violations += "Deduplicated screen ${screen.name} ('$id') must declare static section=$expectedSection, actual=${screen.section}"
                     }
                     if (resolvedSection != null) {
                         violations += "Deduplicated screen ${screen.name} ('$id') must resolve to null when visible in primary nav"
@@ -224,7 +228,7 @@ class MoreHubTaxonomyContractTest {
             }
         }
 
-        val unaccountedScreens = MoreScreen.entries.toSet() - seenAndroidScreens
+        val unaccountedScreens = MoreScreen.entries.toSet() - seenAndroidScreens - ANDROID_INTERNAL_SUBROUTES
         if (unaccountedScreens.isNotEmpty()) {
             violations += "MoreScreen entries not accounted for in taxonomy contract: $unaccountedScreens"
         }
@@ -259,13 +263,17 @@ class MoreHubTaxonomyContractTest {
     fun bundledNavigationTaxonomySurfacesInventoryUnderWorldAndAssetsWhenHiddenFromPrimaryNav() {
         val rawJson = loadBundledTaxonomyJson()
         val withoutInventory = NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.INVENTORY }
-        val violations = validateTaxonomyParity(
+        val hiddenViolations = validateTaxonomyParity(
             taxonomyJson = rawJson,
             visibleNavDestinations = withoutInventory,
         )
         assertTrue(
-            "Dynamic overflow taxonomy parity violations found:\n${violations.joinToString("\n")}",
-            violations.isEmpty(),
+            "Dynamic overflow taxonomy parity violations found:\n${hiddenViolations.joinToString("\n")}",
+            hiddenViolations.isEmpty(),
+        )
+        assertEquals(
+            MoreSection.WORLD_AND_ASSETS,
+            MoreScreen.INVENTORY.section,
         )
         assertEquals(
             MoreSection.WORLD_AND_ASSETS,
@@ -274,6 +282,15 @@ class MoreHubTaxonomyContractTest {
         assertTrue(
             "MoreScreen.INVENTORY must surface under WORLD_AND_ASSETS when hidden from primary nav",
             MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, withoutInventory),
+        )
+
+        val compactViolations = validateTaxonomyParity(
+            taxonomyJson = rawJson,
+            visibleNavDestinations = NavDestination.COMPACT_ITEMS,
+        )
+        assertTrue(
+            "Compact nav taxonomy parity violations found:\n${compactViolations.joinToString("\n")}",
+            compactViolations.isEmpty(),
         )
         assertEquals(
             null,

@@ -101,6 +101,7 @@
   "pip_boy_audited_shared_files": [
     "DesignPackShells.kt",
     "PeopleScreens.kt",
+    "PipBoyConsoleShell.kt",
     "components/ThemedSegmentedSubViewBar.kt"
   ],
   "raw_disabled_modifier_alpha_exempt_files": [

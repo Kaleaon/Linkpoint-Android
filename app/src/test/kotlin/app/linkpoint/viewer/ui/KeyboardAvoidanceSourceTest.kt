@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +19,8 @@ class KeyboardAvoidanceSourceTest {
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()
     }
+
+    private fun readUiSymbol(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
 
     @Test
     fun allRootShellsAndZenModeApplyImeSafeInsets() {
@@ -70,7 +73,8 @@ class KeyboardAvoidanceSourceTest {
         // The 3 Scaffold-backed shells in DesignPackShells delegate to ShellScaffoldFrame,
         // while LiquidGlassShell uses a full-bleed overlay Box with .imePadding() and !imeVisible dock hiding
         // (verified behaviorally in LiquidGlassShellOverlayComposeRobolectricTest).
-        val designShells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt")
+        val designShells = listOf("PipBoyConsoleShell", "StargateCommandShell", "M3ExpressiveShell")
+            .joinToString("\n", transform = ::readUiSymbol)
         val designFrameUsages = Regex("""ShellScaffoldFrame\s*\(""").findAll(designShells).count()
         assertTrue(
             "Expected all 3 Scaffold-backed DesignPackShells to use ShellScaffoldFrame, found $designFrameUsages",
@@ -88,14 +92,14 @@ class KeyboardAvoidanceSourceTest {
 
     @Test
     fun chatScreenAnchorsComposerAtBottomWithImeSendAndAutoScroll() {
-        val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt")
+        val chat = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         assertTrue("Composer must support keyboard Send action", chat.contains("ImeAction.Send"))
         assertTrue("Composer must expose chat_composer_input testTag", chat.contains("testTag(\"chat_composer_input\")"))
         assertTrue("Transcripts must observe WindowInsets.ime to scroll latest messages into view", chat.contains("WindowInsets.ime"))
 
         // In LocalChat, Shout toggle is embedded inline inside Composer so the typing field sits flush above the keyboard.
-        val localChatBlock = chat.substringAfter("private fun LocalChat(").substringBefore("private fun Messages(")
+        val localChatBlock = readUiSymbol("LocalChat")
         val composerIdx = localChatBlock.indexOf("Composer(")
         val shoutIdx = localChatBlock.indexOf("chat_shout_switch")
         assertTrue("Expected inline chat_shout_switch inside LocalChat Composer", composerIdx >= 0 && shoutIdx > composerIdx)

@@ -1,13 +1,17 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GriefGuardAnomalyKind
+import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualComfortSettings
 import com.google.android.filament.Box
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -858,5 +862,84 @@ class FilamentTextureAnimStepperTest {
         val expectedFrame1 = oneShot.applyTo(baseApp, 0, 1.25f)
         assertEquals(expectedFrame1.offsetU, recorded.offsetU, 1e-5f)
         assertEquals(expectedFrame1.offsetV, recorded.offsetV, 1e-5f)
+    }
+
+    @Test
+    fun `visual comfort auto-quarantines sustained discrete strobe and skips quarantined prims`() {
+        var nowMs = 1_000L
+        val selfId = UUID.randomUUID()
+        val store = AssetBlacklistStore()
+        val guard = GriefGuardCoordinator(
+            blacklistStore = store,
+            clock = { nowMs },
+            selfAvatarIdProvider = { selfId },
+        )
+        val strobeAnim = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP,
+            face = TextureAnimParams.ALL_SIDES,
+            sizeX = 4,
+            sizeY = 2,
+            start = 0f,
+            length = 8f,
+            rate = 10f,
+        )
+        val obj = makeAnimatedPrim(localId = 88L, pos = Vec3(5f, 0f, 0f), anim = strobeAnim)
+        val scene = SceneStore()
+        scene.putForTest(obj)
+
+        val baseApp = makeAppearance()
+        val drawnObj = FakeDrawn(88L, intArrayOf(0), listOf(baseApp), obj.position)
+        val drawn = mapOf(88L to drawnObj)
+        val scratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+
+        // Step 1 starts the strobe streak.
+        val firstUpdates = FilamentTextureAnimStepper.step(
+            texAnimDrawnIds = listOf(88L),
+            drawn = drawn,
+            scene = scene,
+            elapsedSeconds = 0.0f,
+            frustumCuller = null,
+            uvScratch = scratch,
+            defaultAppearance = baseApp,
+            faceCountOf = { it.faceIndices.size },
+            faceIndexOf = { d, slot -> d.faceIndices[slot] },
+            appearanceOf = { d, slot -> d.apps.getOrNull(slot) },
+            worldCenterPosOf = { it.worldCenterPos },
+            worldHalfExtentsOf = { it.worldHalfExtents },
+            ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+            applyFaceUv = { _, _, _, _, _, _, _ -> true },
+            visualComfort = VisualComfortSettings.COMFORT,
+            griefGuard = guard,
+            selfAvatarId = selfId,
+            selfLocalId = 1L,
+        )
+        assertEquals(1, firstUpdates)
+        assertTrue(store.state.value.isEmpty)
+
+        // Step 2 after sustained window quarantines the object and suppresses its UV animation.
+        nowMs += guard.config.visualStrobeSustainedDurationMs + 200L
+        val quarantinedUpdates = FilamentTextureAnimStepper.step(
+            texAnimDrawnIds = listOf(88L),
+            drawn = drawn,
+            scene = scene,
+            elapsedSeconds = 1.5f,
+            frustumCuller = null,
+            uvScratch = scratch,
+            defaultAppearance = baseApp,
+            faceCountOf = { it.faceIndices.size },
+            faceIndexOf = { d, slot -> d.faceIndices[slot] },
+            appearanceOf = { d, slot -> d.apps.getOrNull(slot) },
+            worldCenterPosOf = { it.worldCenterPos },
+            worldHalfExtentsOf = { it.worldHalfExtents },
+            ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+            applyFaceUv = { _, _, _, _, _, _, _ -> true },
+            visualComfort = VisualComfortSettings.COMFORT,
+            griefGuard = guard,
+            selfAvatarId = selfId,
+            selfLocalId = 1L,
+        )
+        assertEquals(0, quarantinedUpdates)
+        assertTrue(store.state.value.isTemporary(obj.fullId!!))
+        assertEquals(GriefGuardAnomalyKind.VISUAL_STROBE, guard.state.value.incidents.single().reason)
     }
 }

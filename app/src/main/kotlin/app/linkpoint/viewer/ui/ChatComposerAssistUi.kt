@@ -700,6 +700,13 @@ private fun buildMentionCandidates(
     return result
 }
 
+internal fun shouldShowChatComposerAssistStrip(
+    showMentions: Boolean,
+    showEmojis: Boolean,
+    showGestureTriggers: Boolean,
+    showHistory: Boolean,
+): Boolean = showMentions || showEmojis || showGestureTriggers || showHistory
+
 /**
  * Compact suggestion and history-recall strip sitting above chat composers.
  *
@@ -716,7 +723,7 @@ internal fun ChatComposerAssistStrip(
     val showEmojis = !showMentions && controller.emojiSuggestions.isNotEmpty()
     val showGestureTriggers = !showMentions && !showEmojis && controller.gestureTriggerSuggestions.isNotEmpty()
     val showHistory = controller.isRecalling
-    if (!showMentions && !showEmojis && !showGestureTriggers && !showHistory) return
+    if (!shouldShowChatComposerAssistStrip(showMentions, showEmojis, showGestureTriggers, showHistory)) return
 
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens

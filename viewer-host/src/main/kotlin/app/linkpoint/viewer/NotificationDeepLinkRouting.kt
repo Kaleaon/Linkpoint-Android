@@ -20,6 +20,7 @@ fun applyNotificationDeepLink(
     openConferenceChat: (sessionId: UUID, label: String) -> Unit = { _, _ -> openChatTab(1) },
     openMcpControlCenter: () -> Unit = {},
     openAltMonitor: () -> Unit = {},
+    openTransactions: () -> Unit = {},
     residentFallback: String = "Resident",
     conferenceFallback: String = "Conference",
     groupFallback: String = "Group",
@@ -75,6 +76,10 @@ fun applyNotificationDeepLink(
 
         NotificationDestination.ALT_MONITOR -> {
             openAltMonitor()
+        }
+
+        NotificationDestination.TRANSACTIONS -> {
+            openTransactions()
         }
     }
 }

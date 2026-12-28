@@ -28,6 +28,7 @@ import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -66,6 +67,8 @@ internal fun PhototoolsCameraTabContent(
     onPreviewCameraRail: (CameraRail) -> Unit,
     onRecordCameraRail: (CameraRail) -> Unit,
     onStopCameraRail: () -> Unit,
+    expandedAccordions: Set<String> = emptySet(),
+    onToggleAccordion: (String) -> Unit = {},
 ) {
     val bookmarks by host.cameraBookmarks.collectAsStateWithLifecycle()
     val savedRails by host.cameraRails.collectAsStateWithLifecycle()
@@ -207,19 +210,55 @@ internal fun PhototoolsCameraTabContent(
             )
         }
 
-        ThemedTextField(
-            value = cameraPresetName,
-            onValueChange = { onCameraPresetNameChange(it.take(CameraBookmarkCodec.MAX_NAME_LENGTH)) },
-            label = { Text(stringResource(R.string.world_phototools_camera_preset_name)) },
-            singleLine = true,
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
-                .testTag("phototools_camera_preset_name_input"),
+        ThemedChip(
+            label = stringResource(R.string.world_phototools_reset_cam),
+            icon = LinkpointIcons.Action.ResetUndo,
+            onClick = {
+                cameraRig.resetToDefault(host.session.bodyYawRadians)
+                cameraRig.fovDegrees = 60f
+                cameraRig.rollDegrees = 0f
+                onFovDegChange(60f)
+                onRollDegChange(0f)
+                if (gyroViewfinderState.enabled) {
+                    onRecenterGyroViewfinder()
+                }
+                onCameraChanged()
+                cameraResetFeedback = true
+            },
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("phototools_reset_cam"),
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing), modifier = Modifier.fillMaxWidth()) {
+        if (cameraResetFeedback) {
+            Text(
+                text = stringResource(R.string.world_phototools_reset_cam_feedback),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus().testTag("phototools_fov_reset_feedback"),
+            )
+        }
+
+        ThemedAccordionSection(
+            title = stringResource(R.string.world_phototools_saved_camera_presets),
+            icon = LinkpointIcons.World.Bookmark,
+            expanded = "camera_presets" in expandedAccordions,
+            onToggle = { onToggleAccordion("camera_presets") },
+            count = bookmarks.size.takeIf { it > 0 },
+            hasActiveOverride = bookmarks.isNotEmpty(),
+            activeBadgeTestTag = "phototools_accordion_active_camera_presets",
+            modifier = Modifier.testTag("phototools_accordion_camera_presets"),
+        ) {
+            ThemedTextField(
+                value = cameraPresetName,
+                onValueChange = { onCameraPresetNameChange(it.take(CameraBookmarkCodec.MAX_NAME_LENGTH)) },
+                label = { Text(stringResource(R.string.world_phototools_camera_preset_name)) },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("phototools_camera_preset_name_input"),
+            )
+
             ThemedChip(
                 label = stringResource(R.string.world_phototools_save_preset),
                 icon = LinkpointIcons.World.Bookmark,
@@ -238,38 +277,9 @@ internal fun PhototoolsCameraTabContent(
                     )
                     onCameraPresetNameChange("")
                 },
-                modifier = Modifier.weight(1f).testTag("phototools_save_bookmark"),
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("phototools_save_bookmark"),
             )
-            ThemedChip(
-                label = stringResource(R.string.world_phototools_reset_cam),
-                icon = LinkpointIcons.Action.ResetUndo,
-                onClick = {
-                    cameraRig.resetToDefault(host.session.bodyYawRadians)
-                    cameraRig.fovDegrees = 60f
-                    cameraRig.rollDegrees = 0f
-                    onFovDegChange(60f)
-                    onRollDegChange(0f)
-                    if (gyroViewfinderState.enabled) {
-                        onRecenterGyroViewfinder()
-                    }
-                    onCameraChanged()
-                    cameraResetFeedback = true
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("phototools_reset_cam"),
-            )
-        }
 
-        if (cameraResetFeedback) {
-            Text(
-                text = stringResource(R.string.world_phototools_reset_cam_feedback),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.linkpointPoliteStatus().testTag("phototools_fov_reset_feedback"),
-            )
-        }
-
-        if (bookmarks.isNotEmpty()) {
-            ThemedSectionTitle(stringResource(R.string.world_phototools_saved_camera_presets))
             for (b in bookmarks) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -323,28 +333,39 @@ internal fun PhototoolsCameraTabContent(
             videoRecordingStateFlow = videoRecordingStateFlow,
             includeReplayArmed = true,
         )
-        PhototoolsCameraRailSection(
-            cameraRig = cameraRig,
-            bookmarks = bookmarks,
-            savedRails = savedRails,
-            railPlaybackState = railPlaybackState,
-            videoRecordingSupported = videoRecordingSupported,
-            videoRecordingBusy = videoRecordingBusy,
-            onSaveRail = { rail -> host.addCameraRail(rail) },
-            onDeleteRail = { id -> host.removeCameraRail(id) },
-            onPreviewRail = { rail ->
-                val _ = cameraRig.startCameraRail(
-                    rail = rail,
-                    recordingActive = false,
-                    restorePoseOnEnd = true,
-                )
-                onPreviewCameraRail(rail)
-            },
-            onRecordRail = onRecordCameraRail,
-            onStopRail = {
-                cameraRig.cancelCameraRail()
-                onStopCameraRail()
-            },
-        )
+        ThemedAccordionSection(
+            title = stringResource(R.string.phototools_camera_rail_section),
+            icon = LinkpointIcons.Media.Video,
+            expanded = "camera_rail" in expandedAccordions,
+            onToggle = { onToggleAccordion("camera_rail") },
+            count = savedRails.size.takeIf { it > 0 },
+            hasActiveOverride = savedRails.isNotEmpty() || railPlaybackState.isPlaying,
+            activeBadgeTestTag = "phototools_accordion_active_camera_rail",
+            modifier = Modifier.testTag("phototools_accordion_camera_rail"),
+        ) {
+            PhototoolsCameraRailSection(
+                cameraRig = cameraRig,
+                bookmarks = bookmarks,
+                savedRails = savedRails,
+                railPlaybackState = railPlaybackState,
+                videoRecordingSupported = videoRecordingSupported,
+                videoRecordingBusy = videoRecordingBusy,
+                onSaveRail = { rail -> host.addCameraRail(rail) },
+                onDeleteRail = { id -> host.removeCameraRail(id) },
+                onPreviewRail = { rail ->
+                    val _ = cameraRig.startCameraRail(
+                        rail = rail,
+                        recordingActive = false,
+                        restorePoseOnEnd = true,
+                    )
+                    onPreviewCameraRail(rail)
+                },
+                onRecordRail = onRecordCameraRail,
+                onStopRail = {
+                    cameraRig.cancelCameraRail()
+                    onStopCameraRail()
+                },
+            )
+        }
     }
 }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -22,7 +23,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -49,6 +57,20 @@ internal val FLOATER_RESIZE_OUTER_OUTSET = 4.dp
 internal val FLOATER_RESIZE_TOP_INNER_LIP = 2.dp
 internal val FLOATER_RESIZE_TOP_THICKNESS = FLOATER_RESIZE_OUTER_OUTSET + FLOATER_RESIZE_TOP_INNER_LIP
 internal val FLOATER_RESIZE_CORNER_SIZE = 16.dp
+
+/**
+ * Returns true when an initial pointer press should trigger floater drag, double-click shade,
+ * or perimeter resize gestures. Mouse input requires the primary button with no secondary or
+ * tertiary buttons held; touch and stylus pointers (which report zero button flags on Android)
+ * are allowed unless secondary or tertiary buttons are pressed.
+ */
+internal fun isPrimaryOrTouchPointerPress(
+    down: PointerInputChange,
+    buttons: PointerButtons,
+): Boolean = when (down.type) {
+    PointerType.Mouse -> buttons.isPrimaryPressed && !buttons.isSecondaryPressed && !buttons.isTertiaryPressed
+    else -> !buttons.isSecondaryPressed && !buttons.isTertiaryPressed
+}
 
 /**
  * Perimeter edge or corner resize zone for a desktop floating window.
@@ -589,61 +611,79 @@ private fun FloaterResizeHandle(
                 },
             )
             .pointerInput(panelId, edge, pointerInputKeySuffix) {
-                var emittedResizeUpdate = false
-                var resizeAccumX = 0f
-                var resizeAccumY = 0f
-                var runningRect = latestCurrentRect()
-                try {
-                    detectDragGestures(
-                        onDragStart = {
-                            latestOnFocus()
-                            latestOnResizingChange(true)
-                            resizeAccumX = 0f
-                            resizeAccumY = 0f
-                            runningRect = latestCurrentRect()
-                            emittedResizeUpdate = false
-                        },
-                        onDragEnd = {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = true)
+                    if (!isPrimaryOrTouchPointerPress(down, currentEvent.buttons)) {
+                        down.consume()
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            event.changes.forEach { change ->
+                                if (!change.isConsumed) change.consume()
+                            }
+                            if (event.changes.none { it.pressed }) break
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    var emittedResizeUpdate = false
+                    var resizeAccumX = 0f
+                    var resizeAccumY = 0f
+                    var runningRect = latestCurrentRect()
+                    var dragging = false
+                    var totalDragPx = 0f
+                    val slopPx = viewConfiguration.touchSlop
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (dragging) {
+                                    change.consume()
+                                }
+                                break
+                            }
+                            val delta = change.position - change.previousPosition
+                            if (!dragging) {
+                                totalDragPx += delta.getDistance()
+                                if (totalDragPx >= slopPx) {
+                                    dragging = true
+                                    latestOnFocus()
+                                    latestOnResizingChange(true)
+                                    resizeAccumX = 0f
+                                    resizeAccumY = 0f
+                                    runningRect = latestCurrentRect()
+                                    emittedResizeUpdate = false
+                                }
+                            }
+                            if (dragging && (delta.x != 0f || delta.y != 0f)) {
+                                change.consume()
+                                resizeAccumX += with(density) { delta.x.toDp().value }
+                                resizeAccumY += with(density) { delta.y.toDp().value }
+                                val dx = resizeAccumX.roundToInt()
+                                val dy = resizeAccumY.roundToInt()
+                                if (dx != 0 || dy != 0) {
+                                    resizeAccumX -= dx
+                                    resizeAccumY -= dy
+                                    val clamped = resizeFloaterRect(
+                                        rect = runningRect,
+                                        edge = edge,
+                                        dxDp = dx,
+                                        dyDp = dy,
+                                        viewport = latestCurrentViewport(),
+                                    )
+                                    runningRect = clamped
+                                    latestOnTransientRectChange(clamped)
+                                    emittedResizeUpdate = true
+                                }
+                            }
+                        }
+                    } finally {
+                        if (dragging) {
                             latestOnResizingChange(false)
-                            if (emittedResizeUpdate) {
-                                emittedResizeUpdate = false
-                                latestOnRectCommit()
-                            }
-                        },
-                        onDragCancel = {
-                            latestOnResizingChange(false)
-                            if (emittedResizeUpdate) {
-                                emittedResizeUpdate = false
-                                latestOnRectCommit()
-                            }
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            resizeAccumX += with(density) { dragAmount.x.toDp().value }
-                            resizeAccumY += with(density) { dragAmount.y.toDp().value }
-                            val dx = resizeAccumX.roundToInt()
-                            val dy = resizeAccumY.roundToInt()
-                            if (dx != 0 || dy != 0) {
-                                resizeAccumX -= dx
-                                resizeAccumY -= dy
-                                val clamped = resizeFloaterRect(
-                                    rect = runningRect,
-                                    edge = edge,
-                                    dxDp = dx,
-                                    dyDp = dy,
-                                    viewport = latestCurrentViewport(),
-                                )
-                                runningRect = clamped
-                                latestOnTransientRectChange(clamped)
-                                emittedResizeUpdate = true
-                            }
-                        },
-                    )
-                } finally {
-                    latestOnResizingChange(false)
-                    if (emittedResizeUpdate) {
-                        emittedResizeUpdate = false
-                        latestOnRectCommit()
+                        }
+                        if (emittedResizeUpdate) {
+                            latestOnRectCommit()
+                        }
                     }
                 }
             }

@@ -354,7 +354,6 @@ string:social_profile_extras_web
 string:social_recent_filter_chat
 string:social_recent_filter_chat
 string:tab_chat
-string:tab_inventory_rail
 string:world_build_studio_media_controls_mini
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rot_x
@@ -538,8 +537,6 @@ string:social_profile_extras_web
 string:social_profile_extras_web
 string:social_recent_filter_chat
 string:social_recent_filter_chat
-string:tab_inventory_rail
-string:tab_inventory_rail
 string:world_action_sheet_hit_face_uv_st
 string:world_build_studio_face_indexed
 string:world_build_studio_media_controls_mini
@@ -789,8 +786,6 @@ string:social_people_message
 string:social_people_message
 string:social_recent_filter_chat
 string:social_recent_filter_chat
-string:tab_inventory_rail
-string:tab_inventory_rail
 string:tab_transactions
 string:tab_transactions
 string:upload_kind_animation_folder
@@ -1224,8 +1219,6 @@ string:tab_chat
 string:tab_chat
 string:tab_chat
 string:tab_chat_compact
-string:tab_inventory_rail
-string:tab_inventory_rail
 string:tab_outfits
 string:tab_outfits
 string:world_action_render_override_auto
@@ -1570,7 +1563,6 @@ string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_mixer
 string:tab_chat
-string:tab_inventory_rail
 string:world_action_render_override_auto
 string:world_always_run_state_off
 string:world_always_run_state_on
@@ -1610,7 +1602,6 @@ string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_mixer
 string:tab_chat
-string:tab_inventory_rail
 string:world_action_render_override_auto
 string:world_always_run_state_off
 string:world_always_run_state_on

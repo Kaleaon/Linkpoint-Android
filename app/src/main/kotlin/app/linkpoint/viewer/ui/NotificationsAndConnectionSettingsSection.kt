@@ -541,6 +541,7 @@ internal fun NotificationsSettingsPanel(
     val notifyVipFriendIm by host.notifyVipFriendIm.collectAsStateWithLifecycle()
     val notifyGroupChat by host.notifyGroupChat.collectAsStateWithLifecycle()
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsStateWithLifecycle()
+    val notifyLindenSales by host.notifyLindenSales.collectAsStateWithLifecycle()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsStateWithLifecycle()
     val notifyLocalChat by host.notifyLocalChat.collectAsStateWithLifecycle()
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
@@ -621,6 +622,7 @@ internal fun NotificationsSettingsPanel(
             BackgroundNotificationChannel.GROUP_CHAT -> notifyGroupChat
             BackgroundNotificationChannel.LOCAL_CHAT -> notifyLocalChat
             BackgroundNotificationChannel.INVENTORY_OFFERS -> notifyInventoryOffers
+            BackgroundNotificationChannel.LINDEN_SALES -> notifyLindenSales
             BackgroundNotificationChannel.WORLD_ALERTS -> notifyWorldAlerts
             BackgroundNotificationChannel.RADAR_ALERTS -> notifyRadarAlerts
             BackgroundNotificationChannel.KEYWORD_ALERTS -> keywordAlertConfig.enabled
@@ -634,6 +636,7 @@ internal fun NotificationsSettingsPanel(
             BackgroundNotificationChannel.GROUP_CHAT -> stringResource(R.string.sound_notif_channel_group_chat_title)
             BackgroundNotificationChannel.LOCAL_CHAT -> stringResource(R.string.sound_notif_channel_local_chat_title)
             BackgroundNotificationChannel.INVENTORY_OFFERS -> stringResource(R.string.sound_notif_channel_inventory_offers_title)
+            BackgroundNotificationChannel.LINDEN_SALES -> stringResource(R.string.notif_channel_linden_sales_name)
             BackgroundNotificationChannel.WORLD_ALERTS -> stringResource(R.string.sound_notif_channel_world_alerts_title)
             BackgroundNotificationChannel.RADAR_ALERTS -> stringResource(R.string.sound_notif_channel_radar_alerts_title)
             BackgroundNotificationChannel.KEYWORD_ALERTS -> stringResource(R.string.sound_notif_channel_keyword_alerts_title)

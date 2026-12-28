@@ -24,6 +24,7 @@ import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1308,6 +1309,105 @@ class CompanionSessionManagerTest {
     }
 
     @Test
+    fun automaticReconnectRejectsChangedEndpointAndNewPrimaryCanonicalAccount() = runTest(StandardTestDispatcher()) {
+        val original = Grid(key = "custom-test", label = "Original", loginUrl = "https://original.example/login")
+        val profile = profileAria.copy(gridKey = original.key, gridLabel = original.label)
+        var resolvedGrid = original
+        var primaryScope = "unrelated"
+        var loginCalls = 0
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            primaryScope = { primaryScope },
+            createdSessions = sessions,
+            credentialsProvider = {
+                CompanionReconnectCredentials(resolvedGrid, "fixture-secret", "", true)
+            },
+            loginAction = { _, _, _, _, _ ->
+                loginCalls++
+                fakeLoginResult()
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectDelayCalculator = { 1_000L },
+        )
+        val accountScope = profile.normalizedIdentity()
+        assertTrue(manager.startCompanion(profile, original, "fixture-initial", "", true) is CompanionStartResult.Started)
+        runCurrent()
+        val companion = requireNotNull(sessions[accountScope])
+        assertEquals(1, loginCalls)
+
+        setSessionFlow(companion, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        assertTrue(manager.hasActiveAutoReconnect())
+        // Same alias now points to a different endpoint. No stored credentials may be sent there.
+        resolvedGrid = original.copy(loginUrl = "https://replacement.example/login")
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(1, loginCalls)
+        assertFalse(manager.hasActiveAutoReconnect())
+
+        // Reconnect to the unchanged endpoint explicitly, then reserve the same resident
+        // as primary with another accepted spelling while backoff runs.
+        resolvedGrid = original
+        assertTrue(manager.reconnectCompanion(profile, original, "fixture-initial", "", true) is CompanionStartResult.Started)
+        runCurrent()
+        assertEquals(2, loginCalls)
+        setSessionFlow(companion, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        assertTrue(manager.hasActiveAutoReconnect())
+        primaryScope = companionCanonicalAccountScope(original, "aria trader")
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(2, loginCalls)
+        assertFalse(manager.hasActiveAutoReconnect())
+        assertEquals(CompanionStartResult.MatchesPrimaryAccount, manager.reconnectCompanion(profile, original, "fixture", "", true))
+
+        manager.disconnectCompanionForPrimaryAccount(primaryScope)
+        assertTrue(manager.companionAlts.value.isEmpty())
+    }
+
+    @Test
+    fun automaticReconnectRejectsTransportPolicyChangedInsideWakeLock() = runTest(StandardTestDispatcher()) {
+        var grid = Grid(key = "custom-test", label = "Grid", loginUrl = "https://grid.example/login")
+        val original = grid
+        val profile = profileAria.copy(gridKey = original.key, gridLabel = original.label)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        var loginCalls = 0
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            credentialsProvider = { CompanionReconnectCredentials(grid, "fixture", "", true) },
+            withWakeLock = { _, block ->
+                grid = original.copy(allowInsecureTls = true)
+                block()
+            },
+            loginAction = { _, _, _, _, _ ->
+                loginCalls++
+                fakeLoginResult()
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectDelayCalculator = { 1_000L },
+        )
+        assertTrue(manager.startCompanion(profile, original, "fixture", "", true) is CompanionStartResult.Started)
+        runCurrent()
+        val companion = requireNotNull(sessions[profile.normalizedIdentity()])
+        setSessionFlow(companion, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        assertTrue(manager.hasActiveAutoReconnect())
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(1, loginCalls)
+        assertFalse(manager.hasActiveAutoReconnect())
+        manager.disconnectAll()
+    }
+
+    @Test
     fun companionAutoReconnectPausesOfflineAndResumesOnNetworkRestoreOrWake() = runTest(StandardTestDispatcher()) {
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val sessions = LinkedHashMap<String, ViewerSession>()
@@ -1939,6 +2039,123 @@ class CompanionSessionManagerTest {
         assertFalse(manager.companionAutoReconnectState.value is AutoReconnectState.Scheduled)
 
         manager.disconnectAll()
+    }
+
+    @Test
+    fun detachedGenerationCannotDeliverInboxEventAfterStatePublication() = runTest(UnconfinedTestDispatcher()) {
+        val ariaScope = profileAria.normalizedIdentity()
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        lateinit var manager: CompanionSessionManager
+        var detachOnNextPublication = false
+        var detached = false
+        val delivered = mutableListOf<ChatEntry>()
+        val listener = object : CompanionEventListener {
+            override fun onCompanionStateChanged(activeCount: Int) {
+                if (!detachOnNextPublication) return
+                detachOnNextPublication = false
+                // The collector has accepted a new event but has not yet invoked its event listener.
+                // Run detach synchronously until logout suspends, before the collector can continue.
+                val _ = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    manager.disconnectCompanion(ariaScope)
+                }
+            }
+
+            override fun onCompanionSessionDetached(accountScope: String) {
+                assertEquals(ariaScope, accountScope)
+                assertFalse(manager.isMonitoring(accountScope))
+                detached = true
+            }
+
+            override fun onCompanionIncomingIm(accountScope: String, residentName: String, entry: ChatEntry) {
+                val _ = delivered.add(entry)
+            }
+        }
+        manager = createManager(this, listener = listener, createdSessions = sessions)
+        assertTrue(manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true) is CompanionStartResult.Started)
+        val oldSession = requireNotNull(sessions[ariaScope])
+        val oldEvent = ChatEntry(
+            id = 701L,
+            fromId = UUID.randomUUID(),
+            fromName = "Old session sender",
+            text = "Do not deliver after detach",
+            kind = ChatKind.IM,
+            timestampMs = 1_700_000_000_000L,
+        )
+        detachOnNextPublication = true
+        setSessionFlow(oldSession, "_chat", listOf(oldEvent))
+        assertTrue(detached)
+        assertTrue(delivered.isEmpty())
+
+        // A new generation of the same account still receives its own live messages.
+        assertTrue(manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true) is CompanionStartResult.Started)
+        val replacement = requireNotNull(sessions[ariaScope])
+        val newEvent = oldEvent.copy(id = 702L, text = "Replacement session")
+        setSessionFlow(replacement, "_chat", listOf(newEvent))
+        assertEquals(listOf(newEvent), delivered)
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun delayedAggressiveTrimCannotDisconnectReplacementForSameAccount() = runTest(StandardTestDispatcher()) {
+        val listener = RecordingListener()
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            deviceTierProvider = { DeviceTier.CONSTRAINED },
+        )
+        val account = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val original = manager.sessionFor(account)
+        assertNotNull(original)
+
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(1, manager.activeSessionCount())
+        manager.disconnectCompanion(account)
+        val replacement = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertTrue(replacement is CompanionStartResult.Started)
+        val replacementSession = manager.sessionFor(account)
+        assertNotNull(replacementSession)
+        assertFalse(original === replacementSession)
+
+        runCurrent()
+        assertTrue(manager.sessionFor(account) === replacementSession)
+        assertEquals(1, manager.activeSessionCount())
+        assertEquals(listOf(account), listener.detachedScopes)
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun delayedAggressiveTrimRechecksViewedAccountAndCurrentTier() = runTest(StandardTestDispatcher()) {
+        val listener = RecordingListener()
+        var viewedScope: String? = null
+        var tier = DeviceTier.CONSTRAINED
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            isAltActivelyViewed = { it == viewedScope },
+            maxCompanionSessionsProvider = { DeviceTierDefaults.forTier(tier).maxCompanionSessions },
+            deviceTierProvider = { tier },
+        )
+        val account = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        viewedScope = account
+        runCurrent()
+        assertEquals(1, manager.activeSessionCount())
+
+        viewedScope = null
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        tier = DeviceTier.STANDARD
+        runCurrent()
+        assertEquals(1, manager.activeSessionCount())
+        assertTrue(listener.detachedScopes.isEmpty())
+
+        tier = DeviceTier.CONSTRAINED
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        runCurrent()
+        assertEquals(0, manager.activeSessionCount())
+        assertEquals(listOf(account), listener.detachedScopes)
     }
 
     @Suppress("UNCHECKED_CAST")

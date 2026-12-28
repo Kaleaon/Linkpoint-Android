@@ -48,6 +48,8 @@ class PhototoolsTierCapsComposeTest {
                 }
             }
             composeRule.waitForIdle()
+            composeRule.onNodeWithTag("phototools_accordion_capture_format").performScrollTo().performClick()
+            composeRule.waitForIdle()
             composeRule.onNodeWithTag("phototools_res_native").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("phototools_res_hd_1080p").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("phototools_res_hi_res_2k").assertDoesNotExist()
@@ -74,6 +76,8 @@ class PhototoolsTierCapsComposeTest {
                     )
                 }
             }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("phototools_video_res_480p").assertIsDisplayed()
             composeRule.onNodeWithTag("phototools_video_res_1080p").assertDoesNotExist()
@@ -167,6 +171,8 @@ class PhototoolsTierCapsComposeTest {
             }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("phototools_accordion_look_vignette").performScrollTo().performClick()
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("phototools_vignette_switch").performScrollTo().assertIsDisplayed()

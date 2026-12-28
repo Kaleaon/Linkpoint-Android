@@ -2,9 +2,22 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.SnackbarHostState
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ParcelAccessEntry
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
@@ -13,7 +26,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.util.UUID
 
 /**
  * Behavioral and source-contract tests verifying that:
@@ -27,12 +42,35 @@ import java.io.File
 class DestructiveActionGuardsTest {
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
-    private fun readCoreSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("..", relPath), File("core", relPath), File("../core", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+    private object NoOpHttp : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(status = 200, body = ByteArray(0), headers = emptyMap())
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(status = 200, body = ByteArray(0), headers = emptyMap())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun setSessionField(session: ViewerSession, fieldName: String, value: Any?) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        field.set(session, value)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -237,51 +275,102 @@ class DestructiveActionGuardsTest {
             parcelAdmin.contains("parcelPropertiesRevision"),
         )
 
-        val session = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSession.kt")
-        val updatePropsDelegatePattern =
-            Regex(
-                """fun\s+updateParcelProperties\([\s\S]*?\):\s*Boolean\s*=\s*updateParcelPropertiesInternal\(""",
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val receiver = DatagramSocket(0).apply { soTimeout = 250 }
+        val session = ViewerSession(http = NoOpHttp, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val circuit =
+            Circuit(
+                scope = scope,
+                remote = InetSocketAddress("127.0.0.1", receiver.localPort),
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
-        assertTrue(
-            "ViewerSession.updateParcelProperties must delegate to updateParcelPropertiesInternal",
-            updatePropsDelegatePattern.find(session) != null,
-        )
-        val domainExtensions = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSessionDomainExtensions.kt")
-        val updatePropsFn =
-            domainExtensions
-                .substringAfter("fun ViewerSession.updateParcelPropertiesInternal(")
-                .substringBefore("internal suspend fun ViewerSession.prefetchMissingObjectNamesInternal(")
-        assertTrue("updateParcelProperties must check canManageParcel", updatePropsFn.contains("canManageParcel("))
-        assertFalse(
-            "updateParcelProperties must not optimistically mutate _parcel.value",
-            updatePropsFn.contains("_parcel.value ="),
-        )
+        circuit.start()
+        try {
+            val selfId = UUID.randomUUID()
+            val otherOwnerId = UUID.randomUUID()
+            val targetAgentId = UUID.randomUUID()
+            setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            setSessionField(session, "agentIdBacking", selfId)
+            setSessionField(session, "sessionIdBacking", UUID.randomUUID())
+            setSessionField(session, "circuit", circuit)
 
-        // updateParcelAccessList is a one-line delegate on ViewerSession; the
-        // canManageParcel guard lives in the extracted extension body.
-        val updateAccessDelegatePattern =
-            Regex(
-                """fun\s+updateParcelAccessList\(\s*isBanList:\s*Boolean,\s*entries:\s*List<ParcelAccessEntry>\s*\):\s*Boolean\s*=\s*""" +
-                    """updateParcelAccessListImpl\(\s*isBanList,\s*entries\s*\)""",
+            val visitorParcel =
+                ParcelInfo(
+                    localId = 17,
+                    name = "Original Parcel",
+                    description = "Original Description",
+                    areaSqm = 512,
+                    ownerId = otherOwnerId,
+                    maxPrims = 117,
+                    totalPrims = 10,
+                    musicUrl = "",
+                    mediaUrl = "",
+                )
+            setSessionFlow(session, "_parcel", visitorParcel)
+
+            assertFalse("Visitor must not be allowed to manage another owner's parcel", session.canManageParcel())
+            assertFalse(
+                "updateParcelProperties must reject edits when canManageParcel is false",
+                session.updateParcelProperties(
+                    name = "Unauthorized Rename",
+                    description = "Should Not Apply",
+                    musicUrl = "",
+                    mediaUrl = "",
+                    parcelFlags = 0L,
+                ),
             )
-        assertTrue(
-            "ViewerSession.updateParcelAccessList must delegate to updateParcelAccessListImpl",
-            updateAccessDelegatePattern.find(session) != null,
-        )
-        val handler = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSessionMapLandmarkHandler.kt")
-        val updateAccessFn =
-            handler
-                .substringAfter("fun ViewerSession.updateParcelAccessListImpl(")
-                .substringBefore("internal fun ViewerSession.requestParcelExperienceListsImpl(")
-        assertTrue("updateParcelAccessList must check canManageParcel", updateAccessFn.contains("canManageParcel("))
-        assertFalse(
-            "updateParcelAccessList must not optimistically mutate _parcelBannedList.value",
-            updateAccessFn.contains("_parcelBannedList.value ="),
-        )
-        assertFalse(
-            "updateParcelAccessList must not optimistically mutate _parcelAllowedList.value",
-            updateAccessFn.contains("_parcelAllowedList.value ="),
-        )
+            assertEquals("Original Parcel", session.parcel.value?.name)
+            assertFalse(
+                "updateParcelAccessList(ban) must reject edits when canManageParcel is false",
+                session.updateParcelAccessList(isBanList = true, entries = listOf(ParcelAccessEntry(targetAgentId))),
+            )
+            assertTrue(session.parcelBannedList.value.isEmpty())
+            assertFalse(
+                "updateParcelAccessList(allow) must reject edits when canManageParcel is false",
+                session.updateParcelAccessList(isBanList = false, entries = listOf(ParcelAccessEntry(targetAgentId))),
+            )
+            assertTrue(session.parcelAllowedList.value.isEmpty())
+
+            val ownedParcel = visitorParcel.copy(ownerId = selfId)
+            setSessionFlow(session, "_parcel", ownedParcel)
+
+            assertTrue("Parcel owner must satisfy canManageParcel", session.canManageParcel())
+            assertTrue(
+                "updateParcelProperties must transmit when canManageParcel is true",
+                session.updateParcelProperties(
+                    name = "Authoritative Pending Rename",
+                    description = "Pending Sim Sync",
+                    musicUrl = "https://music.example/stream",
+                    mediaUrl = "",
+                    parcelFlags = 0L,
+                ),
+            )
+            assertEquals(
+                "updateParcelProperties must not optimistically mutate parcel state before simulator sync",
+                "Original Parcel",
+                session.parcel.value?.name,
+            )
+            assertTrue(
+                "updateParcelAccessList(ban) must transmit when canManageParcel is true",
+                session.updateParcelAccessList(isBanList = true, entries = listOf(ParcelAccessEntry(targetAgentId))),
+            )
+            assertTrue(
+                "updateParcelAccessList(ban) must not optimistically mutate parcelBannedList",
+                session.parcelBannedList.value.isEmpty(),
+            )
+            assertTrue(
+                "updateParcelAccessList(allow) must transmit when canManageParcel is true",
+                session.updateParcelAccessList(isBanList = false, entries = listOf(ParcelAccessEntry(targetAgentId))),
+            )
+            assertTrue(
+                "updateParcelAccessList(allow) must not optimistically mutate parcelAllowedList",
+                session.parcelAllowedList.value.isEmpty(),
+            )
+        } finally {
+            circuit.close()
+            receiver.close()
+            scope.cancel()
+        }
     }
 
     @Test

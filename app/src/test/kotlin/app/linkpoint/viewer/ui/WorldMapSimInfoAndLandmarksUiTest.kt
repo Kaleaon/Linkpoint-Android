@@ -285,24 +285,23 @@ class WorldMapSimInfoAndLandmarksUiTest {
 
     @Test
     fun mapRefreshBlocksButtonEnforces48DpTouchTargetWithCompactIcon() {
-        val source = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "WorldMapCanvasPanel")
-        val hudSection = source
-            .substringAfter(""".testTag("map_grid_hud")""")
-            .substringBefore(""".testTag("map_zoom_in")""")
+        val source = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "WorldMapControlsSheet")
+        val controlsSection = source
+            .substringAfter(""".testTag("map_controls_sheet")""")
 
         assertTrue(
             "map_refresh_blocks_button must enforce 48dp minWidth and minHeight",
             Regex(
                 """\.defaultMinSize\(\s*minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*48\.dp,?\s*\)\s*\.testTag\("map_refresh_blocks_button"\)""",
-            ).containsMatchIn(hudSection),
+            ).containsMatchIn(controlsSection),
         )
         assertFalse(
             "map_refresh_blocks_button must not shrink IconButton touch target to 32.dp",
-            Regex("""\.size\(32\.dp\)\s*\.testTag\("map_refresh_blocks_button"\)""").containsMatchIn(hudSection),
+            Regex("""\.size\(32\.dp\)\s*\.testTag\("map_refresh_blocks_button"\)""").containsMatchIn(controlsSection),
         )
         assertTrue(
             "map_refresh_blocks_button should keep its inner Refresh icon compact (16.dp)",
-            hudSection.contains("LinkpointIcons.Action.Refresh") && hudSection.contains("Modifier.size(16.dp)"),
+            controlsSection.contains("LinkpointIcons.Action.Refresh") && controlsSection.contains("Modifier.size(16.dp)"),
         )
     }
 

@@ -456,6 +456,13 @@ class SplitSpecularPackCache(
     val size: Int get() = delegate.size
     val totalBytes: Long get() = delegate.totalBytes
 
+    /** Admitted current-generation work, including active jobs and permit waiters. */
+    internal val pendingJobCount: Int get() = delegate.pendingJobCount
+
+    /** Admitted current-generation work, including active jobs and permit waiters. */
+    internal val pendingJobCount: Int
+        get() = synchronized(lock) { inFlight.size }
+
     /** Peek a packed result without triggering background work. */
     fun get(key: SplitSpecularKey): PackedSpecularResult? = delegate.get(key)
 
@@ -508,7 +515,7 @@ class SplitSpecularPackCache(
         )
     }
 
-    /** Clears all cached CPU-packed results, resets byte accounting, and invalidates in-flight jobs. */
+    /** Clears cached results and cancels this cache's stale generation of active/queued jobs. */
     fun clear() {
         delegate.clear()
     }

@@ -5,6 +5,7 @@ import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.viewer.notifications.DirectReplyTarget
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -12,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -114,13 +116,14 @@ class PrimaryPaymentBackgroundNotificationTest {
 
         assertEquals(1, poster.postEvents.size)
         val receivedSnapshot = poster.postEvents[0].first
-        assertEquals(NotificationIdAllocator.KEY_INVENTORY_OFFERS, receivedSnapshot.conversationKey)
-        assertEquals(NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID, receivedSnapshot.notificationId)
-        assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, receivedSnapshot.baseChannel)
-        assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, receivedSnapshot.deliveryChannel)
-        assertEquals(NotificationDestination.WORLD_ALERTS, receivedSnapshot.deepLink.destination)
-        assertFalse(receivedSnapshot.allowReply)
-        assertEquals("Inventory Offers", receivedSnapshot.title)
+        assertEquals(NotificationIdAllocator.KEY_LINDEN_SALES, receivedSnapshot.conversationKey)
+        assertEquals(NotificationIdAllocator.LINDEN_SALES_NOTIFICATION_ID, receivedSnapshot.notificationId)
+        assertEquals(BackgroundNotificationChannel.LINDEN_SALES, receivedSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.LINDEN_SALES, receivedSnapshot.deliveryChannel)
+        assertEquals(NotificationDestination.TRANSACTIONS, receivedSnapshot.deepLink.destination)
+        assertTrue(receivedSnapshot.allowReply)
+        assertEquals(newReceived.targetId, receivedSnapshot.replyPeerId)
+        assertEquals("L\$ Sales & Tips", receivedSnapshot.title)
         assertEquals("L\$1500 received from Marcus.Vane — Wing Pack", receivedSnapshot.latestLine)
         assertNotNull(poster.latestSummary)
 
@@ -273,9 +276,9 @@ class PrimaryPaymentBackgroundNotificationTest {
         manager.cancelPrimaryBackgroundNotifications()
         paymentNotices.value = emptyList()
 
-        assertTrue(NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID in poster.cancelledIds)
+        assertTrue(NotificationIdAllocator.LINDEN_SALES_NOTIFICATION_ID in poster.cancelledIds)
         assertEquals(1, poster.postedConversations.size)
-        assertEquals("[Aria.Trader] Inventory Offers", poster.postedConversations.values.single().title)
+        assertEquals("[Aria.Trader] L\$ Sales & Tips", poster.postedConversations.values.single().title)
 
         // Companion notice with the same ID remains deduplicated.
         manager.onCompanionPaymentNotice(
@@ -301,6 +304,7 @@ class PrimaryPaymentBackgroundNotificationTest {
         )
         val appInForeground = MutableStateFlow(true)
         val notifyInventoryOffers = MutableStateFlow(true)
+        val notifyLindenSales = MutableStateFlow(true)
         val notifyWorldAlerts = MutableStateFlow(true)
         val manager = BackgroundNotificationManager(
             session = session,
@@ -311,6 +315,7 @@ class PrimaryPaymentBackgroundNotificationTest {
             notifyLocalChat = MutableStateFlow(false),
             notifyInventoryOffers = notifyInventoryOffers,
             notifyWorldAlerts = notifyWorldAlerts,
+            notifyLindenSales = notifyLindenSales,
             poster = poster,
             clock = { nowMs },
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -331,7 +336,7 @@ class PrimaryPaymentBackgroundNotificationTest {
         assertEquals(0, poster.postEvents.size)
 
         appInForeground.value = false
-        notifyInventoryOffers.value = false
+        notifyLindenSales.value = false
         manager.onIncomingPaymentNotice(
             PaymentNotice(
                 id = 41L,
@@ -346,7 +351,9 @@ class PrimaryPaymentBackgroundNotificationTest {
         )
         assertEquals(0, poster.postEvents.size)
 
-        notifyInventoryOffers.value = true
+        // Enabling L$ sales while inventory offers are off still posts RECEIVED sales.
+        notifyLindenSales.value = true
+        notifyInventoryOffers.value = false
         manager.onIncomingPaymentNotice(
             PaymentNotice(
                 id = 42L,
@@ -361,6 +368,21 @@ class PrimaryPaymentBackgroundNotificationTest {
         )
         assertEquals(1, poster.postEvents.size)
         assertEquals("L\$300 received from Cara.Three", poster.postEvents[0].first.latestLine)
+
+        // CONFIRMED outgoing payments remain gated by notifyInventoryOffers.
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 43L,
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = UUID.randomUUID(),
+                targetName = "Shop.Four",
+                isResident = false,
+                amount = 50,
+                timestampMs = nowMs + 3_000L,
+            ),
+        )
+        assertEquals(1, poster.postEvents.size)
     }
 
     @Test
@@ -529,8 +551,10 @@ class PrimaryPaymentBackgroundNotificationTest {
             ),
         )
         assertEquals(1, poster.postEvents.size)
-        assertEquals("Inventory Offers", poster.postEvents[0].first.title)
+        assertEquals("L\$ Sales & Tips", poster.postEvents[0].first.title)
         assertEquals("L\$500 received from Resident — Gift", poster.postEvents[0].first.latestLine)
+        assertFalse(poster.postEvents[0].first.allowReply)
+        assertNull(poster.postEvents[0].first.replyPeerId)
 
         canShowNames = true
         privacyShieldActive = true
@@ -551,6 +575,8 @@ class PrimaryPaymentBackgroundNotificationTest {
         val strings = BackgroundNotificationStrings()
         assertEquals(strings.redactedNotificationTitle, poster.postEvents[1].first.title)
         assertEquals(strings.redactedNotificationBody, poster.postEvents[1].first.latestLine)
+        assertFalse(poster.postEvents[1].first.allowReply)
+        assertNull(poster.postEvents[1].first.replyPeerId)
     }
 
     @Test
@@ -699,5 +725,177 @@ class PrimaryPaymentBackgroundNotificationTest {
             ),
         )
         assertEquals(3, poster.postEvents.size)
+    }
+
+    @Test
+    fun lindenSalesMinThresholdFiltersSmallReceivedSalesWithoutBlockingConfirmedPayments() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val nowMs = 1_700_000_000_000L
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(false),
+            notifyLindenSales = MutableStateFlow(true),
+            lindenSalesMinThresholdProvider = { 100 },
+            poster = poster,
+            clock = { nowMs },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 200L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = UUID.randomUUID(),
+                targetName = "Small.Tip",
+                isResident = true,
+                amount = 99,
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(0, poster.postEvents.size)
+
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 201L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = UUID.randomUUID(),
+                targetName = "Big.Buyer",
+                isResident = true,
+                amount = 100,
+                description = "Outfit",
+                timestampMs = nowMs + 1_000L,
+            ),
+        )
+        assertEquals(1, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.LINDEN_SALES, poster.postEvents[0].first.baseChannel)
+
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 202L,
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = UUID.randomUUID(),
+                targetName = "Small.Vendor",
+                isResident = false,
+                amount = 10,
+                timestampMs = nowMs + 2_000L,
+            ),
+        )
+        assertEquals(2, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, poster.postEvents[1].first.baseChannel)
+    }
+
+    @Test
+    fun lindenSalesInlineReplyGatedByResidentImPolicyAndClearsStaleReplyPeer() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val nowMs = 1_700_000_000_000L
+        var allowIm = true
+        val residentId = UUID.randomUUID()
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(false),
+            notifyLindenSales = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            canSendIm = { allowIm },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 300L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = residentId,
+                targetName = "Resident.Buyer",
+                isResident = true,
+                amount = 500,
+                timestampMs = nowMs,
+            ),
+        )
+        val firstSnapshot = poster.postEvents[0].first
+        assertTrue(firstSnapshot.allowReply)
+        assertEquals(residentId, firstSnapshot.replyPeerId)
+        val firstTarget = AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(firstSnapshot)
+        assertTrue(firstTarget is DirectReplyTarget.PrivateIm)
+        assertEquals(residentId, (firstTarget as DirectReplyTarget.PrivateIm).peerId)
+
+        // Subsequent non-resident payout must disable reply AND clear stale replyPeerId.
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 301L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = UUID.randomUUID(),
+                targetName = "Vendor.Object",
+                isResident = false,
+                amount = 250,
+                timestampMs = nowMs + 1_000L,
+            ),
+        )
+        val secondSnapshot = poster.postEvents[1].first
+        assertFalse(secondSnapshot.allowReply)
+        assertNull(secondSnapshot.replyPeerId)
+        assertNull(AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(secondSnapshot))
+
+        // Resident payer when canSendIm is false must not allow reply.
+        allowIm = false
+        manager.onIncomingPaymentNotice(
+            PaymentNotice(
+                id = 302L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = UUID.randomUUID(),
+                targetName = "Restricted.Buyer",
+                isResident = true,
+                amount = 300,
+                timestampMs = nowMs + 2_000L,
+            ),
+        )
+        val thirdSnapshot = poster.postEvents[2].first
+        assertFalse(thirdSnapshot.allowReply)
+        assertNull(thirdSnapshot.replyPeerId)
+    }
+
+    @Test
+    fun applyNotificationDeepLinkRoutesTransactionsDestination() {
+        var openedTransactions = false
+        applyNotificationDeepLink(
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.TRANSACTIONS,
+                displayName = "L\$ Sales & Tips",
+            ),
+            knownName = { null },
+            knownGroupName = { null },
+            openPrivateIm = { _, _ -> },
+            openGroupChat = { _, _, _ -> },
+            openLocalChat = {},
+            openChatTab = {},
+            openWorldAlerts = {},
+            openTransactions = { openedTransactions = true },
+        )
+        assertTrue(openedTransactions)
     }
 }

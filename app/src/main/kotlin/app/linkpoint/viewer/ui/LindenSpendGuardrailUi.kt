@@ -102,7 +102,7 @@ internal fun SpendGuardrailBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = containerColor,
-        border = LocalLinkpointLook.current.borderStroke(color = borderColor.copy(alpha = 0.7f)),
+        border = LocalLinkpointLook.current.borderStroke(color = borderColor.copy(alpha = 0.7f), containerColor = containerColor),
         modifier = modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Assertive }
@@ -716,17 +716,31 @@ internal fun TransactionLedgerCard(
 internal fun TransactionsInsightsSection(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
+    todayInflow: Int = 0,
+    sevenDayInflow: Int = 0,
+    thirtyDayInflow: Int = 0,
     todayOutflow: Int,
     sevenDayOutflow: Int,
+    thirtyDayOutflow: Int = 0,
     dailyCapLinden: Int,
+    topPayers: List<TopPayerTotal> = emptyList(),
     topRecipients: List<TopRecipientTotal>,
     hasNotices: Boolean,
+    exportEnabled: Boolean = hasNotices,
     compactCardPadding: PaddingValues,
+    onCopySummary: () -> Unit = {},
+    onExportCsv: () -> Unit = {},
     onOpenGuardrails: () -> Unit,
     onRequestClearHistory: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    var activeMode by remember { mutableStateOf(TransactionsInsightsMode.NET) }
+    val todayNet = todayInflow - todayOutflow
+    val sevenDayNet = sevenDayInflow - sevenDayOutflow
+    val thirtyDayNet = thirtyDayInflow - thirtyDayOutflow
     val overBy = if (dailyCapLinden > 0) (todayOutflow - dailyCapLinden).coerceAtLeast(0) else 0
     val isOverBudget = dailyCapLinden > 0 && overBy > 0
     val stateText = stringResource(
@@ -739,14 +753,14 @@ internal fun TransactionsInsightsSection(
 
     ThemedCard(
         accentBarColor = if (isOverBudget) cs.error else null,
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp),
+        contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("transactions_insights_card"),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier
@@ -756,7 +770,7 @@ internal fun TransactionsInsightsSection(
                     .audioClickable(role = Role.Button, onClick = onToggleExpanded)
                     .testTag("transactions_insights_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.transactions_insights_title),
@@ -785,7 +799,7 @@ internal fun TransactionsInsightsSection(
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = density.microSpacing),
                         )
                     }
                 }
@@ -801,60 +815,148 @@ internal fun TransactionsInsightsSection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        .padding(bottom = density.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("transactions_insights_mode_toggle"),
+                        horizontalSpacing = density.compactSpacing,
+                        verticalSpacing = density.compactSpacing,
+                    ) {
+                        ThemedChip(
+                            selected = activeMode == TransactionsInsightsMode.INFLOW,
+                            onClick = { activeMode = TransactionsInsightsMode.INFLOW },
+                            label = { Text(stringResource(R.string.transactions_insights_mode_inflow)) },
+                            modifier = Modifier.testTag("transactions_insights_mode_inflow"),
+                        )
+                        ThemedChip(
+                            selected = activeMode == TransactionsInsightsMode.OUTFLOW,
+                            onClick = { activeMode = TransactionsInsightsMode.OUTFLOW },
+                            label = { Text(stringResource(R.string.transactions_insights_mode_outflow)) },
+                            modifier = Modifier.testTag("transactions_insights_mode_outflow"),
+                        )
+                        ThemedChip(
+                            selected = activeMode == TransactionsInsightsMode.NET,
+                            onClick = { activeMode = TransactionsInsightsMode.NET },
+                            label = { Text(stringResource(R.string.transactions_insights_mode_net)) },
+                            modifier = Modifier.testTag("transactions_insights_mode_net"),
+                        )
+                    }
+
+                    val todayLabelRes = when (activeMode) {
+                        TransactionsInsightsMode.INFLOW -> R.string.transactions_today_inflow
+                        TransactionsInsightsMode.OUTFLOW -> R.string.transactions_today_outflow
+                        TransactionsInsightsMode.NET -> R.string.transactions_today_net
+                    }
+                    val sevenDayLabelRes = when (activeMode) {
+                        TransactionsInsightsMode.INFLOW -> R.string.transactions_7d_inflow
+                        TransactionsInsightsMode.OUTFLOW -> R.string.transactions_7d_outflow
+                        TransactionsInsightsMode.NET -> R.string.transactions_7d_net
+                    }
+                    val thirtyDayLabelRes = when (activeMode) {
+                        TransactionsInsightsMode.INFLOW -> R.string.transactions_30d_inflow
+                        TransactionsInsightsMode.OUTFLOW -> R.string.transactions_30d_outflow
+                        TransactionsInsightsMode.NET -> R.string.transactions_30d_net
+                    }
+                    val todayAmount = when (activeMode) {
+                        TransactionsInsightsMode.INFLOW -> todayInflow
+                        TransactionsInsightsMode.OUTFLOW -> -todayOutflow
+                        TransactionsInsightsMode.NET -> todayNet
+                    }
+                    val sevenDayAmount = when (activeMode) {
+                        TransactionsInsightsMode.INFLOW -> sevenDayInflow
+                        TransactionsInsightsMode.OUTFLOW -> -sevenDayOutflow
+                        TransactionsInsightsMode.NET -> sevenDayNet
+                    }
+                    val thirtyDayAmount = when (activeMode) {
+                        TransactionsInsightsMode.INFLOW -> thirtyDayInflow
+                        TransactionsInsightsMode.OUTFLOW -> -thirtyDayOutflow
+                        TransactionsInsightsMode.NET -> thirtyDayNet
+                    }
+                    val todayTag = when (activeMode) {
+                        TransactionsInsightsMode.INFLOW -> "transactions_today_inflow_card"
+                        TransactionsInsightsMode.OUTFLOW -> "transactions_today_outflow_card"
+                        TransactionsInsightsMode.NET -> "transactions_today_net_card"
+                    }
+                    val sevenDayTag = when (activeMode) {
+                        TransactionsInsightsMode.INFLOW -> "transactions_7d_inflow_card"
+                        TransactionsInsightsMode.OUTFLOW -> "transactions_7d_outflow_card"
+                        TransactionsInsightsMode.NET -> "transactions_7d_net_card"
+                    }
+                    val thirtyDayTag = when (activeMode) {
+                        TransactionsInsightsMode.INFLOW -> "transactions_30d_inflow_card"
+                        TransactionsInsightsMode.OUTFLOW -> "transactions_30d_outflow_card"
+                        TransactionsInsightsMode.NET -> "transactions_30d_net_card"
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     ) {
-                        ThemedCard(
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag("transactions_today_outflow_card"),
+                        InsightsMetricTile(
+                            label = stringResource(todayLabelRes),
+                            signedAmount = todayAmount,
+                            valueColor = if (todayAmount > 0) {
+                                lp.ok
+                            } else if (todayAmount < 0 && activeMode == TransactionsInsightsMode.NET) {
+                                cs.error
+                            } else {
+                                cs.onSurface
+                            },
+                            compactCardPadding = compactCardPadding,
+                            modifier = Modifier.weight(1f).testTag(todayTag),
+                        )
+                        InsightsMetricTile(
+                            label = stringResource(sevenDayLabelRes),
+                            signedAmount = sevenDayAmount,
+                            valueColor = if (sevenDayAmount > 0) {
+                                lp.ok
+                            } else if (sevenDayAmount < 0 && activeMode == TransactionsInsightsMode.NET) {
+                                cs.error
+                            } else {
+                                cs.onSurface
+                            },
+                            compactCardPadding = compactCardPadding,
+                            modifier = Modifier.weight(1f).testTag(sevenDayTag),
+                        )
+                        InsightsMetricTile(
+                            label = stringResource(thirtyDayLabelRes),
+                            signedAmount = thirtyDayAmount,
+                            valueColor = if (thirtyDayAmount > 0) {
+                                lp.ok
+                            } else if (thirtyDayAmount < 0 && activeMode == TransactionsInsightsMode.NET) {
+                                cs.error
+                            } else {
+                                cs.onSurface
+                            },
+                            compactCardPadding = compactCardPadding,
+                            modifier = Modifier.weight(1f).testTag(thirtyDayTag),
+                        )
+                    }
+
+                    if (activeMode == TransactionsInsightsMode.INFLOW) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("transactions_30d_net_summary_line"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_today_outflow),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = LocaleFormatters.formatSignedLinden(-todayOutflow),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        ThemedCard(
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag("transactions_7d_outflow_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_7d_outflow),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = LocaleFormatters.formatSignedLinden(-sevenDayOutflow),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.transactions_30d_net),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = LocaleFormatters.formatSignedLinden(thirtyDayNet),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = look.monoFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = if (thirtyDayNet >= 0) lp.ok else cs.error,
+                            )
                         }
                     }
 
@@ -865,7 +967,7 @@ internal fun TransactionsInsightsSection(
                             contentPadding = compactCardPadding,
                             modifier = Modifier.fillMaxWidth().testTag("transactions_daily_budget_card"),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -879,7 +981,7 @@ internal fun TransactionsInsightsSection(
                                     Text(
                                         text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCapLinden),
                                         style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                            fontFamily = look.monoFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                         ),
                                         color = if (overBy > 0) cs.error else cs.onSurface,
@@ -902,12 +1004,53 @@ internal fun TransactionsInsightsSection(
                         }
                     }
 
-                    if (topRecipients.isNotEmpty()) {
+                    val showTopPayers = activeMode != TransactionsInsightsMode.OUTFLOW && topPayers.isNotEmpty()
+                    if (showTopPayers) {
+                        ThemedCard(
+                            contentPadding = compactCardPadding,
+                            modifier = Modifier.fillMaxWidth().testTag("transactions_top_payers_card"),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
+                                Text(
+                                    text = stringResource(R.string.transactions_top_payers_title),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                topPayers.forEach { payer ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${LocaleFormatters.isolateBidi(payer.name)} (${LocaleFormatters.formatInteger(payer.count)})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = LocaleFormatters.formatSignedLinden(payer.totalInflow),
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = look.monoFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = lp.ok,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val showTopRecipients = activeMode != TransactionsInsightsMode.INFLOW && topRecipients.isNotEmpty()
+                    if (showTopRecipients) {
                         ThemedCard(
                             contentPadding = compactCardPadding,
                             modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
                                 Text(
                                     text = stringResource(R.string.transactions_top_recipients_title),
                                     style = MaterialTheme.typography.labelSmall,
@@ -930,7 +1073,7 @@ internal fun TransactionsInsightsSection(
                                         Text(
                                             text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
                                             style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                                fontFamily = look.monoFontFamily,
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
                                             color = cs.onSurface,
@@ -943,9 +1086,33 @@ internal fun TransactionsInsightsSection(
 
                     ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth().testTag("transactions_ledger_actions"),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 6.dp,
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.compactSpacing,
                     ) {
+                        ThemedButton(
+                            enabled = hasNotices,
+                            onClick = onCopySummary,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("transactions_copy_summary_button"),
+                        ) {
+                            Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(density.compactSpacing))
+                            Text(stringResource(R.string.transactions_copy_summary_button))
+                        }
+                        ThemedButton(
+                            enabled = exportEnabled,
+                            onClick = onExportCsv,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("transactions_insights_export_csv_button"),
+                        ) {
+                            Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(density.compactSpacing))
+                            Text(stringResource(R.string.transactions_export_csv))
+                        }
                         ThemedButton(
                             onClick = onOpenGuardrails,
                             variant = ThemedButtonVariant.OUTLINED,
@@ -954,7 +1121,7 @@ internal fun TransactionsInsightsSection(
                                 .testTag("transactions_guardrails_button"),
                         ) {
                             Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(density.compactSpacing))
                             Text(stringResource(R.string.transactions_guardrails_button))
                         }
                         ThemedButton(
@@ -966,12 +1133,48 @@ internal fun TransactionsInsightsSection(
                                 .testTag("transactions_clear_history_button"),
                         ) {
                             Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(density.compactSpacing))
                             Text(stringResource(R.string.transactions_clear_history))
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InsightsMetricTile(
+    label: String,
+    signedAmount: Int,
+    valueColor: androidx.compose.ui.graphics.Color,
+    compactCardPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    ThemedCard(
+        contentPadding = compactCardPadding,
+        modifier = modifier,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = LocaleFormatters.formatSignedLinden(signedAmount),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = look.monoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

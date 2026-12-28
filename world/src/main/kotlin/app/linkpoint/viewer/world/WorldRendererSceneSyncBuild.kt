@@ -11,6 +11,7 @@ import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.canPackTransmissionThicknessTransforms
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
 import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import com.google.android.filament.*
@@ -572,6 +573,15 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         packedTransform = staticPackedEntry?.outputTransform,
                     )
                     val liveStaticExtPbr = peekResidentExtendedPbrTextures(staticExtPlan)
+                    val staticOrmSel = resolveOrmRepackForFace(
+                        pbr = pbr,
+                        wantsExtendedPbr = staticExtPlan.hasAnyId,
+                        mrId = mrId,
+                        occlusionId = occlusionId,
+                        mrTex = liveMrTex,
+                        occlusionTex = liveOcclusionTex,
+                        secondaryTargetDim = secondaryTargetMaxDimension,
+                    )
                     val liveTransmissionTex = if (transmissionId != null) {
                         gpuTextures.peekResident(transmissionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
                     } else {
@@ -582,7 +592,9 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         thicknessId == transmissionId -> liveTransmissionTex
                         else -> gpuTextures.peekResident(thicknessId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
                     }
-                    val staticPackedRefractEntry = if (transmissionId != null && thicknessId != null && transmissionId != thicknessId && pbr != null) {
+                    val staticPackedRefractEntry = if (transmissionId != null && thicknessId != null && transmissionId != thicknessId && pbr != null &&
+                        canPackTransmissionThicknessTransforms(pbr.transmissionTextureTransform, pbr.thicknessTextureTransform)
+                    ) {
                         val splitKey = SplitTransmissionThicknessKey(
                             transmissionTextureId = transmissionId,
                             transmissionTransform = pbr.transmissionTextureTransform,
@@ -623,10 +635,10 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         pbr = pbr,
                         hud = false,
                         normalTex = liveNormalTex,
-                        mrTex = liveMrTex,
+                        mrTex = staticOrmSel.mrTexture,
                         emissiveTex = liveEmissiveTex,
                         legacyMaterial = legacyMat,
-                        occlusionTex = liveOcclusionTex,
+                        occlusionTex = staticOrmSel.occlusionTexture,
                         specularTextureOverride = staticSpecSel.texture?.texture,
                         specularRequiresSrgbOverride = staticSpecSel.texture?.requiresShaderSrgbDecode,
                         specularKhrOverride = if (staticSpecSel.texture != null) staticSpecSel.transform else null,

@@ -655,6 +655,7 @@ class LitShaderContractTest {
             "prim_lit_ext_blend_2pass",
             "prim_lit_ext_probe_blend_2pass",
             "prim_lit_ext_proj_blend_2pass",
+            "prim_lit_ext_fl2_blend_2pass",
         )) {
             val src = mat("$name.mat")
             val parsed = MatFileParser.parse(src)
@@ -667,6 +668,29 @@ class LitShaderContractTest {
             assertEquals("$name.mat must use additive postLightingBlending", "add", parsed.postLightingBlending)
             assertEquals("$name.mat must keep default reflections", "default", parsed.reflections)
             assertEquals("$name.mat must keep variantFilter = [stereo, fog]", listOf("stereo", "fog"), parsed.variantFilter)
+        }
+    }
+
+    @Test
+    fun featureLevelTwoExtendedPbrShadersDeclareSimultaneousSamplersWithinFl2Budget() {
+        for (name in listOf(
+            "prim_lit_ext_fl2",
+            "prim_lit_ext_fl2_instanced",
+            "prim_lit_ext_fl2_mask",
+            "prim_lit_ext_fl2_mask_instanced",
+            "prim_lit_ext_fl2_blend",
+            "prim_lit_ext_fl2_blend_2pass",
+        )) {
+            val src = mat("$name.mat")
+            val parsed = MatFileParser.parse(src)
+            assertEquals("$name.mat must declare featureLevel : 2", 2, parsed.featureLevel)
+            assertEquals("$name.mat must use default reflections so 11 user samplers fit FL2", "default", parsed.reflections)
+            val header = extractMaterialHeaderBlock(src)
+            val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(header).count()
+            assertEquals("$name.mat must declare exactly 11 user samplers within FL2's 16-sampler budget", 11, samplerCount)
+            assertTrue("$name.mat must declare uAnisotropyMap", header.contains("name : uAnisotropyMap"))
+            assertTrue("$name.mat must declare uLocalProbeMap", header.contains("name : uLocalProbeMap"))
+            assertTrue("$name.mat must declare uProjMap", header.contains("name : uProjMap"))
         }
     }
 
@@ -701,6 +725,12 @@ class LitShaderContractTest {
             "prim_lit_ext_proj_mask_instanced",
             "prim_lit_ext_proj_blend",
             "prim_lit_ext_proj_blend_2pass",
+            "prim_lit_ext_fl2",
+            "prim_lit_ext_fl2_instanced",
+            "prim_lit_ext_fl2_mask",
+            "prim_lit_ext_fl2_mask_instanced",
+            "prim_lit_ext_fl2_blend",
+            "prim_lit_ext_fl2_blend_2pass",
             "prim_lit_refract",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",

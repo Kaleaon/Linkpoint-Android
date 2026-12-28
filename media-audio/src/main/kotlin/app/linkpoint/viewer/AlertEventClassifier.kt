@@ -44,6 +44,7 @@ enum class AlertBackgroundChannel {
     GROUP_CHAT,
     LOCAL_CHAT,
     INVENTORY_OFFERS,
+    LINDEN_SALES,
     WORLD_ALERTS,
     RADAR_ALERTS,
     KEYWORD_ALERTS,
@@ -286,10 +287,10 @@ object AlertEventClassifier {
         return when (notice.status) {
             PaymentStatus.RECEIVED -> AlertClassification(
                 soundEffect = soundEffect,
-                backgroundChannel = AlertBackgroundChannel.INVENTORY_OFFERS,
+                backgroundChannel = AlertBackgroundChannel.LINDEN_SALES,
                 senderId = if (notice.direction == PaymentDirection.INCOMING) notice.targetId else null,
                 respectDoNotDisturb = true,
-                priority = AlertPriority.NORMAL,
+                priority = AlertPriority.HIGH,
                 cooldownBucket = UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
             )
 

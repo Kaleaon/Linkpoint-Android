@@ -204,6 +204,22 @@ internal fun InventoryTexturePickerDialog(
         host.session.fetchInventoryFolder(folderId, force = force)
     },
 ) {
+    val title = titleOverride ?: stringResource(
+        if (slot == ProfilePortraitSlot.SECOND_LIFE) {
+            R.string.social_texture_picker_title_sl
+        } else {
+            R.string.social_texture_picker_title_fl
+        },
+    )
+    if (rememberRlvaInventoryLocked(host)) {
+        RlvaInventoryLockedModalDialog(
+            host = host,
+            title = title,
+            testTag = "profile_texture_picker_rlva_locked",
+            onDismiss = onDismiss,
+        )
+        return
+    }
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
@@ -286,14 +302,6 @@ internal fun InventoryTexturePickerDialog(
             hasLoadedTextures = true
         }
     }
-
-    val title = titleOverride ?: stringResource(
-        if (slot == ProfilePortraitSlot.SECOND_LIFE) {
-            R.string.social_texture_picker_title_sl
-        } else {
-            R.string.social_texture_picker_title_fl
-        },
-    )
 
     // Read async filter state in the outer composition scope so this composable subscribes
     // before LaunchedEffect runs; otherwise ThemedDialog's initial subcomposition can miss
@@ -433,8 +441,10 @@ internal fun InventoryTexturePickerDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .heightIn(max = 340.dp)
+                        .adaptiveDialogListHeight(
+                            columnScope = this,
+                            unifiedScrollMaxHeight = 340.dp,
+                        )
                         .testTag("profile_texture_picker_list"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
