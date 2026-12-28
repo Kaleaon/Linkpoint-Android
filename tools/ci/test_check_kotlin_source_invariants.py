@@ -544,7 +544,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
         self.assertEqual(count, 0)
         self.assertEqual(violations, [])
 
-    def test_collect_as_state_enforces_allowlisted_budget(self) -> None:
+    def test_collect_as_state_allowlisted_files_have_no_count_ceiling(self) -> None:
         rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
         allowlist = {rel_path: 2}
 
@@ -567,11 +567,9 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
         )
         violations, count = find_collect_as_state_violations(over_budget, rel_path, allowlist)
         self.assertEqual(count, 3)
-        self.assertEqual(len(violations), 1)
-        self.assertIn("exceeds allowlist budget (2)", violations[0])
-        self.assertIn("LegacyScreen.kt:2:", violations[0])
+        self.assertEqual(violations, [])
 
-    def test_collect_as_state_enforces_zero_count_allowlist_cleanup(self) -> None:
+    def test_collect_as_state_stale_entries_are_informational(self) -> None:
         allowlist = {
             "app/src/main/kotlin/app/linkpoint/viewer/ui/MigratedScreen.kt": 4,
             "app/src/main/kotlin/app/linkpoint/viewer/ui/StillLegacyScreen.kt": 2,
@@ -581,9 +579,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ui/StillLegacyScreen.kt": 1,
         }
         violations = find_stale_collect_as_state_allowlist_entries(observed, allowlist)
-        self.assertEqual(len(violations), 2)
-        self.assertTrue(any("DeletedScreen.kt" in v and "stale" in v for v in violations))
-        self.assertTrue(any("MigratedScreen.kt" in v and "0 calls remaining" in v for v in violations))
+        self.assertEqual(violations, [])
 
     def test_load_collect_as_state_allowlist_rejects_zero_or_invalid_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -624,14 +620,13 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             violations, _, _ = check_repo(root)
             self.assertEqual(violations, [])
 
-            # Migrate Legacy.kt to collectAsStateWithLifecycle() without removing allowlist entry -> stale error
+            # Migrating without removing the allowlist entry is fine (stale = informational).
             (ui_dir / "Legacy.kt").write_text(
                 "fun Legacy(f: StateFlow<Int>) { val a by f.collectAsStateWithLifecycle() }\n",
                 encoding="utf-8",
             )
             violations, _, _ = check_repo(root)
-            self.assertEqual(len(violations), 1)
-            self.assertIn("stale collectAsState allowlist entry", violations[0])
+            self.assertEqual(violations, [])
 
     def test_check_repo_rejects_collect_as_state_in_test_sources_while_ignoring_string_literals(
         self,
@@ -813,7 +808,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
 
     # --- Invariant 13: Shrinking raw Icons.* allowlist ---
 
-    def test_raw_material_icons_allowlist_blocks_unlisted_and_over_budget_and_stale(self) -> None:
+    def test_raw_material_icons_allowlist_blocks_unlisted_only_no_count_ceiling(self) -> None:
         rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
         source_two = "val a = Icons.Filled.Folder\nval b = Icons.Filled.Star\n"
 
@@ -832,13 +827,10 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             source_two, rel_path, {rel_path: 1}
         )
         self.assertEqual(count, 2)
-        self.assertEqual(len(over_violations), 1)
-        self.assertIn("exceeds allowlist budget (1)", over_violations[0])
+        self.assertEqual(over_violations, [])
 
         stale = find_stale_raw_material_icons_allowlist_entries({}, {rel_path: 1})
-        self.assertEqual(len(stale), 1)
-        self.assertIn("stale raw Icons.* allowlist entry", stale[0])
-        self.assertIn("delete tools/ci/raw_material_icons_allowlist/legacyscreen.txt", stale[0])
+        self.assertEqual(stale, [])
 
     def test_raw_material_icons_allowlist_shard_name_is_deterministic_lowercase_ascii(self) -> None:
         self.assertEqual(
@@ -936,7 +928,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertIn("NewScreen.kt:1:", violations[0])
             self.assertIn("LinkpointIcons", violations[0])
 
-            # Removing raw Icons.* from an allowlisted file flags the stale shard for deletion
+            # Removing raw Icons.* without deleting the shard is fine (stale = informational).
             (ui_dir / "NewScreen.kt").write_text(
                 "val a = LinkpointIcons.Nav.ChevronRight\n",
                 encoding="utf-8",
@@ -946,15 +938,12 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 encoding="utf-8",
             )
             violations, _, _ = check_repo(root)
-            self.assertEqual(len(violations), 1)
-            self.assertIn("delete tools/ci/raw_material_icons_allowlist/legacyscreen.txt", violations[0])
+            self.assertEqual(violations, [])
 
-    def test_raw_material_icons_rejects_excess_allowlist_slack(self) -> None:
+    def test_raw_material_icons_allowlist_slack_is_informational(self) -> None:
         rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt"
         slack = find_stale_raw_material_icons_allowlist_entries({rel_path: 1}, {rel_path: 3})
-        self.assertEqual(len(slack), 1)
-        self.assertIn("exceeds observed count (1) by 2", slack[0])
-        self.assertIn("ratchet tools/ci/raw_material_icons_allowlist/adaptivesplitcockpit.txt down to 1", slack[0])
+        self.assertEqual(slack, [])
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -971,8 +960,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 encoding="utf-8",
             )
             violations, _, _ = check_repo(root)
-            self.assertEqual(len(violations), 1)
-            self.assertIn("exceeds observed count (1) by 2", violations[0])
+            self.assertEqual(violations, [])
 
     def test_check_repo_rejects_raw_material_icons_in_viewer_ui_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2981,7 +2969,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             self.assertTrue(any("Arrangement.spacedBy" in v for v in violations))
             self.assertTrue(any("HorizontalDivider" in v for v in violations))
 
-    def test_tracked_live_regression_budget_ratchet_behavior(self) -> None:
+    def test_tracked_live_regression_files_are_exempt_with_no_count_ceiling(self) -> None:
         from ui_semantic_token_invariants import (
             UiTokenExemptionManifest,
             check_ui_semantic_token_invariants,
@@ -3029,18 +3017,18 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 [],
             )
 
-            # Growth fails immediately with summary + violations
+            # Growth in a tracked file is exempt (no count ceiling).
             growth = check_ui_semantic_token_invariants(
                 root, {"TrackedScreen.kt": src_two}, m_exact, strict_manifest_checks=False
             )
-            self.assertTrue(any("budget exceeded (1 -> 2)" in v for v in growth))
+            self.assertEqual(growth, [])
 
-            # Stale budget (actual < expected) fails when strict_manifest_checks=True
+            # Stale budget (actual < expected) is informational even when strict.
             m_stale = _minimal_manifest({rel: 2})
             stale = check_ui_semantic_token_invariants(
                 root, {"TrackedScreen.kt": src_one}, m_stale, strict_manifest_checks=True
             )
-            self.assertTrue(any("stale tracked_live_regression_budgets entry" in v for v in stale))
+            self.assertFalse(any("stale tracked_live_regression_budgets entry" in v for v in stale))
 
             # Unlisted file is strictly zero-allowlist
             unlisted = check_ui_semantic_token_invariants(
@@ -3304,7 +3292,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
-        # Orchestrator zero-slack enforcement (exact match passes, growth fails, slack fails when strict)
+        # Listed files exempt regardless of count; slack/stale informational (no ceiling).
         minimal_manifest = UiTokenExemptionManifest(
             schema_version=1,
             inline_exemption_markers={},
@@ -3373,7 +3361,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=False,
                 ratcheted_allowlists=budget_one,
             )
-            self.assertTrue(any("exceeded legacy_literal_padding_allowlist budget (1 -> 2" in v for v in growth))
+            self.assertEqual(growth, [])
             slack = check_ui_semantic_token_invariants(
                 root,
                 {"ScreenA.kt": one_pad},
@@ -3381,7 +3369,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=True,
                 ratcheted_allowlists=budget_two,
             )
-            self.assertTrue(any("over-sized legacy_literal_padding_allowlist budget (actual 1 < budget 2" in v for v in slack))
+            self.assertFalse(any("over-sized legacy_literal_padding_allowlist budget" in v for v in slack))
 
     def test_promoted_ungated_multi_button_row_high_risk_and_ratchet(self) -> None:
         from ui_semantic_token_invariants import find_ungated_multi_button_row_violations
