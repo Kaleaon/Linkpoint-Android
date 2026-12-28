@@ -1282,6 +1282,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                         readingNotecard = embeddedAsInventoryItem(embeddedItem)
                     }
                 },
+                translationController = host.chatTranslationController,
             )
         }
 

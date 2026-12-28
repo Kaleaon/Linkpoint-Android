@@ -141,6 +141,7 @@ import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
@@ -233,6 +234,7 @@ import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -5265,8 +5267,8 @@ class ViewerHost(
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
 
-    /** Hoisted Phototools & Quick-Prefs sky preset and sun orientation state. */
-    val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
+    /** Hoisted Phototools & Quick-Prefs sky preset and sun orientation state (persisted across restarts). */
+    val phototoolsSkyState = MutableStateFlow(prefs.loadPhototoolsSkyState())
 
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
@@ -5274,6 +5276,39 @@ class ViewerHost(
     /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). Never persisted. */
     val cinematicLookComparison = MutableStateFlow(CinematicLookComparisonState.DEFAULT)
     val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
+
+    /** Unified Phototools scene presets linking EEP sky/weather, PostFX look, render quality, and optional camera pose. */
+    val unifiedVisualPresets = MutableStateFlow(prefs.loadUnifiedVisualPresets())
+    val activeUnifiedPresetId = MutableStateFlow<String?>(null)
+    val lastUnifiedPresetApplyResult = MutableStateFlow<UnifiedPresetApplyResult?>(null)
+
+    fun saveUnifiedVisualPreset(
+        name: String,
+        includeDomains: Set<UnifiedPresetDomain>,
+        cameraRig: CameraRig? = null,
+    ): UnifiedVisualPreset? = auroraWeatherController.saveUnifiedVisualPreset(name, includeDomains, cameraRig)
+
+    fun overwriteUnifiedVisualPreset(
+        id: String,
+        includeDomains: Set<UnifiedPresetDomain>,
+        cameraRig: CameraRig? = null,
+    ): UnifiedVisualPreset? = auroraWeatherController.overwriteUnifiedVisualPreset(id, includeDomains, cameraRig)
+
+    fun renameUnifiedVisualPreset(
+        id: String,
+        newName: String,
+    ): Boolean = auroraWeatherController.renameUnifiedVisualPreset(id, newName)
+
+    fun deleteUnifiedVisualPreset(id: String) = auroraWeatherController.deleteUnifiedVisualPreset(id)
+
+    suspend fun applyUnifiedVisualPreset(
+        preset: UnifiedVisualPreset,
+        domains: Set<UnifiedPresetDomain> = preset.includedDomains,
+        cameraRig: CameraRig? = null,
+        onCameraChanged: () -> Unit = {},
+    ): UnifiedPresetApplyResult = auroraWeatherController.applyUnifiedVisualPreset(preset, domains, cameraRig, onCameraChanged)
+
+    fun clearUnifiedPresetNotice() = auroraWeatherController.clearUnifiedPresetNotice()
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
@@ -5326,6 +5361,16 @@ class ViewerHost(
     val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
     val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
     val automationBannerState: StateFlow<AutomationBannerState?> = automationBannerStateFlow.asStateFlow()
+    val parcelVenueProfileStore = ParcelVenueProfileStore(prefs)
+    val parcelVenueProfileController = ParcelVenueProfileController(
+        store = parcelVenueProfileStore,
+        captureBaseline = { ParcelVenueProfileController.captureViewerBaseline(this) },
+        captureRuntimeCaps = { ParcelVenueProfileController.captureViewerRuntimeCaps(this) },
+        applyProfileSnapshot = { resolved -> ParcelVenueProfileController.applyResolvedToViewer(this, resolved) },
+        restoreBaseline = { baseline, caps -> ParcelVenueProfileController.restoreBaselineToViewer(this, baseline, caps) },
+        emitBanner = { banner -> automationBannerStateFlow.value = banner },
+    )
+    val parcelVenueProfileState: StateFlow<ParcelVenueUiState> = parcelVenueProfileController.uiState
     val automationRuleEngine = AutomationRuleEngine(
         runner = quickRoutineRunner,
         policy = mcpPolicy,
@@ -5945,7 +5990,16 @@ class ViewerHost(
         val reloadedRules = (prefs.loadAutomationRules(canonicalScope) ?: DefaultAutomationRules.STARTER_RULES)
             .map { rule -> if (rule.gridScope.isBlank()) rule.copy(gridScope = canonicalScope) else rule }
         automationRulesState.value = reloadedRules
+        parcelVenueProfileController.reloadForGrid(canonicalScope)
     }
+
+    fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean? = null) = parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
+
+    fun setCurrentParcelVenueProfilePaused(paused: Boolean) = parcelVenueProfileController.setCurrentParcelPaused(paused)
+
+    fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) = parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
+
+    fun deleteCurrentParcelVenueProfile() = parcelVenueProfileController.deleteCurrentParcelProfile()
 
     internal fun reloadGridScopedPrefs(
         targetKey: String,
@@ -7473,6 +7527,10 @@ class ViewerHost(
             persist = persist,
             headerHeightDp = headerHeightDp,
         )
+    }
+
+    fun resetLayoutPanelFloatRect(panelId: String) {
+        layoutPackController.resetPanelFloatRect(panelId)
     }
 
     /** Flushes any pending transient layout edits (such as floater drag/resize) to [Prefs]. */
