@@ -595,6 +595,82 @@ class SnapshotCapturePixelCopyLifecycleTest {
         assertTrue("Camera background must be recycled if cancelled while awaiting 3D overlay", cameraBg.isRecycled)
     }
 
+    @Test
+    fun captureWindowBitmapUsesWindowPixelCopyWhenAttachedAndSucceeds() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var fallbackCalls = 0
+        var windowCopyCalled = false
+
+        val result = SnapshotCapture.captureWindowBitmapInternal(
+            hasWindow = true,
+            srcW = 64,
+            srcH = 36,
+            framingDispatcher = dispatcher,
+            requestWindowPixelCopy = { bmp, onFinished ->
+                windowCopyCalled = true
+                bmp.eraseColor(Color.rgb(12, 34, 56))
+                onFinished(PixelCopy.SUCCESS)
+            },
+            fallbackSurfaceCapture = {
+                fallbackCalls++
+                createBitmap(32, 32)
+            },
+        )
+
+        val bitmap = assertNotNullAndReturn(result)
+        assertTrue(windowCopyCalled)
+        assertEquals(0, fallbackCalls)
+        assertEquals(64, bitmap.width)
+        assertEquals(36, bitmap.height)
+        bitmap.recycle()
+    }
+
+    @Test
+    fun captureWindowBitmapFallsBackToSurfaceCaptureWhenNoWindowAttached() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fallbackBmp = createBitmap(40, 24)
+        var windowCopyCalled = false
+
+        val result = SnapshotCapture.captureWindowBitmapInternal(
+            hasWindow = false,
+            srcW = 64,
+            srcH = 36,
+            framingDispatcher = dispatcher,
+            requestWindowPixelCopy = { _, onFinished ->
+                windowCopyCalled = true
+                onFinished(PixelCopy.SUCCESS)
+            },
+            fallbackSurfaceCapture = { fallbackBmp },
+        )
+
+        assertFalse(windowCopyCalled)
+        assertSame(fallbackBmp, result)
+        fallbackBmp.recycle()
+    }
+
+    @Test
+    fun captureWindowBitmapFallsBackToSurfaceCaptureWhenWindowPixelCopyFails() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fallbackBmp = createBitmap(40, 24)
+        var windowBitmap: Bitmap? = null
+
+        val result = SnapshotCapture.captureWindowBitmapInternal(
+            hasWindow = true,
+            srcW = 64,
+            srcH = 36,
+            framingDispatcher = dispatcher,
+            requestWindowPixelCopy = { bmp, onFinished ->
+                windowBitmap = bmp
+                onFinished(PixelCopy.ERROR_SOURCE_INVALID)
+            },
+            fallbackSurfaceCapture = { fallbackBmp },
+        )
+
+        assertSame(fallbackBmp, result)
+        assertTrue("Failed window bitmap must be recycled before fallback", assertNotNullAndReturn(windowBitmap).isRecycled)
+        fallbackBmp.recycle()
+    }
+
     private fun <T : Any> assertNotNullAndReturn(value: T?): T {
         assertNotNull(value)
         return value!!

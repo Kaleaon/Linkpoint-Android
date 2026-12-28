@@ -118,12 +118,14 @@ class FreezeFrameComposeRobolectricTest {
     }
 
     @Test
-    fun snapshotPreviewSheetExposesFreezeFrameSwitchAlongsideHideHud() {
+    fun snapshotPreviewSheetExposesFreezeFrameSwitchAlongsideCaptureLayers() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         var frozen by mutableStateOf(false)
-        var hideHud by mutableStateOf(false)
+        var showHud by mutableStateOf(false)
+        var showUi by mutableStateOf(false)
+        var is360 by mutableStateOf(false)
 
         try {
             composeRule.setContent {
@@ -134,24 +136,49 @@ class FreezeFrameComposeRobolectricTest {
                             rawBitmap = bitmap,
                             selectedFormat = SnapshotFormat.PNG,
                             selectedResolution = SnapshotResolution.NATIVE,
-                            hideHudBeforeCapture = hideHud,
+                            showHudInSnapshot = showHud,
+                            onShowHudInSnapshotChange = { showHud = it },
+                            showUiInSnapshot = showUi,
+                            onShowUiInSnapshotChange = { showUi = it },
                             retaking = false,
                             onSelectFormat = {},
                             onSelectResolution = {},
-                            onHideHudBeforeCaptureChange = { hideHud = it },
                             freezeFrameEnabled = frozen,
                             onFreezeFrameEnabledChange = { frozen = it },
                             onRetake = {},
                             onDismiss = {},
+                            is360Panorama = is360,
                         )
                     }
                 }
             }
 
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("snapshot_preview_hide_hud_toggle")
+            val _ = composeRule.onNodeWithTag("snapshot_preview_show_hud_toggle")
                 .performScrollTo()
                 .assertIsDisplayed()
+                .assertIsOff()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            val _ = composeRule.onNodeWithTag("snapshot_preview_show_ui_toggle")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsOff()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            assertTrue(showHud)
+            assertTrue(showUi)
+            val _ = composeRule.onNodeWithTag("snapshot_preview_show_hud_toggle").assertIsOn()
+            val _ = composeRule.onNodeWithTag("snapshot_preview_show_ui_toggle").assertIsOn()
+
+            // In 360° panorama mode, Show viewer UI must be disabled and appear off.
+            is360 = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("snapshot_preview_show_ui_toggle")
+                .performScrollTo()
+                .assertIsOff()
+            is360 = false
+            composeRule.waitForIdle()
+
             val _ = composeRule.onNodeWithTag("snapshot_preview_freeze_frame_toggle")
                 .performScrollTo()
                 .assertIsDisplayed()

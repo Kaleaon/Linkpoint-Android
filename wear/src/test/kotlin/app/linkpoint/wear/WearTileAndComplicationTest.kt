@@ -13,6 +13,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearCompanionKeys
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearNearbyAvatar
@@ -20,6 +21,7 @@ import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
+import app.linkpoint.core.wear.WearPresenceKeys
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearQuickRoutineItem
 import app.linkpoint.core.wear.WearRadarSnapshot
@@ -41,6 +43,7 @@ import app.linkpoint.wear.tile.handleLinkpointTileRequest
 import app.linkpoint.wear.tile.mapWearTileModel
 import app.linkpoint.wear.tile.resolveTileCommand
 import app.linkpoint.wear.ui.isolateWearDynamicName
+import com.google.android.gms.wearable.DataMap
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,7 +88,7 @@ class WearTileAndComplicationTest {
             updatedAtMs = 123_456L,
         )
 
-        val decoded = WearPresenceDataMapCodec.fromDataMap(WearPresenceDataMapCodec.toDataMap(snapshot))
+        val decoded = WearPresenceDataMapCodec.fromDataMap(toTestDataMap(snapshot))
         assertEquals(snapshot, decoded)
     }
 
@@ -393,10 +396,10 @@ class WearTileAndComplicationTest {
             updatedAtMs = 5_000L,
         )
 
-        assertEquals(imSnapshot, WearPresenceDataMapCodec.unreadImsFromDataMap(WearPresenceDataMapCodec.toDataMap(imSnapshot)))
-        assertEquals(radarSnapshot, WearPresenceDataMapCodec.radarFromDataMap(WearPresenceDataMapCodec.toDataMap(radarSnapshot)))
-        assertEquals(routinesSnapshot, WearPresenceDataMapCodec.routinesFromDataMap(WearPresenceDataMapCodec.toDataMap(routinesSnapshot)))
-        assertEquals(cameraSnapshot, WearPresenceDataMapCodec.cameraStatusFromDataMap(WearPresenceDataMapCodec.toDataMap(cameraSnapshot)))
+        assertEquals(imSnapshot, WearPresenceDataMapCodec.unreadImsFromDataMap(toTestDataMap(imSnapshot)))
+        assertEquals(radarSnapshot, WearPresenceDataMapCodec.radarFromDataMap(toTestDataMap(radarSnapshot)))
+        assertEquals(routinesSnapshot, WearPresenceDataMapCodec.routinesFromDataMap(toTestDataMap(routinesSnapshot)))
+        assertEquals(cameraSnapshot, WearPresenceDataMapCodec.cameraStatusFromDataMap(toTestDataMap(cameraSnapshot)))
 
         WearPresenceStore.updateUnreadIms(context, imSnapshot)
         WearPresenceStore.updateNearbyRadar(context, radarSnapshot)
@@ -538,9 +541,9 @@ class WearTileAndComplicationTest {
             updatedAtMs = 6_000L,
         )
 
-        val roundTrippedOffers = WearPresenceDataMapCodec.offersFromDataMap(WearPresenceDataMapCodec.toDataMap(offersSnapshot))
+        val roundTrippedOffers = WearPresenceDataMapCodec.offersFromDataMap(toTestDataMap(offersSnapshot))
         assertEquals(offersSnapshot, roundTrippedOffers)
-        val roundTrippedOutfits = WearPresenceDataMapCodec.outfitsFromDataMap(WearPresenceDataMapCodec.toDataMap(outfitsSnapshot))
+        val roundTrippedOutfits = WearPresenceDataMapCodec.outfitsFromDataMap(toTestDataMap(outfitsSnapshot))
         assertEquals(outfitsSnapshot, roundTrippedOutfits)
 
         WearPresenceStore.updatePendingOffers(context, offersSnapshot)
@@ -550,7 +553,7 @@ class WearTileAndComplicationTest {
         // Simulate cold process restart and verify hydration from SharedPreferences.
         WearPresenceStore.resetForTesting()
         assertEquals(offersSnapshot, WearPresenceStore.readPendingOffers(context))
-        assertEquals(outfitsSnapshot, WearPresenceStore.readSavedOutfits(context))
+        assertEquals(outfitsSnapshot, WearPresenceStore.savedOutfits.value)
     }
 
     @Test
@@ -629,5 +632,77 @@ class WearTileAndComplicationTest {
         for (child in children) {
             walkLayout(child, visitor)
         }
+    }
+
+    private fun toTestDataMap(snapshot: WearPresenceSnapshot): DataMap {
+        val norm = snapshot.normalized()
+        return DataMap().apply {
+            putBoolean(WearPresenceKeys.CONNECTED, norm.connected)
+            norm.regionName?.let { region ->
+                putString(WearPresenceKeys.REGION_NAME, region)
+            }
+            putInt(WearPresenceKeys.ONLINE_FRIENDS_COUNT, norm.onlineFriendsCount)
+            putInt(WearPresenceKeys.UNREAD_IM_COUNT, norm.unreadImCount)
+            putBoolean(WearPresenceKeys.VOICE_ACTIVE, norm.voiceActive)
+            putBoolean(WearPresenceKeys.VOICE_MUTED, norm.voiceMuted)
+            putString(WearPresenceKeys.PRESENCE_STATUS, norm.presenceStatus.name)
+            putLong(WearPresenceKeys.UPDATED_AT_MS, norm.updatedAtMs)
+            putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, norm.appLanguageTag)
+            putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, norm.uiSoundsEnabled)
+            putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, norm.hapticFeedbackEnabled)
+            putString(WearPresenceKeys.KEY_PALETTE_KEY, norm.paletteKey)
+        }
+    }
+
+    @Test
+    fun `paletteKey change persists in WearPresenceStore, propagates to tile model, and triggers tile refresh`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var tileRefreshCount = 0
+        WearPresenceStore.tileUpdateDispatcher = { tileRefreshCount++ }
+        WearPresenceStore.complicationUpdateDispatcher = {}
+
+        val first = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            presenceStatus = PresenceStatus.BUSY,
+            updatedAtMs = 1_000L,
+            paletteKey = "cobalt",
+        )
+        WearPresenceStore.update(context, first)
+        assertEquals(1, tileRefreshCount)
+        assertEquals("cobalt", WearPresenceStore.read(context).paletteKey)
+
+        val second = first.copy(paletteKey = "dracula")
+        WearPresenceStore.update(context, second)
+        assertEquals(2, tileRefreshCount)
+        assertEquals("dracula", WearPresenceStore.read(context).paletteKey)
+
+        val tileModel = mapWearTileModel(second)
+        assertEquals("dracula", tileModel.paletteKey)
+        assertEquals(
+            app.linkpoint.wear.ui.WearStatusPalette.resolve("dracula")
+                .statusArgb(connected = true, presenceStatus = PresenceStatus.BUSY),
+            tileModel.statusColorArgb,
+        )
+
+        val decoded = WearPresenceDataMapCodec.fromDataMap(toTestDataMap(second))
+        assertEquals("dracula", decoded.paletteKey)
+    }
+
+    private fun toTestDataMap(snapshot: WearImUnreadSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }
+
+    private fun toTestDataMap(snapshot: WearRadarSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }
+
+    private fun toTestDataMap(snapshot: WearRoutinesSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }
+
+    private fun toTestDataMap(snapshot: WearCameraStatusSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }
+
+    private fun toTestDataMap(snapshot: WearOffersSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }
+
+    private fun toTestDataMap(snapshot: WearOutfitsSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }
+
+    private fun toCompanionDataMap(payloadJson: String, updatedAtMs: Long): DataMap = DataMap().apply {
+        putString(WearCompanionKeys.PAYLOAD_JSON, payloadJson)
+        putLong(WearCompanionKeys.UPDATED_AT_MS, updatedAtMs)
     }
 }

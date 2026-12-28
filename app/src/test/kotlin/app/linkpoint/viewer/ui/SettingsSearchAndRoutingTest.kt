@@ -2,6 +2,9 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,6 +30,17 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.earsAtCamera
+import app.linkpoint.viewer.data.headTrackedSpatialAudio
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.masterVolume
+import app.linkpoint.viewer.data.mediaOn
+import app.linkpoint.viewer.data.musicOn
+import app.linkpoint.viewer.data.reduceMotionEnabled
+import app.linkpoint.viewer.data.soundOn
+import app.linkpoint.viewer.data.uiInteractionSoundsOn
+import app.linkpoint.viewer.data.uiSoundsOn
+import app.linkpoint.viewer.data.uiSoundsVolume
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -50,7 +64,38 @@ class SettingsSearchAndRoutingTest {
     fun panelDescriptorsHaveUniqueKeysAndDefaultCollapseStateForNichePanels() {
         val keys = SETTINGS_PANEL_DESCRIPTORS.map { it.key }
         assertEquals("Every Settings panel key must be unique", keys.size, keys.toSet().size)
-        assertEquals(21, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(26, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(
+            listOf(
+                SETTINGS_BRAND_HEADER_KEY,
+                SETTINGS_APPEARANCE_PANEL_KEY,
+                SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY,
+                SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
+                SETTINGS_LANGUAGE_PANEL_KEY,
+                SETTINGS_DISPLAY_NAME_PANEL_KEY,
+                SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY,
+                SETTINGS_CHAT_BEHAVIOR_PANEL_KEY,
+                SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
+                SETTINGS_NOTIFICATIONS_PANEL_KEY,
+                SETTINGS_CONNECTION_PANEL_KEY,
+                SETTINGS_MATURITY_PANEL_KEY,
+                SETTINGS_AUDIO_VOICE_PANEL_KEY,
+                SETTINGS_GRAPHICS_PANEL_KEY,
+                SETTINGS_CONTROLS_PANEL_KEY,
+                SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+                SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
+                SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY,
+                SETTINGS_LOVENSE_PANEL_KEY,
+                SETTINGS_ADVANCED_PANEL_KEY,
+                SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY,
+                SETTINGS_LOCAL_REGION_PANEL_KEY,
+                SETTINGS_SECURITY_PANEL_KEY,
+                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
+                SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+                SETTINGS_DIAGNOSTICS_PANEL_KEY,
+            ),
+            keys,
+        )
 
         // Declutter slice 12 (#2444): only brand header + Appearance start expanded.
         val expectedExpanded = setOf(
@@ -206,13 +251,16 @@ class SettingsSearchAndRoutingTest {
         assertEquals(
             listOf(
                 SETTINGS_DISPLAY_NAME_PANEL_KEY,
+                SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY,
                 SETTINGS_MATURITY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
+                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
             ),
             keysFor("safety"),
         )
         assertEquals(
             listOf(
+                SETTINGS_CHAT_BEHAVIOR_PANEL_KEY,
                 SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
                 SETTINGS_NOTIFICATIONS_PANEL_KEY,
                 SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
@@ -511,6 +559,7 @@ class SettingsSearchAndRoutingTest {
                 "RLVa" to SETTINGS_ADVANCED_PANEL_KEY,
                 "FPS" to SETTINGS_GRAPHICS_PANEL_KEY,
                 "HUD" to SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+                "navigation" to SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
             )) {
                 val fallbackMatches = filterSettingsPanels(
                     descriptors = SETTINGS_PANEL_DESCRIPTORS,
@@ -684,14 +733,16 @@ class SettingsSearchAndRoutingTest {
         for (category in SettingsPanelCategory.entries) {
             val filtered = filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, category)
             assertTrue(
-                "Category $category must map to 1..4 panels (got ${filtered.size})",
-                filtered.size in 1..4,
+                "Category $category must map to 1..5 panels (got ${filtered.size})",
+                filtered.size in 1..5,
             )
             assertTrue("All filtered panels must belong to $category", filtered.all { it.category == category })
         }
         assertEquals(
             listOf(
                 SETTINGS_APPEARANCE_PANEL_KEY,
+                SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY,
+                SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
                 SETTINGS_LANGUAGE_PANEL_KEY,
             ),
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.APPEARANCE).map { it.key },
@@ -699,13 +750,16 @@ class SettingsSearchAndRoutingTest {
         assertEquals(
             listOf(
                 SETTINGS_DISPLAY_NAME_PANEL_KEY,
+                SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY,
                 SETTINGS_MATURITY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
+                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
             ),
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.ACCOUNT_SAFETY).map { it.key },
         )
         assertEquals(
             listOf(
+                SETTINGS_CHAT_BEHAVIOR_PANEL_KEY,
                 SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
                 SETTINGS_NOTIFICATIONS_PANEL_KEY,
                 SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
@@ -872,6 +926,7 @@ class SettingsSearchAndRoutingTest {
         val _ = connectionsIntegrationsPill.assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         val _ = connectionsIntegrationsPill.assertIsSelected()
+        val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_CONNECTION_PANEL_KEY}_header"))
         val _ = composeRule.onNodeWithTag("${SETTINGS_CONNECTION_PANEL_KEY}_header").assertIsDisplayed()
         val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_LOVENSE_PANEL_KEY}_header"))
         composeRule.waitForIdle()
@@ -1157,5 +1212,199 @@ class SettingsSearchAndRoutingTest {
         composeRule.waitForIdle()
         assertEquals(SOUND_VOICE_PANEL_KEY, app.host.openSoundTargetKey.value)
         assertEquals(2, openSoundMixerCount)
+    }
+
+    @Test
+    fun appearanceChatAlertsAndGraphicsControlsFiltersIsolateExtractedPanels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+        app.host.setCompactDensityEnabled(false)
+        app.host.setLargeTypeEnabled(false)
+        app.host.setDesktopFloatersEnabled(false)
+        app.host.setReduceMotionEnabled(false)
+        app.host.setAutoSendDictatedChat(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SettingsScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pillBar = composeRule.onNodeWithTag("settings_category_pill_bar")
+        val prefsList = composeRule.onNodeWithTag("settings_prefs_section")
+
+        // 1. Appearance pill shows Theme & Layout Studio, Display & Accessibility (expanded with 4 switches), and Language
+        val appearanceTag = settingsCategoryPillTag(SettingsPanelCategory.APPEARANCE)
+        val _ = pillBar.performScrollToNode(hasTestTag(appearanceTag))
+        val _ = composeRule.onNodeWithTag(appearanceTag).performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("${SETTINGS_APPEARANCE_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY}_header"))
+        val _ = composeRule.onNodeWithTag("${SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY}_header").assertIsDisplayed()
+
+        for (toggleTag in listOf(
+            "settings_compact_density_toggle",
+            "settings_large_type_toggle",
+            "settings_desktop_floaters_toggle",
+            "settings_reduce_motion_toggle",
+        )) {
+            val _ = prefsList.performScrollToNode(hasTestTag(toggleTag))
+            val _ = composeRule.onNodeWithTag(toggleTag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("settings_reduce_motion_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(app.host.reduceMotionEnabled.value)
+
+        val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_LANGUAGE_PANEL_KEY}_header"))
+        val _ = composeRule.onNodeWithTag("${SETTINGS_LANGUAGE_PANEL_KEY}_header").assertIsDisplayed()
+
+        // 2. Chat & Alerts pill shows Chat Behavior & Input with all 4 chat sections alongside alerts/translation/AI
+        val chatAlertsTag = settingsCategoryPillTag(SettingsPanelCategory.CHAT_ALERTS)
+        val _ = pillBar.performScrollToNode(hasTestTag(chatAlertsTag))
+        val _ = composeRule.onNodeWithTag(chatAlertsTag).performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("${SETTINGS_CHAT_BEHAVIOR_PANEL_KEY}_header").assertIsDisplayed()
+        for (toggleTag in listOf(
+            "settings_auto_send_dictated_chat_toggle",
+            "settings_play_typing_animation_toggle",
+            "settings_chat_allow_mu_pose_toggle",
+            "settings_overhead_chat_bubbles_toggle",
+        )) {
+            val _ = prefsList.performScrollToNode(hasTestTag(toggleTag))
+            val _ = composeRule.onNodeWithTag(toggleTag).performScrollTo()
+                .assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        }
+        val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_KEYWORD_ALERTS_PANEL_KEY}_header"))
+        val _ = composeRule.onNodeWithTag("${SETTINGS_KEYWORD_ALERTS_PANEL_KEY}_header").assertIsDisplayed()
+
+        // 3. Graphics & Controls pill keeps Controls & Input focused on haptics and gamepad controls only
+        val graphicsControlsTag = settingsCategoryPillTag(SettingsPanelCategory.GRAPHICS_CONTROLS)
+        val _ = pillBar.performScrollToNode(hasTestTag(graphicsControlsTag))
+        val _ = composeRule.onNodeWithTag(graphicsControlsTag).performClick()
+        composeRule.waitForIdle()
+
+        val _ = prefsList.performScrollToNode(hasTestTag("settings_haptics_toggle"))
+        val _ = composeRule.onNodeWithTag("settings_haptics_toggle").assertIsDisplayed()
+        val _ = prefsList.performScrollToNode(hasTestTag("settings_open_controls"))
+        val _ = composeRule.onNodeWithTag("settings_open_controls").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_compact_density_toggle").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_reduce_motion_toggle").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_auto_send_dictated_chat_toggle").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_overhead_chat_bubbles_toggle").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchQueriesForExtractedDisplayAndChatControlsExpandMatchingPanels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val titles = SETTINGS_PANEL_DESCRIPTORS.associate { it.key to app.getString(it.titleRes) }
+        val keywords = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+            descriptor.key to if (descriptor.keywordsRes != 0) app.getString(descriptor.keywordsRes) else ""
+        }
+
+        for (query in listOf("floaters", "desktop", "reduce motion", "accessibility")) {
+            val matches = filterSettingsPanels(
+                descriptors = SETTINGS_PANEL_DESCRIPTORS,
+                query = query,
+                titleProvider = { titles[it.key].orEmpty() },
+                keywordsProvider = { keywords[it.key].orEmpty() },
+            ).map { it.key }
+            assertTrue(
+                "Expected query '$query' to match $SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY (got $matches)",
+                SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY in matches,
+            )
+            assertFalse(
+                "Did not expect query '$query' to match $SETTINGS_CONTROLS_PANEL_KEY (got $matches)",
+                SETTINGS_CONTROLS_PANEL_KEY in matches,
+            )
+        }
+
+        for (query in listOf("bubbles", "overhead", "auto-replace", "dictation")) {
+            val matches = filterSettingsPanels(
+                descriptors = SETTINGS_PANEL_DESCRIPTORS,
+                query = query,
+                titleProvider = { titles[it.key].orEmpty() },
+                keywordsProvider = { keywords[it.key].orEmpty() },
+            ).map { it.key }
+            assertTrue(
+                "Expected query '$query' to match $SETTINGS_CHAT_BEHAVIOR_PANEL_KEY (got $matches)",
+                SETTINGS_CHAT_BEHAVIOR_PANEL_KEY in matches,
+            )
+            assertFalse(
+                "Did not expect query '$query' to match $SETTINGS_CONTROLS_PANEL_KEY (got $matches)",
+                SETTINGS_CONTROLS_PANEL_KEY in matches,
+            )
+        }
+
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SettingsScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_search_input").performTextInput("floaters")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_desktop_floaters_toggle").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("settings_search_clear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_search_input").performTextInput("auto-replace")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_CHAT_BEHAVIOR_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_prefs_section").performScrollToNode(hasTestTag("settings_chat_auto_replace_toggle"))
+        val _ = composeRule.onNodeWithTag("settings_chat_auto_replace_toggle").assertIsDisplayed()
+    }
+
+    @Test
+    fun resolveSettingsLazyListIndexAppliesFoldedHeaderOffset() {
+        val baseIndex = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY)
+        assertTrue(baseIndex >= 0)
+        assertEquals(
+            baseIndex,
+            resolveSettingsLazyListIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY, headerFoldedInList = false),
+        )
+        assertEquals(
+            baseIndex + 1,
+            resolveSettingsLazyListIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY, headerFoldedInList = true),
+        )
+        assertEquals(
+            -1,
+            resolveSettingsLazyListIndex(SETTINGS_PANEL_DESCRIPTORS, "settings_unknown_panel", headerFoldedInList = true),
+        )
+    }
+
+    @Test
+    fun settingsScreenFoldsHeaderInCompactLandscapeAndDeepLinksWithoutOffByOne() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(width = 640.dp, height = 240.dp)) {
+                    SettingsScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_search_and_category_header").assertIsDisplayed()
+
+        // Deep-link to a bottom niche panel while header is folded inside LazyColumn.
+        app.host.openSettingsTargetKey.value = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY
+        composeRule.waitForIdle()
+
+        assertNull(app.host.openSettingsTargetKey.value)
+        val _ = composeRule.onNodeWithTag("${SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_backup_export_button").assertExists()
+        // Header scrolled off-screen with the LazyColumn, confirming it folded into the list.
+        composeRule.onNodeWithTag("settings_search_and_category_header").assertDoesNotExist()
     }
 }

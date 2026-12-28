@@ -67,7 +67,7 @@ class OpenSimLiveSocialTest {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         assumeTrue("second account not configured (OPENSIM_USER2)", !user2.isNullOrBlank() && !pass2.isNullOrBlank())
         val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSocialTest", testName = testName)
-        val loginStart = System.currentTimeMillis()
+        val loginStartNs = System.nanoTime()
         val a = enter(user1, pass1)
         val b =
             try {
@@ -76,7 +76,11 @@ class OpenSimLiveSocialTest {
                 a.leave()
                 throw e
             }
-        recorder.recordOperation("social_pair_login", System.currentTimeMillis() - loginStart, recorder.budgets.loginMs * 2)
+        recorder.recordOperationNanos(
+            "social_pair_login",
+            (System.nanoTime() - loginStartNs).coerceAtLeast(1L),
+            recorder.budgets.loginMs * 2,
+        )
         try {
             val _ = body(a, b, recorder)
             recorder.recordCircuit(a.s.currentCircuit)

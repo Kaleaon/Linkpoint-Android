@@ -728,6 +728,28 @@ class ParticleEmitter(
     private var spinW = 1f
     val count: Int get() = liveCount
 
+    /**
+     * Return the largest Euclidean distance from `(originX, originY, originZ)` across all live
+     * particles without allocating. Returns `0f` when no live particles exist or the origin is
+     * non-finite.
+     */
+    fun maxLiveDistanceFrom(originX: Float, originY: Float, originZ: Float): Float {
+        if (liveCount <= 0 || !originX.isFinite() || !originY.isFinite() || !originZ.isFinite()) {
+            return 0f
+        }
+        var maxDistSq = 0f
+        for (i in 0 until liveCount) {
+            val dx = px[i] - originX
+            val dy = py[i] - originY
+            val dz = pz[i] - originZ
+            val distSq = dx * dx + dy * dy + dz * dz
+            if (distSq.isFinite() && distSq > maxDistSq) {
+                maxDistSq = distSq
+            }
+        }
+        return if (maxDistSq > 0f) sqrt(maxDistSq) else 0f
+    }
+
     private fun rand() = rnd.nextFloat()
 
     /**

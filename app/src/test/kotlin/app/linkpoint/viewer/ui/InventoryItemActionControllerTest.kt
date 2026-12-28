@@ -387,4 +387,78 @@ class InventoryItemActionControllerTest {
         assertEquals(rootId, gateway.inventory.findItem(notecardItem.id)?.parentId)
         assertNull(undoCoordinator.state.value.peekUndo)
     }
+    @Test
+    fun staleInspectorUndoUsesActualLiveNameAndParent() = runBlocking {
+        val initial = baseState()
+        val moved = notecardItem.copy(parentId = objectsId, name = "Live Note")
+        val gateway = FakeGateway(
+            inventory = initial.copy(
+                items = initial.items + (customFolderId to emptyList<InventoryItem>()) +
+                    (objectsId to (initial.items[objectsId].orEmpty() + moved)),
+            ),
+        )
+        val controller = InventoryItemActionController(gateway, InventoryUndoCoordinator())
+
+        // The inspector still retains the original name and parent.
+        assertTrue(controller.renameItem(notecardItem, "Updated Note") is InventoryItemRenameResult.Renamed)
+        assertTrue(controller.undoLastMutation() is InventoryUndoOutcome.Applied)
+        assertEquals("Live Note", gateway.inventory.findItem(notecardItem.id)?.name)
+
+        assertTrue(controller.trashItem(notecardItem) is InventoryItemTrashResult.Trashed)
+        assertTrue(controller.undoLastMutation() is InventoryUndoOutcome.Applied)
+        assertEquals(objectsId, gateway.inventory.findItem(notecardItem.id)?.parentId)
+
+    @Test
+    fun undoLastMutationWithExpectedCommandSkipsWhenSupersededAndAppliesWhenTopMatches() = runBlocking {
+        val gateway = FakeGateway(inventory = baseState())
+        val undoCoordinator = InventoryUndoCoordinator()
+        val controller = InventoryItemActionController(gateway, undoCoordinator)
+
+        val firstRename = controller.renameItem(notecardItem, "Updated Note") as InventoryItemRenameResult.Renamed
+        val firstCommand = requireNotNull(firstRename.undoCommand)
+
+        val secondRename = controller.renameItem(crateObject, "Newer Crate") as InventoryItemRenameResult.Renamed
+        val secondCommand = requireNotNull(secondRename.undoCommand)
+
+        // Stale expectedCommand does not revert the newer mutation or pop the stack
+        val staleOutcome = controller.undoLastMutation(expectedCommand = firstCommand)
+        assertEquals(InventoryUndoOutcome.NothingToApply, staleOutcome)
+        assertEquals("Newer Crate", gateway.inventory.findItem(crateObject.id)?.name)
+        assertEquals("Updated Note", gateway.inventory.findItem(notecardItem.id)?.name)
+        assertEquals(secondCommand, undoCoordinator.state.value.peekUndo)
+
+        // Matching expectedCommand applies the inverse mutation
+        val matchingOutcome = controller.undoLastMutation(expectedCommand = secondCommand)
+        assertTrue(matchingOutcome is InventoryUndoOutcome.Applied)
+        assertEquals("Wooden Crate", gateway.inventory.findItem(crateObject.id)?.name)
+        assertEquals(firstCommand, undoCoordinator.state.value.peekUndo)
+
+        // Cleared undo stack returns NothingToApply for a previously recorded command
+        undoCoordinator.clear()
+        val clearedOutcome = controller.undoLastMutation(expectedCommand = firstCommand)
+        assertEquals(InventoryUndoOutcome.NothingToApply, clearedOutcome)
+        assertEquals("Updated Note", gateway.inventory.findItem(notecardItem.id)?.name)
+    }
+
+    @Test
+    fun trashItemPassesPreDeleteInventoryStateToClipboardPrune() = runBlocking {
+        val initialState = baseState()
+        val capturedPruneStates = mutableListOf<Pair<UUID, InventoryState?>>()
+        val delegate = FakeGateway(inventory = initialState)
+        val gateway = object : InventoryItemActionGateway by delegate {
+            override fun pruneClipboardOnItemDeleted(itemId: UUID, preDeleteState: InventoryState?) {
+                capturedPruneStates.add(itemId to preDeleteState)
+                delegate.pruneClipboardOnItemDeleted(itemId)
+            }
+        }
+        val controller = InventoryItemActionController(gateway, InventoryUndoCoordinator())
+
+        val result = controller.trashItem(notecardItem)
+        assertTrue(result is InventoryItemTrashResult.Trashed)
+        assertEquals(1, capturedPruneStates.size)
+        val (prunedId, preDeleteState) = capturedPruneStates.single()
+        assertEquals(notecardItem.id, prunedId)
+        assertEquals(customFolderId, preDeleteState?.findItem(notecardItem.id)?.parentId)
+        assertEquals(trashId, delegate.inventory.findItem(notecardItem.id)?.parentId)
+    }
 }

@@ -1468,4 +1468,81 @@ class AutomationRuleEngineTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `resetBaseline cancels pending triggers and prevents spurious firing on reactivation`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val nowMs = AtomicLong(500_000L)
+        val friendRule = AutomationRule(
+            id = "rule_friend_reactivate",
+            name = "Friend Nearby",
+            routineId = BuiltInRoutines.BATTERY_SAVER.id,
+            triggerType = AutomationTriggerType.FRIEND_NEARBY,
+            matchValue = "",
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 5_000L,
+        )
+        val thermalRule = AutomationRule(
+            id = "rule_thermal_reactivate",
+            name = "Thermal Guard",
+            routineId = BuiltInRoutines.BATTERY_SAVER.id,
+            triggerType = AutomationTriggerType.THERMAL_THROTTLE,
+            enabled = true,
+            debounceMs = 150L,
+            cooldownMs = 5_000L,
+        )
+        val fired = CopyOnWriteArrayList<String>()
+
+        try {
+            val engine = AutomationRuleEngine(
+                runner = runner,
+                policy = policy,
+                scope = scope,
+                rulesProvider = { listOf(friendRule, thermalRule) },
+                routinesProvider = { BuiltInRoutines.ALL },
+                onBeforeExecute = { rule, _, _ -> fired += rule.id },
+                clockMs = { nowMs.get() },
+            )
+
+            // Establish initial baseline and start a pending debounced thermal trigger.
+            engine.onContextChanged(AutomationContextSnapshot(thermalThrottlingActive = false))
+            engine.onContextChanged(AutomationContextSnapshot(thermalThrottlingActive = true))
+            delay(30L)
+
+            // Reset baseline (simulating inactive->active or demand upgrade).
+            engine.resetBaseline()
+            delay(200L)
+            assertTrue("Pending trigger must be cancelled by resetBaseline", fired.isEmpty())
+
+            // Reactivation snapshot already has friend-1 nearby and thermal throttling active:
+            // must establish a fresh baseline without spurious firing.
+            engine.onContextChanged(
+                AutomationContextSnapshot(
+                    thermalThrottlingActive = true,
+                    nearbyFriendIds = setOf("friend-1"),
+                    nearbyFriendNames = setOf("Aria Vance"),
+                ),
+            )
+            delay(200L)
+            assertTrue("Reactivation baseline must not spuriously fire rules", fired.isEmpty())
+
+            // Next real transition (friend-2 arrives) fires normally.
+            nowMs.addAndGet(10_000L)
+            engine.onContextChanged(
+                AutomationContextSnapshot(
+                    thermalThrottlingActive = true,
+                    nearbyFriendIds = setOf("friend-1", "friend-2"),
+                    nearbyFriendNames = setOf("Aria Vance", "Kai Sol"),
+                ),
+            )
+            delay(40L)
+            assertEquals(listOf(friendRule.id), fired.toList())
+        } finally {
+            scope.cancel()
+        }
+    }
 }
