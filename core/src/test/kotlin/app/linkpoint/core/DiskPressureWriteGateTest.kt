@@ -13,9 +13,6 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -180,7 +177,7 @@ class DiskPressureWriteGateTest {
             ),
             freeSpaceProvider = { simulatedFree.get() },
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -268,7 +265,7 @@ class DiskPressureWriteGateTest {
 
         val meshLatch = CountDownLatch(1)
         val requestedMeshes = AtomicInteger(0)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -320,7 +317,7 @@ class DiskPressureWriteGateTest {
         val initialSweepLatch = CountDownLatch(1)
         val thresholdSweepLatch = CountDownLatch(1)
         val sweepCount = AtomicInteger(0)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,

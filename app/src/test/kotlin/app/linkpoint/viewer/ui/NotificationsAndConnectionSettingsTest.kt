@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,6 +12,8 @@ import java.io.File
  * via the [NotificationCenterDrawer] header settings shortcut.
  */
 class NotificationsAndConnectionSettingsTest {
+
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun readAppSource(relPath: String): String = listOf(File(relPath), File("app", relPath)).first { it.exists() }.readText()
 
@@ -60,7 +63,7 @@ class NotificationsAndConnectionSettingsTest {
         assertTrue("SettingsSectionRole.CONNECTIVITY" in src)
         assertFalse("Must not hardcode Color(0x literals", "Color(0x" in src)
 
-        val voiceUiSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt")
+        val voiceUiSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("voice_incoming_silence_button" in voiceUiSrc)
         assertTrue("social_voice_call_silence" in voiceUiSrc)
         assertTrue("isRinging" in voiceUiSrc)
@@ -69,7 +72,7 @@ class NotificationsAndConnectionSettingsTest {
 
     @Test
     fun soundScreenExposesUnifiedFiveChannelNotificationAlertsAndTonesPanel() {
-        val soundSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt")
+        val soundSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("SOUND_NOTIFICATIONS_PANEL_KEY" in soundSrc)
         assertTrue("NotificationAlertsAndTonesPanel" in soundSrc)
         assertTrue("RingtoneManager.ACTION_RINGTONE_PICKER" in soundSrc)
@@ -116,7 +119,7 @@ class NotificationsAndConnectionSettingsTest {
 
     @Test
     fun graphicsSettingsPanelContainsZeroNotificationOrConnectivityControls() {
-        val graphicsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        val graphicsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val forbiddenTokens = listOf(
             "settings_auto_reconnect_toggle",
             "settings_notify_private_im_toggle",
@@ -142,19 +145,19 @@ class NotificationsAndConnectionSettingsTest {
 
     @Test
     fun notificationCenterDrawerAndNavigationWireShortcutToNotificationsPanel() {
-        val drawerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        val drawerSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("onOpenNotificationSettings" in drawerSrc)
         assertTrue("notification_drawer_settings" in drawerSrc)
         assertTrue("LinkpointIcons.Nav.Settings" in drawerSrc)
 
-        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("onOpenNotificationSettings = onOpenSettings" in rootSrc)
         assertTrue("onOpenSettings = {" in rootSrc)
         assertTrue("host.closeNotificationDrawer()" in rootSrc)
         assertTrue("host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY" in rootSrc)
         assertTrue("host.openSettingsRequested.value = true" in rootSrc)
 
-        val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+        val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY)" in moreSrc)
         assertTrue("NotificationsSettingsPanel(" in moreSrc)
         assertTrue("item(key = SETTINGS_CONNECTION_PANEL_KEY)" in moreSrc)

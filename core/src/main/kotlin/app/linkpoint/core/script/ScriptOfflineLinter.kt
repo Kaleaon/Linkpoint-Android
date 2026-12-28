@@ -162,12 +162,6 @@ object ScriptOfflineLinter {
         val column: Int,
     )
 
-    private data class BlockFrame(
-        val opener: String,
-        val line: Int,
-        val column: Int,
-    )
-
     private val LSL_TYPE_KEYWORDS = setOf(
         "integer",
         "float",
@@ -655,6 +649,89 @@ object ScriptOfflineLinter {
         }
     }
 
+    private enum class SluaIfExprStage {
+        COND,
+        THEN,
+        ELSE,
+    }
+
+    private sealed interface SluaStackFrame {
+        data class Block(
+            val opener: String,
+            val line: Int,
+            val column: Int,
+        ) : SluaStackFrame
+
+        data class IfExpr(
+            var stage: SluaIfExprStage,
+        ) : SluaStackFrame
+    }
+
+    private val SLUA_IF_EXPR_PREV_SYMBOLS = setOf(
+        "=", "(", ",", "[", "{", "+", "-", "*", "/", "%", "^", "..",
+        "==", "~=", "<", "<=", ">", ">=", "+=", "-=", "*=", "/=", "..=",
+    )
+
+    private val SLUA_IF_EXPR_PREV_KEYWORDS = setOf(
+        "return",
+        "and",
+        "or",
+        "not",
+        "if",
+        "elseif",
+    )
+
+    private val LSL_OPERAND_END_SYMBOLS = setOf(")", "]", ">", "}", "++", "--")
+
+    private fun isLslVectorStart(tokens: List<Token>, angleIdx: Int): Boolean {
+        val prev = tokens.getOrNull(angleIdx - 1) ?: return true
+        return when (prev.kind) {
+            TokenKind.NUMBER, TokenKind.STRING -> false
+
+            TokenKind.IDENT -> prev.text == "return"
+
+            TokenKind.SYMBOL -> {
+                if (prev.text == ")") {
+                    val maybeType = tokens.getOrNull(angleIdx - 2)
+                    val maybeOpen = tokens.getOrNull(angleIdx - 3)
+                    maybeType != null &&
+                        maybeType.kind == TokenKind.IDENT &&
+                        maybeType.text in LSL_TYPE_KEYWORDS &&
+                        maybeOpen != null &&
+                        maybeOpen.kind == TokenKind.SYMBOL &&
+                        maybeOpen.text == "("
+                } else {
+                    prev.text !in LSL_OPERAND_END_SYMBOLS
+                }
+            }
+        }
+    }
+
+    private fun isSluaIfExpressionStart(
+        prev: Token?,
+        stack: ArrayDeque<SluaStackFrame>,
+    ): Boolean {
+        if (prev == null) return false
+        if (prev.kind == TokenKind.SYMBOL && prev.text in SLUA_IF_EXPR_PREV_SYMBOLS) return true
+        if (prev.kind == TokenKind.IDENT && prev.text in SLUA_IF_EXPR_PREV_KEYWORDS) return true
+        if (prev.kind == TokenKind.IDENT && (prev.text == "then" || prev.text == "else")) {
+            val top = stack.lastOrNull()
+            if (top is SluaStackFrame.IfExpr) {
+                return (prev.text == "then" && top.stage == SluaIfExprStage.THEN) ||
+                    (prev.text == "else" && top.stage == SluaIfExprStage.ELSE)
+            }
+        }
+        return false
+    }
+
+    private fun popCompletedIfExprs(stack: ArrayDeque<SluaStackFrame>) {
+        while (stack.lastOrNull() is SluaStackFrame.IfExpr &&
+            (stack.last() as SluaStackFrame.IfExpr).stage == SluaIfExprStage.ELSE
+        ) {
+            stack.removeLast()
+        }
+    }
+
     /**
      * Counts top-level comma-separated arguments inside `(...)` starting at [openParenIdx].
      * Returns `null` if the call's closing `)` is missing (already reported by delimiter check).
@@ -670,6 +747,9 @@ object ScriptOfflineLinter {
         var angleDepth = 0
         var commas = 0
         var hasAnyTokenInside = false
+        val sluaStack = if (language == ScriptLanguage.SLUA) ArrayDeque<SluaStackFrame>() else null
+        var sluaBlockDepth = 0
+        var awaitingLoopDo = false
 
         for (j in openParenIdx until tokens.size) {
             val t = tokens[j]
@@ -702,7 +782,12 @@ object ScriptOfflineLinter {
                     "}" -> if (braceDepth > 0) braceDepth--
 
                     "<" -> {
-                        if (language == ScriptLanguage.LSL && parenDepth == 1 && bracketDepth == 0 && braceDepth == 0) {
+                        if (language == ScriptLanguage.LSL &&
+                            parenDepth == 1 &&
+                            bracketDepth == 0 &&
+                            braceDepth == 0 &&
+                            isLslVectorStart(tokens, j)
+                        ) {
                             angleDepth++
                         }
                         hasAnyTokenInside = true
@@ -716,7 +801,12 @@ object ScriptOfflineLinter {
                     }
 
                     "," -> {
-                        if (parenDepth == 1 && bracketDepth == 0 && braceDepth == 0 && angleDepth == 0) {
+                        if (parenDepth == 1 &&
+                            bracketDepth == 0 &&
+                            braceDepth == 0 &&
+                            angleDepth == 0 &&
+                            sluaBlockDepth == 0
+                        ) {
                             commas++
                         }
                     }
@@ -725,6 +815,97 @@ object ScriptOfflineLinter {
                 }
             } else if (parenDepth >= 1) {
                 hasAnyTokenInside = true
+                if (sluaStack != null && t.kind == TokenKind.IDENT) {
+                    val prev = tokens.getOrNull(j - 1)
+                    val isPropertyAccess = prev != null &&
+                        prev.kind == TokenKind.SYMBOL &&
+                        (prev.text == "." || prev.text == ":")
+                    if (!isPropertyAccess) {
+                        when (t.text) {
+                            "function" -> {
+                                sluaStack.addLast(SluaStackFrame.Block("function", t.line, t.column))
+                                sluaBlockDepth++
+                            }
+
+                            "if" -> {
+                                if (isSluaIfExpressionStart(prev, sluaStack)) {
+                                    if (prev?.kind == TokenKind.IDENT && prev.text == "else") {
+                                        popCompletedIfExprs(sluaStack)
+                                    }
+                                    sluaStack.addLast(SluaStackFrame.IfExpr(SluaIfExprStage.COND))
+                                } else {
+                                    popCompletedIfExprs(sluaStack)
+                                    sluaStack.addLast(SluaStackFrame.Block("if", t.line, t.column))
+                                    sluaBlockDepth++
+                                }
+                            }
+
+                            "then" -> {
+                                val top = sluaStack.lastOrNull()
+                                if (top is SluaStackFrame.IfExpr && top.stage == SluaIfExprStage.COND) {
+                                    top.stage = SluaIfExprStage.THEN
+                                }
+                            }
+
+                            "elseif" -> {
+                                popCompletedIfExprs(sluaStack)
+                                val top = sluaStack.lastOrNull()
+                                if (top is SluaStackFrame.IfExpr && top.stage == SluaIfExprStage.THEN) {
+                                    top.stage = SluaIfExprStage.COND
+                                }
+                            }
+
+                            "else" -> {
+                                popCompletedIfExprs(sluaStack)
+                                val top = sluaStack.lastOrNull()
+                                if (top is SluaStackFrame.IfExpr && top.stage == SluaIfExprStage.THEN) {
+                                    top.stage = SluaIfExprStage.ELSE
+                                }
+                            }
+
+                            "for", "while" -> {
+                                popCompletedIfExprs(sluaStack)
+                                sluaStack.addLast(SluaStackFrame.Block(t.text, t.line, t.column))
+                                sluaBlockDepth++
+                                awaitingLoopDo = true
+                            }
+
+                            "do" -> {
+                                popCompletedIfExprs(sluaStack)
+                                if (awaitingLoopDo) {
+                                    awaitingLoopDo = false
+                                } else {
+                                    sluaStack.addLast(SluaStackFrame.Block("do", t.line, t.column))
+                                    sluaBlockDepth++
+                                }
+                            }
+
+                            "repeat" -> {
+                                popCompletedIfExprs(sluaStack)
+                                sluaStack.addLast(SluaStackFrame.Block("repeat", t.line, t.column))
+                                sluaBlockDepth++
+                            }
+
+                            "until" -> {
+                                popCompletedIfExprs(sluaStack)
+                                val top = sluaStack.lastOrNull()
+                                if (top is SluaStackFrame.Block && top.opener == "repeat") {
+                                    sluaStack.removeLast()
+                                    if (sluaBlockDepth > 0) sluaBlockDepth--
+                                }
+                            }
+
+                            "end" -> {
+                                popCompletedIfExprs(sluaStack)
+                                val top = sluaStack.lastOrNull()
+                                if (top is SluaStackFrame.Block && top.opener != "repeat") {
+                                    sluaStack.removeLast()
+                                    if (sluaBlockDepth > 0) sluaBlockDepth--
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         return null
@@ -829,7 +1010,7 @@ object ScriptOfflineLinter {
         tokens: List<Token>,
         diagnostics: MutableList<ScriptLintDiagnostic>,
     ) {
-        val stack = ArrayDeque<BlockFrame>()
+        val stack = ArrayDeque<SluaStackFrame>()
         // Tracks whether we are inside a `for ... do` or `while ... do` header so its `do` does not push a duplicate frame
         var awaitingLoopDo = false
 
@@ -844,40 +1025,70 @@ object ScriptOfflineLinter {
 
             when (tok.text) {
                 "function" -> {
-                    stack.addLast(BlockFrame("function", tok.line, tok.column))
+                    stack.addLast(SluaStackFrame.Block("function", tok.line, tok.column))
                 }
 
                 "if" -> {
-                    // Only treat statement-level `if` (not inline ternary `if cond then a else b` without `end`)
-                    // Heuristic: if the previous token is an assignment/return/open-paren/comma/operator, it's an if-expression
-                    val isIfExpression = prev != null && (
-                        (prev.kind == TokenKind.SYMBOL && prev.text in setOf("=", "(", ",", "[", "{", "+", "-", "*", "/", "..", "==", "~=")) ||
-                            (prev.kind == TokenKind.IDENT && prev.text in setOf("return", "and", "or", "not"))
-                        )
-                    if (!isIfExpression) {
-                        stack.addLast(BlockFrame("if", tok.line, tok.column))
+                    // Distinguish statement-level `if ... end` from Luau `if cond then a else b` expressions,
+                    // including nested `if` expressions immediately after `then`, `else`, or `elseif`.
+                    if (isSluaIfExpressionStart(prev, stack)) {
+                        if (prev?.kind == TokenKind.IDENT && prev.text == "else") {
+                            popCompletedIfExprs(stack)
+                        }
+                        stack.addLast(SluaStackFrame.IfExpr(SluaIfExprStage.COND))
+                    } else {
+                        popCompletedIfExprs(stack)
+                        stack.addLast(SluaStackFrame.Block("if", tok.line, tok.column))
+                    }
+                }
+
+                "then" -> {
+                    val top = stack.lastOrNull()
+                    if (top is SluaStackFrame.IfExpr && top.stage == SluaIfExprStage.COND) {
+                        top.stage = SluaIfExprStage.THEN
+                    }
+                }
+
+                "elseif" -> {
+                    popCompletedIfExprs(stack)
+                    val top = stack.lastOrNull()
+                    if (top is SluaStackFrame.IfExpr && top.stage == SluaIfExprStage.THEN) {
+                        top.stage = SluaIfExprStage.COND
+                    }
+                }
+
+                "else" -> {
+                    popCompletedIfExprs(stack)
+                    val top = stack.lastOrNull()
+                    if (top is SluaStackFrame.IfExpr && top.stage == SluaIfExprStage.THEN) {
+                        top.stage = SluaIfExprStage.ELSE
                     }
                 }
 
                 "for", "while" -> {
-                    stack.addLast(BlockFrame(tok.text, tok.line, tok.column))
+                    popCompletedIfExprs(stack)
+                    stack.addLast(SluaStackFrame.Block(tok.text, tok.line, tok.column))
                     awaitingLoopDo = true
                 }
 
                 "do" -> {
+                    popCompletedIfExprs(stack)
                     if (awaitingLoopDo) {
                         awaitingLoopDo = false
                     } else {
-                        stack.addLast(BlockFrame("do", tok.line, tok.column))
+                        stack.addLast(SluaStackFrame.Block("do", tok.line, tok.column))
                     }
                 }
 
                 "repeat" -> {
-                    stack.addLast(BlockFrame("repeat", tok.line, tok.column))
+                    popCompletedIfExprs(stack)
+                    stack.addLast(SluaStackFrame.Block("repeat", tok.line, tok.column))
                 }
 
                 "until" -> {
-                    if (stack.isEmpty() || stack.last().opener != "repeat") {
+                    popCompletedIfExprs(stack)
+                    val top = stack.lastOrNull()
+                    if (top !is SluaStackFrame.Block || top.opener != "repeat") {
                         diagnostics.add(
                             ScriptLintDiagnostic(
                                 line = tok.line,
@@ -892,7 +1103,9 @@ object ScriptOfflineLinter {
                 }
 
                 "end" -> {
-                    if (stack.isEmpty()) {
+                    popCompletedIfExprs(stack)
+                    val top = stack.lastOrNull()
+                    if (top !is SluaStackFrame.Block) {
                         diagnostics.add(
                             ScriptLintDiagnostic(
                                 line = tok.line,
@@ -901,13 +1114,13 @@ object ScriptOfflineLinter {
                                 reason = ScriptLintReason.SluaUnexpectedEnd,
                             ),
                         )
-                    } else if (stack.last().opener == "repeat") {
+                    } else if (top.opener == "repeat") {
                         diagnostics.add(
                             ScriptLintDiagnostic(
                                 line = tok.line,
                                 column = tok.column,
                                 severity = ScriptLintSeverity.ERROR,
-                                reason = ScriptLintReason.SluaRepeatClosedWithEnd(repeatLine = stack.last().line),
+                                reason = ScriptLintReason.SluaRepeatClosedWithEnd(repeatLine = top.line),
                             ),
                         )
                     } else {
@@ -918,15 +1131,16 @@ object ScriptOfflineLinter {
         }
 
         while (stack.isNotEmpty()) {
-            val unclosed = stack.removeLast()
-            val expectedCloser = if (unclosed.opener == "repeat") "until" else "end"
+            val frame = stack.removeLast()
+            if (frame !is SluaStackFrame.Block) continue
+            val expectedCloser = if (frame.opener == "repeat") "until" else "end"
             diagnostics.add(
                 ScriptLintDiagnostic(
-                    line = unclosed.line,
-                    column = unclosed.column,
+                    line = frame.line,
+                    column = frame.column,
                     severity = ScriptLintSeverity.ERROR,
                     reason = ScriptLintReason.SluaUnclosedBlock(
-                        opener = unclosed.opener,
+                        opener = frame.opener,
                         expectedCloser = expectedCloser,
                     ),
                 ),

@@ -18,6 +18,7 @@ import android.provider.MediaStore
 import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
@@ -27,7 +28,6 @@ import com.google.android.filament.Camera
 import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
 import com.google.android.filament.View
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -2248,7 +2248,7 @@ class ViewportVideoRecorderTest {
         val renderExecutor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "LinkpointReplayRenderStress").apply { isDaemon = true }
         }
-        val stateCollectorJob = launch(Dispatchers.Default) {
+        val stateCollectorJob = launch(liveIoTestDispatcher()) {
             recorder.state.collect { snapshot ->
                 if (snapshot.state == VideoRecordingState.STOPPING ||
                     (sawStoppingOrIdle.get() && snapshot.state == VideoRecordingState.IDLE)

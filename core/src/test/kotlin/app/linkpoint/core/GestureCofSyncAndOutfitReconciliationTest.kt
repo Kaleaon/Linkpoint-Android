@@ -16,9 +16,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.ActiveGesture
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -314,7 +311,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
     @Test
     fun activateGestureAddsCofLinkWithInvType20WithoutTriggeringAppearanceBake(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val gesture = testItem(
                     id = UUID(0x9100L, 1L),
@@ -381,7 +378,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
     @Test
     fun activateGestureSkipsCofLinkForLibraryGesture(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val libraryGesture = testItem(
                     id = UUID(0x9100L, 2L),
@@ -432,7 +429,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
     @Test
     fun deactivateGestureRemovesMatchingCofLinksForTargetIdAndLinkIdWithoutBake(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val gestureA = testItem(
                     id = UUID(0x9100L, 3L),
@@ -520,7 +517,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
     @Test
     fun wearOutfitFolderResultReplaceDeactivatesUnlinkedActiveGesturesAndRemovesNonIncomingCofLinks(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val unlinkedActiveGesture = testItem(
                     id = UUID(0x9100L, 10L),
@@ -675,7 +672,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
     @Test
     fun saveCurrentOutfitResultExcludesInactiveCofGestureLinksAndAppendsUnlinkedActiveGestures(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val shirt = testItem(
                     id = UUID(0x9100L, 20L),
@@ -795,7 +792,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
     @Test
     fun updateCurrentOutfitInPlaceRemovesStaleGestureLinksAndAddsMissingActiveGestures(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val shirt = testItem(
                     id = UUID(0x9100L, 30L),
@@ -936,7 +933,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
     @Test
     fun activateGesturesBatchSyncsNonLibraryGesturesAndResolvedLinksToCofInSingleBatch(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val directGesture = testItem(
                     id = UUID(0x9100L, 40L),
@@ -1063,7 +1060,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
     @Test
     fun deactivateGesturesBatchResolvesLinkTargetsAndRemovesMatchingCofLinksWithoutBake(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val gestureA = testItem(
                     id = UUID(0x9100L, 50L),
@@ -1199,7 +1196,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
     @Test
     fun batchGestureHandlersRespectSyncCofFalseWhileStillResolvingLinks(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val gestureA = testItem(
                     id = UUID(0x9100L, 60L),

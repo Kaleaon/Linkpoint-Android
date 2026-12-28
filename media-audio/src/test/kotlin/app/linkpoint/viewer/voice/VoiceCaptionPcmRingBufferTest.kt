@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.voice
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -212,24 +213,33 @@ class VoiceCaptionPcmRingBufferTest {
         val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
         val startLatch = CountDownLatch(1)
         val writer1 = Thread {
-            startLatch.await()
             runCatching {
+                assertTrue(
+                    "Timed out waiting for startLatch",
+                    startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                )
                 repeat(150) {
                     val _ = ring.writePcm16(buf, 16, 48_000, 2, frames48k)
                 }
             }.onFailure(errors::add)
         }
         val writer2 = Thread {
-            startLatch.await()
             runCatching {
+                assertTrue(
+                    "Timed out waiting for startLatch",
+                    startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                )
                 repeat(150) {
                     val _ = ring.writePcm16(buf, 16, 16_000, 1, 160)
                 }
             }.onFailure(errors::add)
         }
         val controller = Thread {
-            startLatch.await()
             runCatching {
+                assertTrue(
+                    "Timed out waiting for startLatch",
+                    startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                )
                 val readBuf = ByteArray(320)
                 repeat(100) { idx ->
                     val _ = ring.read(readBuf, timeoutMs = 1L)

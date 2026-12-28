@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -10,20 +11,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class RezAndDeRezUiContractTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+
+    private fun readAppSource(relativePath: String): String = KotlinPackageSourceLookup.readAppSource(relativePath)
 
     @Test
     fun effectiveAssetTypeUnwrapsObjectLinksForInventoryRezEligibility() {
@@ -80,12 +74,7 @@ class RezAndDeRezUiContractTest {
 
     @Test
     fun inventoryActionBottomSheetExposesRezInWorldForObjectsAndLinks() {
-        val infoSrc = listOf(
-            "app/linkpoint/viewer/ui/InfoScreens.kt",
-            "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
-            "app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
-            "app/linkpoint/viewer/ui/InventoryItemActionController.kt",
-        ).joinToString("\n", transform = ::readAppSource)
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "InventoryActionBottomSheet must unwrap AT_LINK via inv.effectiveAssetType(item)",
@@ -218,7 +207,7 @@ class RezAndDeRezUiContractTest {
 
     @Test
     fun worldActionSheetExposesTakeCopyReturnAndConfirmedDeleteDrawer() {
-        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         // World derez, delete, and attach actions must pass the resolved linkset root ID
         assertTrue(
