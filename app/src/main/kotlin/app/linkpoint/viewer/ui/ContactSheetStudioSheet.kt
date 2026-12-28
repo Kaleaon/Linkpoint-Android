@@ -244,28 +244,6 @@ fun ContactSheetStudioSheet(
         val sheetSpec = LocalAdaptiveSheetSpec.current
         val useCompactUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         val bodyScrollState = rememberScrollState()
-        val handleTileTap: (Int) -> Unit = { idx ->
-            val pendingSwap = swapSourceIndex
-            if (pendingSwap != null) {
-                if (pendingSwap != idx) {
-                    onSwapTiles(pendingSwap, idx)
-                    selectedTileIndex = idx
-                    performHaptic(HapticEffect.CONFIRM)
-                }
-                swapSourceIndex = null
-            } else {
-                selectedTileIndex = idx
-                performHaptic(HapticEffect.CONFIRM)
-            }
-        }
-        val handleRetakeTile: (Int) -> Unit = { idx ->
-            swapSourceIndex = null
-            onRetakeTile(idx)
-        }
-        val handleToggleSwapTile: (Int) -> Unit = { idx ->
-            swapSourceIndex = if (swapSourceIndex == idx) null else idx
-            performHaptic(HapticEffect.CONFIRM)
-        }
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -323,6 +301,28 @@ fun ContactSheetStudioSheet(
                     ),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
+                val handleTileTap: (Int) -> Unit = { idx ->
+                    val pendingSwap = swapSourceIndex
+                    if (pendingSwap != null) {
+                        if (pendingSwap != idx) {
+                            onSwapTiles(pendingSwap, idx)
+                            selectedTileIndex = idx
+                            performHaptic(HapticEffect.CONFIRM)
+                        }
+                        swapSourceIndex = null
+                    } else {
+                        selectedTileIndex = idx
+                        performHaptic(HapticEffect.CONFIRM)
+                    }
+                }
+                val handleRetakeTile: (Int) -> Unit = { idx ->
+                    swapSourceIndex = null
+                    onRetakeTile(idx)
+                }
+                val handleToggleSwapTile: (Int) -> Unit = { idx ->
+                    swapSourceIndex = if (swapSourceIndex == idx) null else idx
+                    performHaptic(HapticEffect.CONFIRM)
+                }
                 MovableTwoPaneLayout(
                     primaryContent = { paneModifier ->
                         ContactSheetGridPreview(
