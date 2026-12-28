@@ -9,9 +9,12 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Immutable persistence identity bound to a single connected viewer session epoch.
@@ -35,7 +38,10 @@ data class SessionPersistenceScope(
  */
 internal class SessionPersistenceScopeTracker {
     private val epochCounter = AtomicLong(0L)
-    private val activeScope = AtomicReference<SessionPersistenceScope?>(null)
+    private val _scopeFlow = MutableStateFlow<SessionPersistenceScope?>(null)
+
+    /** Reactive stream of the currently active [SessionPersistenceScope], or `null` when invalidated. */
+    val scopeFlow: StateFlow<SessionPersistenceScope?> = _scopeFlow.asStateFlow()
 
     /** Starts a new session epoch and publishes an immutable [SessionPersistenceScope]. */
     fun beginSession(
@@ -53,7 +59,7 @@ internal class SessionPersistenceScopeTracker {
             legacyAccountKey = legacyAccountKey,
             selfId = selfId,
         )
-        activeScope.set(next)
+        _scopeFlow.value = next
         return next
     }
 
@@ -70,7 +76,7 @@ internal class SessionPersistenceScopeTracker {
         selfId: UUID?,
     ): SessionPersistenceScope {
         while (true) {
-            val current = activeScope.get()
+            val current = _scopeFlow.value
             if (current == null || current.gridKey != gridKey) {
                 return beginSession(
                     gridKey = gridKey,
@@ -87,7 +93,7 @@ internal class SessionPersistenceScopeTracker {
                 selfId = selfId ?: current.selfId,
             )
             if (refined == current) return current
-            if (activeScope.compareAndSet(current, refined)) {
+            if (_scopeFlow.compareAndSet(current, refined)) {
                 return refined
             }
         }
@@ -95,18 +101,18 @@ internal class SessionPersistenceScopeTracker {
 
     /** Invalidates the active session scope so all prior-epoch collectors drop subsequent writes. */
     fun invalidate() {
-        activeScope.set(null)
+        _scopeFlow.value = null
     }
 
     /** Atomically captures and invalidates the active session scope, returning the prior scope or `null`. */
-    fun captureAndInvalidate(): SessionPersistenceScope? = activeScope.getAndSet(null)
+    fun captureAndInvalidate(): SessionPersistenceScope? = _scopeFlow.getAndUpdate { null }
 
     /** Returns the currently active [SessionPersistenceScope], or `null` when invalidated. */
-    fun currentOrNull(): SessionPersistenceScope? = activeScope.get()
+    fun currentOrNull(): SessionPersistenceScope? = _scopeFlow.value
 
     /** Returns `true` iff [captured] still matches the currently active session epoch. */
     fun isActive(captured: SessionPersistenceScope): Boolean {
-        val current = activeScope.get() ?: return false
+        val current = _scopeFlow.value ?: return false
         return current.epoch == captured.epoch
     }
 }

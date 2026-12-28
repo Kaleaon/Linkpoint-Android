@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
@@ -8,8 +9,10 @@ import app.linkpoint.core.net.FlickrConsumerCredentials
 import app.linkpoint.core.net.FlickrOAuthToken
 import app.linkpoint.core.net.FlickrRequestToken
 import app.linkpoint.viewer.data.FlickrAccountStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -229,24 +232,38 @@ class FlickrOAuthCallbackTest {
             data = Uri.parse("linkpoint://oauth/flickr?oauth_token=recreate-tok&oauth_verifier=444-555-666")
         }
 
-        Robolectric.buildActivity(MainActivity::class.java, callbackIntent).use { controller ->
-            val savedState = Bundle().apply { putBoolean("recreated", true) }
-            val _ = controller.create(savedState).start().resume()
-
-            // Wait for background IO coroutine + main looper toast dispatch
-            val deadline = System.currentTimeMillis() + 5_000L
-            while (FlickrAccountStore.loadAccount(prefs) == null && System.currentTimeMillis() < deadline) {
-                ShadowLooper.idleMainLooper()
-                Thread.sleep(10L)
+        val completed = CompletableDeferred<Unit>()
+        val isCallbackPersisted = {
+            FlickrAccountStore.loadAccount(prefs) != null &&
+                FlickrAccountStore.loadPendingRequestToken(prefs) == null
+        }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            if (isCallbackPersisted()) {
+                val _ = completed.complete(Unit)
             }
-            ShadowLooper.idleMainLooper()
+        }
+        prefs.sp.registerOnSharedPreferenceChangeListener(listener)
+        try {
+            Robolectric.buildActivity(MainActivity::class.java, callbackIntent).use { controller ->
+                val savedState = Bundle().apply { putBoolean("recreated", true) }
+                val _ = controller.create(savedState).start().resume()
 
-            // Intent data must be cleared to prevent replays on rotation
-            assertNull(controller.get().intent.data)
-            assertNull(controller.get().intent.action)
-            assertEquals(1, exchangeCalls.get())
-            assertEquals("@RecreatedUser", FlickrAccountStore.loadAccount(prefs)?.displayHandle())
-            assertNull(FlickrAccountStore.loadPendingRequestToken(prefs))
+                // Wait for background IO coroutine + main looper toast dispatch
+                if (isCallbackPersisted()) {
+                    val _ = completed.complete(Unit)
+                }
+                runBlocking { withTimeout(5_000L) { completed.await() } }
+                ShadowLooper.idleMainLooper()
+
+                // Intent data must be cleared to prevent replays on rotation
+                assertNull(controller.get().intent.data)
+                assertNull(controller.get().intent.action)
+                assertEquals(1, exchangeCalls.get())
+                assertEquals("@RecreatedUser", FlickrAccountStore.loadAccount(prefs)?.displayHandle())
+                assertNull(FlickrAccountStore.loadPendingRequestToken(prefs))
+            }
+        } finally {
+            prefs.sp.unregisterOnSharedPreferenceChangeListener(listener)
         }
     }
 }

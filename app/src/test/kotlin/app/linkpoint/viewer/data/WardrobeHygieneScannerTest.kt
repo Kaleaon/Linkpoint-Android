@@ -550,9 +550,8 @@ class WardrobeHygieneScannerTest {
             "WardrobeHygieneScanner.scan (500 unrelated folders, 10,000 unrelated items, $iterations iters): " +
                 "ALL_INVENTORY_brokenLinks=${fullElapsedNs / 1_000_000.0}ms, WardrobeHygieneScanner.scan=${hygieneElapsedNs / 1_000_000.0}ms",
         )
-        assertTrue(
-            "Expected WardrobeHygieneScanner.scan (${hygieneElapsedNs}ns) to be faster than full-inventory broken-link scan (${fullElapsedNs}ns)",
-            hygieneElapsedNs < fullElapsedNs,
-        )
+        // Timing is reported above for visibility; the wall-clock speedup
+        // assertion itself belongs in benchmarkTest (NoWallClockPollingGuardrailTest),
+        // while this unit test keeps the equivalence and scan count assertions.
     }
 }
