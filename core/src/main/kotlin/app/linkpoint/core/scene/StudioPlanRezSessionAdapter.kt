@@ -10,6 +10,9 @@ import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.UploadedAssetResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +72,7 @@ interface StudioPlanRezSession : PrimRezSession {
 
     fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean
     fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean = true
+    suspend fun fetchBasePbrMaterial(assetId: UUID): GltfMaterial? = null
     suspend fun flushMaterialUpdates(): Boolean
     suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean = true
     suspend fun commitLegacyFaceMaterials(
@@ -159,6 +163,7 @@ interface StudioPlanRezSession : PrimRezSession {
 /** Direct adapter from a live [ViewerSession] to [StudioPlanRezSession]. */
 class ViewerSessionStudioPlanAdapter(
     private val session: ViewerSession,
+    private val materialFetcher: MaterialFetcher? = null,
 ) : StudioPlanRezSession {
     override val state: StateFlow<ConnectionState> get() = session.state
     override val parcel: StateFlow<ParcelInfo?> get() = session.parcel
@@ -215,6 +220,19 @@ class ViewerSessionStudioPlanAdapter(
     override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = session.queueFaceMaterialApply(objectId, side, assetId)
 
     override fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean = session.queueFaceMaterialModify(objectId, side, material)
+
+    override suspend fun fetchBasePbrMaterial(assetId: UUID): GltfMaterial? {
+        val fetcher = materialFetcher ?: return null
+        fetcher.peek(assetId)?.let { return it }
+        currentCoroutineContext().ensureActive()
+        val deferred = fetcher.request(assetId) ?: return null
+        return try {
+            deferred.await().getOrNull()
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+    }
 
     override suspend fun flushMaterialUpdates(): Boolean = session.flushMaterialUpdates()
 

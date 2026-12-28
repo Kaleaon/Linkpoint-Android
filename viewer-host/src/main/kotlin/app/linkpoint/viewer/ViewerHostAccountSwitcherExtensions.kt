@@ -475,7 +475,7 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
             return StudioBuildSyncGatewayResult.Failed(targetMismatch)
         }
         val coordinator = StudioPlanRezCoordinator(
-            session = ViewerSessionStudioPlanAdapter(session),
+            session = ViewerSessionStudioPlanAdapter(session, materialFetcher = materials),
             manifestStore = studioBuildSyncManifestStore,
             accountScope = activeAccountKey(),
             assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,

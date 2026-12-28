@@ -32,6 +32,7 @@ internal class PendingMaterialBatches {
     val pbrApplies = ArrayList<PendingPbrApply>()
     val pbrOverrides = ArrayList<PendingPbrOverride>()
     val legacyMaterials = ArrayList<PendingLegacyMaterial>()
+    val fetchedGridBaseMaterials = HashMap<UUID, GltfMaterial?>()
 
     fun isNotEmpty(): Boolean = pbrApplies.isNotEmpty() || pbrOverrides.isNotEmpty() || legacyMaterials.isNotEmpty()
 }
@@ -213,17 +214,46 @@ internal class StudioPlanPrimPropertyApplier(
             // 2. Per-face PBR overrides after base PBR materials (flushed in separate Modify batches).
             for ((faceIdx, override) in prim.faceMaterialOverrides.entries.sortedBy { it.key }) {
                 if (faceIdx < 0) continue
-                val baseMaterial = prim.materialIds.getOrNull(faceIdx)
-                    ?.let { projectPbrMaterials[it] }
-                    ?.let {
-                        sanitizeGltfMaterialTexturesForWire(
-                            material = it,
-                            promotedTextureMap = promotedTextureMap,
-                            bundledTextureIds = bundledTextureIds,
-                            primName = prim.name,
-                            faceIdx = faceIdx,
-                        )
+                val rawMatId = prim.materialIds.getOrNull(faceIdx)
+                val promotedMatId = rawMatId?.let { promotedMaterialMap[it] }
+                val resolvedMatId = promotedMatId ?: rawMatId
+                val bundledBaseMaterial = rawMatId?.let { projectPbrMaterials[it] }
+                    ?: promotedMatId?.let { projectPbrMaterials[it] }
+                val rawBaseMaterial = if (bundledBaseMaterial != null) {
+                    bundledBaseMaterial
+                } else if (resolvedMatId != null &&
+                    !MaterialFetcher.isSentinelMaterialId(resolvedMatId) &&
+                    !LocalTextureRegistry.isLocalTextureId(resolvedMatId) &&
+                    !(promotedMatId == null && rawMatId in bundledMaterialIds)
+                ) {
+                    val fetchedBase = if (pendingMaterials.fetchedGridBaseMaterials.containsKey(resolvedMatId)) {
+                        pendingMaterials.fetchedGridBaseMaterials[resolvedMatId]
+                    } else {
+                        currentCoroutineContext().ensureActive()
+                        session.fetchBasePbrMaterial(resolvedMatId).also {
+                            pendingMaterials.fetchedGridBaseMaterials[resolvedMatId] = it
+                        }
                     }
+                    if (fetchedBase == null) {
+                        logger.warning(
+                            "Skipping PBR override on prim '${prim.name}' face $faceIdx: failed to fetch grid base material $resolvedMatId",
+                        )
+                        immediatePropertiesApplied = false
+                        continue
+                    }
+                    fetchedBase
+                } else {
+                    null
+                }
+                val baseMaterial = rawBaseMaterial?.let {
+                    sanitizeGltfMaterialTexturesForWire(
+                        material = it,
+                        promotedTextureMap = promotedTextureMap,
+                        bundledTextureIds = bundledTextureIds,
+                        primName = prim.name,
+                        faceIdx = faceIdx,
+                    )
+                }
                 val sanitizedOverride = sanitizeMaterialOverrideForWire(
                     override = override,
                     promotedTextureMap = promotedTextureMap,

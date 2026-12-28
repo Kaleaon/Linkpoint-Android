@@ -217,6 +217,17 @@ class StudioPlanRezzerTest {
             return true
         }
 
+        val gridPbrMaterials = HashMap<UUID, GltfMaterial>()
+        val fetchedGridMaterialIds = ArrayList<UUID>()
+        var defaultFetchGridPbrMaterial: Boolean = true
+        var onFetchBasePbrMaterial: (suspend (UUID) -> GltfMaterial?)? = null
+
+        override suspend fun fetchBasePbrMaterial(assetId: UUID): GltfMaterial? {
+            fetchedGridMaterialIds += assetId
+            onFetchBasePbrMaterial?.let { return it(assetId) }
+            return gridPbrMaterials[assetId] ?: if (defaultFetchGridPbrMaterial) GltfMaterial() else null
+        }
+
         val sentLightImages = ArrayList<Pair<Long, LightImageParams?>>()
         var flushMaterialUpdatesResult: Boolean = true
 
@@ -6821,6 +6832,52 @@ class StudioPlanRezzerTest {
         // Promoted material UUID mapping is persisted on disk so retries do not re-upload.
         val afterPhase2Manifest = requireNotNull(coordinator.findMatchingManifest(matProject))
         assertTrue(afterPhase2Manifest.promotedMaterials.containsKey(localMatId.toString()))
+    }
+
+    @Test
+    fun missingGridBasePbrMaterialSkipsOverrideAndLeavesManifestPrimUnsynced() = runTest {
+        val gridMatId = UUID.fromString("aaaaaaaa-9999-4999-8999-000000000001")
+        val session = FakeStudioPlanRezSession().apply {
+            defaultFetchGridPbrMaterial = false
+        }
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_missing_grid_pbr",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-missing-grid-pbr", projectName = "Missing Grid PBR"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "OverriddenGridMatPrim",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(gridMatId),
+                    faceMaterialOverrides = mapOf(0 to MaterialOverride(roughnessFactor = 0.2f)),
+                ),
+            ),
+        )
+
+        val outcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        assertEquals(listOf(gridMatId), session.fetchedGridMaterialIds)
+        assertTrue(
+            "Must not commit default-white PBR override when grid base material fetch returns null",
+            session.committedPbrOverrides.isEmpty(),
+        )
+        val manifest = requireNotNull(coordinator.loadTrustedManifest(project))
+        val primRecord = requireNotNull(manifest.prims[1L])
+        assertEquals(
+            "Prim with skipped PBR override must not be recorded as synced in the manifest",
+            "",
+            primRecord.lastSyncedPropertyHash,
+        )
     }
 
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
