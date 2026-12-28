@@ -35,6 +35,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+private data class OutfitMetadataSyncPayload(
+    val entries: List<CachedOutfitMetadata>,
+    val pruneMissing: Boolean,
+    val excludedFolderIds: Set<UUID>,
+)
+
 internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     // Route live incoming simulator alerts and LoadURL records to toasts, modal dialogs, and sound cues.
     scope.launch {
@@ -313,9 +319,10 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     scope.launch {
         session.inventory
             .map { inv ->
-                val myOutfitsId = session.myOutfitsFolderId() ?: return@map null
+                val myOutfitsId = inv.personalSystemFolderId(48) ?: return@map null
                 if (myOutfitsId !in inv.loaded) return@map null
-                inv.children(myOutfitsId).map { folder ->
+                val tree = inv.collectPersonalOutfitsTree(myOutfitsId)
+                val entries = tree.wearableOutfitFolders.map { folder ->
                     val itemCount = if (folder.id in inv.loaded) {
                         inv.items[folder.id]
                             .orEmpty()
@@ -329,16 +336,25 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                         itemCount = itemCount,
                     )
                 }
+                val categoryFolderIds = tree.categoryFolders.mapTo(LinkedHashSet()) { it.folder.id }
+                val allCategoriesLoaded = tree.categoryFolders.all { it.folder.id in inv.loaded }
+                OutfitMetadataSyncPayload(
+                    entries = entries,
+                    pruneMissing = allCategoriesLoaded,
+                    excludedFolderIds = categoryFolderIds,
+                )
             }
             .distinctUntilChanged()
-            .collect { entries ->
-                if (entries == null) return@collect
+            .collect { payload ->
+                if (payload == null) return@collect
                 val persistenceScope = connectedPersistenceScope() ?: return@collect
                 if (!isPersistenceScopeActive(persistenceScope)) return@collect
                 syncOutfitMetadataAsync(
-                    entries = entries,
+                    entries = payload.entries,
                     accountScope = persistenceScope.accountKey,
                     persistenceScope = persistenceScope,
+                    pruneMissing = payload.pruneMissing,
+                    excludedFolderIds = payload.excludedFolderIds,
                 )?.join()
             }
     }
@@ -411,17 +427,12 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             session.scene.structuralRevision,
         ) { st, inv, appRev, structRev ->
             if (st != ConnectionState.CONNECTED) return@combine null
-            val cofId = session.currentOutfitFolderId() ?: return@combine null
-            val myOutfitsId = session.myOutfitsFolderId() ?: return@combine null
-            val outfitFolderIds = inv.children(myOutfitsId).mapTo(HashSet()) { it.id }
-            val baseOutfitId = inv.items[cofId]
-                .orEmpty()
-                .firstOrNull { item ->
-                    item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER &&
-                        item.assetId in outfitFolderIds
-                }
-                ?.assetId
-                ?: return@combine null
+            val cofId = inv.currentOutfitFolderId() ?: return@combine null
+            val myOutfitsId = inv.personalSystemFolderId(48) ?: return@combine null
+            val baseOutfitId = inv.activeBaseOutfitFolderId(cofId) ?: return@combine null
+            if (inv.isFolderInTrash(baseOutfitId) || inv.isLibraryFolder(baseOutfitId)) return@combine null
+            val outfitsTree = inv.collectPersonalOutfitsTree(myOutfitsId)
+            if (outfitsTree.wearableOutfitFolders.none { it.id == baseOutfitId }) return@combine null
             Triple(baseOutfitId, appRev, structRev)
         }
             .distinctUntilChanged()
