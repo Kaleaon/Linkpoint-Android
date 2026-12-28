@@ -16,6 +16,14 @@ import org.junit.Test
 class VoiceCaptionViewportClampTest {
 
     @Test
+    fun promotedCaptionDefaultLaneClearsMeasuredChatAndIgnoresStaleHiddenMeasurements() {
+        assertEquals(74.dp, computePromotedVoiceCaptionBottomPadding(true, 56.dp, 0.dp, 0.dp, 6.dp))
+        assertEquals(114.dp, computePromotedVoiceCaptionBottomPadding(true, 56.dp, 96.dp, 70.dp, 6.dp))
+        assertEquals(198.dp, computePromotedVoiceCaptionBottomPadding(true, 56.dp, 96.dp, 180.dp, 6.dp))
+        assertEquals(18.dp, computePromotedVoiceCaptionBottomPadding(false, 56.dp, 96.dp, 180.dp, 6.dp))
+    }
+
+    @Test
     fun liveCaptionsVisibilityGatesOnZenCamControls2dEditAndDockedTools() {
         assertTrue(
             shouldShowLiveCaptionsOverlay(

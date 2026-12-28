@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -327,7 +325,7 @@ internal fun AutoReplaceSettingsScreen(
                                 .testTag("auto_replace_import_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Upload,
+                                imageVector = LinkpointIcons.Action.Upload,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )

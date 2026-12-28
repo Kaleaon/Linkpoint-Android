@@ -435,6 +435,8 @@ data class ArtDecoMetallicStyle(
     val gradientStops: List<Color>,
     val variant: MetallicVariant?,
     val intensity: Float,
+    // Calibrated solid perimeter when the frame replaces a functional surface border.
+    val perimeterColor: Color? = null,
 ) {
     /** Builds a linear [Brush] across `(0, 0) -> (width, height)` or a [SolidColor] fallback. */
     fun strokeBrush(size: Size): Brush = if (useGradient && gradientStops.size >= 2) {

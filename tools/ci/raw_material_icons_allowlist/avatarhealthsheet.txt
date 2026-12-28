@@ -1,1 +1,1 @@
-app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt 3
