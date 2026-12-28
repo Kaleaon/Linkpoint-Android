@@ -1,0 +1,219 @@
+package app.linkpoint.core.scene
+
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.mock.ObjectPackets
+import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
+import app.linkpoint.core.sim.LocalScenePrim
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class StudioPlanCollaboratorsTest {
+
+    private class MinimalSession(
+        override val scene: SceneStore = SceneStore(),
+    ) : StudioPlanRezSession {
+        override val state = MutableStateFlow(ConnectionState.CONNECTED)
+        override val parcel = MutableStateFlow<ParcelInfo?>(null)
+        override val region = MutableStateFlow<RegionInfo?>(null)
+        override val agentPosition = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f))
+        override val activeGroupId = MutableStateFlow<UUID?>(null)
+        override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
+        override val localTextures = LocalTextureRegistry()
+        override val capabilities = MutableStateFlow<Map<String, String>>(emptyMap())
+        override val selfId: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        override val rlvaAllowsRez: Boolean = true
+        override val rlvaAllowsEdit: Boolean = true
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
+
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? = Vec3(128f, 128f, 25f)
+        override fun updateObjectShape(localId: Long, params: PrimParams) = Unit
+        override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) = Unit
+        override fun renameObject(localId: Long, name: String, description: String) = Unit
+        override fun updateObjectFlags(
+            localId: Long,
+            usePhysics: Boolean,
+            isTemporary: Boolean,
+            isPhantom: Boolean,
+            castShadows: Boolean,
+        ) = Unit
+        override fun updateObjectLight(localId: Long, params: LightParams?) = Unit
+        override fun updateObjectLightImage(localId: Long, params: LightImageParams?) = Unit
+        override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) = Unit
+        override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = Unit
+        override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) = Unit
+        override fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) = Unit
+        override fun updateObjectAnimesh(localId: Long, enabled: Boolean) = Unit
+        override fun updateObjectClickAction(localId: Long, clickAction: Int) = Unit
+        override fun linkObjects(localIds: List<Long>) = Unit
+        override fun delinkObjects(localIds: List<Long>) = Unit
+        override fun deleteObject(localId: Long) = Unit
+        override fun inspectObject(localId: Long) = Unit
+        override fun deselectObject(localId: Long) = Unit
+        override suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote = throw UnsupportedOperationException()
+        override suspend fun uploadTexture(
+            name: String,
+            imageBytes: ByteArray,
+            description: String,
+            quote: AssetUploadQuote?,
+        ): UploadedAssetResult = throw UnsupportedOperationException()
+        override suspend fun requestMaterialUploadQuote(name: String, description: String): AssetUploadQuote = throw UnsupportedOperationException()
+        override suspend fun uploadMaterialAsset(
+            name: String,
+            gltfMaterialBytes: ByteArray,
+            description: String,
+            quote: AssetUploadQuote?,
+        ): UploadedAssetResult = throw UnsupportedOperationException()
+        override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = true
+        override suspend fun flushMaterialUpdates(): Boolean = true
+
+        fun emitObject(
+            localId: Long,
+            parent: Long = 0L,
+            position: Vec3 = Vec3.ZERO,
+            rotation: Quat = Quat.IDENTITY,
+        ) {
+            scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = localId,
+                            fullId = UUID(0x1234L, localId),
+                            parent = parent,
+                            position = position,
+                            rotation = rotation,
+                        ),
+                    ),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun resolveStudioTextureUuidForWireSanitizesSyntheticAndBundledUuids() {
+        val gridUuid = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val bundledUuid = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+        val promotedTarget = UUID.fromString("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+        val localSynthetic = LocalTextureRegistry()
+            .register("local.png", 1, 1, byteArrayOf(1, 2, 3, 4), hasAlpha = false)
+            .first.id
+
+        assertEquals(
+            gridUuid,
+            resolveStudioTextureUuidForWire(gridUuid, emptyMap(), setOf(bundledUuid)),
+        )
+        assertEquals(
+            Llsd.NIL_UUID,
+            resolveStudioTextureUuidForWire(bundledUuid, emptyMap(), setOf(bundledUuid)),
+        )
+        assertEquals(
+            promotedTarget,
+            resolveStudioTextureUuidForWire(bundledUuid, mapOf(bundledUuid to promotedTarget), setOf(bundledUuid)),
+        )
+        assertEquals(
+            Llsd.NIL_UUID,
+            resolveStudioTextureUuidForWire(localSynthetic, emptyMap(), emptySet()),
+        )
+        assertEquals(
+            Llsd.NIL_UUID,
+            resolveStudioTextureUuidForWire(bundledUuid, mapOf(bundledUuid to localSynthetic), setOf(bundledUuid)),
+        )
+    }
+
+    @Test
+    fun primPropertyApplierResolvesParentLocalWireTransformForLinkedChild() {
+        val session = MinimalSession()
+        val parentRot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val parentPos = Vec3(100f, 100f, 25f)
+        val childWorldPos = Vec3(100f, 102f, 26f)
+        val childWorldRot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), Math.PI.toFloat())
+        session.emitObject(localId = 10L, position = parentPos, rotation = parentRot)
+        session.emitObject(localId = 11L, parent = 10L, position = Vec3.ZERO, rotation = Quat.IDENTITY)
+
+        val applier = StudioPlanPrimPropertyApplier(session)
+        val (rootWirePos, rootWireRot) = applier.resolveWireTransform(10L, parentPos, parentRot)
+        assertEquals(parentPos.x, rootWirePos.x, 1e-4f)
+        assertEquals(parentPos.y, rootWirePos.y, 1e-4f)
+        assertEquals(parentPos.z, rootWirePos.z, 1e-4f)
+        assertEquals(parentRot.w, rootWireRot.w, 1e-4f)
+
+        val (childWirePos, childWireRot) = applier.resolveWireTransform(11L, childWorldPos, childWorldRot)
+        val reconstructedWorldPos = parentPos + parentRot.rotate(childWirePos)
+        assertEquals(childWorldPos.x, reconstructedWorldPos.x, 1e-3f)
+        assertEquals(childWorldPos.y, reconstructedWorldPos.y, 1e-3f)
+        assertEquals(childWorldPos.z, reconstructedWorldPos.z, 1e-3f)
+        val reconstructedWorldRot = (parentRot * childWireRot).normalized()
+        val dot = reconstructedWorldRot.x * childWorldRot.x +
+            reconstructedWorldRot.y * childWorldRot.y +
+            reconstructedWorldRot.z * childWorldRot.z +
+            reconstructedWorldRot.w * childWorldRot.w
+        assertTrue("Expected reconstructed rotation to match target", kotlin.math.abs(dot) > 0.999f)
+    }
+
+    @Test
+    fun linksetReconcilerOrdersRootsBeforeChildrenAndSortsLinkGroupsByLinkOrder() {
+        val reconciler = StudioPlanLinksetReconciler(MinimalSession(), rezObjectTimeoutMs = 1_000L)
+
+        val rootPrim = LocalScenePrim(localId = 1L, name = "Root", x = 10f, y = 10f, z = 25f, sx = 1f, sy = 1f, sz = 1f)
+        val childB = LocalScenePrim(localId = 2L, name = "ChildB", x = 11f, y = 10f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L, linkOrder = 2)
+        val childA = LocalScenePrim(localId = 3L, name = "ChildA", x = 12f, y = 10f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L, linkOrder = 1)
+
+        val items = listOf(
+            StudioBuildReconcileItem(
+                prim = childB,
+                kind = StudioBuildReconcileActionKind.UPDATE_IN_PLACE,
+                existingLocalId = 200L,
+                existingFullId = UUID.randomUUID(),
+                targetPosition = Vec3(11f, 10f, 25f),
+                targetRotation = Quat.IDENTITY,
+                projectPropertyHash = "hash-child",
+            ),
+            StudioBuildReconcileItem(
+                prim = rootPrim,
+                kind = StudioBuildReconcileActionKind.UPDATE_IN_PLACE,
+                existingLocalId = 100L,
+                existingFullId = UUID.randomUUID(),
+                targetPosition = Vec3(10f, 10f, 25f),
+                targetRotation = Quat.IDENTITY,
+                projectPropertyHash = "hash-root",
+            ),
+        )
+        val ordered = reconciler.orderPhase3Items(items, StudioBuildConflictResolution.OVERWRITE_REMOTE)
+        assertEquals(listOf(1L, 2L), ordered.map { it.prim.localId })
+
+        val groups = reconciler.buildLinksetGroups(
+            prims = listOf(childB, rootPrim, childA),
+            liveLocalIdsByProjectPrim = mapOf(1L to 100L, 2L to 200L, 3L to 300L),
+        )
+        assertEquals(1, groups.size)
+        assertEquals(listOf(100L, 300L, 200L), groups.single())
+    }
+
+    @Test
+    fun linksetReconcilerBlocksDeletingLinkedPrims() {
+        val session = MinimalSession()
+        session.emitObject(localId = 50L)
+        session.emitObject(localId = 51L, parent = 50L)
+        session.emitObject(localId = 52L)
+
+        val reconciler = StudioPlanLinksetReconciler(session, rezObjectTimeoutMs = 1_000L)
+        assertFalse("Root with linked child must not be deleted", reconciler.isPrimSafeToDelete(50L, emptySet()))
+        assertFalse("Child with parent must not be deleted", reconciler.isPrimSafeToDelete(51L, emptySet()))
+        assertTrue("Detached prim is safe to delete", reconciler.isPrimSafeToDelete(52L, emptySet()))
+    }
+}

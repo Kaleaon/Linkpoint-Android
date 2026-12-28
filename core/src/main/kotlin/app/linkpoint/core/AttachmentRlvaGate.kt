@@ -733,12 +733,7 @@ internal class AttachmentRlvaGate(
 
     private fun resolveSharedFolderPathsForItems(itemIds: Collection<UUID>): List<String> {
         if (itemIds.isEmpty()) return emptyList()
-        val inv = inventoryProvider()
-        val paths = LinkedHashSet<String>()
-        for (id in itemIds) {
-            rlva.resolveSharedFolderPathForItem(inv, id)?.let { paths += it }
-        }
-        return paths.toList()
+        return rlva.findSharedFolderPathsForItemIds(inventoryProvider(), itemIds)
     }
 
     /**

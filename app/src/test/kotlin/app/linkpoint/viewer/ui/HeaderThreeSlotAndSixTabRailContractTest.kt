@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = TestLinkpointApp::class, qualifiers = "w840dp-h900dp")
+@Config(qualifiers = "w840dp-h900dp-land")
 class HeaderThreeSlotAndSixTabRailContractTest {
     @get:Rule
     val composeRule = createComposeRule()

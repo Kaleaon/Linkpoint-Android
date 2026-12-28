@@ -12,10 +12,12 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.awaitState
 import com.google.android.filament.Camera
 import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
 import com.google.android.filament.View
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -682,9 +684,10 @@ class VideoEncoderCapabilityNegotiationTest {
 
             // 2. saveReplayClip must apply setOrientationHint(90) before start() and save MediaStore orientation
             assertTrue(recorder.saveReplayClip())
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (recorder.state.value.isSavingReplay && System.nanoTime() < deadline) {
-                Thread.sleep(10L)
+            runBlocking {
+                val _ = recorder.state.awaitState(timeoutMs = 5_000L, what = "replay save completion") {
+                    !it.isSavingReplay
+                }
             }
             assertFalse(recorder.state.value.isSavingReplay)
             assertEquals(2, replayMuxers.size)

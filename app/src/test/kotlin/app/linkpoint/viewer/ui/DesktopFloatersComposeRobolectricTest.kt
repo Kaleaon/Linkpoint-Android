@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -13,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -30,7 +33,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+<<<<<<< HEAD
 import androidx.compose.ui.test.MouseButton
+=======
+import androidx.compose.ui.test.ExperimentalTestApi
+>>>>>>> origin/main
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -48,7 +55,10 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
@@ -56,7 +66,10 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.audioClickable
 import org.junit.After
@@ -71,6 +84,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import android.graphics.Color as AndroidColor
 import android.view.PointerIcon as AndroidPointerIcon
 
 /**
@@ -1405,6 +1419,354 @@ class DesktopFloatersComposeRobolectricTest {
         )
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun floaterCaptionButtonsExposeHandCursorHoverPressAndRespectDisabledState() {
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "caption_fx",
+                        title = "Caption FX",
+                        rect = LpRect(xDp = 120, yDp = 100, widthDp = 420, heightDp = 280),
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                    // Render disabled FloaterCaptionButton outside the hoverable titlebar so
+                    // parent titlebar hover does not bleed through its disabled alpha.
+                    val disabledChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = true,
+                        isShaded = false,
+                    )
+                    FloaterCaptionButton(
+                        chrome = disabledChrome,
+                        icon = LinkpointIcons.Action.Add,
+                        contentDescription = "Disabled extra",
+                        enabled = false,
+                        chromeTestTag = "floater_disabled_extra_chrome",
+                        onClick = {},
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .testTag("floater_disabled_extra"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val enabledPairs = listOf(
+            "floater_shade_caption_fx" to "floater_shade_chrome_caption_fx",
+            "floater_minimise_caption_fx" to "floater_minimise_chrome_caption_fx",
+            "floater_close_caption_fx" to "floater_close_chrome_caption_fx",
+        )
+        for ((targetTag, chromeTag) in enabledPairs) {
+            assertEquals(
+                "$targetTag must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                pointerHoverIconsForTag(targetTag),
+            )
+            val before = captureNodeBitmap(rootView, chromeTag, useUnmergedTree = true)
+            composeRule.onNodeWithTag(targetTag).performMouseInput { enter(center) }
+            composeRule.waitForIdle()
+            val hovered = captureNodeBitmap(rootView, chromeTag, useUnmergedTree = true)
+            assertTrue(
+                "Expected visible hover overlay on $chromeTag",
+                before.diffPixelCount(hovered) > 0,
+            )
+            composeRule.onNodeWithTag(targetTag).performMouseInput { exit() }
+            composeRule.waitForIdle()
+            val afterExit = captureNodeBitmap(rootView, chromeTag, useUnmergedTree = true)
+            assertEquals(
+                "Expected $chromeTag to reset after hover exit",
+                0,
+                before.diffPixelCount(afterExit),
+            )
+
+            composeRule.onNodeWithTag(targetTag).performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressed = captureNodeBitmap(rootView, chromeTag, useUnmergedTree = true)
+            assertTrue(
+                "Expected visible press overlay on $chromeTag in non-bevel pack",
+                before.diffPixelCount(pressed) > 0,
+            )
+            composeRule.onNodeWithTag(targetTag).performTouchInput { cancel() }
+            composeRule.waitForIdle()
+        }
+
+        // Disabled FloaterCaptionButton must suppress PointerIcon.Hand, hover, and press.
+        assertEquals(
+            "Disabled caption button must not attach PointerIcon.Hand",
+            emptyList<PointerIcon>(),
+            pointerHoverIconsForTag("floater_disabled_extra"),
+        )
+        val disabledBefore = captureNodeBitmap(rootView, "floater_disabled_extra_chrome", useUnmergedTree = true)
+        composeRule.onNodeWithTag("floater_disabled_extra").performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val disabledHovered = captureNodeBitmap(rootView, "floater_disabled_extra_chrome", useUnmergedTree = true)
+        assertEquals(
+            "Disabled caption button must stay visually inert on hover",
+            0,
+            disabledBefore.diffPixelCount(disabledHovered),
+        )
+        composeRule.onNodeWithTag("floater_disabled_extra").performMouseInput { exit() }
+        composeRule.onNodeWithTag("floater_disabled_extra").performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        val disabledPressed = captureNodeBitmap(rootView, "floater_disabled_extra_chrome", useUnmergedTree = true)
+        assertEquals(
+            "Disabled caption button must stay visually inert on press",
+            0,
+            disabledBefore.diffPixelCount(disabledPressed),
+        )
+        composeRule.onNodeWithTag("floater_disabled_extra").performTouchInput { cancel() }
+        composeRule.waitForIdle()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun macAquaTrafficLightsAndCameraHudCloseExposeHandCursorHoverAndPressFeedback() {
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("mac_aqua"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "aqua_fx",
+                        title = "Aqua FX",
+                        rect = LpRect(xDp = 80, yDp = 80, widthDp = 380, heightDp = 260),
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val orbPairs = listOf(
+            "floater_close_aqua_fx" to "floater_close_chrome_aqua_fx",
+            "floater_minimise_aqua_fx" to "floater_minimise_chrome_aqua_fx",
+            "floater_shade_aqua_fx" to "floater_shade_chrome_aqua_fx",
+            "desktop_camera_hud_close" to "desktop_camera_hud_close_orb",
+        )
+        for ((targetTag, orbTag) in orbPairs) {
+            assertEquals(
+                "$targetTag must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                pointerHoverIconsForTag(targetTag),
+            )
+            val before = captureNodeBitmap(rootView, orbTag, useUnmergedTree = true)
+            composeRule.onNodeWithTag(targetTag).performMouseInput { enter(center) }
+            composeRule.waitForIdle()
+            val hovered = captureNodeBitmap(rootView, orbTag, useUnmergedTree = true)
+            assertTrue(
+                "Expected visible hover overlay on Mac Aqua orb $orbTag",
+                before.diffPixelCount(hovered) > 0,
+            )
+            composeRule.onNodeWithTag(targetTag).performMouseInput { exit() }
+            composeRule.waitForIdle()
+            val afterExit = captureNodeBitmap(rootView, orbTag, useUnmergedTree = true)
+            assertEquals(
+                "Expected Mac Aqua orb $orbTag to reset after hover exit",
+                0,
+                before.diffPixelCount(afterExit),
+            )
+
+            composeRule.onNodeWithTag(targetTag).performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressed = captureNodeBitmap(rootView, orbTag, useUnmergedTree = true)
+            assertTrue(
+                "Expected visible press overlay on Mac Aqua orb $orbTag",
+                before.diffPixelCount(pressed) > 0,
+            )
+            composeRule.onNodeWithTag(targetTag).performTouchInput { cancel() }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun win95StartAndSayControlsExposeHandCursorHoverAndDynamicBevelPolarity() {
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("win95"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(modifier = Modifier.size(width = 1024.dp, height = 160.dp)) {
+                    DesktopTaskbar(
+                        state = ShellChromeState(
+                            title = "Ahern",
+                            subtitle = "Resident",
+                            balance = "L$ 2,500",
+                            isWide = true,
+                            isCompactHeight = false,
+                            snack = SnackbarHostState(),
+                            host = host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LocalLinkpointLayout.current,
+                            look = LocalLinkpointLook.current,
+                            telemetry = ShellTelemetrySummary(
+                                fps = 60,
+                                simStatus = "SIM OK",
+                                regionName = "Ahern",
+                                regionMaturity = "G",
+                                connectionState = ConnectionState.CONNECTED,
+                            ),
+                            desktopChrome = DesktopChromeState(enabled = true, clockText = "14:25"),
+                            splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("win95_start_button", "desktop_taskbar_chat_say")) {
+            assertEquals(
+                "$tag must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                pointerHoverIconsForTag(tag),
+            )
+            val rest = captureNodeBitmap(rootView, tag)
+            composeRule.onNodeWithTag(tag).performMouseInput { enter(center) }
+            composeRule.waitForIdle()
+            val hovered = captureNodeBitmap(rootView, tag)
+            assertTrue(
+                "Expected visible hover overlay on $tag",
+                rest.diffPixelCount(hovered) > 0,
+            )
+            composeRule.onNodeWithTag(tag).performMouseInput { exit() }
+            composeRule.waitForIdle()
+            val afterExit = captureNodeBitmap(rootView, tag)
+            assertEquals(
+                "Expected $tag to reset after hover exit",
+                0,
+                rest.diffPixelCount(afterExit),
+            )
+
+            // Verify raised bevel at rest flips to sunken/pressed bevel while pressed.
+            val restTopLum = rest.edgeLuminance(topEdge = true)
+            val restBottomLum = rest.edgeLuminance(topEdge = false)
+            assertTrue(
+                "Expected raised bevel at rest on $tag (top=$restTopLum, bottom=$restBottomLum)",
+                restTopLum > restBottomLum,
+            )
+
+            composeRule.onNodeWithTag(tag).performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressed = captureNodeBitmap(rootView, tag)
+            val pressedTopLum = pressed.edgeLuminance(topEdge = true)
+            val pressedBottomLum = pressed.edgeLuminance(topEdge = false)
+            assertTrue(
+                "Expected sunken/pressed bevel polarity on $tag while pressed (top=$pressedTopLum, bottom=$pressedBottomLum)",
+                pressedTopLum < pressedBottomLum,
+            )
+            composeRule.onNodeWithTag(tag).performTouchInput { cancel() }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun frutigerAeroStartOrbExposesHandCursorHoverAndPressFeedback() {
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("ocean"),
+                layout = LayoutPacks.byKey("frutiger_aero"),
+            ) {
+                Box(modifier = Modifier.size(120.dp), contentAlignment = Alignment.Center) {
+                    FrutigerAeroStartOrb(
+                        selected = false,
+                        glassEnabled = true,
+                        rimWidth = 1.dp,
+                        onClick = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tag = "aero_start_orb_button"
+        assertEquals(
+            "$tag must attach PointerIcon.Hand",
+            listOf(PointerIcon.Hand),
+            pointerHoverIconsForTag(tag),
+        )
+        val rest = captureNodeBitmap(rootView, tag)
+        composeRule.onNodeWithTag(tag).performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val hovered = captureNodeBitmap(rootView, tag)
+        assertTrue(
+            "Expected visible hover overlay on $tag",
+            rest.diffPixelCount(hovered) > 0,
+        )
+        composeRule.onNodeWithTag(tag).performMouseInput { exit() }
+        composeRule.waitForIdle()
+        val afterExit = captureNodeBitmap(rootView, tag)
+        assertEquals(
+            "Expected $tag to reset after hover exit",
+            0,
+            rest.diffPixelCount(afterExit),
+        )
+
+        composeRule.onNodeWithTag(tag).performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        val pressed = captureNodeBitmap(rootView, tag)
+        assertTrue(
+            "Expected visible press overlay on $tag",
+            rest.diffPixelCount(pressed) > 0,
+        )
+        composeRule.onNodeWithTag(tag).performTouchInput { cancel() }
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun flushViewportEdgeFloatersRemainResizableFromExposedInwardStraddlingLips() {
         val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
@@ -1723,6 +2085,7 @@ class DesktopFloatersComposeRobolectricTest {
         }
     }
 
+<<<<<<< HEAD
     @Test
     fun titlebarIgnoresSecondaryAndTertiaryMouseButtonsWhilePrimaryAndTouchWork() {
         closeAllCanonicalFloaters()
@@ -1975,6 +2338,53 @@ class DesktopFloatersComposeRobolectricTest {
 
         assertEquals("Non-primary press on outer resize rim must not leak unconsumed to viewport", 0, leakedDownCount)
         assertEquals("Non-primary drag on outer resize rim must not change floater rect", 0, rectChanges)
+=======
+    private fun captureNodeBitmap(
+        rootView: View,
+        tag: String,
+        useUnmergedTree: Boolean = false,
+    ): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = useUnmergedTree)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private fun Bitmap.diffPixelCount(other: Bitmap): Int {
+        assertEquals("Bitmap widths must match", width, other.width)
+        assertEquals("Bitmap heights must match", height, other.height)
+        val pixelsA = IntArray(width * height)
+        val pixelsB = IntArray(width * height)
+        getPixels(pixelsA, 0, width, 0, 0, width, height)
+        other.getPixels(pixelsB, 0, width, 0, 0, width, height)
+        var diff = 0
+        for (i in pixelsA.indices) {
+            if (pixelsA[i] != pixelsB[i]) diff++
+        }
+        return diff
+    }
+
+    private fun Bitmap.edgeLuminance(topEdge: Boolean): Double {
+        val y = if (topEdge) 0 else height - 1
+        val x = width / 2
+        val pixel = getPixel(x, y)
+        return 0.2126 * AndroidColor.red(pixel) +
+            0.7152 * AndroidColor.green(pixel) +
+            0.0722 * AndroidColor.blue(pixel)
+>>>>>>> origin/main
     }
 
     private fun pointerHoverIconsForTag(tag: String): List<PointerIcon> = composeRule.onNodeWithTag(tag)
