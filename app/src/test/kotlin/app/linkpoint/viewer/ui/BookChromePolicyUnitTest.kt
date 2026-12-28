@@ -159,6 +159,22 @@ class BookChromePolicyUnitTest {
     }
 
     @Test
+    fun bookLeadingTopBarSafeAreaSides_withStartRail_appliesTopOnlyAndOmitsStartAndEnd() {
+        assertEquals(
+            WindowInsetsSides.Top,
+            resolveBookLeadingTopBarSafeAreaSides(useStartRail = true),
+        )
+    }
+
+    @Test
+    fun bookLeadingTopBarSafeAreaSides_withoutStartRail_appliesTopAndStartAndOmitsEnd() {
+        assertEquals(
+            WindowInsetsSides.Top + WindowInsetsSides.Start,
+            resolveBookLeadingTopBarSafeAreaSides(useStartRail = false),
+        )
+    }
+
+    @Test
     fun orbitalWideCanopyMaxWidth_bookPostureCollapsedOrOpen_clampsToLeadingPane() {
         assertEquals(
             316.dp,

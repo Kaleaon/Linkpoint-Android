@@ -235,4 +235,21 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
             onCanDismissChange = { snapshotPreviewCanDismiss = it },
         )
     }
+    if (showContactSheetStudio && !isInPip && !isHidingCaptureOverlaysForSnapshot) {
+        ContactSheetStudioSheet(
+            host = host,
+            tiles = contactSheetTiles,
+            preset = contactSheetPreset,
+            studioBackdrop = contactSheetStudioBackdrop,
+            snapshotMetadata = contactSheetMetadata,
+            selectedFormat = selectedSnapshotFormat,
+            retakingTileIndex = retakingTurnaroundTileIndex,
+            onRetakeTile = { tileIdx -> retakeTurnaroundTile(tileIdx) },
+            onSwapTiles = { indexA, indexB -> swapContactSheetTiles(indexA, indexB) },
+            onSelectGridPreset = { nextPreset -> selectContactSheetGridPreset(nextPreset) },
+            onDismiss = { clearContactSheetStudio() },
+            onStatusMessage = { captureStatus = it },
+            onCanDismissChange = { contactSheetCanDismiss = it },
+        )
+    }
 }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.activity.BackEventCompat
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,27 +142,31 @@ class PredictiveBackTest {
             manifest.contains("android:enableOnBackInvokedCallback=\"true\""),
         )
 
-        val migratedFiles = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/WorldEngineLifecycleEffects.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt",
+        val migratedSymbols = listOf(
+            "PlacesDrawer",
+            "NotificationCenterDrawer",
+            "WorldEngineLifecycleEffects",
+            "LinkpointApp",
+            "MoreScreen",
+            "InventoryScreen",
+            "ChatScreen",
+            "AssetUploadScreen",
+            "LoginStartupOverlay",
         )
 
         val discreteImport = Regex("""import\s+androidx\.activity\.compose\.BackHandler\b""")
         val discreteCall = Regex("""(?<!Predictive)BackHandler\s*\(""")
 
-        for (path in migratedFiles) {
-            val src = resolveAppFile(path).readText()
-            assertFalse("$path must not import discrete BackHandler", discreteImport.containsMatchIn(src))
-            assertFalse("$path must not call discrete BackHandler", discreteCall.containsMatchIn(src))
+        for (symbol in migratedSymbols) {
+            val src = KotlinPackageSourceLookup.readPackageSource(
+                moduleDir = "app",
+                packageName = "app.linkpoint.viewer.ui",
+                symbolName = symbol,
+            )
+            assertFalse("$symbol must not import discrete BackHandler", discreteImport.containsMatchIn(src))
+            assertFalse("$symbol must not call discrete BackHandler", discreteCall.containsMatchIn(src))
             assertTrue(
-                "$path must use PredictiveBackHandler or a PredictiveBack* wrapper",
+                "$symbol must use PredictiveBackHandler or a PredictiveBack* wrapper",
                 src.contains("PredictiveBackHandler(") ||
                     src.contains("PredictiveBackDrawerContainer(") ||
                     src.contains("PredictiveBackSheetContainer(") ||

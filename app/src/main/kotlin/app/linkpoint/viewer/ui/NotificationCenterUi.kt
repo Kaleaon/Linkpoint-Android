@@ -124,7 +124,6 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -1985,8 +1984,6 @@ internal fun notificationIdentityUuid(raw: String?): UUID? {
     val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull() ?: return null
     return parsed.takeIf { it != ZERO_UUID }
 }
-
-
 
 /** Label and leading icon spec for the primary accept CTA of a [PendingOffer] card. */
 @Immutable

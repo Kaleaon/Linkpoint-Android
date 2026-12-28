@@ -160,7 +160,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         imeVisible = imeVisible,
     )
     AudioPredictiveBackHandler(
-        enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || arSpatialInspectorSubject != null || editorSpatialPinDraft != null || inspectedSpatialPinId != null || visualLensTarget != null || inspectAvatarAttachmentsTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack),
+        enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || showContactSheetStudio || hudMenuOpen || camControlsExpanded || arSpatialInspectorSubject != null || editorSpatialPinDraft != null || inspectedSpatialPinId != null || visualLensTarget != null || inspectAvatarAttachmentsTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack),
         sound = null,
         onProgress = { event ->
             worldBackPreviewState.onEvent(
@@ -177,6 +177,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
                 hud2dEditLayoutMode = hud2dEditLayoutMode,
                 hudEditLayoutMode = hudEditLayoutMode,
                 showSnapshotPreview = showSnapshotPreview,
+                showContactSheetStudio = showContactSheetStudio,
                 hudMenuOpen = hudMenuOpen,
                 camControlsExpanded = camControlsExpanded,
                 hasArSpatialInspectorSubject = arSpatialInspectorSubject != null,
@@ -200,6 +201,12 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
                 WorldBackDismissTarget.HUD_EDIT_LAYOUT -> hudEditLayoutMode = false
 
                 WorldBackDismissTarget.SNAPSHOT_PREVIEW -> clearSnapshotPreview()
+
+                WorldBackDismissTarget.CONTACT_SHEET_STUDIO -> {
+                    if (contactSheetCanDismiss) {
+                        clearContactSheetStudio()
+                    }
+                }
 
                 WorldBackDismissTarget.HUD_MENU -> hudMenuOpen = false
 
@@ -377,6 +384,7 @@ internal enum class WorldBackDismissTarget(val emitsDrawerCloseAudio: Boolean) {
     HUD_2D_EDIT_LAYOUT(true),
     HUD_EDIT_LAYOUT(true),
     SNAPSHOT_PREVIEW(true),
+    CONTACT_SHEET_STUDIO(true),
     HUD_MENU(true),
     CAM_CONTROLS(false),
     AR_SPATIAL_INSPECTOR(true),
@@ -399,6 +407,7 @@ internal fun resolveWorldBackDismissTarget(
     hud2dEditLayoutMode: Boolean = false,
     hudEditLayoutMode: Boolean = false,
     showSnapshotPreview: Boolean = false,
+    showContactSheetStudio: Boolean = false,
     hudMenuOpen: Boolean = false,
     camControlsExpanded: Boolean = false,
     hasArSpatialInspectorSubject: Boolean = false,
@@ -418,6 +427,7 @@ internal fun resolveWorldBackDismissTarget(
     hud2dEditLayoutMode -> WorldBackDismissTarget.HUD_2D_EDIT_LAYOUT
     hudEditLayoutMode -> WorldBackDismissTarget.HUD_EDIT_LAYOUT
     showSnapshotPreview -> WorldBackDismissTarget.SNAPSHOT_PREVIEW
+    showContactSheetStudio -> WorldBackDismissTarget.CONTACT_SHEET_STUDIO
     hudMenuOpen -> WorldBackDismissTarget.HUD_MENU
     camControlsExpanded -> WorldBackDismissTarget.CAM_CONTROLS
     hasArSpatialInspectorSubject -> WorldBackDismissTarget.AR_SPATIAL_INSPECTOR

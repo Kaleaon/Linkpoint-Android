@@ -4,9 +4,9 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Thread-safe storage separating RLVa restrictions (`=n` / `=y`, plus `=add` / `=rem` for bare or
- * non-exception behaviors) from per-option exceptions (`@behaviour:option=add` / `=rem` on
- * [EXCEPTION_CAPABLE_BEHAVIOURS]) so targeted `=n` rules never collide with exception lookups.
+ * Thread-safe storage separating RLVa restrictions (bare commands and non-exception parameterized
+ * behaviors) from per-option exceptions (`@behaviour:option=n` / `=add` / `=y` / `=rem` on
+ * [EXCEPTION_CAPABLE_BEHAVIOURS]) with canonical RLVa alias parity.
  */
 internal class RlvaRestrictionStore {
     private val restrictionsByObject = ConcurrentHashMap<UUID, MutableSet<String>>()
@@ -18,7 +18,7 @@ internal class RlvaRestrictionStore {
         val key = if (normOption.isEmpty()) b else "$b:$normOption"
         val isExceptionParam = normOption.isNotEmpty() &&
             b in EXCEPTION_CAPABLE_BEHAVIOURS &&
-            (normParam == "add" || normParam == "rem")
+            (normParam == "n" || normParam == "y" || normParam == "add" || normParam == "rem")
         val targetMap = if (isExceptionParam) exceptionsByObject else restrictionsByObject
         when (normParam) {
             "n", "add" -> {
@@ -445,6 +445,8 @@ internal class RlvaRestrictionStore {
             "touchattach",
             "touchattachother",
             "edit",
+            "editworld",
+            "editattach",
         )
     }
 }

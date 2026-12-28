@@ -65,7 +65,10 @@ internal fun shouldSuppressFloatingTeleportError(
     currentDestination: NavDestination,
     activeMoreSubscreen: String?,
 ): Boolean = currentDestination == NavDestination.MAP ||
-    (currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name)
+    (
+        currentDestination == NavDestination.MORE &&
+            (activeMoreSubscreen == MoreScreen.PLACES.name || activeMoreSubscreen.equals("TELEPORT", ignoreCase = true))
+        )
 
 @Composable
 internal fun BoxScope.RootModalAndStatusOverlays(

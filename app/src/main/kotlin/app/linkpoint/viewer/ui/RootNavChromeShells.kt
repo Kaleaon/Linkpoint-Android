@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -64,21 +63,19 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
@@ -225,7 +222,6 @@ internal fun PolishedGlassShell(
                         iconSize = if (isCompressed) 18.dp else 20.dp,
                         labelColor = pillFg,
                         uncompressedVerticalSpacing = 2.dp,
-                        useRowWhenCompressed = true,
                     )
                 }
             }
@@ -755,8 +751,14 @@ internal fun MetroPivotShell(
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val renderedNavChromeMode = state.renderedNavChromeMode ?: resolveRenderedNavChromeMode(
+        effectiveNavChrome = NavChrome.TOP_PIVOT,
+        useStartRail = compactPolicy.useStartRail,
+        isUltraCompact = state.isUltraCompact,
+        suppressPspPivotStrip = false,
+    )
     val compactPhoneMode = !state.isWide
-    val compactWorldMode = isMetroCompactWorldMode(state) && !compactPolicy.useStartRail
+    val compactWorldMode = isMetroCompactWorldMode(state) && renderedNavChromeMode != RenderedNavChromeMode.START_RAIL
     val compactHeaderMinHeight = resolveMetroCompactHeaderMinHeight(
         isWide = state.isWide,
         toolbarHeight = packGeometry.toolbarHeightDp.dp,
@@ -769,7 +771,7 @@ internal fun MetroPivotShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
-        if (compactPolicy.useStartRail) {
+        if (renderedNavChromeMode == RenderedNavChromeMode.START_RAIL) {
             val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp)
             val railBudget = resolveShellRailChromeBudget(
                 baseGap = railBaseGap,
@@ -857,7 +859,7 @@ internal fun MetroPivotShell(
                         .background(cs.background)
                         .testTag("shell_metro_pivot"),
                 ) {
-                    val ultraCompactMetro = !state.isWide && state.isUltraCompact
+                    val ultraCompactMetro = renderedNavChromeMode == RenderedNavChromeMode.COMPACT_BAR
                     if (ultraCompactMetro) {
                         ShellHeaderRow(
                             state = state,
@@ -888,7 +890,7 @@ internal fun MetroPivotShell(
                             minHeight = compactHeaderMinHeight,
                         )
                     }
-                    if (!compactPolicy.useStartRail && !state.isUltraCompact) {
+                    if (renderedNavChromeMode == RenderedNavChromeMode.PIVOT_ONLY) {
                         val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                             viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                         )
@@ -936,7 +938,7 @@ internal fun MetroPivotShell(
                 }
             },
             bottomBar = {
-                if (!state.isWide && state.isUltraCompact) {
+                if (renderedNavChromeMode == RenderedNavChromeMode.COMPACT_BAR) {
                     ShellBottomBarContainer(
                         minHeight = 52.dp,
                         color = cs.surfaceContainerLow,
