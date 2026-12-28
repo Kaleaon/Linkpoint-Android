@@ -1,0 +1,105 @@
+// True 3D depth-buffer RLVa vision sphere (@setsphere / @camdraw*) full-screen overlay pass.
+// Reconstructs per-pixel world-space position from the shared half-resolution scene depth map
+// and evaluates 3D distance from either the avatar head (origin == 0) or camera eye (origin == 1),
+// isolating on SCREEN_OVERLAY_LAYER so worn 3D HUDs and offscreen reflection/probe/depth passes
+// remain unaffected.
+material {
+    name : vision_sphere,
+    shadingModel : unlit,
+    blending : transparent,
+    culling : none,
+    depthWrite : false,
+    depthCulling : false,
+    flipUV : false,
+    vertexDomain : world,
+    variantFilter : [ shadowReceiver, skinning, fog, vsm, stereo, motionVectors ],
+    requires : [
+        uv0
+    ],
+    parameters : [
+        { type : sampler2d, name : uSceneDepthMap },
+        { type : float,     name : uUseSceneDepth, default : 0.0 },
+        { type : float,     name : uDepthNear,     default : 0.1 },
+        { type : float,     name : uDepthFar,      default : 1100.0 },
+        // (distMinMeters, distMaxMeters, valueMin, valueMax)
+        { type : float4,    name : uSphereParams },
+        // (tintR, tintG, tintB, effectMode)
+        { type : float4,    name : uSphereTintMode },
+        // Avatar head world position when uOriginMode < 0.5
+        { type : float3,    name : uAvatarHeadWorld },
+        // 0.0 = avatar head origin, 1.0 = camera eye origin
+        { type : float,     name : uOriginMode,    default : 0.0 }
+    ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        vec3 p = getPosition().xyz;
+        // Camera-centered world-space dome at 1020m (< CAMERA_FAR = 1100m); depthCulling is
+        // disabled so every viewport pixel evaluates the reconstructed 3D scene depth.
+        material.worldPosition = vec4(getWorldCameraPosition() + p * 1020.0, 1.0);
+    }
+}
+
+fragment {
+    vec3 srgbToLinear(vec3 c) {
+        vec3 safeC = max(c, vec3(0.0));
+        vec3 low = safeC / vec3(12.92);
+        vec3 high = pow((safeC + vec3(0.055)) / vec3(1.055), vec3(2.4));
+        return mix(high, low, lessThanEqual(safeC, vec3(0.04045)));
+    }
+
+    // Linearize a Filament reversed-Z depth buffer sample into positive view-space depth (meters).
+    highp float linearizeSceneDepth(highp float depth) {
+        const highp float preventDiv0 = 1.0 / 16777216.0;
+        highp mat4 p = getViewFromClipMatrix();
+        highp float viewZ = (depth * p[2].z + p[3].z) / max(depth * p[2].w + p[3].w, preventDiv0);
+        return clamp(-viewZ, materialParams.uDepthNear, materialParams.uDepthFar);
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        if (materialParams.uUseSceneDepth < 0.5) {
+            discard;
+        }
+        vec2 uv = getNormalizedViewportCoord().xy;
+        vec2 depthUv = uvToRenderTargetUV(clamp(uv, vec2(0.001), vec2(0.999)));
+        highp float sceneDepth = texture(materialParams_uSceneDepthMap, depthUv).r;
+        highp float linearD = linearizeSceneDepth(sceneDepth);
+
+        // Reconstruct view-space and world-space 3D position without infinite-far w == 0 blowup.
+        highp mat4 invProj = getViewFromClipMatrix();
+        highp vec2 ndc = uv * 2.0 - 1.0;
+        highp vec3 viewPos = vec3(ndc.x * invProj[0].x * linearD, ndc.y * invProj[1].y * linearD, -linearD);
+        highp vec3 worldPos = (getWorldFromViewMatrix() * vec4(viewPos, 1.0)).xyz;
+        highp vec3 originWorld = materialParams.uOriginMode > 0.5
+            ? getWorldCameraPosition()
+            : materialParams.uAvatarHeadWorld;
+        highp float distMeters = length(worldPos - originWorld);
+
+        float distMin = max(0.0, materialParams.uSphereParams.x);
+        float distMax = max(distMin, materialParams.uSphereParams.y);
+        float valMin = clamp(materialParams.uSphereParams.z, 0.0, 1.0);
+        float valMax = clamp(materialParams.uSphereParams.w, 0.0, 1.0);
+        float span = distMax - distMin;
+        float t = (span <= 0.0001)
+            ? (distMeters >= distMin ? 1.0 : 0.0)
+            : clamp((distMeters - distMin) / span, 0.0, 1.0);
+        float alpha = clamp(mix(valMin, valMax, t), 0.0, 1.0);
+        if (alpha <= 0.001) {
+            discard;
+        }
+
+        vec3 tintLinear = srgbToLinear(clamp(materialParams.uSphereTintMode.rgb, vec3(0.0), vec3(1.0)));
+        float effectMode = materialParams.uSphereTintMode.w;
+        vec3 outColor = tintLinear;
+        if (effectMode >= 0.5 && effectMode < 1.5) {
+            // Mode 1: chromatic / desaturating veil tint up to full valueMax opacity.
+            float luma = dot(tintLinear, vec3(0.2126, 0.7152, 0.0722));
+            outColor = mix(tintLinear, vec3(luma), 0.35);
+        }
+        // Modes 0 (blend) and 2 (chromakey / solid tint) use full tintLinear up to alpha == 1.0.
+        // Premultiply RGB by alpha for Filament's transparent (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
+        material.baseColor = vec4(outColor * getExposure() * alpha, alpha);
+    }
+}

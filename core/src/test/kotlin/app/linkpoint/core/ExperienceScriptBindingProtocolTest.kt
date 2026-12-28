@@ -437,7 +437,7 @@ class ExperienceScriptBindingProtocolTest {
         val metadataCap = "https://sim.example.test/cap/get-metadata"
 
         val creatorFetchCount = AtomicInteger(0)
-        val uploadedExperienceByItem = linkedMapOf<UUID, UUID?>()
+        val uploadedExperienceByItem = java.util.Collections.synchronizedMap(linkedMapOf<UUID, UUID?>())
 
         FakeSim().use { sim ->
             val sc = liveIoTestScope()
