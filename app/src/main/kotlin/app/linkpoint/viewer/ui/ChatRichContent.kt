@@ -1257,59 +1257,12 @@ internal fun GroupRosterPanel(
                 )
             }
 
-            if (!moderationError.isNullOrBlank()) {
-                ThemedInlineStatusBanner(
-                    message = moderationError,
-                    tone = StatusBadgeTone.ERROR,
-                    trailingAction = onDismissError?.let { dismiss ->
-                        {
-                            ThemedIconButton(
-                                onClick = dismiss,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("group_roster_error_dismiss"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_error_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("group_roster_error_banner"),
-                )
-            }
-
-            // Mirror c1170 / iOS s2101: eject outcome is dynamic —
-            // failure stays on the assertive error banner above,
-            // success lands here as a neutral polite status with
-            // no bottom action and explicit bodySmall (footnote
-            // analog); tag matches the iOS identifier.
-            if (!moderationStatus.isNullOrBlank()) {
-                ThemedInlineStatusBanner(
-                    message = moderationStatus,
-                    tone = StatusBadgeTone.NEUTRAL,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    trailingAction = onDismissStatus?.let { dismiss ->
-                        {
-                            ThemedIconButton(
-                                onClick = dismiss,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("group_roster_status_dismiss"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_status_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("group_roster_eject_status_banner"),
-                )
-            }
+            GroupRosterModerationBanners(
+                moderationError = moderationError,
+                onDismissError = onDismissError,
+                moderationStatus = moderationStatus,
+                onDismissStatus = onDismissStatus,
+            )
 
             if (filteredParticipants.isEmpty()) {
                 val emptyText = when (selectedFilter) {
@@ -1818,6 +1771,13 @@ internal fun ImComposeResidentSheet(
                 searchQuery = it
                 statusMessage = null
             },
+            accessibilityLabel = stringResource(
+                if (selectedTab == ImComposeTab.SEARCH) {
+                    R.string.chat_im_compose_search_people_label
+                } else {
+                    R.string.chat_im_compose_filter_placeholder
+                },
+            ),
             placeholder = {
                 Text(stringResource(searchPlaceholderRes))
             },
@@ -2395,6 +2355,7 @@ internal fun ConferenceParticipantPickerSheet(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                accessibilityLabel = stringResource(R.string.chat_conference_picker_search_placeholder),
                 placeholder = {
                     Text(stringResource(R.string.chat_conference_picker_search_placeholder))
                 },

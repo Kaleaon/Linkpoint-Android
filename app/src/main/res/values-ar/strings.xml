@@ -982,6 +982,7 @@
         <item quantity="other">&#x2066;+%1$d&#x2069; صلاحية إضافية</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">مسح بحث الصلاحيات</string>
+    <string name="group_role_abilities_search_label">البحث في صلاحيات الدور</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="zero">البحث في الصلاحيات (%1$d)…</item>
         <item quantity="one">البحث في صلاحية واحدة (%1$d)…</item>

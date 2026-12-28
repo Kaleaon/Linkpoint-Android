@@ -2397,6 +2397,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Controles de física restablecidos a predeterminados</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Controles de física restablecidos a predeterminados</string>
     <string name="settings_outfits_appearance_physics_search_empty">Ningún control de física coincide con “%1$s”.</string>
+    <string name="settings_outfits_appearance_physics_search_label">Buscar controles de física</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">Buscar %1$d control de física…</item>
         <item quantity="many">Buscar %1$d controles de física…</item>
@@ -2446,6 +2447,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Búsqueda clara</string>
     <string name="settings_outfits_appearance_shape_search_empty">No hay forma de deslizadores que coincidan con \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">No hay controles coincidentes</string>
+    <string name="settings_outfits_appearance_shape_search_label">Buscar controles de forma</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Búsqueda %1$d forma slider…</item>
         <item quantity="many">Buscar deslizadores de forma %1$d…</item>
@@ -2905,6 +2907,7 @@
     <string name="settings_search_keywords_navigation_layout">navegación pestañas barra reordenar intercambiar ocultar diseño preajuste compacto riel</string>
     <string name="settings_search_keywords_notifications">notificaciones alertas mensajes grupo voz burbujas sonido radar canales</string>
     <string name="settings_search_keywords_security">seguridad biométrico huella pago desbloquear cuenta privacidad borrar historial cookies transcripciones</string>
+    <string name="settings_search_label">Buscar configuración</string>
     <string name="settings_search_placeholder">Buscar ajustes (p. ej., Madurez, Notificaciones, RLVa)</string>
     <string name="settings_search_reset_action">Restablecer búsqueda</string>
     <string name="settings_security_biometric_account_summary_off">Desactivado — las cuentas guardadas se autocompletan y cambian sin confirmación biométrica</string>

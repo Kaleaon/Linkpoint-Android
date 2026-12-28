@@ -922,6 +922,7 @@
         <item quantity="other">+%1$d de plus</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Effacer la recherche d\'autorisations</string>
+    <string name="group_role_abilities_search_label">Rechercher des capacités de rôle</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Rechercher parmi %1$d autorisation…</item>
         <item quantity="many">Rechercher parmi %1$d autorisations…</item>

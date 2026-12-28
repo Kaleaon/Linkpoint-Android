@@ -922,6 +922,7 @@
         <item quantity="other">+%1$d más</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpiar búsqueda de permisos</string>
+    <string name="group_role_abilities_search_label">Buscar habilidades del rol</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Buscar en %1$d permiso…</item>
         <item quantity="many">Buscar en %1$d permisos…</item>

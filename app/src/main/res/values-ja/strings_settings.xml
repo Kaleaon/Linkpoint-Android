@@ -2271,6 +2271,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">物理スライダーをデフォルトにリセットしました</string>
     <string name="settings_outfits_appearance_physics_reset_undo">物理スライダーをデフォルトにリセットしました</string>
     <string name="settings_outfits_appearance_physics_search_empty">「%1$s」に一致する物理スライダーはありません。</string>
+    <string name="settings_outfits_appearance_physics_search_label">物理スライダーを検索</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="other">%1$d 件の物理スライダーを検索…</item>
     </plurals>
@@ -2316,6 +2317,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">明確な検索</string>
     <string name="settings_outfits_appearance_shape_search_empty">形状のスライダは「%1$s」と一致しません。</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">一致するスライダーがありません</string>
+    <string name="settings_outfits_appearance_shape_search_label">シェイプスライダーを検索</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="other">%1$d 形状のスライダを検索…</item>
     </plurals>
@@ -2757,6 +2759,7 @@
     <string name="settings_search_keywords_navigation_layout">ナビゲーション タブ バー 並べ替え 入れ替え 非表示 レイアウト プリセット コンパクト レール</string>
     <string name="settings_search_keywords_notifications">通知 アラート メッセージ グループ 音声 バブル サウンド レーダー チャンネル</string>
     <string name="settings_search_keywords_security">セキュリティ 生体認証 指紋 支払い ロック解除 アカウント プライバシー 履歴消去 クッキー ログ</string>
+    <string name="settings_search_label">設定を検索</string>
     <string name="settings_search_placeholder">設定を検索（例: レーティング、通知、RLVa）</string>
     <string name="settings_search_reset_action">検索をリセット</string>
     <string name="settings_security_biometric_account_summary_off">オフ — 保存済みアカウントは生体認証なしで自動入力・切替されます</string>

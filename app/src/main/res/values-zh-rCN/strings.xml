@@ -882,6 +882,7 @@
         <item quantity="other">另外 +%1$d 项</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">清除权限搜索</string>
+    <string name="group_role_abilities_search_label">搜索角色权限</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="other">搜索 %1$d 项权限…</item>
     </plurals>

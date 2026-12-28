@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1597,10 +1598,16 @@ fun ThemedHudChip(
                     color = effectiveFg,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
+                    modifier = Modifier
+                        .then(if (trailingContent != null) Modifier.weight(1f, fill = false) else Modifier)
+                        .then(if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier),
                 )
             }
-            trailingContent?.invoke(this)
+            if (trailingContent != null) {
+                CompositionLocalProvider(LocalContentColor provides effectiveFg) {
+                    trailingContent()
+                }
+            }
         }
     }
 }

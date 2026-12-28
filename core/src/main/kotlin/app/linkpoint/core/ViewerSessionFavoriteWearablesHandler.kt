@@ -299,16 +299,56 @@ internal suspend fun ViewerSession.addFavoriteWearableAsyncImpl(
     return linkId
 }
 
+private fun ViewerSession.resolveSafeFavoriteWearableMoveDestination(
+    state: InventoryState,
+    assetType: Int,
+    rootFavId: UUID?,
+): UUID? {
+    val trashId = state.trashFolderId()
+    val candidates = listOfNotNull(
+        defaultFolderForAssetType(assetType),
+        state.rootId,
+    ).distinct()
+    return candidates.firstOrNull { destId ->
+        destId != Messages.NULL_UUID &&
+            destId != trashId &&
+            !state.isFolderInTrash(destId) &&
+            (rootFavId == null || !state.isInSubtree(destId, rootFavId)) &&
+            state.destinationValidationReason(destId, allowTrash = false) == null
+    }
+}
+
 internal suspend fun ViewerSession.removeFavoriteWearableAsyncImpl(itemIdOrLinkId: UUID): Boolean {
     requireConnected()
     val _ = ensureFavoriteWearablesLoadedAsyncImpl()
-    val snapshot = _inventory.value.extractFavoriteWearablesSnapshot()
-    val matchingLinks = snapshot.entries.filter { entry ->
+    val state = _inventory.value
+    val snapshot = state.extractFavoriteWearablesSnapshot()
+    val matchingEntries = snapshot.entries.filter { entry ->
         entry.linkItem.id == itemIdOrLinkId || entry.targetItemId == itemIdOrLinkId
     }
-    if (matchingLinks.isEmpty()) return false
-    for (entry in matchingLinks) {
-        removeInventoryItemAsync(entry.linkItem.id)
+    if (matchingEntries.isEmpty()) return false
+
+    val moveDestinations = HashMap<UUID, UUID>()
+    for (entry in matchingEntries) {
+        if (!entry.linkItem.isLink) {
+            val destId = resolveSafeFavoriteWearableMoveDestination(
+                state = state,
+                assetType = entry.linkItem.assetType,
+                rootFavId = snapshot.rootFolderId,
+            ) ?: throw IllegalStateException(
+                "No safe destination folder available to move '${entry.linkItem.name}' out of Favorite Wearables.",
+            )
+            moveDestinations[entry.linkItem.id] = destId
+        }
+    }
+
+    for (entry in matchingEntries) {
+        if (entry.linkItem.isLink) {
+            removeInventoryItemAsync(entry.linkItem.id)
+        } else {
+            val destId = moveDestinations.getValue(entry.linkItem.id)
+            moveInventoryItemAsync(entry.linkItem.id, destId)
+        }
     }
     publishDerivedFavoriteWearables()
     return true

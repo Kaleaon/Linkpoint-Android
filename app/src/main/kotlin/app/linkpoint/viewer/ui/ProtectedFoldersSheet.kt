@@ -216,6 +216,7 @@ internal fun ProtectedFoldersSheetContent(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
+                accessibilityLabel = stringResource(R.string.inventory_protected_folders_search_placeholder),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.inventory_protected_folders_search_placeholder),
