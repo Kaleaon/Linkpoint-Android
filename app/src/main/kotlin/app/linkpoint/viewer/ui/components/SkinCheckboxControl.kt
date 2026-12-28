@@ -115,14 +115,19 @@ private fun SkinCheckboxIndicatorContent(
 
         CheckboxControlStyle.LCARS_PILL -> {
             val boxShape = resolved.checkboxShape
-            val lcarsCheckboxColors = resolveLcarsCheckboxColors(cs, checked, highContrast = resolved.highContrast)
+            val lcarsCheckboxColors = resolveLcarsCheckboxColors(
+                look = resolved,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                checked = checked,
+                enabled = enabled,
+            )
             Box(
                 modifier = modifier
-                    .alpha(disabledAlpha)
                     .size(width = 24.dp, height = 18.dp)
                     .clip(boxShape)
                     .background(lcarsCheckboxColors.boxFill)
-                    .border(resolved.controlBorderWidth, cs.primary, boxShape)
+                    .border(resolved.controlBorderWidth, lcarsCheckboxColors.border, boxShape)
                     .testTag("skin_checkbox_lcars"),
                 contentAlignment = Alignment.Center,
             ) {
