@@ -755,12 +755,12 @@ class AndroidSoundBackend private constructor(
 
     fun resetForGridSwitch(
         newDir: File? = null,
-        clearOldDir: Boolean = true,
-        awaitCompletion: Boolean = false,
+        clearOldDir: Boolean = false,
+        awaitClear: Boolean = false,
     ) = resetForGridSwitchInternal(
         newDir = newDir,
         clearOldDir = clearOldDir,
-        awaitCompletion = awaitCompletion,
+        awaitClear = awaitClear,
     )
 
     fun clearStagedSounds(awaitCompletion: Boolean = true) = resetForGridSwitch(newDir = null, clearOldDir = true, awaitClear = awaitCompletion)
