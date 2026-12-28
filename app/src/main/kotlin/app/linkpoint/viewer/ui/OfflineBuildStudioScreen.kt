@@ -516,9 +516,7 @@ internal fun OfflineBuildStudioScreen(
     }
     val prepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = remember(host) {
         host?.let { h ->
-            { tier, profile ->
-                val _ = h.prepareForOverlayRenderEngine(deviceTier = tier, profile = profile)
-            }
+            { tier, profile -> val _ = h.prepareForOverlayRenderEngine(tier, profile) }
         }
     }
 
