@@ -584,6 +584,19 @@ class BenchmarkWorkloadServerTest {
         assertEquals(5, StartupBenchmark.resolveStartupIterations(3))
         assertEquals(5, StartupBenchmark.resolveStartupIterations(5))
         assertEquals(8, StartupBenchmark.resolveStartupIterations(8))
+
+        for (backend in BenchmarkBackend.entries) {
+            assertEquals(
+                "Expected 5 min iterations for $backend (requireHardwareVulkan=false)",
+                5,
+                FrameTimingBenchmark.resolveMinIterations(backend, requireHardwareVulkan = false),
+            )
+            assertEquals(
+                "Expected 5 min iterations for $backend (requireHardwareVulkan=true)",
+                5,
+                FrameTimingBenchmark.resolveMinIterations(backend, requireHardwareVulkan = true),
+            )
+        }
     }
 
     @Test

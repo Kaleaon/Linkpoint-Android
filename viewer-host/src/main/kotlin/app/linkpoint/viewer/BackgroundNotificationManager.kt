@@ -287,6 +287,7 @@ class BackgroundNotificationManager constructor(
 
         override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
     },
+    internal val paymentNoticesFlow: StateFlow<List<PaymentNotice>> = session.paymentNotices,
 ) {
     constructor(
         context: Context,
@@ -482,6 +483,7 @@ class BackgroundNotificationManager constructor(
         observeGroupChat()
         observeGroupNotices()
         observeOffers()
+        observePaymentNotices()
         observeDialogs()
         observeScriptPermissions()
         observeExperiencePermissions()
@@ -910,6 +912,12 @@ class BackgroundNotificationManager constructor(
 
     fun onNewInventoryOffer(alertKey: String, summaryLine: String, timestampMs: Long = clock()) = onNewInventoryOfferImpl(alertKey, summaryLine, timestampMs)
 
+    fun onIncomingPaymentNotice(notice: PaymentNotice) {
+        val snapshot = appendPrimaryPaymentNotice(notice) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+        syncSummary()
+    }
+
     fun onNewWorldAlert(alertKey: String, summaryLine: String, timestampMs: Long = clock()) = onNewWorldAlertImpl(alertKey, summaryLine, timestampMs)
 
     fun onRadarPresenceAlert(alertKey: String, summaryLine: String, timestampMs: Long = clock()) = onRadarPresenceAlertImpl(alertKey, summaryLine, timestampMs)
@@ -949,6 +957,8 @@ class BackgroundNotificationManager constructor(
     fun clearCompanionNotifications(accountScope: String) = clearCompanionNotificationsImpl(accountScope)
 
     fun onWorldAlertResolved(alertKey: String) = onWorldAlertResolvedImpl(alertKey)
+
+    private fun observePaymentNotices() = launchPaymentNoticeObserver(scope, paymentNoticesFlow, ::onIncomingPaymentNotice)
 
     companion object {
         const val GROUP_KEY_MESSAGES = "linkpoint_messages"
@@ -1017,6 +1027,8 @@ class BackgroundNotificationManager constructor(
         }
 
         fun offerAlertKey(offer: PendingOffer): String = "offer:${offer.id}"
+
+        fun paymentNoticeAlertKey(notice: PaymentNotice): String = primaryPaymentNoticeAlertKey(notice)
 
         fun dialogAlertKey(dialog: ScriptDialog): String = "dlg:${dialog.objectId}:${dialog.channel}:${dialog.receivedAt}"
 

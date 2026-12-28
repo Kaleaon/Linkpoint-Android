@@ -47,7 +47,9 @@ VALID_SCOPES: tuple[str, ...] = (
     "emulator-and-profile",
     "physical-macrobenchmark",
     "physical-instrumentation",
+    "physical-profile",
     "physical",
+    "physical-and-profile",
     "opensim-live-latency",
     "opensim-workload",
     "opensim",
@@ -74,10 +76,18 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
         "physical_pss_soak",
         "physical_thermal_stability",
     ),
+    "physical-profile": ("baseline_profile", "startup_profile"),
     "physical": (
         "physical_macrobenchmark",
         "physical_pss_soak",
         "physical_thermal_stability",
+    ),
+    "physical-and-profile": (
+        "physical_macrobenchmark",
+        "physical_pss_soak",
+        "physical_thermal_stability",
+        "baseline_profile",
+        "startup_profile",
     ),
     "opensim-live-latency": ("opensim_live_latency",),
     "opensim-workload": ("opensim_workload",),
@@ -395,6 +405,7 @@ def validate_art_profile_candidate(
     artifact_key: str,
     min_rules: int,
     require_method_rules: bool,
+    workflow: str = "Baseline Profile Refresh",
 ) -> ValidatedArtifact:
     try:
         raw_text = candidate_path.read_text(encoding="utf-8")
@@ -443,7 +454,7 @@ def validate_art_profile_candidate(
         source_path=candidate_path,
         target_rel_path=TARGET_REL_PATHS[artifact_key],
         rendered_text=normalized,
-        workflow="Baseline Profile Refresh",
+        workflow=workflow,
         run_id="—",
         commit_sha="—",
         detail=f"{len(art_rules)} ART rule(s), {len(method_rules)} concrete method rule(s), 0 wildcards",
@@ -771,21 +782,33 @@ def promote_baselines(
                 )
             )
         elif key == "baseline_profile":
+            profile_workflow = (
+                "Physical Device Lab (Vulkan & OpenGL ES)"
+                if scope in ("physical-profile", "physical-and-profile")
+                else "Baseline Profile Refresh"
+            )
             validated.append(
                 validate_art_profile_candidate(
                     candidate_path,
                     artifact_key="baseline_profile",
                     min_rules=MIN_BASELINE_PROFILE_RULES,
                     require_method_rules=True,
+                    workflow=profile_workflow,
                 )
             )
         elif key == "startup_profile":
+            profile_workflow = (
+                "Physical Device Lab (Vulkan & OpenGL ES)"
+                if scope in ("physical-profile", "physical-and-profile")
+                else "Baseline Profile Refresh"
+            )
             validated.append(
                 validate_art_profile_candidate(
                     candidate_path,
                     artifact_key="startup_profile",
                     min_rules=MIN_STARTUP_PROFILE_RULES,
                     require_method_rules=False,
+                    workflow=profile_workflow,
                 )
             )
         elif key == "opensim_live_latency":

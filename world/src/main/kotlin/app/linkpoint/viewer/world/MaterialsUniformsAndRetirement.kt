@@ -70,11 +70,15 @@ internal fun Materials.coreWarmupMaterialForName(name: String): Material? = when
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend
 
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS -> primLitExtBlend2Pass
+
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
 
@@ -110,9 +114,11 @@ internal fun Materials.warmOptionalVariantImpl(
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> primLitExt
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS -> primLitExtBlend2Pass
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask
@@ -420,89 +426,6 @@ internal fun Materials.updateDeviceTierImpl(tier: DeviceTier) {
             coreLitMaterialGeneration = nextGeneration
         },
     )
-}
-
-internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String>) {
-    if (RenderTierPolicy.MATERIAL_AURORA_SKY in disabledNames) {
-        auroraSky?.let { retiredMaterials.add(it) }
-        auroraSky = null
-    }
-    if (RenderTierPolicy.MATERIAL_GOD_RAYS in disabledNames) {
-        godRays?.let { retiredMaterials.add(it) }
-        godRays = null
-    }
-    if (RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in disabledNames) {
-        probeGgxPrefilter?.let { retiredMaterials.add(it) }
-        probeGgxPrefilter = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_MIRROR in disabledNames) {
-        primMirror?.let { retiredMaterials.add(it) }
-        primMirror = null
-    }
-    if (RenderTierPolicy.MATERIAL_WATER_LIT in disabledNames) {
-        waterLit?.let { retiredMaterials.add(it) }
-        waterLit = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in disabledNames) {
-        primBlend2Pass?.let { retiredMaterials.add(it) }
-        primBlend2Pass = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in disabledNames) {
-        primLitBlend?.let { retiredMaterials.add(it) }
-        primLitBlend = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in disabledNames) {
-        primLitBlend2Pass?.let { retiredMaterials.add(it) }
-        primLitBlend2Pass = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT in disabledNames) {
-        val _ = litInstances.evictWhere { it.useExtendedPbr }
-        primLitExt?.let { retiredMaterials.add(it) }
-        primLitExt = null
-        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK in disabledNames) {
-        val _ = litMaskedInstances.evictWhere { it.useExtendedPbr }
-        primLitExtMask?.let { retiredMaterials.add(it) }
-        primLitExtMask = null
-        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND in disabledNames) {
-        val _ = litBlendInstances.evictWhere { it.useExtendedPbr }
-        primLitExtBlend?.let { retiredMaterials.add(it) }
-        primLitExtBlend = null
-        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE in disabledNames) {
-        val _ = litInstances.evictWhere { it.useExtendedPbrProbe }
-        primLitExtProbe?.let { retiredMaterials.add(it) }
-        primLitExtProbe = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK in disabledNames) {
-        val _ = litMaskedInstances.evictWhere { it.useExtendedPbrProbe }
-        primLitExtProbeMask?.let { retiredMaterials.add(it) }
-        primLitExtProbeMask = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND in disabledNames) {
-        val _ = litBlendInstances.evictWhere { it.useExtendedPbrProbe }
-        primLitExtProbeBlend?.let { retiredMaterials.add(it) }
-        primLitExtProbeBlend = null
-    }
-    for (instancedName in resolveDisabledInstancedTintMaterialNames(disabledNames)) {
-        retireInstancedTintMaterial(instancedName)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in disabledNames) {
-        primLitRefract?.let { retiredMaterials.add(it) }
-        primLitRefract = null
-    }
-    if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in disabledNames) {
-        avatarSkinSss?.let { retiredMaterials.add(it) }
-        avatarSkinSss = null
-    }
-    if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK in disabledNames) {
-        avatarSkinSssMask?.let { retiredMaterials.add(it) }
-        avatarSkinSssMask = null
-    }
 }
 
 internal fun Materials.retireMirrorInstance(mirrorLocalId: Long, mi: MaterialInstance) {
@@ -1943,9 +1866,11 @@ internal fun Materials.destroyImpl() {
     primLitExt?.let { optionalAndRetired.add(it) }
     primLitExtMask?.let { optionalAndRetired.add(it) }
     primLitExtBlend?.let { optionalAndRetired.add(it) }
+    primLitExtBlend2Pass?.let { optionalAndRetired.add(it) }
     primLitExtProbe?.let { optionalAndRetired.add(it) }
     primLitExtProbeMask?.let { optionalAndRetired.add(it) }
     primLitExtProbeBlend?.let { optionalAndRetired.add(it) }
+    primLitExtProbeBlend2Pass?.let { optionalAndRetired.add(it) }
     beacon?.let { optionalAndRetired.add(it) }
     auroraSky?.let { optionalAndRetired.add(it) }
     godRays?.let { optionalAndRetired.add(it) }
@@ -1977,9 +1902,11 @@ internal fun Materials.destroyImpl() {
     primLitExt = null
     primLitExtMask = null
     primLitExtBlend = null
+    primLitExtBlend2Pass = null
     primLitExtProbe = null
     primLitExtProbeMask = null
     primLitExtProbeBlend = null
+    primLitExtProbeBlend2Pass = null
     beacon = null
     auroraSky = null
     godRays = null

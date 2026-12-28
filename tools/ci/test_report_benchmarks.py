@@ -5803,7 +5803,7 @@ jobs:
             with open(candidate_path, encoding="utf-8") as fh:
                 candidate = json.load(fh)
             for case_name, expected_tier in selected_cases:
-                for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for trace_metric in report_benchmarks.CORE_VIEWPORT_RENDERER_TRACE_METRICS:
                     for pct in report_benchmarks.MACROBENCHMARK_PERCENTILES:
                         key = f"FrameTimingBenchmark::{case_name}.{trace_metric}.{pct}"
                         self.assertIn(key, candidate["benchmarks"])
@@ -6298,7 +6298,11 @@ jobs:
                 summary = fh.read()
             self.assertIn("> [!WARNING]", summary)
             self.assertIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary)
-            self.assertIn("9 viewport renderer trace entry/entries", summary)
+            expected_unbaselined = (
+                len(report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS)
+                * len(report_benchmarks.MACROBENCHMARK_PERCENTILES)
+            )
+            self.assertIn(f"{expected_unbaselined} viewport renderer trace entry/entries", summary)
             for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
                 self.assertIn(f"`{trace_metric}`", summary)
             self.assertIn("emulator-macrobenchmark", summary)
@@ -6888,6 +6892,205 @@ jobs:
             }
             jvm_doc = report_benchmarks.build_baseline_document(jvm_records)
             self.assertNotIn("workloadContract", jvm_doc)
+
+    def test_subsystem_renderer_trace_parsing_validation_and_optional_per_workload_gating(self) -> None:
+        expected_subsystems = (
+            "rendererSceneSyncDurationMs",
+            "rendererAvatarSkinDurationMs",
+            "rendererGpuTextureUploadDurationMs",
+            "rendererTextureDecodeDurationMs",
+            "rendererMeshDecodeDurationMs",
+        )
+        for metric_name in expected_subsystems:
+            self.assertIn(metric_name, report_benchmarks.MACROBENCHMARK_SAMPLED_METRICS)
+            self.assertIn(metric_name, report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS)
+            self.assertIn(metric_name, report_benchmarks.SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS)
+            self.assertNotIn(metric_name, report_benchmarks.CORE_VIEWPORT_RENDERER_TRACE_METRICS)
+
+        def _sampled_dist(base: float) -> dict[str, object]:
+            return {
+                "P50": base,
+                "P95": round(base * 1.25, 4),
+                "P99": round(base * 1.4, 4),
+                "runs": [[base, base * 1.05, base * 1.1, base * 1.2, base * 1.3]],
+            }
+
+        # Dense PBR emits all 3 core renderer traces + all 5 subsystem traces;
+        # zero-mesh sparse workload emits only the 3 core renderer traces + SceneSync/TextureDecode.
+        payload = {
+            "benchmarks": [
+                {
+                    "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                    "name": "viewportFilamentDensePbrFrameTiming",
+                    "repeatIterations": 5,
+                    "metrics": {
+                        "frameTimingGpuBacked": {"median": 0.0, "runs": [0.0] * 5},
+                        "frameTimingCpuFallback": {"median": 1.0, "runs": [1.0] * 5},
+                    },
+                    "sampledMetrics": {
+                        "frameDurationCpuMs": _sampled_dist(14.0),
+                        "rendererFrameDurationMs": _sampled_dist(12.0),
+                        "rendererRenderDurationMs": _sampled_dist(7.0),
+                        "rendererGpuSubmitSwapDurationMs": _sampled_dist(2.5),
+                        "rendererSceneSyncDurationMs": _sampled_dist(1.8),
+                        "rendererAvatarSkinDurationMs": _sampled_dist(0.9),
+                        "rendererGpuTextureUploadDurationMs": _sampled_dist(1.4),
+                        "rendererTextureDecodeDurationMs": _sampled_dist(3.2),
+                        "rendererMeshDecodeDurationMs": _sampled_dist(2.1),
+                    },
+                },
+                {
+                    "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                    "name": "viewportFilamentSparseBaselineFrameTiming",
+                    "repeatIterations": 5,
+                    "metrics": {
+                        "frameTimingGpuBacked": {"median": 0.0, "runs": [0.0] * 5},
+                        "frameTimingCpuFallback": {"median": 1.0, "runs": [1.0] * 5},
+                    },
+                    "sampledMetrics": {
+                        "frameDurationCpuMs": _sampled_dist(9.0),
+                        "rendererFrameDurationMs": _sampled_dist(8.0),
+                        "rendererRenderDurationMs": _sampled_dist(4.5),
+                        "rendererGpuSubmitSwapDurationMs": _sampled_dist(1.5),
+                        "rendererSceneSyncDurationMs": _sampled_dist(0.7),
+                        "rendererTextureDecodeDurationMs": _sampled_dist(1.1),
+                    },
+                },
+            ]
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "benchmarkData.json")
+            _write_json(report_path, payload)
+            records, errors, _ = report_benchmarks.parse_benchmark_reports(report_path)
+            self.assertEqual(errors, [])
+
+            for metric_name in (*report_benchmarks.CORE_VIEWPORT_RENDERER_TRACE_METRICS, *expected_subsystems):
+                for pct in report_benchmarks.MACROBENCHMARK_PERCENTILES:
+                    key = f"FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.{metric_name}.{pct}"
+                    self.assertIn(key, records)
+                    self.assertEqual(records[key]["unit"], "ms")
+                    self.assertEqual(records[key]["direction"], "lower_is_better")
+
+            # Sparse zero-mesh workload omits MeshDecode/AvatarSkin/GpuTextureUpload cleanly.
+            for omitted in (
+                "rendererAvatarSkinDurationMs",
+                "rendererGpuTextureUploadDurationMs",
+                "rendererMeshDecodeDurationMs",
+            ):
+                self.assertNotIn(
+                    f"FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.{omitted}.P50",
+                    records,
+                )
+
+            existing_with_tiers = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 30.0,
+                    "hardThresholdPct": 75.0,
+                    "p95SoftThresholdPct": 50.0,
+                    "p95HardThresholdPct": 120.0,
+                    "minDeltaAbs": 10.0,
+                    "minDeltaRelCap": 0.15,
+                    "minSamples": 5,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": {
+                    "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50": {
+                        "suite": "FrameTimingBenchmark",
+                        "metric": "viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": 14.0,
+                        "p95": 17.5,
+                        "tier": "pr",
+                    },
+                    "FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.frameDurationCpuMs.P50": {
+                        "suite": "FrameTimingBenchmark",
+                        "metric": "viewportFilamentSparseBaselineFrameTiming.frameDurationCpuMs.P50",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": 9.0,
+                        "p95": 11.25,
+                        "tier": "full",
+                    },
+                },
+            }
+
+            commit_sha = "1234567890abcdef1234567890abcdef12345678"
+            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False):
+                candidate_doc = report_benchmarks.build_baseline_document(
+                    records,
+                    existing_baseline=existing_with_tiers,
+                    provenance_workflow="Macrobenchmark Baseline Refresh",
+                    provenance_run_id="987654321",
+                )
+            # All 5 subsystem metrics inherit sibling tier from frameDurationCpuMs.
+            for metric_name in expected_subsystems:
+                key = f"FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.{metric_name}.P50"
+                self.assertEqual(candidate_doc["benchmarks"][key].get("tier"), "pr")
+
+            # Candidate validation with --require-renderer-trace-baselines passes even though
+            # sparse workload omits optional subsystem traces.
+            validated = report_benchmarks.validate_baseline_document(
+                candidate_doc,
+                source="candidate.json",
+                require_commit=True,
+                require_run_provenance=True,
+                require_max_spread=True,
+                require_renderer_trace_baselines=True,
+            )
+            self.assertEqual(len(validated["benchmarks"]), len(candidate_doc["benchmarks"]))
+
+            # Comparing the same run against the calibrated baseline with --fail-on-new-renderer-traces
+            # succeeds even though sparse workload omits optional subsystem traces.
+            ok_comparison = report_benchmarks.compare_against_baseline(
+                records,
+                validated,
+                fail_on_new_renderer_traces=True,
+            )
+            self.assertEqual(ok_comparison["failures"], [])
+
+            # Dropping a baselined subsystem metric from the baseline causes --fail-on-new-renderer-traces
+            # to fail when the workload emits that subsystem metric.
+            stripped_baseline = json.loads(json.dumps(validated))
+            del stripped_baseline["benchmarks"][
+                "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.rendererMeshDecodeDurationMs.P50"
+            ]
+            unbaselined_comparison = report_benchmarks.compare_against_baseline(
+                records,
+                stripped_baseline,
+                fail_on_new_renderer_traces=True,
+            )
+            unbaselined_keys = [
+                f["key"]
+                for f in unbaselined_comparison["failures"]
+                if f["kind"] == "unbaselined_renderer_trace"
+            ]
+            self.assertIn(
+                "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.rendererMeshDecodeDurationMs.P50",
+                unbaselined_keys,
+            )
+
+            # Dropping a required core renderer metric still fails baseline validation.
+            missing_core = json.loads(json.dumps(candidate_doc))
+            del missing_core["benchmarks"][
+                "FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.rendererRenderDurationMs.P95"
+            ]
+            missing_core["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+                missing_core["benchmarks"]
+            )
+            with self.assertRaisesRegex(ValueError, "missing 1 required renderer trace baseline"):
+                report_benchmarks.validate_baseline_document(
+                    missing_core,
+                    source="missing_core.json",
+                    require_commit=True,
+                    require_run_provenance=True,
+                    require_max_spread=True,
+                    require_renderer_trace_baselines=True,
+                )
 
 
 if __name__ == "__main__":

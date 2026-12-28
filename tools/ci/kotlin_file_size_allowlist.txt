@@ -22,7 +22,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/HudOverlayLayoutControls.kt 2494
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 2262
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt 2492
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt 2132
-app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 4403
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt 2948
 app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 2079
 app/src/main/kotlin/app/linkpoint/viewer/ui/NonWorldDetailInspectors.kt 2063
@@ -44,13 +43,12 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 2767
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 2243
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 2692
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt 2848
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt 3822
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt 2899
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt 2207
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 2143
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateHost.kt 3101
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2139
-core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 3853
+core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 3824
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt 2320
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2376
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2735
