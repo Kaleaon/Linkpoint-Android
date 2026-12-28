@@ -1100,8 +1100,8 @@ fun resolveCardShadowElevation(layout: LayoutPack): Dp = if (layout.shadowPolicy
     0.dp
 } else {
     when (layout.look.card) {
-        CardStyle.FROSTED -> 6.dp
-        CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
+        CardStyle.FROSTED, CardStyle.SOFT -> 6.dp
+        CardStyle.GLOSS, CardStyle.TONAL -> 4.dp
         CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout)) 0.dp else 2.dp
         CardStyle.CHAMFER -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
         CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp

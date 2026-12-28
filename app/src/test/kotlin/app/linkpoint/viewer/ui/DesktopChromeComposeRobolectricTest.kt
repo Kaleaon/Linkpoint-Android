@@ -7207,15 +7207,15 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.runOnIdle { glassEnabled = false }
         composeRule.waitForIdle()
 
-        val expectedOrbitalShadowPx = with(composeRule.density) { 4.dp.toPx() }
+        val expectedOrbitalShadowPx = with(composeRule.density) { 6.dp.toPx() }
         assertEquals(
-            "ORBITAL_HUD fallback menu bar must restore 4.dp drop shadow",
+            "ORBITAL_HUD fallback menu bar must restore 6.dp drop shadow",
             expectedOrbitalShadowPx,
             nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
             0.01f,
         )
         assertEquals(
-            "ORBITAL_HUD fallback taskbar must restore 4.dp drop shadow",
+            "ORBITAL_HUD fallback taskbar must restore 6.dp drop shadow",
             expectedOrbitalShadowPx,
             nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
             0.01f,
@@ -7309,15 +7309,15 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.runOnIdle { highContrast = true }
         composeRule.waitForIdle()
 
-        val expectedOrbitalPx = with(composeRule.density) { 4.dp.toPx() }
+        val expectedOrbitalPx = with(composeRule.density) { 6.dp.toPx() }
         assertEquals(
-            "High Contrast ORBITAL_HUD menu bar must restore 4.dp drop shadow",
+            "High Contrast ORBITAL_HUD menu bar must restore 6.dp drop shadow",
             expectedOrbitalPx,
             nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
             0.01f,
         )
         assertEquals(
-            "High Contrast ORBITAL_HUD taskbar must restore 4.dp drop shadow",
+            "High Contrast ORBITAL_HUD taskbar must restore 6.dp drop shadow",
             expectedOrbitalPx,
             nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
             0.01f,
