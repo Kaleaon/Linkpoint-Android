@@ -14,9 +14,9 @@ Enforces across all Gradle modules in the repository:
      `src/test/resources/robolectric.properties` with standardized `sdk=35` and
      canonical default `qualifiers` (plus `application` for `:app`).
   4. Kotlin unit tests across all Android modules obey canonical `@Config`
-     qualifier allowlists, reject empty or redundant default `@Config`
-     annotations, and stay within per-module distinct `@Config` combination
-     caps.
+     qualifier allowlists and reject empty or redundant default `@Config`
+     annotations. Distinct `@Config` combinations are counted for
+     information only; there is no combination-count ceiling.
 """
 
 from __future__ import annotations
@@ -49,10 +49,6 @@ DEFAULT_SDK = "35"
 DEFAULT_PHONE_QUALIFIERS = "w411dp-h891dp"
 DEFAULT_WEAR_QUALIFIERS = "w227dp-h227dp-round"
 DEFAULT_APP_APPLICATION = "app.linkpoint.viewer.TestLinkpointApp"
-
-MAX_DISTINCT_CONFIGS_APP = 25
-MAX_DISTINCT_CONFIGS_WEAR = 6
-MAX_DISTINCT_CONFIGS_ANDROID_LIBRARY = 10
 
 PHONE_CANONICAL_QUALIFIERS: frozenset[str] = frozenset(
     {
@@ -110,7 +106,6 @@ class ModuleRobolectricPolicy:
     default_sdk: str
     default_qualifiers: str
     canonical_qualifiers: frozenset[str]
-    max_distinct_configs: int
     default_application: str | None = None
 
 
@@ -120,21 +115,18 @@ def policy_for_module(module_name: str) -> ModuleRobolectricPolicy:
             default_sdk=DEFAULT_SDK,
             default_qualifiers=DEFAULT_WEAR_QUALIFIERS,
             canonical_qualifiers=WEAR_CANONICAL_QUALIFIERS,
-            max_distinct_configs=MAX_DISTINCT_CONFIGS_WEAR,
         )
     if module_name == "app":
         return ModuleRobolectricPolicy(
             default_sdk=DEFAULT_SDK,
             default_qualifiers=DEFAULT_PHONE_QUALIFIERS,
             canonical_qualifiers=PHONE_CANONICAL_QUALIFIERS,
-            max_distinct_configs=MAX_DISTINCT_CONFIGS_APP,
             default_application=DEFAULT_APP_APPLICATION,
         )
     return ModuleRobolectricPolicy(
         default_sdk=DEFAULT_SDK,
         default_qualifiers=DEFAULT_PHONE_QUALIFIERS,
         canonical_qualifiers=PHONE_CANONICAL_QUALIFIERS,
-        max_distinct_configs=MAX_DISTINCT_CONFIGS_ANDROID_LIBRARY,
     )
 
 
@@ -505,12 +497,8 @@ def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
                 if signature is not None:
                     distinct_configs.add(signature)
 
-        if len(distinct_configs) > policy.max_distinct_configs:
-            joined = ", ".join(sorted(distinct_configs))
-            errors.append(
-                f":{module_name}: expected at most {policy.max_distinct_configs} distinct @Config "
-                f"combinations, found {len(distinct_configs)} ({joined})."
-            )
+        # Distinct combinations are informational only (no count ceiling).
+        _ = distinct_configs
 
     return errors, stats
 

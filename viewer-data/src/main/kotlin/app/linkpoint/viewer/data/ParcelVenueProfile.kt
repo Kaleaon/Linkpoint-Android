@@ -256,7 +256,25 @@ class ParcelVenueProfileStore(
 
     fun loadAll(gridScope: String = prefs.activeGridCacheKey): List<ParcelVenueProfile> {
         val scope = prefs.resolveGridScope(gridScope)
-        val raw = prefs.sp.getString("${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$scope", "")
+        val key = "${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$scope"
+        if (prefs.blobStore.isFileBacked) {
+            val stored = prefs.blobStore.read(PrefsBlobNamespace.PARCEL_VENUE_PROFILES, scope)
+            if (stored != null) {
+                if (prefs.sp.contains(key)) {
+                    prefs.editPrefs { remove(key) }
+                }
+                return ParcelVenueProfileCodec.decode(stored, scope)
+            }
+            if (prefs.sp.contains(key)) {
+                val raw = prefs.sp.getString(key, "") ?: ""
+                if (prefs.blobStore.write(PrefsBlobNamespace.PARCEL_VENUE_PROFILES, scope, raw)) {
+                    prefs.editPrefs { remove(key) }
+                }
+                return ParcelVenueProfileCodec.decode(raw, scope)
+            }
+            return emptyList()
+        }
+        val raw = prefs.sp.getString(key, "")
         return ParcelVenueProfileCodec.decode(raw, scope)
     }
 
@@ -348,8 +366,15 @@ class ParcelVenueProfileStore(
     ): List<ParcelVenueProfile> {
         val bounded = profiles.takeLast(ParcelVenueProfileCodec.MAX_PROFILES_PER_GRID)
         val encoded = ParcelVenueProfileCodec.encode(bounded, canonicalScope)
+        val key = "${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$canonicalScope"
+        if (prefs.blobStore.isFileBacked) {
+            if (prefs.blobStore.write(PrefsBlobNamespace.PARCEL_VENUE_PROFILES, canonicalScope, encoded) && prefs.sp.contains(key)) {
+                prefs.editPrefs { remove(key) }
+            }
+            return bounded
+        }
         prefs.sp.edit {
-            putString("${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$canonicalScope", encoded)
+            putString(key, encoded)
         }
         return bounded
     }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
@@ -16,6 +17,7 @@ import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
+import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GeometrySnapKind
@@ -1784,5 +1786,54 @@ class OfflineSceneBuildBackendTest {
         assertEquals(sizeBefore, state.scene.size)
         // Verify no local IDs were burned by the rejected duplicateObject call.
         assertEquals(expectedNextId + 1L, state.allocateLocalId())
+    }
+
+    @Test
+    fun applyBaseMaterialRejectsSyntheticLocalTextureUuidWithoutMutatingSceneOrUndoHistory() = runBlocking {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = state.primarySelectedPrim()!!
+        val objId = prim.fullId!!
+
+        // Seed a valid base material first so we verify existing materialIds stay intact on rejection.
+        assertTrue(backend.applyBaseMaterial(prim.localId, objId, listOf(0), BLANK_MATERIAL_ASSET_ID))
+        assertEquals(BLANK_MATERIAL_ASSET_ID, state.scene.get(prim.localId)!!.materialIds[0])
+        val revisionBefore = state.revision
+        val historyRevisionBefore = state.historyRevision
+        val nextUndoBefore = state.nextUndoEntry
+
+        val syntheticLocalTextureUuid = UUID.fromString("4c504c54-4c54-4123-8123-000000000001")
+        assertTrue(LocalTextureRegistry.isLocalTextureId(syntheticLocalTextureUuid))
+
+        var reportedError: String? = null
+        val applied = backend.applyBaseMaterial(
+            localId = prim.localId,
+            objectId = objId,
+            faceIndices = listOf(0),
+            materialId = syntheticLocalTextureUuid,
+            onError = { reportedError = it },
+        )
+
+        assertFalse(applied)
+        assertEquals(OfflineSceneBuildBackend.OFFLINE_LOCAL_TEXTURE_BASE_MATERIAL_MESSAGE, reportedError)
+        assertEquals(BLANK_MATERIAL_ASSET_ID, state.scene.get(prim.localId)!!.materialIds[0])
+        assertEquals(revisionBefore, state.revision)
+        assertEquals(historyRevisionBefore, state.historyRevision)
+        assertEquals(nextUndoBefore, state.nextUndoEntry)
+
+        // NIL_UUID continues to clear the base material and overrides cleanly.
+        var clearError: String? = null
+        assertTrue(
+            backend.applyBaseMaterial(
+                localId = prim.localId,
+                objectId = objId,
+                faceIndices = listOf(0),
+                materialId = Llsd.NIL_UUID,
+                onError = { clearError = it },
+            ),
+        )
+        assertNull(clearError)
+        assertEquals(Llsd.NIL_UUID, state.scene.get(prim.localId)!!.materialIds[0])
     }
 }
