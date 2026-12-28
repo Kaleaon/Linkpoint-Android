@@ -2158,4 +2158,172 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.webViewStorage.backend = originalBackend
         }
     }
+
+    @Test
+    fun scriptDialogShortcutsStoreAccountedPreservedAndClearedOnGridDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Shortcuts Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val agniScope = "${agniKey}_${AccountKey.of(agniKey, "alice.resident")}"
+        var customKey: String? = null
+        try {
+            val label = app.getString(R.string.settings_cache_shared_script_dialog_shortcuts_label)
+            assertTrue(label.isNotBlank())
+
+            val customGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Shortcuts Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val resolvedCustomKey = GridCacheKey.fromGrid(customGrid)
+            customKey = resolvedCustomKey
+            val customScope = "${resolvedCustomKey}_${AccountKey.of(resolvedCustomKey, "bob.resident")}"
+
+            val customObjectId = UUID.randomUUID()
+            val agniObjectId = UUID.randomUUID()
+            val ownerId = UUID.randomUUID()
+            val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
+                accountScope = customScope,
+                objectId = customObjectId,
+                objectName = "Vendor",
+                ownerId = ownerId,
+                label = "Buy",
+            )
+            val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
+                accountScope = agniScope,
+                objectId = agniObjectId,
+                objectName = "Teleporter",
+                ownerId = ownerId,
+                label = "Home",
+            )
+
+            val expectedBytes = host.scriptDialogShortcutsStore.perGridBytesOnDisk()
+            val customBytes = expectedBytes[resolvedCustomKey] ?: 0L
+            val agniBytes = expectedBytes[agniKey] ?: 0L
+            assertTrue(customBytes > 0L)
+            assertTrue(agniBytes > 0L)
+
+            val overview = host.caches.overview()
+            assertEquals(
+                customBytes + agniBytes,
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS],
+            )
+            assertEquals(null, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS])
+
+            val byGrid = overview.gridEntries.associateBy { it.gridKey }
+            val customSummary = requireNotNull(byGrid[resolvedCustomKey])
+            val agniSummary = requireNotNull(byGrid[agniKey])
+            assertTrue(customSummary.preservedBytes >= customBytes)
+            assertTrue(agniSummary.preservedBytes >= agniBytes)
+
+            // Manual cache clears must preserve ScriptDialogShortcutsStore.
+            host.clearAllCaches()
+            awaitCacheOperationIdleBlocking(host)
+            host.clearAllGridCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(
+                listOf("Buy"),
+                host.scriptDialogShortcutsStore.loadForDialog(customScope, customObjectId, "Vendor", ownerId).pinnedButtons.map { it.label },
+            )
+            assertEquals(
+                listOf("Home"),
+                host.scriptDialogShortcutsStore.loadForDialog(agniScope, agniObjectId, "Teleporter", ownerId).pinnedButtons.map { it.label },
+            )
+
+            // Deleting the custom grid clears its shortcuts while preserving Agni.
+            host.deleteCustomGrid(customGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(
+                host.scriptDialogShortcutsStore.loadForDialog(customScope, customObjectId, "Vendor", ownerId).pinnedButtons.isEmpty(),
+            )
+            assertEquals(null, host.scriptDialogShortcutsStore.perGridBytesOnDisk()[resolvedCustomKey])
+            assertEquals(
+                listOf("Home"),
+                host.scriptDialogShortcutsStore.loadForDialog(agniScope, agniObjectId, "Teleporter", ownerId).pinnedButtons.map { it.label },
+            )
+
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS],
+            )
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+            customKey?.let {
+                val _ = host.scriptDialogShortcutsStore.clearGrid(it)
+            }
+            val _ = host.scriptDialogShortcutsStore.clearGrid(agniKey)
+        }
+    }
+
+    @Test
+    fun deleteCustomGridSharedCacheKeyBranchPurgesOnlyRemovedGridScriptDialogShortcuts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val aliasGrid = Grid(
+            key = "custom_agni_shortcuts_alias",
+            label = "Agni Shortcuts Alias",
+            loginUrl = Grid.AGNI.loginUrl,
+        )
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        try {
+            host.prefs.saveCustomGrids(host.prefs.loadCustomGrids().filterNot { it.key == aliasGrid.key } + aliasGrid)
+            host.customGrids.value = host.prefs.loadCustomGrids()
+            assertNotEquals(Grid.AGNI.key, aliasGrid.key)
+            assertEquals(agniKey, GridCacheKey.fromGrid(aliasGrid))
+
+            val _ = host.prefs.upsertSavedAccount(SavedAccountProfile(aliasGrid.key, aliasGrid.label, "Alice Shortcuts"))
+            val _ = host.prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Shortcuts"))
+            val aliasScope = host.prefs.canonicalAccountScope(aliasGrid.key, "Alice Shortcuts")
+            val agniBobScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Shortcuts")
+
+            val aliasObjectId = UUID.randomUUID()
+            val bobObjectId = UUID.randomUUID()
+            val ownerId = UUID.randomUUID()
+            val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
+                accountScope = aliasScope,
+                objectId = aliasObjectId,
+                objectName = "Alias HUD",
+                ownerId = ownerId,
+                label = "Dance",
+            )
+            val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
+                accountScope = agniBobScope,
+                objectId = bobObjectId,
+                objectName = "Bob HUD",
+                ownerId = ownerId,
+                label = "Sit",
+            )
+
+            host.deleteCustomGrid(aliasGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(
+                host.scriptDialogShortcutsStore.loadForDialog(aliasScope, aliasObjectId, "Alias HUD", ownerId).pinnedButtons.isEmpty(),
+            )
+            assertEquals(
+                listOf("Sit"),
+                host.scriptDialogShortcutsStore.loadForDialog(agniBobScope, bobObjectId, "Bob HUD", ownerId).pinnedButtons.map { it.label },
+            )
+        } finally {
+            val _ = host.scriptDialogShortcutsStore.clearGrid(agniKey)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
 }

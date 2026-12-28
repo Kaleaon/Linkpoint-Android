@@ -72,6 +72,7 @@ class SharedHudPassCoordinator(
     private val canTouchHudProvider: (UUID?) -> Boolean = { true },
     private val requestMeshForLod: (UUID, String) -> Unit = { id, _ -> requestMesh(id) },
     private val mediaActorRelationProvider: (SimObject) -> Pair<Boolean, Boolean> = { true to false },
+    private val canShowHudHoverTextProvider: () -> Boolean = { true },
 ) {
     constructor(
         session: ViewerSession,
@@ -118,6 +119,7 @@ class SharedHudPassCoordinator(
         mediaActorRelationProvider = { obj ->
             session.mediaActorRelationFor(obj, assumeWornHudOwner = true)
         },
+        canShowHudHoverTextProvider = session.rlva::canShowHoverTextHud,
     )
 
     private fun canTouchHudRoot(hudRootLocalId: Long, fallbackRoot: SimObject? = null): Boolean {
@@ -517,7 +519,7 @@ class SharedHudPassCoordinator(
         viewWidth: Int,
         viewHeight: Int,
     ): List<ProjectedWorldLabel> {
-        if (!canShowHudProvider() || visibleIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return emptyList()
+        if (!canShowHudProvider() || !canShowHudHoverTextProvider() || visibleIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return emptyList()
 
         val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
         val cornerOffsets = floatArrayOf(-0.5f, 0.5f)
@@ -586,6 +588,7 @@ class SharedHudPassCoordinator(
                     screenX = ((minPx + maxPx) * 0.5f).coerceIn(0f, viewWidth.toFloat()),
                     screenY = minPy.coerceIn(0f, viewHeight.toFloat()),
                     distanceMeters = 0f,
+                    isHud = true,
                 )
             }
         }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +46,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.rememberSkeuomorphBevelRaised
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 
@@ -586,8 +589,7 @@ internal fun SkeuomorphShell(
                 applySystemBarPadding = true,
                 applySurfaceTreatment = true,
                 modifier = Modifier.testTag("shell_skeuomorph_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
+                contentPadding = PaddingValues(LocalLinkpointDensity.current.compactSpacing),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
@@ -602,6 +604,12 @@ internal fun SkeuomorphShell(
                 }
                 state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
+                    val tabInteractionSource = remember(dest) { MutableInteractionSource() }
+                    val tabBevelRaised = rememberSkeuomorphBevelRaised(
+                        look = state.look,
+                        interactionSource = tabInteractionSource,
+                        selectedOrActive = active,
+                    )
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,
@@ -609,6 +617,7 @@ internal fun SkeuomorphShell(
                         contentColor = if (active) cs.onPrimary else cs.onSurface,
                         border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                         onClick = { state.onSelectDestination(dest) },
+                        interactionSource = tabInteractionSource,
                         modifier = Modifier
                             .fillMaxWidth()
                             .railItemModifier(selected = active, destination = dest)
@@ -616,7 +625,7 @@ internal fun SkeuomorphShell(
                             .roundedTactileBevel(
                                 cornerRadius = pack.navIndicatorRadius.topStart,
                                 bottomCornerRadius = pack.navIndicatorRadius.bottomStart,
-                                raised = !active,
+                                raised = tabBevelRaised,
                                 drawRim = false,
                             )
                             .shellChatDropTarget(state, dest, navShape)
@@ -682,10 +691,9 @@ internal fun SkeuomorphShell(
                     modifier = Modifier.testTag("shell_skeuomorph_dock"),
                 ) {
                     AdaptiveCompactNavBar(
-                        // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 8.dp),
-                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
@@ -694,6 +702,12 @@ internal fun SkeuomorphShell(
                         state.navLayout.compactItems.forEach { dest ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             val itemModifier = Modifier.adaptiveItemModifier(selected = active)
+                            val tabInteractionSource = remember(dest) { MutableInteractionSource() }
+                            val tabBevelRaised = rememberSkeuomorphBevelRaised(
+                                look = state.look,
+                                interactionSource = tabInteractionSource,
+                                selectedOrActive = active,
+                            )
                             ShellTabSurface(
                                 selected = active,
                                 shape = navShape,
@@ -701,13 +715,14 @@ internal fun SkeuomorphShell(
                                 contentColor = if (active) cs.onPrimary else cs.onSurface,
                                 border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                                 onClick = { state.onSelectDestination(dest) },
+                                interactionSource = tabInteractionSource,
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clip(navShape)
                                     .roundedTactileBevel(
                                         cornerRadius = pack.navIndicatorRadius.topStart,
                                         bottomCornerRadius = pack.navIndicatorRadius.bottomStart,
-                                        raised = !active,
+                                        raised = tabBevelRaised,
                                         drawRim = false,
                                     )
                                     .shellChatDropTarget(state, dest, navShape)
@@ -953,10 +968,9 @@ internal fun CyberpunkShell(
                     .background(cs.surfaceContainerLowest)
                     .shadow(chromeElevation, state.look.panelShape)
                     .testTag("shell_cyberpunk_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                    vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
+                    horizontal = LocalLinkpointDensity.current.microSpacing,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
