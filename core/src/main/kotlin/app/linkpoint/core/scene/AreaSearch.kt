@@ -158,6 +158,7 @@ object AreaSearchEngine {
         selfId: UUID? = null,
         landResourcesLookup: (UUID) -> LandScriptObjectEntry? = { null },
         residentTextureBytesLookup: ((UUID) -> Long?)? = null,
+        canShowHoverText: (UUID?) -> Boolean = { true },
     ): List<AreaSearchItem> {
         if (query.minDistanceMeters.isNaN() ||
             query.maxDistanceMeters.isNaN() ||
@@ -201,8 +202,9 @@ object AreaSearchEngine {
             if (dist < query.minDistanceMeters || dist > query.maxDistanceMeters) return@forEachObject
 
             val scripted = (obj.updateFlags and FLAG_SCRIPTED) != 0L
+            val visibleHoverText = obj.text?.takeIf { canShowHoverText(obj.fullId) }
             if (query.onlyScripted && !scripted) return@forEachObject
-            if (query.onlyWithHoverText && obj.text.isNullOrBlank()) return@forEachObject
+            if (query.onlyWithHoverText && visibleHoverText.isNullOrBlank()) return@forEachObject
             if (query.onlyLights && !obj.isLight) return@forEachObject
 
             val physical = !isAv && (obj.updateFlags and FLAG_PHYSICAL) != 0L
@@ -233,7 +235,7 @@ object AreaSearchEngine {
 
             val resolvedName = obj.fullId?.let(nameLookup)?.takeIf { it.isNotBlank() }
                 ?: inspectInfo?.name?.takeIf { it.isNotBlank() }
-                ?: obj.text?.lineSequence()?.firstOrNull()?.take(48)?.takeIf { it.isNotBlank() }
+                ?: visibleHoverText?.lineSequence()?.firstOrNull()?.take(48)?.takeIf { it.isNotBlank() }
                 ?: if (isAv) "Resident #${obj.localId}" else "Object #${obj.localId}"
             val ownerName = ownerId?.let(nameLookup)?.takeIf { it.isNotBlank() }
             val creatorName = creatorId?.let(nameLookup)?.takeIf { it.isNotBlank() }
@@ -281,9 +283,9 @@ object AreaSearchEngine {
             if (needle.isNotEmpty()) {
                 val hay = buildString {
                     append(resolvedName.lowercase())
-                    if (!obj.text.isNullOrBlank()) {
+                    if (!visibleHoverText.isNullOrBlank()) {
                         append(' ')
-                        append(obj.text.lowercase())
+                        append(visibleHoverText.lowercase())
                     }
                     if (!description.isNullOrBlank()) {
                         append(' ')
@@ -340,7 +342,7 @@ object AreaSearchEngine {
                 localId = obj.localId,
                 fullId = obj.fullId,
                 name = resolvedName,
-                hoverText = obj.text,
+                hoverText = visibleHoverText,
                 ownerName = ownerName,
                 isAvatar = isAv,
                 isAttachment = isAttachment,
