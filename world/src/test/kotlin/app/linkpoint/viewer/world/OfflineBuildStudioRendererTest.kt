@@ -1359,29 +1359,59 @@ class OfflineBuildStudioRendererTest {
         assertEquals(1, stagingPool.pooledCount)
 
         val events = ArrayList<String>()
-        val result = trimCoordinator.executeNormalTrim(
-            cancelTextureLoad = { val _ = events.add("cancelLoad") },
-            clearPrimScene = { val _ = events.add("clearPrimScene") },
-            flushAndWait = {
+        val host = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() {
+                val _ = events.add("cancelLoad")
+            }
+
+            override fun clearSceneGeometry() {
+                val _ = events.add("clearPrimScene")
+            }
+
+            override fun flushAndWait(reason: String): Boolean {
                 val _ = events.add("flush")
-                true
-            },
-            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
-            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
-            trimMaterials = { val _ = events.add("trimMaterials") },
-            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
-            clearStagingPool = {
+                return true
+            }
+
+            override fun onBeforeDestroyTexture(texture: String) {
+                val _ = events.add("unbind:$texture")
+            }
+
+            override fun destroyTexture(texture: String) {
+                val _ = events.add("destroy:$texture")
+            }
+
+            override fun trimMaterials(aggressive: Boolean) {
+                val _ = events.add("trimMaterials")
+            }
+
+            override fun reclaimRetiredMaterials() {
+                val _ = events.add("reclaimRetired")
+            }
+
+            override fun clearStagingPool() {
                 stagingPool.clear()
                 val _ = events.add("clearStagingPool")
-            },
-            clearSessionCaches = {
+            }
+
+            override fun clearSessionCaches() {
                 session.clearCaches()
                 val _ = events.add("clearSessionCaches")
-            },
-            releaseScratchBuffers = { val _ = events.add("releaseScratchBuffers") },
-            markSceneGeometryDirty = { val _ = events.add("markSceneGeometryDirty") },
-            requestActiveFrameIfVisible = { val _ = events.add("requestActiveFrameIfVisible") },
-        )
+            }
+
+            override fun releaseScratchBuffers() {
+                val _ = events.add("releaseScratchBuffers")
+            }
+
+            override fun markSceneGeometryDirty() {
+                val _ = events.add("markSceneGeometryDirty")
+            }
+
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) {
+                val _ = events.add("requestActiveFrameIfVisible")
+            }
+        }
+        val result = trimCoordinator.executeNormalTrim(host = host)
 
         assertTrue(result.completed)
         assertEquals(2, result.evictedTextures)
@@ -1473,26 +1503,59 @@ class OfflineBuildStudioRendererTest {
 
         val consumedTier = pendingTrim.consumeTier()!!
         val events = ArrayList<String>()
-        val timedOutResult = trimCoordinator.executeNormalTrim(
-            cancelTextureLoad = { val _ = events.add("cancelLoad") },
-            clearPrimScene = { val _ = events.add("clearPrimScene") },
-            flushAndWait = {
-                val _ = events.add("flush:false")
-                false
-            },
-            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
-            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
-            trimMaterials = { val _ = events.add("trimMaterials") },
-            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
-            clearStagingPool = {
+        var flushSucceeds = false
+        val host = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() {
+                val _ = events.add("cancelLoad")
+            }
+
+            override fun clearSceneGeometry() {
+                val _ = events.add("clearPrimScene")
+            }
+
+            override fun flushAndWait(reason: String): Boolean {
+                val _ = events.add("flush:$flushSucceeds")
+                return flushSucceeds
+            }
+
+            override fun onBeforeDestroyTexture(texture: String) {
+                val _ = events.add("unbind:$texture")
+            }
+
+            override fun destroyTexture(texture: String) {
+                val _ = events.add("destroy:$texture")
+            }
+
+            override fun trimMaterials(aggressive: Boolean) {
+                val _ = events.add("trimMaterials")
+            }
+
+            override fun reclaimRetiredMaterials() {
+                val _ = events.add("reclaimRetired")
+            }
+
+            override fun clearStagingPool() {
                 stagingPool.clear()
                 val _ = events.add("clearStagingPool")
-            },
-            clearSessionCaches = { val _ = events.add("clearSessionCaches") },
-            releaseScratchBuffers = { val _ = events.add("releaseScratchBuffers") },
-            markSceneGeometryDirty = { val _ = events.add("markSceneGeometryDirty") },
-            requestActiveFrameIfVisible = { val _ = events.add("requestActiveFrameIfVisible") },
-        )
+            }
+
+            override fun clearSessionCaches() {
+                val _ = events.add("clearSessionCaches")
+            }
+
+            override fun releaseScratchBuffers() {
+                val _ = events.add("releaseScratchBuffers")
+            }
+
+            override fun markSceneGeometryDirty() {
+                val _ = events.add("markSceneGeometryDirty")
+            }
+
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) {
+                val _ = events.add("requestActiveFrameIfVisible")
+            }
+        }
+        val timedOutResult = trimCoordinator.executeNormalTrim(host = host)
         if (!timedOutResult.completed) {
             pendingTrim.request(consumedTier)
         }
@@ -1517,25 +1580,10 @@ class OfflineBuildStudioRendererTest {
 
         // Retry once flush succeeds: scene is cleared, texture is evicted, and materials are reclaimed.
         events.clear()
+        flushSucceeds = true
         val retryTier = pendingTrim.consumeTier()!!
         assertEquals(MemoryTrimTier.NORMAL, retryTier)
-        val retryResult = trimCoordinator.executeNormalTrim(
-            cancelTextureLoad = { val _ = events.add("cancelLoad") },
-            clearPrimScene = { val _ = events.add("clearPrimScene") },
-            flushAndWait = {
-                val _ = events.add("flush:true")
-                true
-            },
-            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
-            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
-            trimMaterials = { val _ = events.add("trimMaterials") },
-            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
-            clearStagingPool = { val _ = events.add("clearStagingPool") },
-            clearSessionCaches = { val _ = events.add("clearSessionCaches") },
-            releaseScratchBuffers = { val _ = events.add("releaseScratchBuffers") },
-            markSceneGeometryDirty = { val _ = events.add("markSceneGeometryDirty") },
-            requestActiveFrameIfVisible = { val _ = events.add("requestActiveFrameIfVisible") },
-        )
+        val retryResult = trimCoordinator.executeNormalTrim(host = host)
 
         assertTrue(retryResult.completed)
         assertEquals(1, retryResult.evictedTextures)
@@ -3631,25 +3679,53 @@ class OfflineBuildStudioRendererTest {
         var frameRequestCalls = 0
         val events = ArrayList<String>()
 
+        var flushSucceeds = false
+        val host = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() = Unit
+
+            override fun clearSceneGeometry() {
+                val _ = events.add("clearScene")
+            }
+
+            override fun flushAndWait(reason: String): Boolean = flushSucceeds
+
+            override fun onBeforeDestroyTexture(texture: String) {
+                val _ = events.add("unbind:$texture")
+            }
+
+            override fun destroyTexture(texture: String) {
+                val _ = events.add("destroy:$texture")
+            }
+
+            override fun trimMaterials(aggressive: Boolean) {
+                val _ = events.add("trimMaterials")
+            }
+
+            override fun reclaimRetiredMaterials() {
+                val _ = events.add("reclaim")
+            }
+
+            override fun clearStagingPool() = Unit
+
+            override fun clearSessionCaches() {
+                clearSessionCalls++
+                clearResolverCalls++
+            }
+
+            override fun markSceneGeometryDirty() {
+                dirtyCalls++
+            }
+
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) {
+                frameRequestCalls++
+            }
+        }
+
         // Timeout preserves GPU textures while clearing CPU session/resolver caches and returning completed = false.
         val timedOut = coordinator.executeGpuCacheFlush(
             flushTextures = request.flushTextures,
             flushGeometry = request.flushGeometry,
-            cancelTextureLoad = {},
-            clearPrimScene = { val _ = events.add("clearScene") },
-            flushAndWait = { false },
-            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
-            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
-            trimMaterials = { val _ = events.add("trimMaterials") },
-            reclaimRetiredMaterials = { val _ = events.add("reclaim") },
-            clearStagingPool = {},
-            clearSessionCaches = {
-                clearSessionCalls++
-                clearResolverCalls++
-            },
-            releaseScratchBuffers = {},
-            markSceneGeometryDirty = { dirtyCalls++ },
-            requestActiveFrameIfVisible = { frameRequestCalls++ },
+            host = host,
         )
         assertFalse(timedOut.completed)
         assertEquals(0, timedOut.evictedTextures)
@@ -3659,24 +3735,11 @@ class OfflineBuildStudioRendererTest {
         assertTrue(events.isEmpty())
 
         // Retry with successful flushAndWait destroys GPU textures in unbind-before-destroy order and flags reload.
+        flushSucceeds = true
         val completed = coordinator.executeGpuCacheFlush(
             flushTextures = request.flushTextures,
             flushGeometry = request.flushGeometry,
-            cancelTextureLoad = {},
-            clearPrimScene = { val _ = events.add("clearScene") },
-            flushAndWait = { true },
-            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
-            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
-            trimMaterials = { val _ = events.add("trimMaterials") },
-            reclaimRetiredMaterials = { val _ = events.add("reclaim") },
-            clearStagingPool = {},
-            clearSessionCaches = {
-                clearSessionCalls++
-                clearResolverCalls++
-            },
-            releaseScratchBuffers = {},
-            markSceneGeometryDirty = { dirtyCalls++ },
-            requestActiveFrameIfVisible = { frameRequestCalls++ },
+            host = host,
         )
         assertTrue(completed.completed)
         assertEquals(1, completed.evictedTextures)
@@ -3690,6 +3753,75 @@ class OfflineBuildStudioRendererTest {
         assertEquals(1, dirtyCalls)
         assertEquals(1, frameRequestCalls)
         assertTrue(coordinator.texturesEvictedByTrim)
+    }
+
+    @Test
+    fun drainGpuCacheFlushRequeuesOnTimeoutAndPropagatesStoppedHandlerAndFlushResult() {
+        val signal = PendingGpuCacheFlushSignal()
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val coordinator = BuildStudioTrimCoordinator(controller)
+        val loadQueue = BuildStudioTextureLoadQueue()
+
+        var flushSucceeds = false
+        val postDrainStoppedFlags = ArrayList<Boolean>()
+        val flushResults = ArrayList<Boolean>()
+        val host = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() = Unit
+            override fun clearSceneGeometry() = Unit
+            override fun flushAndWait(reason: String): Boolean = flushSucceeds
+            override fun onBeforeDestroyTexture(texture: String) = Unit
+            override fun destroyTexture(texture: String) = Unit
+            override fun trimMaterials(aggressive: Boolean) = Unit
+            override fun reclaimRetiredMaterials() = Unit
+            override fun clearStagingPool() = Unit
+            override fun markSceneGeometryDirty() = Unit
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) {
+                val _ = postDrainStoppedFlags.add(fromStoppedHandler)
+            }
+        }
+
+        // No pending signal -> returns null without invoking callbacks.
+        assertNull(
+            coordinator.drainGpuCacheFlush(
+                pendingSignal = signal,
+                host = host,
+                textureLoadQueue = loadQueue,
+                fromStoppedHandler = true,
+                onFlushResult = { completed -> val _ = flushResults.add(completed) },
+            ),
+        )
+        assertTrue(flushResults.isEmpty())
+
+        // Timeout re-queues the coalesced signal and notifies onFlushResult(false).
+        signal.request(flushTextures = true, flushGeometry = true, flushMedia = false)
+        val timedOut = coordinator.drainGpuCacheFlush(
+            pendingSignal = signal,
+            host = host,
+            textureLoadQueue = loadQueue,
+            fromStoppedHandler = true,
+            onFlushResult = { completed -> val _ = flushResults.add(completed) },
+        )
+        assertNotNull(timedOut)
+        assertFalse(timedOut!!.completed)
+        assertTrue(signal.isPending)
+        assertEquals(listOf(false), flushResults)
+        assertTrue(postDrainStoppedFlags.isEmpty())
+
+        // Successful retry consumes signal, forwards fromStoppedHandler, and notifies onFlushResult(true).
+        flushSucceeds = true
+        val completed = coordinator.drainGpuCacheFlush(
+            pendingSignal = signal,
+            host = host,
+            textureLoadQueue = loadQueue,
+            fromStoppedHandler = true,
+            onFlushResult = { result -> val _ = flushResults.add(result) },
+        )
+        assertNotNull(completed)
+        assertTrue(completed!!.completed)
+        assertFalse(signal.isPending)
+        assertEquals(listOf(false, true), flushResults)
+        assertEquals(listOf(true), postDrainStoppedFlags)
     }
 
     @Test

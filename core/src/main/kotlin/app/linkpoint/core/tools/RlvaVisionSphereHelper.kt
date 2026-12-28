@@ -12,6 +12,7 @@ internal data class RlvaObjectSphereState(
     val state: RlvaVisionSphereState = RlvaVisionSphereState(active = true),
     val hasExplicitTint: Boolean = false,
     val hasExplicitMode: Boolean = false,
+    val hasExplicitOrigin: Boolean = false,
     val inlineSetsphereDistMin: Float? = null,
     val inlineSetsphereDistMax: Float? = null,
 )
@@ -157,6 +158,19 @@ internal fun applySetSphereParam(
                 cur.copy(state = cur.state.copy(mode = it.coerceIn(0, 2)), hasExplicitMode = true)
             } ?: cur
 
+        "setsphere_origin" ->
+            option.toIntOrNull()?.let {
+                cur.copy(
+                    state = cur.state.copy(
+                        origin = it.coerceIn(
+                            RlvaVisionSphereState.ORIGIN_AVATAR,
+                            RlvaVisionSphereState.ORIGIN_CAMERA,
+                        ),
+                    ),
+                    hasExplicitOrigin = true,
+                )
+            } ?: cur
+
         "setsphere_tint", "camdrawcolor" -> {
             val rgb = parseSphereTintRgb(option)
             if (rgb != null) {
@@ -278,6 +292,24 @@ internal fun recomputeSphereParam(
             }
         }
 
+        "setsphere_origin" -> {
+            val origins = keys.mapNotNull { key ->
+                if (key.startsWith("setsphere_origin:")) {
+                    key.substringAfter(':').toIntOrNull()?.coerceIn(
+                        RlvaVisionSphereState.ORIGIN_AVATAR,
+                        RlvaVisionSphereState.ORIGIN_CAMERA,
+                    )
+                } else {
+                    null
+                }
+            }
+            if (origins.isNotEmpty()) {
+                cur.copy(state = cur.state.copy(origin = origins.last()), hasExplicitOrigin = true)
+            } else {
+                cur.copy(state = cur.state.copy(origin = defaults.origin), hasExplicitOrigin = false)
+            }
+        }
+
         "setsphere_tint", "camdrawcolor" -> {
             val tints = keys.mapNotNull { key ->
                 if (key.startsWith("setsphere_tint:") || key.startsWith("camdrawcolor:")) {
@@ -329,6 +361,7 @@ internal fun mergeVisionSphereStates(
     var tintG = if (first.hasExplicitTint) first.state.tintGreen else 0f
     var tintB = if (first.hasExplicitTint) first.state.tintBlue else 0f
     var mode = if (first.hasExplicitMode) first.state.mode else 0
+    var origin = if (first.hasExplicitOrigin) first.state.origin else RlvaVisionSphereState.ORIGIN_AVATAR
     for (cfg in activeConfigs.drop(1)) {
         distMin = minOf(distMin, cfg.state.distMinMeters)
         distMax = minOf(distMax, cfg.state.distMaxMeters)
@@ -342,6 +375,9 @@ internal fun mergeVisionSphereStates(
         if (cfg.hasExplicitMode) {
             mode = cfg.state.mode
         }
+        if (cfg.hasExplicitOrigin) {
+            origin = cfg.state.origin
+        }
     }
     return RlvaVisionSphereState(
         active = true,
@@ -353,6 +389,7 @@ internal fun mergeVisionSphereStates(
         tintGreen = tintG,
         tintBlue = tintB,
         mode = mode,
+        origin = origin,
     )
 }
 
@@ -432,6 +469,7 @@ private val SPHERE_PARAM_BEHAVIOURS = setOf(
     "setsphere_valuemax",
     "setsphere_tint",
     "setsphere_mode",
+    "setsphere_origin",
     "camdrawmin",
     "camdrawmax",
     "camdrawalphamin",

@@ -367,6 +367,7 @@ class OfflineBuildStudioRenderer(
             addCallback = { it.addCallback(this) },
             onReplaceSurface = {
                 surfaceFrameRateApplier.reset()
+                framePacer.resetPresentationPacing()
                 val _ = swapChainCoordinator.onSurfaceDestroyed()
             },
             onAttachSurface = { nextSurfaceView ->
@@ -659,6 +660,34 @@ class OfflineBuildStudioRenderer(
         }
     }
 
+    private val trimHost: FilamentBuildStudioTrimHost<Texture> = FilamentEngineBuildStudioTrimHost(
+        engine = engine,
+        logTag = TAG,
+        logScope = "build studio",
+        materialsProvider = { materials },
+        stagingBufferPool = stagingBufferPool,
+        textureLoadQueue = textureLoadQueue,
+        onCancelTextureLoadJobs = {
+            textureLoadJob?.cancel()
+            textureLoadJob = null
+            assetResolutionJob?.cancel()
+            assetResolutionJob = null
+        },
+        onClearSceneGeometry = ::clearPrimScene,
+        onReclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
+        onClearSessionCaches = {
+            session.clearCaches()
+            this.assetResolver.clearAll()
+        },
+        onMarkSceneGeometryDirty = { sceneGeometryDirty = true },
+        onRequestPostDrainFrame = { fromStoppedHandler ->
+            val hasVisibleSurface = started && !framePacer.isPaused && swapChainCoordinator.windowSwapChain != null
+            if ((!fromStoppedHandler && hasVisibleSurface) || framePacer.isPaused) {
+                framePacer.markDirty(started = started, destroyed = destroyed)
+            }
+        },
+    )
+
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
@@ -666,133 +695,23 @@ class OfflineBuildStudioRenderer(
             destroy()
             return
         }
-        val result = trimCoordinator.executeNormalTrim(
-            cancelTextureLoad = {
-                textureLoadQueue.clearPendingAndInFlight()
-                textureLoadJob?.cancel()
-                textureLoadJob = null
-                assetResolutionJob?.cancel()
-                assetResolutionJob = null
-            },
-            clearPrimScene = ::clearPrimScene,
-            flushAndWait = {
-                flushFilamentEngineBounded(
-                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
-                    flushAndWait = { ns -> engine.flushAndWait(ns) },
-                    onTimeout = { waitedNanos ->
-                        Log.w(
-                            TAG,
-                            "Filament engine.flushAndWait($waitedNanos ns) timed out during build studio memory trim ($tier); deferring GPU teardown",
-                        )
-                    },
-                )
-            },
-            onBeforeDestroyTexture = { tex ->
-                materials?.onBeforeDestroyTexture(tex, null)
-            },
-            destroyTexture = { tex ->
-                engine.destroyTexture(tex)
-            },
-            trimMaterials = {
-                materials?.trimCaches(aggressive = false)
-            },
-            reclaimRetiredMaterials = {
-                reclaimUnusedRetiredMaterials()
-            },
-            clearStagingPool = {
-                stagingBufferPool.clear()
-            },
-            clearSessionCaches = {
-                session.clearCaches()
-                assetResolver.clearAll()
-            },
-            releaseScratchBuffers = {
-                Geometry.releaseScratchBuffers()
-            },
-            markSceneGeometryDirty = {
-                sceneGeometryDirty = true
-            },
-            requestActiveFrameIfVisible = {
-                val hasVisibleSurface = started && !framePacer.isPaused && swapChainCoordinator.windowSwapChain != null
-                if ((!fromStoppedHandler && hasVisibleSurface) || framePacer.isPaused) {
-                    framePacer.markDirty(started = started, destroyed = destroyed)
-                }
-            },
+        val _ = trimCoordinator.drainTrim(
+            tier = tier,
+            host = trimHost,
+            textureLoadQueue = textureLoadQueue,
+            trimDispatcher = trimDispatcher,
+            fromStoppedHandler = fromStoppedHandler,
         )
-        textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
-        if (!result.completed) {
-            val _ = trimDispatcher.scheduleRetry(tier)
-        } else {
-            trimDispatcher.resetRetries()
-        }
     }
 
     private fun drainPendingGpuCacheFlush(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
-        val request = pendingGpuCacheFlush.consume() ?: return
-        val result = trimCoordinator.executeGpuCacheFlush(
-            flushTextures = request.flushTextures,
-            flushGeometry = request.flushGeometry,
-            cancelTextureLoad = {
-                textureLoadQueue.clearPendingAndInFlight()
-                textureLoadJob?.cancel()
-                textureLoadJob = null
-                assetResolutionJob?.cancel()
-                assetResolutionJob = null
-            },
-            clearPrimScene = ::clearPrimScene,
-            flushAndWait = {
-                flushFilamentEngineBounded(
-                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
-                    flushAndWait = { ns -> engine.flushAndWait(ns) },
-                    onTimeout = { waitedNanos ->
-                        Log.w(
-                            TAG,
-                            "Filament engine.flushAndWait($waitedNanos ns) timed out during build studio GPU cache flush; deferring teardown",
-                        )
-                    },
-                )
-            },
-            onBeforeDestroyTexture = { tex ->
-                materials?.onBeforeDestroyTexture(tex, null)
-            },
-            destroyTexture = { tex ->
-                engine.destroyTexture(tex)
-            },
-            trimMaterials = {
-                materials?.trimCaches(aggressive = false)
-            },
-            reclaimRetiredMaterials = {
-                reclaimUnusedRetiredMaterials()
-            },
-            clearStagingPool = {
-                stagingBufferPool.clear()
-            },
-            clearSessionCaches = {
-                session.clearCaches()
-                assetResolver.clearAll()
-            },
-            releaseScratchBuffers = {
-                Geometry.releaseScratchBuffers()
-            },
-            markSceneGeometryDirty = {
-                sceneGeometryDirty = true
-            },
-            requestActiveFrameIfVisible = {
-                val hasVisibleSurface = started && !framePacer.isPaused && swapChainCoordinator.windowSwapChain != null
-                if ((!fromStoppedHandler && hasVisibleSurface) || framePacer.isPaused) {
-                    framePacer.markDirty(started = started, destroyed = destroyed)
-                }
-            },
+        val _ = trimCoordinator.drainGpuCacheFlush(
+            pendingSignal = pendingGpuCacheFlush,
+            host = trimHost,
+            textureLoadQueue = textureLoadQueue,
+            fromStoppedHandler = fromStoppedHandler,
         )
-        textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
-        if (!result.completed) {
-            pendingGpuCacheFlush.request(
-                flushTextures = request.flushTextures,
-                flushGeometry = request.flushGeometry,
-                flushMedia = request.flushMedia,
-            )
-        }
     }
 
     private fun applyRenderProfileToView(profile: BuildStudioRenderProfile) {
@@ -913,6 +832,7 @@ class OfflineBuildStudioRenderer(
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.start(attachedSurface?.display)
         surfaceFrameRateApplier.reset()
+        framePacer.resetPresentationPacing()
         vsyncDirty = true
         profileDirty = true
         recreateSwapChain(holder)
@@ -935,6 +855,7 @@ class OfflineBuildStudioRenderer(
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.stop()
         surfaceFrameRateApplier.reset()
+        framePacer.resetPresentationPacing()
         val _ = swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
         if (pendingGpuCacheFlush.isPending && !framePacer.isFrameScheduled) {
@@ -1027,6 +948,11 @@ class OfflineBuildStudioRenderer(
                 )
 
                 if (activeRenderer.beginFrame(activeSc, frameTimeNanos)) {
+                    val telemetry = appliedDisplayTelemetry ?: displayPowerMonitor.telemetry.value
+                    framePacer.computePresentationTimeNanos(
+                        frameTimeNanos = frameTimeNanos,
+                        telemetry = telemetry,
+                    )?.let(activeRenderer::setPresentationTime)
                     activeRenderer.render(activeView)
                     activeRenderer.endFrame()
                     val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
