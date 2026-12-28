@@ -1228,9 +1228,13 @@ internal fun DesktopMenuTelemetryStrip(
                     activeSector = activeSector,
                     destinationLabel = destinationLabel,
                     surfaceBackground = surfaceBackground,
-                    modifier = Modifier
-                        .width(resolvedStargateLayout.stripWidth)
-                        .heightIn(min = 10.dp),
+                    // Canvas is backed by a Spacer: a minimum-only height can
+                    // leave its drawing height at zero. Give this graphic concrete
+                    // bounds while still scaling its height with Large Type.
+                    modifier = Modifier.size(
+                        width = resolvedStargateLayout.stripWidth,
+                        height = 10.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+                    ),
                 )
             }
             if (resolvedStargateLayout.showReadout && resolvedStargateLayout.readoutMaxWidth > 0.dp) {

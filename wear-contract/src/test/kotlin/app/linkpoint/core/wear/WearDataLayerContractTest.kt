@@ -474,4 +474,28 @@ class WearDataLayerContractTest {
             ),
         )
     }
+
+    @Test
+    fun `presence snapshot round-trips paletteKey and defaults to blank when missing`() {
+        val online = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            paletteKey = "  dracula  ",
+        )
+        val roundTripped = WearPresenceSnapshot.fromPayloadMap(online.toPayloadMap())
+        assertEquals("dracula", roundTripped.paletteKey)
+
+        val offline = WearPresenceSnapshot(
+            connected = false,
+            paletteKey = "pipboy_green",
+        )
+        val offlineRoundTripped = WearPresenceSnapshot.fromPayloadMap(offline.toPayloadMap())
+        assertEquals("pipboy_green", offlineRoundTripped.paletteKey)
+
+        val legacyPayload = mapOf<String, Any?>(
+            WearPresenceKeys.CONNECTED to true,
+            WearPresenceKeys.REGION_NAME to "LegacySim",
+        )
+        assertEquals("", WearPresenceSnapshot.fromPayloadMap(legacyPayload).paletteKey)
+    }
 }
