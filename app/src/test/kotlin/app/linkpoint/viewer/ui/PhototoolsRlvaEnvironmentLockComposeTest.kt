@@ -86,6 +86,7 @@ class PhototoolsRlvaEnvironmentLockComposeTest {
                         showMyEnvironments = false,
                         onShowMyEnvironmentsChange = {},
                         onOpenEepEditor = {},
+                        expandedAccordions = setOf("env_atmosphere", "env_weather"),
                     )
                 }
             }

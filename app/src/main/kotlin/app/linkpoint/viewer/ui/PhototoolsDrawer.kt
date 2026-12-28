@@ -422,6 +422,14 @@ fun PhototoolsDrawer(
     LaunchedEffect(effectiveTab) {
         tabScrollState.scrollTo(0)
     }
+    var expandedAccordionsCsv by rememberSaveable { mutableStateOf("") }
+    val expandedAccordions = remember(expandedAccordionsCsv) {
+        expandedAccordionsCsv.split(',').filter { it.isNotEmpty() }.toSet()
+    }
+    val onToggleAccordion: (String) -> Unit = { id ->
+        val next = if (id in expandedAccordions) expandedAccordions - id else expandedAccordions + id
+        expandedAccordionsCsv = next.joinToString(",")
+    }
     var showMyEnvironments by remember { mutableStateOf(false) }
 
     ThemedToolPanel(
@@ -642,6 +650,8 @@ fun PhototoolsDrawer(
                         selectedReplayWindowSeconds = selectedReplayWindowSeconds,
                         onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
                         onShareVideoClip = onShareVideoClip,
+                        expandedAccordions = expandedAccordions,
+                        onToggleAccordion = onToggleAccordion,
                     )
                 }
 
@@ -653,6 +663,8 @@ fun PhototoolsDrawer(
                         showMyEnvironments = showMyEnvironments,
                         onShowMyEnvironmentsChange = { showMyEnvironments = it },
                         onOpenEepEditor = onOpenEepEditor,
+                        expandedAccordions = expandedAccordions,
+                        onToggleAccordion = onToggleAccordion,
                     )
                 }
 
@@ -675,6 +687,8 @@ fun PhototoolsDrawer(
                         onRecenterCameraPassthrough = onRecenterCameraPassthrough,
                         onToggleLiveLightMatch = onToggleLiveLightMatch,
                         onResetArCoreAnchor = onResetArCoreAnchor,
+                        expandedAccordions = expandedAccordions,
+                        onToggleAccordion = onToggleAccordion,
                     )
                 }
 
@@ -702,6 +716,8 @@ fun PhototoolsDrawer(
                         onPreviewCameraRail = onPreviewCameraRail,
                         onRecordCameraRail = onRecordCameraRail,
                         onStopCameraRail = onStopCameraRail,
+                        expandedAccordions = expandedAccordions,
+                        onToggleAccordion = onToggleAccordion,
                     )
                 }
             }
