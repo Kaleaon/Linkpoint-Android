@@ -3016,4 +3016,18 @@ class WorldChatBarTest {
             grid.close()
         }
     }
+
+    @Test
+    fun skeuomorphHighContrastCollapsesWorldChatBarCardElevationToZero() {
+        for (palette in listOf(Palettes.ALL.first { it.light }, Palettes.ALL.first { !it.light })) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+            val standardLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, cs, extra, highContrast = false)
+            val highContrastLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, cs, extra, highContrast = true)
+
+            assertEquals("Standard Skeuomorph cardElevation must be 2.dp (${palette.key})", 2.dp, standardLook.cardElevation)
+            assertEquals("High-contrast Skeuomorph cardElevation must be 0.dp (${palette.key})", 0.dp, highContrastLook.cardElevation)
+            assertEquals("High-contrast Skeuomorph cardTonalElevation must be 0.dp (${palette.key})", 0.dp, highContrastLook.cardTonalElevation)
+        }
+    }
 }
