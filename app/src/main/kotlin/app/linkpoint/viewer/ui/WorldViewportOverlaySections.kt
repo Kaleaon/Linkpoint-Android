@@ -488,6 +488,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     val dockedViewportHostActive = !zenMode &&
         pick == null &&
         !showSnapshotPreview &&
+        !isHidingCaptureOverlaysForSnapshot &&
         (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded)
     val dockedHostLayout = computeDockedToolHostLayout(
         viewportWidthDp = maxWidth,
