@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.ButtonDefaults
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -57,6 +59,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -68,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
@@ -110,6 +114,47 @@ private const val PADDING_STEP = 0.02f
 private const val SCALE_SLIDER_STEPS = 24 // 0.50..1.75 in 0.05 (5%) increments
 private const val CLUSTER_SCALE_SLIDER_STEPS = 12 // 0.75..1.40 in 0.05 (5%) increments
 private const val PADDING_SLIDER_STEPS = 14 // 0.00..0.30 in 0.02 (2%) increments
+internal val HUD_2D_DRAG_HANDLE_EXCLUSION_MAX_HEIGHT = 48.dp
+internal val HUD_2D_EDGE_GESTURE_ZONE_WIDTH = 48.dp
+
+internal fun computeHud2dDragExclusionRect(
+    handleSize: IntSize,
+    handleLeftPx: Float,
+    viewportWidthPx: Float,
+    edgeZoneWidthPx: Float,
+    maxVerticalHeightPx: Float,
+): Rect {
+    if (
+        handleSize.width <= 0 ||
+        handleSize.height <= 0 ||
+        !handleLeftPx.isFinite() ||
+        !viewportWidthPx.isFinite() ||
+        viewportWidthPx <= 0f ||
+        !edgeZoneWidthPx.isFinite() ||
+        edgeZoneWidthPx <= 0f ||
+        !maxVerticalHeightPx.isFinite() ||
+        maxVerticalHeightPx <= 0f
+    ) {
+        return Rect.Zero
+    }
+    val width = handleSize.width.toFloat()
+    val height = handleSize.height.toFloat()
+    val handleRightPx = handleLeftPx + width
+    val touchesLeftEdge = handleLeftPx <= edgeZoneWidthPx && handleRightPx > 0f
+    val touchesRightEdge = handleRightPx >= (viewportWidthPx - edgeZoneWidthPx) && handleLeftPx < viewportWidthPx
+    if (!touchesLeftEdge && !touchesRightEdge) {
+        return Rect.Zero
+    }
+    val clampedHeight = height.coerceAtMost(maxVerticalHeightPx)
+    val centerY = height * 0.5f
+    val halfHeight = clampedHeight * 0.5f
+    val top = (centerY - halfHeight).coerceIn(0f, height)
+    val bottom = (centerY + halfHeight).coerceIn(0f, height)
+    if (bottom <= top) {
+        return Rect.Zero
+    }
+    return Rect(left = 0f, top = top, right = width, bottom = bottom)
+}
 
 /**
  * Clamps a [LayoutPack] corner token to `[0.dp, maxCap]` so sharp `0.dp` packs render exact
@@ -2408,6 +2453,9 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                 },
             )
 
+            val viewportWidthPx = with(density) { viewportWidthDp.toPx() }
+            val edgeZoneWidthPx = with(density) { HUD_2D_EDGE_GESTURE_ZONE_WIDTH.toPx() }
+            val maxHandleExclusionHeightPx = with(density) { HUD_2D_DRAG_HANDLE_EXCLUSION_MAX_HEIGHT.toPx() }
             Box(
                 modifier = Modifier.matchParentSize(),
                 contentAlignment = handleAlignment,
@@ -2418,6 +2466,15 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                         .wrapContentSize(align = handleAlignment, unbounded = true)
                         .widthIn(min = 48.dp, max = maxHandleWidthDp.dp)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .systemGestureExclusion { layoutCoordinates ->
+                            computeHud2dDragExclusionRect(
+                                handleSize = layoutCoordinates.size,
+                                handleLeftPx = layoutCoordinates.positionInRoot().x,
+                                viewportWidthPx = viewportWidthPx,
+                                edgeZoneWidthPx = edgeZoneWidthPx,
+                                maxVerticalHeightPx = maxHandleExclusionHeightPx,
+                            )
+                        }
                         .semantics(mergeDescendants = true) {
                             contentDescription = handleCd
                             customActions = handleCustomActions

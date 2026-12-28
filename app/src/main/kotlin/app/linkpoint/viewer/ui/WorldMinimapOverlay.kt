@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -119,6 +121,33 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+internal val MINIMAP_PAN_EXCLUSION_MAX_HEIGHT = 200.dp
+
+internal fun resolveMinimapPanExclusionRect(
+    canvasSize: IntSize,
+    maxVerticalHeightPx: Float,
+): Rect {
+    if (
+        canvasSize.width <= 0 ||
+        canvasSize.height <= 0 ||
+        !maxVerticalHeightPx.isFinite() ||
+        maxVerticalHeightPx <= 0f
+    ) {
+        return Rect.Zero
+    }
+    val width = canvasSize.width.toFloat()
+    val height = canvasSize.height.toFloat()
+    val clampedHeight = height.coerceAtMost(maxVerticalHeightPx)
+    val centerY = height * 0.5f
+    val halfHeight = clampedHeight * 0.5f
+    val top = (centerY - halfHeight).coerceIn(0f, height)
+    val bottom = (centerY + halfHeight).coerceIn(0f, height)
+    if (bottom <= top) {
+        return Rect.Zero
+    }
+    return Rect(left = 0f, top = top, right = width, bottom = bottom)
+}
 
 /**
  * Floating 3D Mini-Map HUD overlay modeled on Firestorm & Lumiya:
@@ -615,12 +644,19 @@ fun WorldMinimapOverlay(
                 }
                 val isPipBoyScope = radarChromeTokens.radarProfile.perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE
                 val isPipBoyRings = radarChromeTokens.radarProfile.ringStyle == RadarRingStyle.PIP_BOY
+                val maxPanExclusionHeightPx = with(LocalDensity.current) { MINIMAP_PAN_EXCLUSION_MAX_HEIGHT.toPx() }
                 Box(
                     modifier = Modifier
                         .size(radarCanvasSize)
                         .align(Alignment.CenterHorizontally)
                         .clip(look.tileShape)
                         .background(pipBoyMapBackdropColor(isPipBoy = isPipBoyScope, background = cs.background))
+                        .systemGestureExclusion { layoutCoordinates ->
+                            resolveMinimapPanExclusionRect(
+                                canvasSize = layoutCoordinates.size,
+                                maxVerticalHeightPx = maxPanExclusionHeightPx,
+                            )
+                        }
                         .linkpointDpadCapture(
                             shape = look.tileShape,
                             onNavigationKeyEvent = { event ->
