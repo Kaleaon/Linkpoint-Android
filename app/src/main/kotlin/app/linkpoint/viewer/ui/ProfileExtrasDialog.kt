@@ -901,11 +901,27 @@ private fun ProfileExtrasDialogState.AboutTabContent(
             if (!editingBio) {
                 ThemedSectionTitle(stringResource(R.string.social_profile_portrait_second_life))
                 val noBioLabel = stringResource(R.string.social_profile_no_biography)
-                Text(
-                    text = p?.about?.ifBlank { noBioLabel } ?: noBioLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
+                val aboutText = p?.about.orEmpty()
+                if (aboutText.isNotBlank()) {
+                    TranslatableTextBlock(
+                        contentKey = "profile_about:$id",
+                        rawText = aboutText,
+                        controller = host.chatTranslationController,
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        textColor = cs.onSurface,
+                        textModifier = Modifier
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .testTag("profile_extras_about_text"),
+                    )
+                } else {
+                    Text(
+                        text = noBioLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .testTag("profile_extras_about_text"),
+                    )
+                }
                 if (!p?.flAbout.isNullOrBlank() || p?.flImageId != null) {
                     ThemedSectionTitle(stringResource(R.string.social_profile_portrait_first_life))
                     Row(
@@ -925,11 +941,25 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                                     .testTag("profile_fl_portrait"),
                             )
                         }
-                        Text(
-                            text = p.flAbout.ifBlank { "—" },
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (p.flAbout.isNotBlank()) {
+                            TranslatableTextBlock(
+                                contentKey = "profile_fl_about:$id",
+                                rawText = p.flAbout,
+                                controller = host.chatTranslationController,
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                textColor = cs.onSurface,
+                                textModifier = Modifier.testTag("profile_extras_fl_about_text"),
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            Text(
+                                text = "—",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_extras_fl_about_text"),
+                            )
+                        }
                     }
                 }
                 p?.profileUrl?.takeIf { it.isNotBlank() }?.let { rawUrl ->

@@ -1880,6 +1880,7 @@ fun BuildStudioSheet(
                     objectId = objId,
                 )
             },
+            translationController = host.chatTranslationController,
         )
     }
 

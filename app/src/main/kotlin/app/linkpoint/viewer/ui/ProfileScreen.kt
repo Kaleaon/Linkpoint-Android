@@ -65,6 +65,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -709,6 +710,8 @@ internal fun ProfileScreen(
                         item(key = "profile_card_2nd_life") {
                             ProfileSecondLifeCard(
                                 profile = p,
+                                residentKey = activeTargetId?.toString() ?: "self",
+                                translationController = host.chatTranslationController,
                                 onOpenExternalUri = { uri -> onOpenExternalUri(context, uri) },
                             )
                         }
@@ -1390,6 +1393,8 @@ private fun ProfileScreenOverlays(
 @Composable
 private fun ProfileSecondLifeCard(
     profile: AvatarProfile,
+    residentKey: String,
+    translationController: ChatTranslationController,
     onOpenExternalUri: (Uri) -> Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1407,12 +1412,23 @@ private fun ProfileSecondLifeCard(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
         ) {
             ThemedSectionTitle(stringResource(R.string.social_profile_card_second_life))
-            Text(
-                text = profile.about.takeIf { it.isNotBlank() } ?: noBioLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
-                modifier = Modifier.testTag("profile_bio_text"),
-            )
+            if (profile.about.isNotBlank()) {
+                TranslatableTextBlock(
+                    contentKey = "profile_about:$residentKey",
+                    rawText = profile.about,
+                    controller = translationController,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    textColor = cs.onSurface,
+                    textModifier = Modifier.testTag("profile_bio_text"),
+                )
+            } else {
+                Text(
+                    text = noBioLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    modifier = Modifier.testTag("profile_bio_text"),
+                )
+            }
             if (rawUrl.isNotEmpty()) {
                 if (safeWebUri != null) {
                     ThemedButton(

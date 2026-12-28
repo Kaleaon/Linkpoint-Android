@@ -1162,6 +1162,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                 onOpenNotecard = { embeddedItem ->
                     readingNotecard = embeddedAsInventoryItem(embeddedItem)
                 },
+                translationController = host.chatTranslationController,
             )
         }
 
