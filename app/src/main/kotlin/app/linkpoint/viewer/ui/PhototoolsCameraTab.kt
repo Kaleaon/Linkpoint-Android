@@ -31,7 +31,6 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -74,6 +73,7 @@ internal fun PhototoolsCameraTabContent(
         cameraRig?.railPlaybackFlow
     }?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(CameraRailPlaybackState()) }
     val cs = MaterialTheme.colorScheme
+    var cameraResetFeedback by remember(cameraRig) { mutableStateOf(false) }
     if (cameraRig != null) {
         ThemedSectionTitle(stringResource(R.string.world_phototools_section_camera_lens))
 
@@ -98,6 +98,7 @@ internal fun PhototoolsCameraTabContent(
             label = stringResource(R.string.world_phototools_fov),
             value = fovDeg,
             onValueChange = {
+                cameraResetFeedback = false
                 onFovDegChange(it)
                 cameraRig.fovDegrees = it
                 onCameraChanged()
@@ -114,6 +115,7 @@ internal fun PhototoolsCameraTabContent(
                 val clamped = it.coerceIn(CameraRig.MIN_ROLL_DEGREES, CameraRig.MAX_ROLL_DEGREES)
                 onRollDegChange(clamped)
                 cameraRig.rollDegrees = clamped
+                cameraResetFeedback = false
                 onCameraChanged()
             },
             valueRange = CameraRig.MIN_ROLL_DEGREES..CameraRig.MAX_ROLL_DEGREES,
@@ -122,7 +124,7 @@ internal fun PhototoolsCameraTabContent(
             sliderModifier = Modifier.testTag("phototools_roll_slider"),
         )
 
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.phototools_gyro_viewfinder),
             icon = LinkpointIcons.World.Compass,
             checked = gyroViewfinderState.enabled,
@@ -160,7 +162,7 @@ internal fun PhototoolsCameraTabContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.phototools_gyro_recenter),
                     icon = LinkpointIcons.World.TargetCrosshair,
                     enabled = !gyroViewfinderState.locked,
@@ -170,7 +172,7 @@ internal fun PhototoolsCameraTabContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("phototools_gyro_recenter"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (gyroViewfinderState.locked) {
                             R.string.phototools_gyro_locked
@@ -218,7 +220,7 @@ internal fun PhototoolsCameraTabContent(
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing), modifier = Modifier.fillMaxWidth()) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_phototools_save_preset),
                 icon = LinkpointIcons.World.Bookmark,
                 onClick = {
@@ -238,7 +240,7 @@ internal fun PhototoolsCameraTabContent(
                 },
                 modifier = Modifier.weight(1f).testTag("phototools_save_bookmark"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_phototools_reset_cam),
                 icon = LinkpointIcons.Action.ResetUndo,
                 onClick = {
@@ -251,8 +253,18 @@ internal fun PhototoolsCameraTabContent(
                         onRecenterGyroViewfinder()
                     }
                     onCameraChanged()
+                    cameraResetFeedback = true
                 },
-                modifier = Modifier.testTag("phototools_reset_cam"),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("phototools_reset_cam"),
+            )
+        }
+
+        if (cameraResetFeedback) {
+            Text(
+                text = stringResource(R.string.world_phototools_reset_cam_feedback),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus().testTag("phototools_fov_reset_feedback"),
             )
         }
 
@@ -264,10 +276,11 @@ internal fun PhototoolsCameraTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = b.name,
                         onClick = {
                             cameraRig.applyBookmark(b)
+                            cameraResetFeedback = false
                             onFovDegChange(cameraRig.fovDegrees)
                             onRollDegChange(cameraRig.rollDegrees)
                             if (gyroViewfinderState.enabled) {

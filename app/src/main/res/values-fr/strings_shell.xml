@@ -111,6 +111,7 @@
     <string name="dest_grid_console_empty_all_severities_off">Tous les filtres de gravité sont désactivés. Activez un niveau ou effacez les filtres pour afficher les journaux en mémoire tampon.</string>
     <string name="dest_grid_console_empty_filter_no_match">Aucun journal en mémoire tampon ne correspond aux filtres de gravité et de recherche actifs.</string>
     <string name="dest_grid_console_empty_query_no_match">Aucun journal en mémoire tampon ne correspond à \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">Aucun journal de télémétrie</string>
     <string name="dest_grid_console_errors_count">ERREURS: %1$d</string>
     <string name="dest_grid_console_errors_empty">Aucune erreur d\'entrée de télémétrie enregistrée.</string>
     <string name="dest_grid_console_export_create_failed">MediaStore a refusé de créer %1$s dans Téléchargements.</string>
@@ -118,6 +119,7 @@
     <string name="dest_grid_console_export_unknown_error">Erreur inconnue</string>
     <string name="dest_grid_console_filter_label">Filter les journaux de télémétrie</string>
     <string name="dest_grid_console_info_count">INFO : %1$d</string>
+    <string name="dest_grid_console_no_match_title">Aucun journal correspondant</string>
     <string name="dest_grid_console_pause">PAUSE</string>
     <string name="dest_grid_console_resume">REPRENDRE</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -164,7 +166,7 @@
     <string name="dest_offline_grid_pfs_title">Projet PrimForge (.pfs)</string>
     <string name="dest_teleport_go">Téléportation</string>
     <string name="dest_teleport_slurl_label">Région, SLurl, ou Région/x/y/z</string>
-    <string name="dest_transactions_subtitle">Journal de transfert de l\'équilibre et de la session en direct</string>
+    <string name="dest_transactions_subtitle">Solde en direct et journal des transferts de la session</string>
     <string name="dest_transactions_title">Opérations L$</string>
     <string name="dev_open_grid_console">Console de télémétrie ouverte en réseau</string>
     <string name="dev_open_offline_grid">Ouvrir la boîte à sable hors ligne Grid</string>
@@ -235,6 +237,7 @@
         <item quantity="other">%1$s amis</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">Aucun ami disponible</string>
+    <string name="event_ready_kit_friends_empty_title">Aucun ami à inviter</string>
     <string name="event_ready_kit_friends_label">Amis à inviter</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s sélectionnés</string>
     <string name="event_ready_kit_friends_picker_title">Sélectionner des amis à inviter</string>
@@ -448,7 +451,7 @@
     <string name="more_my_land_subtitle">Parcelles possédées, quota et contributions de groupe</string>
     <string name="more_offline_grid_label">Grille hors ligne</string>
     <string name="more_offline_grid_subtitle">Hôter local une seule région bac à sable</string>
-    <string name="more_outfits_label">Combinaisons, usure et forme</string>
+    <string name="more_outfits_label">Tenues, vêtements et forme</string>
     <string name="more_outfits_short">Tenues</string>
     <string name="more_outfits_subtitle">Looks, attaches &amp; forme</string>
     <string name="more_parcel_label">Gestion des terres et des parcelles</string>
@@ -463,7 +466,7 @@
     <string name="more_settings_label">Configuration &amp; apparence</string>
     <string name="more_settings_subtitle">Thèmes, packs de mise en page &amp; graphiques</string>
     <string name="more_sound_label">Son, voix et médias</string>
-    <string name="more_sound_subtitle">Mix audio, flux de colis et WebRTC</string>
+    <string name="more_sound_subtitle">Mixage audio, flux de parcelle et WebRTC</string>
     <string name="more_teleport_label">Téléportation</string>
     <string name="more_teleport_subtitle">Marques, histoire récente &amp; SLurl</string>
     <string name="more_transactions_label">Opérations &amp; L$</string>
@@ -520,6 +523,16 @@
         <item quantity="many"> · %1$d avertissements</item>
         <item quantity="other"> · %1$d avertissements</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Impossible de supprimer %1$d prim verrouillée. Déverrouillez-la d\'abord dans l\'onglet Permissions.</item>
+        <item quantity="many">Impossible de supprimer %1$d prims verrouillées. Déverrouillez-les d\'abord dans l\'onglet Permissions.</item>
+        <item quantity="other">Impossible de supprimer %1$d prims verrouillées. Déverrouillez-les d\'abord dans l\'onglet Permissions.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">%1$d prim supprimée · %2$d verrouillée protégée</item>
+        <item quantity="many">%1$d prims supprimées · %2$d verrouillées protégées</item>
+        <item quantity="other">%1$d prims supprimées · %2$d verrouillées protégées</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">%1$d prim supprimée</item>
         <item quantity="many">%1$d prims supprimées</item>
@@ -527,7 +540,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Créer une prim</string>
     <string name="offline_build_edit_kind_delete">Supprimer une prim</string>
-    <string name="offline_build_edit_kind_nudge">Décalage</string>
     <string name="offline_build_edit_kind_position">Position</string>
     <string name="offline_build_edit_kind_prim_params">Paramètres de forme</string>
     <string name="offline_build_edit_kind_rotation">Rotation</string>
@@ -756,7 +768,7 @@
     <string name="offline_outbox_banner_title">Boîte d\'envoi prête</string>
     <string name="offline_outbox_build_dialog_edit_title">Modifier la construction en file</string>
     <string name="offline_outbox_build_fee_cap_label">Plafond de frais approuvé (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Écraser les modifications en monde en cas de conflit</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Dernier tarif d\'envoi estimé : L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Envoyer les textures et matériaux PBR inclus</string>
     <string name="offline_outbox_compose_notecard">Nouveau brouillon de note</string>
     <string name="offline_outbox_discard_confirm_body">Cet élément en file sera définitivement supprimé de votre boîte d\'envoi hors ligne.</string>
@@ -807,10 +819,12 @@
     <string name="offline_outbox_status_failed">Échec</string>
     <string name="offline_outbox_status_pending">En attente</string>
     <string name="offline_outbox_status_syncing">Synchronisation…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Des modifications en monde entrent en conflit avec cette construction.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Des modifications distantes dans le monde entrent en conflit avec cette construction. Modifiez l\'élément ou réconciliez-le manuellement.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Les frais dépassent votre plafond L$ approuvé. Modifiez l\'élément pour approuver.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Les frais d\'envoi (L$%1$d) dépassent votre plafond L$ approuvé. Modifiez l\'élément en file d\'attente pour approuver.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossible de lire le fichier .pfs en file.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Synchronisation interrompue. Réessayez pour reprendre sans dupliquer les prims.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Vous n\'êtes pas sur la parcelle cible de cette construction en file d\'attente.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Les droits de parcelle, le Land Impact ou RLVa bloquent cette construction.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Vous n\'êtes pas dans la région cible de cette construction.</string>
     <string name="offline_outbox_sync_error_generic">Échec de la synchronisation. Réessayez lorsque votre connexion sera stable.</string>
@@ -876,7 +890,7 @@
     <string name="parcel_audio_bar_play_cd">Lire la musique de parcelle</string>
     <string name="parcel_audio_bar_retry_cd">Réessayer le flux musical de parcelle</string>
     <string name="parcel_audio_bar_unmuted_state">Son activé</string>
-    <string name="parcel_audio_no_stream">Aucun flux de musique de colis configuré</string>
+    <string name="parcel_audio_no_stream">Aucun flux musical de parcelle configuré</string>
     <string name="parcel_audio_play">Jouer</string>
     <string name="parcel_audio_status_stopped">ARRÊTÉ</string>
     <string name="parcel_audio_status_streaming_live">EN DIRECT</string>
@@ -921,6 +935,8 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Utilisation des prims de la parcelle</string>
     <string name="parcel_shared_media_title">Médias partagés</string>
+    <string name="parcel_traffic_label">Trafic : %1$s</string>
+    <string name="parcel_traffic_loading">Trafic : Chargement…</string>
     <string name="persistent_map_mini_footer">Nord en haut · portée %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Masqué tant que le Bouclier de confidentialité est actif</string>
     <string name="privacy_shield_redacted_notification_title">Notification privée</string>
@@ -1114,6 +1130,7 @@
     <string name="shell_bug_report_clear_all">Tout effacer</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Effacer Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Effacer l’image de capture sélectionnée</string>
+    <string name="shell_bug_report_clear_staging_failed">Impossible de supprimer les rapports en toute sécurité. Les fichiers de diagnostic récupérables ont été conservés.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">%1$d fichier .filamat mobile en cache effacé. Il sera recompilé au prochain chargement de la vue 3D.</item>
         <item quantity="many">%1$d fichiers .filamat mobiles en cache effacés. Ils seront recompilés au prochain chargement de la vue 3D.</item>
@@ -1256,6 +1273,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_replace_snapshot">Remplacer la capture</string>
     <string name="shell_bug_report_reporting">Rapports: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Rescanner les ressources 3D</string>
+    <string name="shell_bug_report_restore_staging_failed">Impossible de restaurer tous les fichiers. Les fichiers de diagnostic existants et mis en attente ont été conservés.</string>
     <string name="shell_bug_report_save">Enregistrer</string>
     <string name="shell_bug_report_save_all">Enregistrer tout</string>
     <string name="shell_bug_report_save_all_downloads_cd">Enregistrer tous les rapports capturés dans Téléchargements</string>
@@ -1365,7 +1383,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     </plurals>
     <string name="shell_bug_report_upload_test_blocked">Envoi à distance des rapports de bug désactivé dans l’environnement de test.</string>
     <string name="shell_bug_report_viewer">Affichage: %1$s %2$s (%3$s)</string>
-    <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ?</string>
+    <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ? (facultatif)</string>
     <string name="shell_cancel_action">Annuler</string>
     <string name="shell_chrome_audio_off">Audio désactivé</string>
     <string name="shell_chrome_audio_on">Audio activé</string>
@@ -1507,6 +1525,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Basculer entre fenêtres et panneaux</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Basculer entre fenêtres et panneaux (inversé)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics et statistiques</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Activer la barre de menus</string>
     <string name="shell_desktop_shortcut_friends">Amis</string>
     <string name="shell_desktop_shortcut_group_build_mode">Mode construction</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Menu du bureau</string>
@@ -1522,6 +1541,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_preferences">Préférences</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
     <string name="shell_desktop_shortcut_search">Recherche</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Basculer Afficher uniquement les amis</string>
     <string name="shell_desktop_shortcut_sit_stand">S\'asseoir / Se lever</string>
     <string name="shell_desktop_shortcut_take_snapshot">Prendre un instantané</string>
     <string name="shell_desktop_shortcut_teleport">Téléportation</string>
@@ -1550,9 +1570,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dest_oar_import_failed">Échec de l\'importation OAR : %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Impossible d\'ouvrir l\'archive OAR sélectionnée</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">%1$d prim importé (%2$d entrées d\'archive) depuis %3$s.</item>
-        <item quantity="many">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
-        <item quantity="other">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
+        <item quantity="one">%1$d prim importé (%2$d ressources chargées) depuis %3$s.</item>
+        <item quantity="many">%1$d prims importés (%2$d ressources chargées) depuis %3$s.</item>
+        <item quantity="other">%1$d prims importés (%2$d ressources chargées) depuis %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">%1$d prim importé (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
+        <item quantity="many">%1$d prims importés (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
+        <item quantity="other">%1$d prims importés (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">L\'archive dépasse la limite de %1$s entrées de cet appareil.</string>
     <string name="shell_dest_oar_limit_entry_size">Une entrée de l\'archive dépasse la limite de taille de fichier de %1$s de cet appareil.</string>
@@ -1659,6 +1684,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_help_live_grid_status_title">État de la grille en direct</string>
     <string name="shell_help_no_region">Aucune région</string>
     <string name="shell_help_no_support_links">Cette grille ne publie pas de liens d\'assistance externes.</string>
+    <string name="shell_help_no_support_links_title">Aucun lien d\'assistance</string>
     <string name="shell_help_open_diagnostics">Ouvrir les diagnostics et rapports de bogues</string>
     <string name="shell_help_support_links_title">Assistance et liens de la grille</string>
     <string name="shell_help_system_info_copied">Infos système copiées dans le presse-papiers.</string>
@@ -1771,6 +1797,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_password_not_saved_disclosure">Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont pas enregistrés sur cet appareil.</string>
     <string name="shell_login_password_optional">Mot de passe (facultatif)</string>
     <string name="shell_login_password_saved_disclosure">Les mots de passe enregistrés et les empreintes MFA sont chiffrés au repos dans Android Keystore et envoyés uniquement à la grille sélectionnée.</string>
+    <string name="shell_login_proxy">Proxy</string>
     <string name="shell_login_qr_destination_set">Destination définie : %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Connectez-vous pour ouvrir l\'invitation de groupe scannée.</string>
     <string name="shell_login_qr_mcp_hint">Les codes QR MCP sont scannés par votre client IA externe.</string>
@@ -1851,7 +1878,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_mcp_reveal_token">Afficher le jeton</string>
     <string name="shell_mcp_safety_active_cd">Sécurité MCP active</string>
     <string name="shell_mcp_state_halted">Arrêté</string>
-    <string name="shell_more_a_compact_single_region_opensim">Un bac à sable compact et compatible OpenSim avec le terrain, les objets, le chat local et un inventaire de démarrage. Les noms de résidents et les identités d\'inventaire sont enregistrés sur cet appareil. Après le démarrage, choisissez Région locale sur l\'écran de connexion.</string>
+    <string name="shell_more_a_compact_single_region_opensim">Un bac à sable compact d\'une seule région compatible OpenSim avec terrain, objets, chat local et inventaire de démarrage. Les noms de résidents et identités d\'inventaire sont enregistrés sur cet appareil. Après le démarrage, choisissez Région locale sur l\'appareil sur l\'écran de connexion. L\'hébergement sur Internet public, les scripts et la physique ne sont pas disponibles dans cette première version.</string>
     <string name="shell_more_access">Accès</string>
     <string name="shell_more_add_link">Ajouter un lien</string>
     <string name="shell_more_add_this_login_url_as">Ajoutez cette URL de connexion comme une grille personnalisée sur le Linkpoint en visite, puis utilisez le code invite comme mot de passe. Toute personne ayant le code partagé peut choisir un nom résident. Utilisez uniquement Wi-Fi de confiance; le trafic n\'est pas chiffré.</string>
@@ -1908,7 +1935,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_notification_badge_new">NOUVEAU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Ne pas déranger activé</string>
     <string name="shell_notification_bell_security_warning_cd">avertissement de sécurité en attente</string>
-    <string name="shell_notification_center_accept">Accepter</string>
+    <string name="shell_notification_center_accept_friend">Accepter l\'ami</string>
+    <string name="shell_notification_center_accept_item">Accepter l\'objet</string>
+    <string name="shell_notification_center_accept_teleport">Accepter la téléportation</string>
     <string name="shell_notification_center_blocked_unsafe_link">Lien non sécurisé bloqué : %1$s</string>
     <string name="shell_notification_center_call_back">Rappeler</string>
     <string name="shell_notification_center_clear_read">Effacer la lecture</string>
@@ -1924,17 +1953,22 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_notification_center_do_not_disturb">Ne pas déranger</string>
     <string name="shell_notification_center_from">De : %1$s</string>
     <string name="shell_notification_center_grant">Subvention</string>
+    <string name="shell_notification_center_join_chat">Rejoindre la discussion</string>
+    <string name="shell_notification_center_join_group">Rejoindre le groupe</string>
     <string name="shell_notification_center_mark_all_read">Marquer tout ce qui est lu</string>
     <string name="shell_notification_center_no_notifications_in">Aucune notification dans %1$s</string>
     <string name="shell_notification_center_notifications">Notifications</string>
     <string name="shell_notification_center_ok">Très bien.</string>
     <string name="shell_notification_center_open_external_web_link">Ouvrir un lien Web externe?</string>
+    <string name="shell_notification_center_open_group_chat">Ouvrir le chat de groupe</string>
     <string name="shell_notification_center_open_link">Ouvrir le lien</string>
     <string name="shell_notification_center_owner">%1$s · Propriétaire: %2$s</string>
     <string name="shell_notification_center_requested">Demande : %1$s</string>
     <string name="shell_notification_center_response">Réponse</string>
+    <string name="shell_notification_center_send_teleport">Envoyer une téléportation</string>
     <string name="shell_notification_center_show_all">Tout afficher</string>
     <string name="shell_notification_center_submit">Soumettre</string>
+    <string name="shell_notification_center_teleport_now">Téléporter maintenant</string>
     <string name="shell_notification_center_this_link_will_open_in">Ce lien s\'ouvrira dans votre navigateur de périphérique à l\'extérieur de Linkpoint. Vérifiez l\'hôte avant de continuer.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Ouvrir l\'écran complet des avis</string>
     <string name="shell_notification_hub_empty_im">Aucun avis social ou nécessitant une action</string>
@@ -1960,10 +1994,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponible</string>
     <string name="shell_rail_scroll_down">Faire défiler la barre de navigation vers le bas</string>
     <string name="shell_rail_scroll_up">Faire défiler la barre de navigation vers le haut</string>
+    <string name="shell_reader_typography_large">Aa GRAND</string>
+    <string name="shell_reader_typography_normal">Aa STANDARD</string>
+    <string name="shell_reader_typography_state_large">Grand texte</string>
+    <string name="shell_reader_typography_state_normal">Texte standard</string>
+    <string name="shell_reader_typography_toggle_cd">Taille du texte du lecteur</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
     <string name="shell_redo_action">Rétablir</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu de compte (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un lien externe a demandé un téléport dans le monde vers cette région et les coordonnées. Confirmez à téléporter maintenant.</string>
     <string name="shell_root_auto_reply">Réponse automatique</string>
@@ -1988,7 +2026,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_root_group_invite_only">Sur invitation uniquement</string>
     <string name="shell_root_group_open_enrollment">Inscription ouverte</string>
     <string name="shell_root_ignore">Ignorer</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Lieu caché</string>
     <string name="shell_root_log_out">Déconnexion</string>
@@ -2135,6 +2172,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_undo_action">Annuler</string>
     <string name="shell_update_available_body">Vous êtes sur v%1$s. Les téléchargements de la nouvelle compilation à partir des versions et des installations de GitHub du projet sont conservés.</string>
     <string name="shell_update_available_title">Mise à jour disponible</string>
+    <string name="shell_update_cancel_download">Annuler le téléchargement</string>
     <string name="shell_update_check_for_updates">Vérifier les mises à jour</string>
     <string name="shell_update_checking">Vérification des mises à jour…</string>
     <string name="shell_update_dismiss">Rejeter</string>
@@ -2176,7 +2214,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_update_open_settings">Ouvrir les paramètres</string>
     <string name="shell_update_permission_body">La mise à jour est téléchargée, mais Android a besoin de votre OK avant que Linkpoint puisse l\'installer. Ouvrez Paramètres, allumez \"Autoriser à partir de cette source\" pour Linkpoint, puis revenir ici et appuyez sur Installer.</string>
     <string name="shell_update_permission_title">Permettre à Linkpoint d\'installer des mises à jour</string>
-    <string name="shell_update_please_wait">Attendez, s\'il vous plaît</string>
     <string name="shell_update_ready_body">La mise à jour est téléchargée et vérifiée. Appuyez sur Installer pour ouvrir le programme d\'installation Android.</string>
     <string name="shell_update_ready_title">Mise à jour prête</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s est prêt à être installé.</string>
@@ -2232,7 +2269,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_object_sat_notice">Assis sur « %1$s »</string>
     <string name="split_detail_object_sit_failed">Impossible de s’asseoir sur « %1$s »</string>
     <string name="split_detail_object_take_failed">Impossible de prendre « %1$s »</string>
-    <string name="split_detail_object_taken_notice">« %1$s » pris dans l’inventaire</string>
+    <string name="split_detail_object_take_requested_notice">Demande envoyée pour prendre \"%1$s\" dans l\'inventaire</string>
+    <string name="split_detail_object_task_inventory_empty">Aucun contenu dans cet objet.</string>
+    <string name="split_detail_object_task_inventory_loading">Chargement du contenu de l\'objet…</string>
+    <string name="split_detail_object_task_inventory_refresh">Actualiser</string>
+    <string name="split_detail_object_task_inventory_title">Inventaire de l\'objet</string>
     <string name="split_detail_object_touch_failed">Impossible de toucher « %1$s »</string>
     <string name="split_detail_object_touched_notice">« %1$s » touché</string>
     <string name="split_detail_object_unmute_failed">Impossible de réactiver le son de « %1$s »</string>
@@ -2255,6 +2296,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_chat">Discussion</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amis</string>
+    <string name="tab_groups">Groupes</string>
     <string name="tab_inventory">Inventaire</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Carte</string>

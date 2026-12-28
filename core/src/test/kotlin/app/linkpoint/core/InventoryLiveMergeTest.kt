@@ -13,10 +13,8 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.UrlConnectionHttp
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -72,7 +70,7 @@ class InventoryLiveMergeTest {
 
     @Test
     fun crossFolderMovesAndCaseInsensitiveSortAndDeliveryEvent() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(noopHttp(), scope)
         try {
             val folderA = UUID.randomUUID()
@@ -156,7 +154,7 @@ class InventoryLiveMergeTest {
 
     @Test
     fun duplicateReplacementAndMultiHopWithinSingleBatch() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(noopHttp(), scope)
         try {
             val folderA = UUID.randomUUID()
@@ -211,7 +209,7 @@ class InventoryLiveMergeTest {
 
     @Test
     fun bulkUpdateInventory100ItemBatchAgainst20kInventoryIsAccurateAndTouchesOnlyAffectedFolders() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(noopHttp(), scope)
         try {
             val folderCount = 200
@@ -300,7 +298,7 @@ class InventoryLiveMergeTest {
 
     @Test
     fun mergeLiveInventoryUpdatePreservesFolderAndItemMetadataAndComputesCrc32WithRestoredLastOwner() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(noopHttp(), scope)
         try {
             val rootId = UUID.randomUUID()
@@ -413,7 +411,7 @@ class InventoryLiveMergeTest {
 
     @Test
     fun mergeLiveInventoryUpdateDeduplicatesInPlaceWhenItemParentIndexIsMissingOrStale() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(noopHttp(), scope)
         try {
             val folderA = UUID.randomUUID()
@@ -501,7 +499,7 @@ class InventoryLiveMergeTest {
         }
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,

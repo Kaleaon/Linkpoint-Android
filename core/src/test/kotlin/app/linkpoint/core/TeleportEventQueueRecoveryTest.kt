@@ -16,9 +16,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -39,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class TeleportEventQueueRecoveryTest {
     private val loopback = byteArrayOf(127, 0, 0, 1)
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun login(sim: FakeSim, seed: String) = LoginResult(
         agentId = sim.agent.toString(),

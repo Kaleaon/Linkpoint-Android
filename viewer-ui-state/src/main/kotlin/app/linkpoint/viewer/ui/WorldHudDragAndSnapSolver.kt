@@ -1,0 +1,638 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LookResolver
+
+/**
+ * Computes the exact live default-mode viewport bounds for an uncustomized 2D HUD cluster,
+ * matching the Compose alignments and clearance padding applied in `WorldHudTopOverlay` and
+ * `WorldOverlaySheetHost`.
+ */
+internal fun computeHud2dDefaultClusterBounds(
+    clusterId: Hud2dClusterId,
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    clusterWidthDp: Float,
+    clusterHeightDp: Float,
+    thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+    topStartEndPaddingDp: Float = 0f,
+    perfLagTopOffsetDp: Float = 8f,
+    perfLagEndPaddingDp: Float = topStartEndPaddingDp,
+    minimapTopClearanceDp: Float = HUD_MIN_TOP_BAR_HEIGHT.value,
+    hudBottomClearanceDp: Float = HUD_MIN_BOTTOM_BAR_HEIGHT.value,
+    extraHudPadHDp: Float = 0f,
+    extraHudPadTopDp: Float = 0f,
+    extraHudPadBottomDp: Float = 0f,
+    trailingDrawerClearanceDp: Float = 0f,
+    densityProfile: DensityProfile = DensityProfile.STANDARD,
+    hudTopClearanceDp: Float = minimapTopClearanceDp,
+    activeTopBanner: Boolean = false,
+    measuredBannerHeightDp: Float = 0f,
+    topBannerLayout: TopBannerSlotLayout? = null,
+    voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout? = null,
+): HudRect {
+    val safeW = viewportWidthDp.coerceAtLeast(1f)
+    val safeH = viewportHeightDp.coerceAtLeast(1f)
+    val padH = extraHudPadHDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val padTop = extraHudPadTopDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val topEssentialsInsets = resolveTopEssentialsContainerInsets(
+        densityTokens = LookResolver.densityTokensFor(densityProfile),
+        extraHudPadH = padH.dp,
+        extraHudPadTop = padTop.dp,
+    )
+    val padBottom = extraHudPadBottomDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val trailingClearance = trailingDrawerClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val safeTopStartEndPad = topStartEndPaddingDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val safePerfLagTop = perfLagTopOffsetDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val safePerfLagEnd = perfLagEndPaddingDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val safeMinimapTop = minimapTopClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val safeBottomClearance = hudBottomClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val slots = WorldHudSlotLayout.resolve(thumbstickPlacement)
+
+    fun alignedRect(
+        startPad: Float,
+        topPad: Float,
+        endPad: Float,
+        bottomPad: Float,
+        horizontalMode: Int, // 0 = Start, 1 = Center, 2 = End
+        alignBottom: Boolean,
+    ): HudRect {
+        val availW = (safeW - startPad - endPad).coerceAtLeast(0f)
+        val availH = (safeH - topPad - bottomPad).coerceAtLeast(0f)
+        val effectiveW = clusterWidthDp.takeIf { it.isFinite() }?.coerceIn(0f, availW) ?: 0f
+        val effectiveH = clusterHeightDp.takeIf { it.isFinite() }?.coerceIn(0f, availH) ?: 0f
+        val left = when (horizontalMode) {
+            2 -> ((safeW - endPad).coerceAtLeast(startPad) - effectiveW).coerceAtLeast(startPad)
+            1 -> startPad + ((availW - effectiveW) * 0.5f)
+            else -> startPad.coerceAtMost(safeW)
+        }
+        val top = if (alignBottom) {
+            ((safeH - bottomPad).coerceAtLeast(topPad) - effectiveH).coerceAtLeast(topPad)
+        } else {
+            topPad.coerceAtMost(safeH)
+        }
+        return HudRect(
+            left = left,
+            top = top,
+            right = (left + effectiveW).coerceAtMost(safeW),
+            bottom = (top + effectiveH).coerceAtMost(safeH),
+        )
+    }
+
+    return when (clusterId) {
+        Hud2dClusterId.TOP_ESSENTIALS -> alignedRect(
+            startPad = topEssentialsInsets.startPadding.value,
+            topPad = topEssentialsInsets.topPadding.value,
+            endPad = safeTopStartEndPad,
+            bottomPad = 0f,
+            horizontalMode = 0,
+            alignBottom = false,
+        )
+
+        Hud2dClusterId.PERF_LAG -> alignedRect(
+            startPad = 8f + padH,
+            topPad = safePerfLagTop,
+            endPad = safePerfLagEnd,
+            bottomPad = 0f,
+            horizontalMode = 0,
+            alignBottom = false,
+        )
+
+        Hud2dClusterId.MINIMAP -> alignedRect(
+            startPad = 0f,
+            topPad = safeMinimapTop,
+            endPad = 10f + padH,
+            bottomPad = 0f,
+            horizontalMode = 2,
+            alignBottom = false,
+        )
+
+        Hud2dClusterId.MOVEMENT_PAD -> {
+            val isEnd = slots.movementPadHorizontalAlignment == Alignment.End
+            alignedRect(
+                startPad = 12f + padH,
+                topPad = 12f,
+                endPad = if (isEnd) maxOf(12f + padH, trailingClearance) else 12f + padH,
+                bottomPad = safeBottomClearance,
+                horizontalMode = if (isEnd) 2 else 0,
+                alignBottom = true,
+            )
+        }
+
+        Hud2dClusterId.ACTION_CLUSTER -> {
+            val isEnd = slots.camFlyHorizontalAlignment == Alignment.End
+            alignedRect(
+                startPad = 12f + padH,
+                topPad = 12f,
+                endPad = if (isEnd) maxOf(12f + padH, trailingClearance) else 12f + padH,
+                bottomPad = safeBottomClearance,
+                horizontalMode = if (isEnd) 2 else 0,
+                alignBottom = true,
+            )
+        }
+
+        Hud2dClusterId.CHAT_BAR -> alignedRect(
+            startPad = 8f + padH,
+            topPad = 6f,
+            endPad = 8f + padH,
+            bottomPad = 6f + padBottom,
+            horizontalMode = 1,
+            alignBottom = true,
+        )
+
+        Hud2dClusterId.DESKTOP_CAMERA_HUD -> alignedRect(
+            startPad = 12f + padH,
+            topPad = safeMinimapTop,
+            endPad = maxOf(12f + padH, trailingClearance),
+            bottomPad = safeBottomClearance + HUD_SLOT_VERTICAL_GUTTER.value,
+            horizontalMode = 2,
+            alignBottom = true,
+        )
+
+        Hud2dClusterId.MACRO_STRIP -> alignedRect(
+            startPad = 12f + padH,
+            topPad = safeMinimapTop,
+            endPad = maxOf(12f + padH, trailingClearance),
+            bottomPad = safeBottomClearance + HUD_SLOT_VERTICAL_GUTTER.value,
+            horizontalMode = 1,
+            alignBottom = true,
+        )
+
+        Hud2dClusterId.VOICE_CAPTIONS -> computeDefaultVoiceCaptionsClusterBounds(
+            safeW,
+            safeH,
+            safeMinimapTop,
+            padH,
+            padBottom,
+            clusterWidthDp,
+            clusterHeightDp,
+            voiceCaptionsBottomLayout,
+        )
+
+        Hud2dClusterId.HOP_ITINERARY -> {
+            val safeHudTop = hudTopClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: safeMinimapTop
+            val safeBannerHeight = measuredBannerHeightDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+            val hopTopPad = computeHopItineraryTopClearance(
+                hudTopClearance = safeHudTop.dp,
+                bannerActive = activeTopBanner,
+                measuredBannerHeight = safeBannerHeight.dp,
+            ).value
+            val baseStartPad = HUD_BOTTOM_CLUSTER_EDGE_PADDING.value + padH
+            val bannerStartPad = topBannerLayout?.startPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+            val startPad = maxOf(baseStartPad, bannerStartPad)
+            val bannerEndPad = topBannerLayout?.endPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+            val endPad = maxOf(baseStartPad, bannerEndPad, trailingClearance)
+            val availW = (safeW - startPad - endPad).coerceAtLeast(0f)
+            val availH = (safeH - hopTopPad - safeBottomClearance).coerceAtLeast(0f)
+            val maxBannerW = topBannerLayout?.maxWidthDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: availW
+            val effectiveW = clusterWidthDp.takeIf { it.isFinite() }?.coerceIn(0f, minOf(availW, maxBannerW)) ?: 0f
+            val effectiveH = clusterHeightDp.takeIf { it.isFinite() }?.coerceIn(0f, availH) ?: 0f
+            val left = startPad + ((availW - effectiveW) * 0.5f)
+            val top = hopTopPad.coerceAtMost(safeH)
+            HudRect(
+                left = left,
+                top = top,
+                right = (left + effectiveW).coerceAtMost(safeW),
+                bottom = (top + effectiveH).coerceAtMost(safeH),
+            )
+        }
+    }
+}
+
+private inline fun findNearestOpenGridRect(
+    targetLeft: Float,
+    targetTop: Float,
+    effectiveW: Float,
+    effectiveH: Float,
+    safeArea: HudRect,
+    maxLeft: Float,
+    maxTop: Float,
+    protectedTopEndBounds: HudRect?,
+    isBlocked: (HudRect) -> Boolean,
+): HudRect? {
+    val cols = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS
+    val rows = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS
+    val travelX = (maxLeft - safeArea.left).coerceAtLeast(0f)
+    val travelY = (maxTop - safeArea.top).coerceAtLeast(0f)
+    var bestFallback: HudRect? = null
+    var bestDistanceSq = Float.POSITIVE_INFINITY
+    for (row in 0..rows) {
+        val candidateTop = (safeArea.top + (row.toFloat() / rows.toFloat()) * travelY)
+            .coerceIn(safeArea.top, maxTop)
+        for (col in 0..cols) {
+            val candidateLeft = (safeArea.left + (col.toFloat() / cols.toFloat()) * travelX)
+                .coerceIn(safeArea.left, maxLeft)
+            val candidate = HudRect(
+                left = candidateLeft,
+                top = candidateTop,
+                right = candidateLeft + effectiveW,
+                bottom = candidateTop + effectiveH,
+            )
+            if (
+                (protectedTopEndBounds == null || !candidate.overlaps(protectedTopEndBounds)) &&
+                !isBlocked(candidate)
+            ) {
+                val dx = candidateLeft - targetLeft
+                val dy = candidateTop - targetTop
+                val distSq = dx * dx + dy * dy
+                if (distSq < bestDistanceSq) {
+                    bestDistanceSq = distSq
+                    bestFallback = candidate
+                }
+            }
+        }
+    }
+    return bestFallback
+}
+
+private inline fun trySingleAxisShift(
+    rect: HudRect,
+    existing: HudRect,
+    effectiveW: Float,
+    effectiveH: Float,
+    safeArea: HudRect,
+    maxLeft: Float,
+    maxTop: Float,
+    protectedTopEndBounds: HudRect?,
+    gutterDp: Float,
+    isBlocked: (HudRect) -> Boolean,
+): HudRect? {
+    for (index in 0..3) {
+        val candidate = when (index) {
+            0 -> HudRect(rect.left, existing.bottom + gutterDp, rect.left + effectiveW, existing.bottom + gutterDp + effectiveH)
+            1 -> HudRect(rect.left, existing.top - gutterDp - effectiveH, rect.left + effectiveW, existing.top - gutterDp)
+            2 -> HudRect(existing.right + gutterDp, rect.top, existing.right + gutterDp + effectiveW, rect.top + effectiveH)
+            else -> HudRect(existing.left - gutterDp - effectiveW, rect.top, existing.left - gutterDp, rect.top + effectiveH)
+        }
+        if (
+            candidate.left >= safeArea.left - 0.5f &&
+            candidate.right <= safeArea.right + 0.5f &&
+            candidate.top >= safeArea.top - 0.5f &&
+            candidate.bottom <= safeArea.bottom + 0.5f &&
+            (protectedTopEndBounds == null || !candidate.overlaps(protectedTopEndBounds)) &&
+            !isBlocked(candidate)
+        ) {
+            val clampedLeft = candidate.left.coerceIn(safeArea.left, maxLeft)
+            val clampedTop = candidate.top.coerceIn(safeArea.top, maxTop)
+            return HudRect(clampedLeft, clampedTop, clampedLeft + effectiveW, clampedTop + effectiveH)
+        }
+    }
+    return null
+}
+
+/**
+ * Pure JVM geometry solver for all 2D HUD clusters with custom or default normalized grid
+ * coordinates. Guarantees zero off-screen clipping across portrait phone, landscape phone,
+ * and tablet viewports, protects Top-End controls, and resolves pairwise overlaps cleanly.
+ */
+internal fun solveHud2dClusterLayout(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    clusters: List<WorldHudSlotLayout.Hud2dClusterLayoutSpec>,
+    layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
+    thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+    protectedTopEndBounds: HudRect? = null,
+    gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
+    trailingDrawerClearanceDp: Float = 0f,
+    imeBottomInsetDp: Float = 0f,
+    fixedObstacles: List<HudRect> = emptyList(),
+): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
+    val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        layoutSettings = layoutSettings,
+        trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+        imeBottomInsetDp = imeBottomInsetDp,
+    )
+    val resolved = LinkedHashMap<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>(clusters.size)
+    val placedRects = ArrayList<HudRect>(clusters.size + fixedObstacles.size)
+    placedRects.addAll(fixedObstacles)
+
+    for (spec in clusters) {
+        val isCustom = spec.customPosition != null
+        val pos = (spec.customPosition ?: WorldHudSlotLayout.defaultClusterPosition(spec.clusterId, thumbstickPlacement)).clamped()
+        var rect = WorldHudSlotLayout.resolveClusterBounds(
+            position = pos,
+            clusterWidthDp = spec.widthDp,
+            clusterHeightDp = spec.heightDp,
+            safeArea = safeArea,
+            protectedTopEndBounds = protectedTopEndBounds,
+            gutterDp = gutterDp,
+        )
+
+        // Deterministically resolve overlaps against fixed obstacles and already-placed clusters while staying inside safeArea.
+        val effectiveW = rect.width
+        val effectiveH = rect.height
+        val maxLeft = (safeArea.right - effectiveW).coerceAtLeast(safeArea.left)
+        val maxTop = (safeArea.bottom - effectiveH).coerceAtLeast(safeArea.top)
+        for (existing in placedRects) {
+            if (!rect.overlaps(existing)) continue
+            val shifted = trySingleAxisShift(
+                rect = rect,
+                existing = existing,
+                effectiveW = effectiveW,
+                effectiveH = effectiveH,
+                safeArea = safeArea,
+                maxLeft = maxLeft,
+                maxTop = maxTop,
+                protectedTopEndBounds = protectedTopEndBounds,
+                gutterDp = gutterDp,
+                isBlocked = { candidate -> placedRects.any { it.overlaps(candidate) } },
+            )
+            if (shifted != null) {
+                rect = shifted
+            }
+        }
+
+        // If all single-axis shifts around blocking rects were obstructed (e.g. shorter landscape viewports),
+        // deterministically select the nearest open safe-area grid slot clearing protectedTopEndBounds and placedRects.
+        if ((protectedTopEndBounds != null && rect.overlaps(protectedTopEndBounds)) || placedRects.any { rect.overlaps(it) }) {
+            val bestFallback = findNearestOpenGridRect(
+                targetLeft = rect.left,
+                targetTop = rect.top,
+                effectiveW = effectiveW,
+                effectiveH = effectiveH,
+                safeArea = safeArea,
+                maxLeft = maxLeft,
+                maxTop = maxTop,
+                protectedTopEndBounds = protectedTopEndBounds,
+                isBlocked = { candidate -> placedRects.any { it.overlaps(candidate) } },
+            )
+            if (bestFallback != null) {
+                rect = bestFallback
+            }
+        }
+
+        placedRects.add(rect)
+        val resolvedSnappedPosition = WorldHudSlotLayout.normalizedPositionFromOffset(
+            topLeftXDp = rect.left,
+            topLeftYDp = rect.top,
+            clusterWidthDp = effectiveW,
+            clusterHeightDp = effectiveH,
+            safeArea = safeArea,
+            snapToGrid = true,
+        )
+        resolved[spec.clusterId] = WorldHudSlotLayout.Hud2dResolvedClusterPlacement(
+            clusterId = spec.clusterId,
+            bounds = rect,
+            snappedPosition = resolvedSnappedPosition,
+            isCustom = isCustom,
+        )
+    }
+    return resolved
+}
+
+/**
+ * Evaluates a dragged cluster's [candidatePosition] against active sibling clusters,
+ * [WorldHudSlotLayout.Hud2dDragPreviewContext.protectedTopEndBounds], and [WorldHudSlotLayout.Hud2dDragPreviewContext.fixedObstacles]
+ * using the same collision rules as [solve2dClusterLayout], ensuring that committing
+ * [WorldHudSlotLayout.Hud2dDragPreviewResult.placement]`.snappedPosition` settles at the exact previewed bounds.
+ */
+internal fun resolveHud2dDragPreview(
+    clusterId: Hud2dClusterId,
+    candidatePosition: Hud2dClusterPosition,
+    clusterWidthDp: Float,
+    clusterHeightDp: Float,
+    context: WorldHudSlotLayout.Hud2dDragPreviewContext,
+): WorldHudSlotLayout.Hud2dDragPreviewResult {
+    val safeArea = context.safeArea
+    val clampedCandidate = candidatePosition.clamped()
+    val unprotectedRawBounds = WorldHudSlotLayout.resolveClusterBounds(
+        position = clampedCandidate,
+        clusterWidthDp = clusterWidthDp,
+        clusterHeightDp = clusterHeightDp,
+        safeArea = safeArea,
+        protectedTopEndBounds = null,
+        gutterDp = context.gutterDp,
+    )
+    var rect = WorldHudSlotLayout.resolveClusterBounds(
+        position = clampedCandidate,
+        clusterWidthDp = clusterWidthDp,
+        clusterHeightDp = clusterHeightDp,
+        safeArea = safeArea,
+        protectedTopEndBounds = context.protectedTopEndBounds,
+        gutterDp = context.gutterDp,
+    )
+
+    fun isBlocked(candidate: HudRect): Boolean = isHud2dRectBlocked(
+        clusterId = clusterId,
+        candidate = candidate,
+        context = context,
+    )
+
+    val effectiveW = rect.width
+    val effectiveH = rect.height
+    val maxLeft = (safeArea.right - effectiveW).coerceAtLeast(safeArea.left)
+    val maxTop = (safeArea.bottom - effectiveH).coerceAtLeast(safeArea.top)
+
+    for (i in context.fixedObstacles.indices) {
+        val existing = context.fixedObstacles[i]
+        if (!rect.overlaps(existing)) continue
+        val shifted = trySingleAxisShift(
+            rect = rect,
+            existing = existing,
+            effectiveW = effectiveW,
+            effectiveH = effectiveH,
+            safeArea = safeArea,
+            maxLeft = maxLeft,
+            maxTop = maxTop,
+            protectedTopEndBounds = context.protectedTopEndBounds,
+            gutterDp = context.gutterDp,
+            isBlocked = ::isBlocked,
+        )
+        if (shifted != null) {
+            rect = shifted
+        }
+    }
+    for ((siblingId, existing) in context.resolvedSiblingBounds) {
+        if (siblingId == clusterId || !rect.overlaps(existing)) continue
+        val shifted = trySingleAxisShift(
+            rect = rect,
+            existing = existing,
+            effectiveW = effectiveW,
+            effectiveH = effectiveH,
+            safeArea = safeArea,
+            maxLeft = maxLeft,
+            maxTop = maxTop,
+            protectedTopEndBounds = context.protectedTopEndBounds,
+            gutterDp = context.gutterDp,
+            isBlocked = ::isBlocked,
+        )
+        if (shifted != null) {
+            rect = shifted
+        }
+    }
+
+    if (isBlocked(rect)) {
+        val bestFallback = findNearestOpenGridRect(
+            targetLeft = rect.left,
+            targetTop = rect.top,
+            effectiveW = effectiveW,
+            effectiveH = effectiveH,
+            safeArea = safeArea,
+            maxLeft = maxLeft,
+            maxTop = maxTop,
+            protectedTopEndBounds = context.protectedTopEndBounds,
+            isBlocked = ::isBlocked,
+        )
+        if (bestFallback != null) {
+            rect = bestFallback
+        }
+    }
+
+    var resolvedSnappedPosition = WorldHudSlotLayout.normalizedPositionFromOffset(
+        topLeftXDp = rect.left,
+        topLeftYDp = rect.top,
+        clusterWidthDp = effectiveW,
+        clusterHeightDp = effectiveH,
+        safeArea = safeArea,
+        snapToGrid = true,
+    )
+
+    // Ensure commit-to-recomposition parity: committing resolvedSnappedPosition must resolve
+    // to the exact previewed bounds without shifting on recomposition.
+    val committedRawRect = WorldHudSlotLayout.resolveClusterBounds(
+        position = resolvedSnappedPosition,
+        clusterWidthDp = clusterWidthDp,
+        clusterHeightDp = clusterHeightDp,
+        safeArea = safeArea,
+        protectedTopEndBounds = context.protectedTopEndBounds,
+        gutterDp = context.gutterDp,
+    )
+    if (!isBlocked(committedRawRect)) {
+        rect = committedRawRect
+    } else {
+        val openGridRect = findNearestOpenGridRect(
+            targetLeft = rect.left,
+            targetTop = rect.top,
+            effectiveW = effectiveW,
+            effectiveH = effectiveH,
+            safeArea = safeArea,
+            maxLeft = maxLeft,
+            maxTop = maxTop,
+            protectedTopEndBounds = context.protectedTopEndBounds,
+            isBlocked = ::isBlocked,
+        )
+        if (openGridRect != null) {
+            rect = openGridRect
+            resolvedSnappedPosition = WorldHudSlotLayout.normalizedPositionFromOffset(
+                topLeftXDp = rect.left,
+                topLeftYDp = rect.top,
+                clusterWidthDp = effectiveW,
+                clusterHeightDp = effectiveH,
+                safeArea = safeArea,
+                snapToGrid = true,
+            )
+        } else if (context.clusters.isNotEmpty()) {
+            val updatedSpecs = context.clusters.map { spec ->
+                if (spec.clusterId == clusterId) {
+                    spec.copy(
+                        widthDp = clusterWidthDp,
+                        heightDp = clusterHeightDp,
+                        customPosition = resolvedSnappedPosition,
+                    )
+                } else {
+                    spec
+                }
+            }
+            val solved = solveHud2dClusterLayout(
+                viewportWidthDp = context.viewportWidthDp,
+                viewportHeightDp = context.viewportHeightDp,
+                clusters = updatedSpecs,
+                layoutSettings = context.layoutSettings,
+                thumbstickPlacement = context.thumbstickPlacement,
+                protectedTopEndBounds = context.protectedTopEndBounds,
+                gutterDp = context.gutterDp,
+                trailingDrawerClearanceDp = context.trailingDrawerClearanceDp,
+                imeBottomInsetDp = context.imeBottomInsetDp,
+                fixedObstacles = context.fixedObstacles,
+            )
+            solved[clusterId]?.let { fallbackPlacement ->
+                rect = fallbackPlacement.bounds
+                resolvedSnappedPosition = fallbackPlacement.snappedPosition
+            }
+        }
+    }
+
+    val wasDeflected =
+        kotlin.math.abs(rect.left - unprotectedRawBounds.left) > 0.5f ||
+            kotlin.math.abs(rect.top - unprotectedRawBounds.top) > 0.5f
+    return WorldHudSlotLayout.Hud2dDragPreviewResult(
+        placement = WorldHudSlotLayout.Hud2dResolvedClusterPlacement(
+            clusterId = clusterId,
+            bounds = rect,
+            snappedPosition = resolvedSnappedPosition,
+            isCustom = true,
+        ),
+        wasDeflected = wasDeflected,
+        rawBounds = unprotectedRawBounds,
+    )
+}
+
+/**
+ * Convenience pure-JVM overload that builds a [WorldHudSlotLayout.Hud2dDragPreviewContext] from [clusters] and
+ * [fixedObstacles] and resolves the dragged cluster's preview placement.
+ */
+internal fun resolveHud2dDragPreview(
+    clusterId: Hud2dClusterId,
+    candidatePosition: Hud2dClusterPosition,
+    clusterWidthDp: Float,
+    clusterHeightDp: Float,
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    clusters: List<WorldHudSlotLayout.Hud2dClusterLayoutSpec>,
+    layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
+    thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+    protectedTopEndBounds: HudRect? = null,
+    gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
+    trailingDrawerClearanceDp: Float = 0f,
+    imeBottomInsetDp: Float = 0f,
+    fixedObstacles: List<HudRect> = emptyList(),
+): WorldHudSlotLayout.Hud2dDragPreviewResult {
+    val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        layoutSettings = layoutSettings,
+        trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+        imeBottomInsetDp = imeBottomInsetDp,
+    )
+    val currentPlacements = solveHud2dClusterLayout(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        clusters = clusters,
+        layoutSettings = layoutSettings,
+        thumbstickPlacement = thumbstickPlacement,
+        protectedTopEndBounds = protectedTopEndBounds,
+        gutterDp = gutterDp,
+        trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+        imeBottomInsetDp = imeBottomInsetDp,
+        fixedObstacles = fixedObstacles,
+    )
+    val context = WorldHudSlotLayout.Hud2dDragPreviewContext(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        safeArea = safeArea,
+        clusters = clusters,
+        resolvedSiblingBounds = currentPlacements.mapValues { (_, value) -> value.bounds },
+        layoutSettings = layoutSettings,
+        thumbstickPlacement = thumbstickPlacement,
+        protectedTopEndBounds = protectedTopEndBounds,
+        gutterDp = gutterDp,
+        trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+        imeBottomInsetDp = imeBottomInsetDp,
+        fixedObstacles = fixedObstacles,
+    )
+    return resolveHud2dDragPreview(
+        clusterId = clusterId,
+        candidatePosition = candidatePosition,
+        clusterWidthDp = clusterWidthDp,
+        clusterHeightDp = clusterHeightDp,
+        context = context,
+    )
+}
