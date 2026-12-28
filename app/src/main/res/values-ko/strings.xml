@@ -378,6 +378,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">오브젝트 부착이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_attach_point_restricted">%1$s에 부착하는 것이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">공유 폴더 %1$s 부착이 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_buy_restricted">오브젝트 구매가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_detach_locked_restricted">이 부착물은 RLVa 제한으로 잠겨 있어 해제할 수 없습니다.</string>
     <string name="core_notice_rlva_detach_point_restricted">%1$s에서 해제하는 것이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_detach_restricted">오브젝트 해제가 RLVa 제한으로 차단되었습니다.</string>
@@ -388,7 +389,9 @@
     <string name="core_notice_rlva_gesture_restricted">제스처 재생이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">바닥에 앉기가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_im_restricted">RLVa 제한 활성화됨: 인스턴트 메시지가 차단되었습니다</string>
+    <string name="core_notice_rlva_interact_restricted">월드 상호작용이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_outfit_restricted">의상 변경이 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_pay_restricted">오브젝트 또는 주민에 대한 결제가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 제한 활성화됨: 공개 채팅이 차단되었습니다</string>
     <string name="core_notice_rlva_remove_wearable_restricted">%1$s 제거가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">%1$s 레이어 순서 변경이 RLVa 제한으로 차단되었습니다.</string>

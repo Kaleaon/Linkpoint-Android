@@ -711,6 +711,11 @@ private fun LindenPaymentConfirmActionsRow(
                         ?: context.getString(R.string.commerce_linden_payment_error_rejected_locally)
                 }
 
+                is PaymentSubmissionResult.BlockedByRlva -> {
+                    submitRejectedReason = null
+                    submitError = result.typedReason.formatLocalized(context)
+                }
+
                 PaymentSubmissionResult.Disconnected -> {
                     submitRejectedReason = null
                     submitError = context.getString(R.string.commerce_linden_payment_error_disconnected)

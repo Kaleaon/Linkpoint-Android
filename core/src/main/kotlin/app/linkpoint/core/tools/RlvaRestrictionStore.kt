@@ -272,6 +272,8 @@ internal class RlvaRestrictionStore {
             "touchattach",
             "touchattachother",
             "edit",
+            "editworld",
+            "editattach",
         )
     }
 }
