@@ -158,6 +158,7 @@ internal fun FeaturedDesignCombosStrip(
                                     stepOuterLength = 7.dp,
                                     stepInnerLength = 3.5.dp,
                                     stepInset = 2.dp,
+                                    surfaceBackground = chipColors.containerColor.takeIf { it.alpha > 0f } ?: cs.background,
                                 )
                             } else {
                                 Modifier

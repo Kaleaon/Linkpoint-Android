@@ -215,8 +215,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     syncFavoriteLandmarkOrderFromPrefs()
     syncUserProtectedFoldersFromPrefs()
     session.voice.engine = voiceEngine
-    voiceEngine.setTelecomRouteSelector { deviceType ->
-        voiceTelecomCoordinator.requestEndpointChange(deviceType)
+    voiceEngine.setTelecomRouteSelector { deviceType, endpointId ->
+        voiceTelecomCoordinator.requestEndpointChange(deviceType, endpointId)
     }
     voiceEngine.setTelecomResumeRequester {
         voiceTelecomCoordinator.requestResumeCall()
