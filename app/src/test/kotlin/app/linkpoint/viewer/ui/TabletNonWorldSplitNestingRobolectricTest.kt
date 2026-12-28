@@ -712,30 +712,32 @@ class TabletNonWorldSplitNestingRobolectricTest {
         }
         advanceFrames()
 
-        composeRule.onNodeWithTag("detail_chat_reply_input")
-            .performTextInput("Private message for Alice")
-        advanceFrames()
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_input")
-            .assertTextContains("Private message for Alice", substring = true)
+        // Thread context inspector never renders a duplicate reply composer.
+        composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_chat_reply_send").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Alice Resident")
+        val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertIsDisplayed()
 
-        // Switching to Local Chat clears/isolates the draft so it cannot leak into public chat.
+        // Switching to Local Chat updates title and hides IM-specific actions.
         composeRule.runOnUiThread { selectionState.selectChatThread(ChatDetailSelection.Local) }
         advanceFrames()
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+        composeRule.onNodeWithTag("detail_chat_action_profile").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
 
-        // Switching to another IM peer also starts with a clean draft.
+        // Switching to another IM peer updates title cleanly.
         composeRule.runOnUiThread {
             selectionState.selectChatThread(ChatDetailSelection.Im(peerB, "Bob Resident"))
         }
         advanceFrames()
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Bob Resident")
+        val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertIsDisplayed()
     }
 
     @Test
     fun chatDetailInspector_rendersImConferenceAndGroupMessagesAndSwitchesCleanly() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val noMessagesText = app.getString(R.string.split_detail_chat_no_messages)
         val selfId = UUID.fromString("00000000-0000-4000-8000-000000000910")
         val peerA = UUID.fromString("00000000-0000-4000-8000-000000000911")
         val confId = UUID.fromString("00000000-0000-4000-8000-000000000912")
@@ -855,59 +857,41 @@ class TabletNonWorldSplitNestingRobolectricTest {
             }
             advanceFrames()
 
-            // IM thread renders both incoming and outgoing XOR-keyed messages, not the empty placeholder.
-            onInspectorText(noMessagesText).assertDoesNotExist()
-            val _ = onInspectorText("Incoming IM from Alice").assertIsDisplayed()
-            val _ = onInspectorText("Outgoing IM reply to Alice").assertIsDisplayed()
-            onInspectorText("Local plaza hello").assertDoesNotExist()
-            onInspectorText("Incoming conference update").assertDoesNotExist()
-            onInspectorText("Incoming group notice").assertDoesNotExist()
+            // IM thread shows peer context & quick actions without duplicating message transcript or reply input.
+            val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Alice Resident")
+            val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertIsDisplayed()
+            composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_chat_messages_card").assertDoesNotExist()
+            onInspectorText("Incoming IM from Alice").assertDoesNotExist()
+            onInspectorText("Outgoing IM reply to Alice").assertDoesNotExist()
 
-            // Enter a draft in the IM thread to confirm switching isolates drafts.
-            composeRule.onNodeWithTag("detail_chat_reply_input")
-                .performTextInput("Draft for Alice")
-            advanceFrames()
-
-            // Switching to Conference shows conference messages immediately and isolates the draft.
+            // Switching to Conference shows participant roster without message text echo.
             composeRule.runOnUiThread {
                 selectionState.selectChatThread(ChatDetailSelection.Conference(confId, "Design Sync"))
             }
             advanceFrames()
-            onInspectorText(noMessagesText).assertDoesNotExist()
-            val _ = onInspectorText("Incoming conference update").assertIsDisplayed()
-            val _ = onInspectorText("Outgoing conference reply").assertIsDisplayed()
-            onInspectorText("Incoming IM from Alice").assertDoesNotExist()
-            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Design Sync")
+            val _ = onInspectorText("Cara Resident").assertIsDisplayed()
+            onInspectorText("Incoming conference update").assertDoesNotExist()
 
-            // Switching to Group shows group messages immediately and isolates the draft.
+            // Switching to Group shows GroupRosterStateCollector participant roster without message text echo.
             composeRule.runOnUiThread {
                 selectionState.selectChatThread(ChatDetailSelection.Group(groupId, "Builders Guild"))
             }
             advanceFrames()
-            onInspectorText(noMessagesText).assertDoesNotExist()
-            val _ = onInspectorText("Incoming group notice").assertIsDisplayed()
-            val _ = onInspectorText("Outgoing group reply").assertIsDisplayed()
-            onInspectorText("Incoming conference update").assertDoesNotExist()
-            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Builders Guild")
+            val _ = composeRule.onNodeWithTag("detail_chat_group_roster_section").assertIsDisplayed()
+            val _ = onInspectorText("Eve Resident").assertIsDisplayed()
+            onInspectorText("Incoming group notice").assertDoesNotExist()
 
-            // Switching to Local shows local messages without group leakage.
+            // Switching to Local shows local speaker context without message text echo.
             composeRule.runOnUiThread {
                 selectionState.selectChatThread(ChatDetailSelection.Local)
             }
             advanceFrames()
-            onInspectorText(noMessagesText).assertDoesNotExist()
-            val _ = onInspectorText("Local plaza hello").assertIsDisplayed()
-            onInspectorText("Incoming group notice").assertDoesNotExist()
-
-            // Switching back to the IM thread restores its messages without leaking other threads.
-            composeRule.runOnUiThread {
-                selectionState.selectChatThread(ChatDetailSelection.Im(peerA, "Alice Resident"))
-            }
-            advanceFrames()
-            val _ = onInspectorText("Incoming IM from Alice").assertIsDisplayed()
-            val _ = onInspectorText("Outgoing IM reply to Alice").assertIsDisplayed()
+            val _ = onInspectorText("Local Greeter").assertIsDisplayed()
             onInspectorText("Local plaza hello").assertDoesNotExist()
-            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
         } finally {
             setSessionAgentId(host.session, null)
             setSessionFlow(host.session, "_chat", emptyList<ChatEntry>())
@@ -922,7 +906,7 @@ class TabletNonWorldSplitNestingRobolectricTest {
     fun chatDetailInspector_disconnectedNullSelfIdShowsEmptyPlaceholderSafely() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val noMessagesText = app.getString(R.string.split_detail_chat_no_messages)
+        val offlineStatus = app.getString(R.string.presence_status_offline)
         val selfId = UUID.fromString("00000000-0000-4000-8000-000000000920")
         val peerA = UUID.fromString("00000000-0000-4000-8000-000000000921")
 
@@ -962,7 +946,9 @@ class TabletNonWorldSplitNestingRobolectricTest {
             }
             advanceFrames()
 
-            val _ = composeRule.onNodeWithText(noMessagesText).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(offlineStatus).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertIsNotEnabled()
+            composeRule.onNodeWithText("Prior connected session IM").assertDoesNotExist()
         } finally {
             setSessionFlow(host.session, "_chat", emptyList<ChatEntry>())
         }
