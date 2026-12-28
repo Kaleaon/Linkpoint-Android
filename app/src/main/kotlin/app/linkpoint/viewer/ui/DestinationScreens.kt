@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -97,6 +98,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -107,6 +109,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -646,13 +649,20 @@ fun TransactionsScreen(
                 }
                 statusBanner?.let { banner ->
                     item(key = "status_banner") {
-                        Text(
-                            text = banner.message,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (banner.isError) cs.error else cs.primary,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("transactions_status_banner"),
+                        ThemedInlineStatusBanner(
+                            message = banner.message,
+                            modifier = Modifier.testTag("transactions_status_banner"),
+                            tone = if (banner.isError) {
+                                StatusBadgeTone.ERROR
+                            } else {
+                                StatusBadgeTone.NEUTRAL
+                            },
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = if (banner.isError) {
+                                LiveRegionMode.Assertive
+                            } else {
+                                LiveRegionMode.Polite
+                            },
                         )
                     }
                 }
