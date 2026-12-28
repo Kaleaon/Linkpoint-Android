@@ -14,9 +14,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -138,7 +136,7 @@ class MapReplyCoalescingAndLandmarkEnrichmentTest {
 
     @Test
     fun mapBlockAndItemRepliesCoalesceIntoSingleSnapshotOnManualFlush() = runBlocking<Unit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(
                 http = stubHttp(),
@@ -210,7 +208,7 @@ class MapReplyCoalescingAndLandmarkEnrichmentTest {
 
     @Test
     fun mapBlockAndItemRepliesAutoFlushAfterCoalescingWindow() = runBlocking<Unit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(
                 http = stubHttp(),
@@ -269,7 +267,7 @@ class MapReplyCoalescingAndLandmarkEnrichmentTest {
     @Test
     fun teardownCancelsPendingMapStateFlush() = runBlocking<Unit> {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(
                     http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
@@ -299,7 +297,7 @@ class MapReplyCoalescingAndLandmarkEnrichmentTest {
 
     @Test
     fun enrichResolvedLandmarksSkipsCloneAndEmissionWhenNoLandmarksNeedUpdate() = runBlocking<Unit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(
                 http = stubHttp(),
@@ -363,7 +361,7 @@ class MapReplyCoalescingAndLandmarkEnrichmentTest {
 
     @Test
     fun enrichResolvedLandmarksSkipsCloneAndEmissionWhenBlocksDoNotMatchEnrichableLandmarks() = runBlocking<Unit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(
                 http = stubHttp(),
@@ -436,7 +434,7 @@ class MapReplyCoalescingAndLandmarkEnrichmentTest {
     @Test
     @Suppress("UNCHECKED_CAST")
     fun enrichResolvedLandmarksMutatesOnlyAffectedEntriesAndReindexesAfterEnrichment() = runBlocking<Unit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(
                 http = stubHttp(),

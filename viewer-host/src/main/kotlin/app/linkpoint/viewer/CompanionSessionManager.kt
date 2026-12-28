@@ -309,6 +309,9 @@ class CompanionSessionManager(
     private val reconnectMaxDelayMs: Long = DEFAULT_RECONNECT_MAX_DELAY_MS,
     private val reconnectDelayCalculator: ((attempt: Int) -> Long)? = null,
     private val monotonicClock: () -> Long = SystemClock::elapsedRealtime,
+    private val logoutAction: suspend (ViewerSession) -> Unit = { session ->
+        session.logout()
+    },
 ) {
     class BoundedDeduplicationSet<T>(
         private val maxSize: Int,
@@ -481,8 +484,9 @@ class CompanionSessionManager(
     /**
      * Wakes due scheduled companion [AutoReconnectController] backoffs (whose
      * `scheduledDeadlineElapsedMs` has elapsed) concurrently and awaits exit from `Scheduled` up
-     * to [timeoutMs], leaving controllers with remaining backoff time in `Scheduled`. Returns
-     * `true` if at least one companion woke.
+     * to [timeoutMs], leaving controllers with remaining backoff time in `Scheduled`. Refreshes
+     * [companionAutoReconnectState] synchronously before returning so callers immediately observe
+     * woken state transitions. Returns `true` if at least one companion woke.
      */
     suspend fun wakeScheduledAutoReconnectsAndAwait(
         timeoutMs: Long = AutoReconnectController.DEFAULT_WAKE_AWAIT_TIMEOUT_MS,
@@ -490,19 +494,26 @@ class CompanionSessionManager(
         val controllers = synchronized(lock) {
             companions.values.map { it.autoReconnectController }
         }
-        if (controllers.isEmpty()) return false
-        return coroutineScope {
-            controllers.map { controller ->
-                async {
-                    try {
-                        controller.wakeScheduledBackoffAndAwait(timeoutMs = timeoutMs)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        false
+        if (controllers.isEmpty()) {
+            updateAggregateAutoReconnectState()
+            return false
+        }
+        return try {
+            coroutineScope {
+                controllers.map { controller ->
+                    async {
+                        try {
+                            controller.wakeScheduledBackoffAndAwait(timeoutMs = timeoutMs)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            false
+                        }
                     }
-                }
-            }.awaitAll().any { it }
+                }.awaitAll().any { it }
+            }
+        } finally {
+            updateAggregateAutoReconnectState()
         }
     }
 
@@ -1086,8 +1097,41 @@ class CompanionSessionManager(
         publishSnapshot()
         listener.onCompanionSessionDetached(accountScope)
         entry.connectJob?.cancel()
+        logoutAndCancelSession(entry)
+    }
+
+    /** Disconnects all active companion sessions concurrently so teardown completes within one logout window. */
+    suspend fun disconnectAll() {
+        val entries = synchronized(lock) {
+            if (companions.isEmpty()) return@synchronized emptyList()
+            val removed = companions.values.toList()
+            companions.clear()
+            for (entry in removed) {
+                entry.userDisconnected = true
+                entry.armedForAutoReconnect = false
+                entry.autoReconnectController.cancel()
+            }
+            removed
+        }
+        if (entries.isEmpty()) return
+        updateAggregateAutoReconnectState()
+        publishSnapshot()
+        for (entry in entries) {
+            listener.onCompanionSessionDetached(entry.accountScope)
+            entry.connectJob?.cancel()
+        }
+        coroutineScope {
+            for (entry in entries) {
+                val _ = launch {
+                    logoutAndCancelSession(entry)
+                }
+            }
+        }
+    }
+
+    private suspend fun logoutAndCancelSession(entry: ManagedCompanion) {
         try {
-            entry.session.logout()
+            logoutAction(entry.session)
         } catch (e: CancellationException) {
             entry.sessionScope.cancel()
             throw e
@@ -1095,14 +1139,6 @@ class CompanionSessionManager(
             // Best-effort logout during teardown; ensure scope cancellation still runs.
         } finally {
             entry.sessionScope.cancel()
-        }
-    }
-
-    /** Disconnects all active companion sessions cleanly. */
-    suspend fun disconnectAll() {
-        val scopes = synchronized(lock) { companions.keys.toList() }
-        for (scope in scopes) {
-            disconnectCompanion(scope)
         }
     }
 

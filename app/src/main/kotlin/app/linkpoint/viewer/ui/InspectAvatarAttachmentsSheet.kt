@@ -803,6 +803,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
                     singleLine = true,
+                    accessibilityLabel = stringResource(R.string.world_inspect_attachments_search_placeholder),
                     placeholder = {
                         Text(
                             text = stringResource(R.string.world_inspect_attachments_search_placeholder),

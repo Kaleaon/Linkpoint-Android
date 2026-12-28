@@ -183,7 +183,12 @@ internal fun WorldFrozenBanner(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = 2.dp, bottom = 2.dp),
+            modifier = Modifier.padding(
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = LocalLinkpointDensity.current.compactSpacing,
+                top = 2.dp,
+                bottom = 2.dp,
+            ),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Action.ScrollFreeze,
@@ -261,8 +266,8 @@ internal fun WorldCaptureStatusBanner(
                     .padding(
                         start = LocalLinkpointDensity.current.listSpacing,
                         end = if (captureInProgress) LocalLinkpointDensity.current.listSpacing else 2.dp,
-                        top = 6.dp,
-                        bottom = 6.dp,
+                        top = LocalLinkpointDensity.current.compactSpacing,
+                        bottom = LocalLinkpointDensity.current.compactSpacing,
                     ),
             )
             if (!captureInProgress) {
@@ -305,7 +310,12 @@ internal fun WorldQuickTouchBanner(
         modifier = modifier.testTag("world_quick_touch_banner"),
     ) {
         Row(
-            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(
+                start = LocalLinkpointDensity.current.screenPadding,
+                end = LocalLinkpointDensity.current.compactSpacing,
+                top = LocalLinkpointDensity.current.microSpacing,
+                bottom = LocalLinkpointDensity.current.microSpacing,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

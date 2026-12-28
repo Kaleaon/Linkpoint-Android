@@ -122,8 +122,7 @@ fun PoseStandControlCard(
                             .testTag("${tagPrefix}_pose_stand_toggle"),
                     ) {
                         Row(
-                            // guardrail-allow-literal-padding: PoseStand active status dot horizontal inset invariant across packs
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -252,11 +251,20 @@ fun PoseStandControlCard(
             }
 
             if (poseStand.active && aoRuntime.hudAoConflictDetected) {
+                val fallbackExternalName = when (aoRuntime.externalAoConflictKind) {
+                    app.linkpoint.core.tools.ExternalAoConflictKind.BODY_ATTACHMENT ->
+                        stringResource(R.string.world_ao_body_attachment_fallback)
+
+                    app.linkpoint.core.tools.ExternalAoConflictKind.SERVER_OVERRIDE ->
+                        stringResource(R.string.world_ao_server_override_fallback)
+
+                    app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null ->
+                        stringResource(R.string.world_pose_stand_hud_ao_default_name)
+                }
                 Text(
                     text = stringResource(
                         R.string.world_pose_stand_hud_ao_hint,
-                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.world_pose_stand_hud_ao_default_name),
+                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: fallbackExternalName,
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.tertiary,

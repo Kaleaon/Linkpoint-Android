@@ -439,7 +439,7 @@
     <string name="more_my_land_subtitle">Eigene Parzellen, Kontingent &amp; Gruppenbeiträge</string>
     <string name="more_offline_grid_label">Offline-Netz</string>
     <string name="more_offline_grid_subtitle">Hosten Sie lokale Single-Region-Sandbox</string>
-    <string name="more_outfits_label">Bekleidung, Abnutzung und Form</string>
+    <string name="more_outfits_label">Outfits, Kleidung &amp; Form</string>
     <string name="more_outfits_short">Outfits</string>
     <string name="more_outfits_subtitle">Outfits, Anhänge &amp; Form</string>
     <string name="more_parcel_label">Land- &amp; Parzellenverwaltung</string>
@@ -1227,7 +1227,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_rescan_3d_assets">3D-Assets neu scannen</string>
     <string name="shell_bug_report_restore_staging_failed">Rückgängig konnte nicht alle Dateien wiederherstellen. Vorhandene und zwischengespeicherte Diagnosedateien wurden beibehalten.</string>
     <string name="shell_bug_report_save">Speichern</string>
-    <string name="shell_bug_report_save_all">Rettet alle</string>
+    <string name="shell_bug_report_save_all">Alle speichern</string>
     <string name="shell_bug_report_save_all_downloads_cd">Alle erfassten Fehlerberichte im Downloads-Ordner speichern</string>
     <string name="shell_bug_report_save_crash_downloads_cd">Absturzbericht im Downloads-Ordner speichern</string>
     <string name="shell_bug_report_save_endpoint">Endpunkt speichern</string>

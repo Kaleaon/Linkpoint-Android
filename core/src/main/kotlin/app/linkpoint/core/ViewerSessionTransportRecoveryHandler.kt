@@ -57,6 +57,7 @@ internal suspend fun ViewerSession.enterSimulator(
                 scene.clear()
                 _selfAnimationSources.value = emptyList()
                 _selfActiveAnimations.value = emptySet()
+                localAnimationTracker.clear()
                 localOneShotAnimationCoordinator.reset()
                 advanceSimulatorAnimationEpoch()
                 resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
@@ -99,6 +100,7 @@ internal suspend fun ViewerSession.enterSimulator(
             if (isRegionCrossing) {
                 retainFollowCamObjects(survivingFollowCamIds)
             } else {
+                cancelAllGesturePlayback()
                 clearScriptControlState()
                 clearFollowCamState()
             }

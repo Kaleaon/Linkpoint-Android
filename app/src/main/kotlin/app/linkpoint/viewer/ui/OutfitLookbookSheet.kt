@@ -82,9 +82,14 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+private const val HYGIENE_SCAN_DEBOUNCE_MS = 300L
 
 /**
  * Resolves the remote Second Life texture asset UUID for an outfit folder in Official Viewer
@@ -137,13 +142,20 @@ internal fun OutfitLookbookThumbnailBox(
     pinButtonTestTag: String,
     activeBadgeTestTag: String,
     modifier: Modifier = Modifier,
+    invSnapshot: InventoryState? = null,
     fetchRemoteTexture: suspend (UUID) -> TextureData? = { id -> host.textures.awaitTexture(id) },
 ) {
+    LocalOutfitsRecompositionObserver.current?.onLookbookThumbnailBoxComposed()
     val cs = MaterialTheme.colorScheme
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val effectiveInv = if (invSnapshot != null) {
+        invSnapshot
+    } else {
+        val outfitsSnapshot by host.session.outfitsInventorySnapshot.collectAsStateWithLifecycle()
+        remember(outfitsSnapshot) { host.session.inventory.value }
+    }
     val accountScope = host.activeAccountKey()
-    val remoteTextureId = remember(folder.id, folder.thumbnailId, inv.items) {
-        resolveOutfitRemoteTextureId(folder, inv)
+    val remoteTextureId = remember(folder.id, folder.thumbnailId, effectiveInv) {
+        resolveOutfitRemoteTextureId(folder, effectiveInv)
     }
     val thumbnailBitmap by produceState<Bitmap?>(
         initialValue = null,
@@ -289,6 +301,8 @@ fun OutfitLookbookSheet(
     onToggleCollapsedOverride: (() -> Unit)? = null,
     onCaptureViewportBitmap: (suspend () -> Bitmap?)? = null,
 ) {
+    val recompositionObserver = LocalOutfitsRecompositionObserver.current
+    recompositionObserver?.onOutfitLookbookSheetComposed()
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -302,7 +316,8 @@ fun OutfitLookbookSheet(
         )
         return
     }
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val outfitsSnapshot by host.session.outfitsInventorySnapshot.collectAsStateWithLifecycle()
+    val invSnapshot = remember(outfitsSnapshot) { host.session.inventory.value }
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
@@ -339,7 +354,11 @@ fun OutfitLookbookSheet(
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     val outfitColorsByFolder by host.outfitColorsByFolder.collectAsStateWithLifecycle()
     val outfitWearHistoryByFolder by host.outfitWearHistoryByFolder.collectAsStateWithLifecycle()
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val isCrawling by remember(host.session) {
+        host.session.inventoryCrawlProgress
+            .map { it.isCrawling }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = host.session.inventoryCrawlProgress.value.isCrawling)
     var hygieneReport by remember { mutableStateOf(WardrobeHygieneReport()) }
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var showSaveOutfit by remember { mutableStateOf(false) }
@@ -349,34 +368,49 @@ fun OutfitLookbookSheet(
     var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var refreshing by remember { mutableStateOf(false) }
 
-    val cofId = host.session.currentOutfitFolderId()
-    val myOutfitsId = host.session.myOutfitsFolderId()
-    val activeBaseOutfitId = remember(inv, cofId) { host.session.activeBaseOutfitFolderId() }
-    val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
+    val cofId = outfitsSnapshot.cofId
+    val myOutfitsId = outfitsSnapshot.myOutfitsId
+    val activeBaseOutfitId = outfitsSnapshot.activeBaseOutfitId
 
-    LaunchedEffect(inv, isCrawlComplete, outfitWearHistoryByFolder, activeBaseOutfitId, hygieneRefreshRevision) {
-        hygieneReport = withContext(Dispatchers.Default) {
+    LaunchedEffect(
+        outfitsSnapshot,
+        isCrawling,
+        outfitWearHistoryByFolder,
+        activeBaseOutfitId,
+        hygieneRefreshRevision,
+    ) {
+        if (!hygieneOpen) {
+            delay(HYGIENE_SCAN_DEBOUNCE_MS)
+        }
+        val currentInv = host.session.inventory.value
+        val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(
+            currentInv,
+            host.session.inventoryCrawlProgress.value,
+        )
+        val scanned = withContext(Dispatchers.Default) {
             WardrobeHygieneScanner.scan(
-                state = inv,
+                state = currentInv,
                 isCrawlComplete = isCrawlComplete,
                 wearHistoryByFolder = outfitWearHistoryByFolder,
                 activeBaseOutfitId = activeBaseOutfitId,
             )
         }
+        hygieneReport = scanned
+        recompositionObserver?.onWardrobeHygieneScanExecuted(scanned.totalIssueCount)
     }
 
     LaunchedEffect(
         isConnected,
         cofId,
         myOutfitsId,
-        cofId != null && cofId in inv.loaded,
-        myOutfitsId != null && myOutfitsId in inv.loaded,
+        outfitsSnapshot.cofLoaded,
+        outfitsSnapshot.myOutfitsLoaded,
     ) {
         if (!isConnected) return@LaunchedEffect
         val fetchError = fetchOutfitScreenFolders(
             cofId = cofId,
             myOutfitsId = myOutfitsId,
-            loadedFolders = inv.loaded,
+            loadedFolders = outfitsSnapshot.loadedFolderIds,
             fallbackError = ctx.getString(R.string.settings_outfits_error_load_outfit_folders),
             context = ctx,
             fetchFolders = host.session::fetchInventoryFolders,
@@ -395,15 +429,16 @@ fun OutfitLookbookSheet(
         }
     }
 
-    LaunchedEffect(isConnected, expandedOutfitIds, inv.loaded) {
-        val clearedFailed = failedOutfitIds.filter { it in inv.loaded || it !in expandedOutfitIds }
+    LaunchedEffect(isConnected, expandedOutfitIds, outfitsSnapshot.loadedOutfitFolderIds) {
+        val loadedOutfitFolders = outfitsSnapshot.loadedOutfitFolderIds
+        val clearedFailed = failedOutfitIds.filter { it in loadedOutfitFolders || it !in expandedOutfitIds }
         if (clearedFailed.isNotEmpty()) {
             failedOutfitIds = failedOutfitIds - clearedFailed.toSet()
         }
         if (!isConnected) return@LaunchedEffect
         val toReload = selectExpandedOutfitFoldersToReload(
             expandedOutfitIds = expandedOutfitIds,
-            loadedFolders = inv.loaded,
+            loadedFolders = loadedOutfitFolders,
             loadingOutfitIds = loadingOutfitIds,
             failedOutfitIds = failedOutfitIds,
         )
@@ -424,18 +459,6 @@ fun OutfitLookbookSheet(
         }
     }
 
-    val outfitsSnapshot = remember(inv, myOutfitsId) {
-        val tree = inv.collectPersonalOutfitsTree(myOutfitsId)
-        app.linkpoint.core.model.OutfitsInventorySnapshot(
-            myOutfitsId = myOutfitsId,
-            savedOutfitFolders = tree.wearableOutfitFolders,
-            outfitCategoryFolders = tree.categoryFolders,
-            outfitFolderRelativePaths = tree.relativePathsByFolderId,
-            loadedOutfitCategoryFolderIds = tree.categoryFolders.mapNotNull { node ->
-                node.folder.id.takeIf { it in inv.loaded }
-            }.toSet(),
-        )
-    }
     val outfitFolders = outfitsSnapshot.savedOutfitFolders
     val currentCategoryId = remember(currentCategoryIdRaw, outfitsSnapshot.outfitCategoryFolders) {
         resolveEffectiveOutfitCategoryId(currentCategoryIdRaw, outfitsSnapshot)
@@ -471,7 +494,6 @@ fun OutfitLookbookSheet(
         outfitsSnapshot,
         currentCategoryId,
         isSearchOrFilterActive,
-        inv,
         searchQuery,
         pinnedIds,
         pinnedOnly,
@@ -483,7 +505,7 @@ fun OutfitLookbookSheet(
         val baseFolders = selectVisibleWearableOutfits(outfitsSnapshot, currentCategoryId, isSearchOrFilterActive)
         val searched = InventoryActionLogic.filterSavedOutfits(
             folders = baseFolders,
-            state = inv,
+            state = invSnapshot,
             query = searchQuery,
             tagsByFolderId = outfitTagsByFolder,
             selectedTag = effectiveSelectedTag,
@@ -572,6 +594,7 @@ fun OutfitLookbookSheet(
                             status = null
                         }
                         val toRefreshExpanded = expandedOutfitIds.filter { it !in loadingOutfitIds }.toSet()
+                        val categoryFolderIds = breadcrumbTrail.map { it.folder.id }.ifEmpty { listOfNotNull(currentCategoryId) }
                         failedOutfitIds = failedOutfitIds - toRefreshExpanded
                         loadingOutfitIds = loadingOutfitIds + toRefreshExpanded
                         try {
@@ -580,6 +603,7 @@ fun OutfitLookbookSheet(
                                 myOutfitsId = myOutfitsId,
                                 loadedFolders = null,
                                 expandedOutfitIds = toRefreshExpanded,
+                                categoryFolderIds = categoryFolderIds,
                                 fallbackError = ctx.getString(R.string.settings_outfits_error_refresh_outfit_folders),
                                 context = ctx,
                                 fetchFolders = host.session::fetchInventoryFolders,
@@ -634,6 +658,7 @@ fun OutfitLookbookSheet(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 singleLine = true,
+                accessibilityLabel = stringResource(R.string.world_outfit_lookbook_search_cd),
                 placeholder = { Text(stringResource(R.string.outfits_search_placeholder)) },
                 leadingIcon = {
                     Icon(
@@ -821,9 +846,9 @@ fun OutfitLookbookSheet(
                         val isFolderExpanded = folder.id in expandedOutfitIds
                         val isFolderLoading = folder.id in loadingOutfitIds
                         val isFolderFailed = folder.id in failedOutfitIds
-                        val itemCount = remember(inv, folder.id) {
-                            if (folder.id in inv.loaded) {
-                                inv.items[folder.id]
+                        val itemCount = remember(outfitsSnapshot, folder.id) {
+                            if (folder.id in outfitsSnapshot.loadedOutfitFolderIds) {
+                                outfitsSnapshot.outfitFolderItems[folder.id]
                                     .orEmpty()
                                     .count { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
                             } else {
@@ -853,6 +878,7 @@ fun OutfitLookbookSheet(
                                     onTogglePin = { val _ = host.togglePinnedOutfit(folder.id) },
                                     pinButtonTestTag = "lookbook_outfit_pin_${folder.id}",
                                     activeBadgeTestTag = "lookbook_outfit_active_${folder.id}",
+                                    invSnapshot = invSnapshot,
                                 )
                                 Column(
                                     modifier = Modifier
@@ -882,7 +908,7 @@ fun OutfitLookbookSheet(
                                                 } else {
                                                     expandedOutfitIds = expandedOutfitIds + folder.id
                                                     failedOutfitIds = failedOutfitIds - folder.id
-                                                    if (isConnected && folder.id !in inv.loaded && folder.id !in loadingOutfitIds) {
+                                                    if (isConnected && folder.id !in outfitsSnapshot.loadedOutfitFolderIds && folder.id !in loadingOutfitIds) {
                                                         loadingOutfitIds = loadingOutfitIds + folder.id
                                                         scope.launch {
                                                             try {
@@ -965,7 +991,7 @@ fun OutfitLookbookSheet(
                                     if (isFolderExpanded) {
                                         SavedOutfitContentsList(
                                             folderId = folder.id,
-                                            inv = inv,
+                                            inv = invSnapshot,
                                             wornWearables = wornWearables,
                                             wornAttachmentIds = wornAttachmentIds,
                                             isLoadingContents = isFolderLoading,
@@ -993,7 +1019,8 @@ fun OutfitLookbookSheet(
                                             },
                                             onWearItem = { contentItem: InventoryItem, replace: Boolean ->
                                                 if (!isOutfitSwapBusy && isConnected) {
-                                                    val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                                                    val currentInv = host.session.inventory.value
+                                                    val resolvedName = currentInv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                                                     status = executeOutfitItemWearAction(
                                                         context = ctx,
                                                         itemName = resolvedName,
@@ -1005,8 +1032,9 @@ fun OutfitLookbookSheet(
                                             },
                                             onTakeOffOrDetachItem = { contentItem: InventoryItem ->
                                                 if (!isOutfitSwapBusy && isConnected) {
+                                                    val currentInv = host.session.inventory.value
                                                     val itemState = InventoryActionLogic.resolveSavedOutfitItemActions(
-                                                        state = inv,
+                                                        state = currentInv,
                                                         item = contentItem,
                                                         wornWearables = wornWearables,
                                                         wornAttachmentIds = wornAttachmentIds,
@@ -1022,7 +1050,8 @@ fun OutfitLookbookSheet(
                                             },
                                             onRemoveItemFromOutfit = { contentItem: InventoryItem ->
                                                 if (!isOutfitSwapBusy && isConnected) {
-                                                    val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                                                    val currentInv = host.session.inventory.value
+                                                    val resolvedName = currentInv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                                                     scope.launch {
                                                         status = executeOutfitItemRemoveFromOutfitAction(
                                                             context = ctx,
@@ -1039,7 +1068,8 @@ fun OutfitLookbookSheet(
                                             },
                                             testTagPrefix = "lookbook_outfit",
                                             onFindOriginalItem = { contentItem ->
-                                                val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                                                val currentInv = host.session.inventory.value
+                                                val resolvedName = currentInv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                                                 host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
                                             },
                                             onEditWearableItem = { worn ->
@@ -1115,7 +1145,7 @@ fun OutfitLookbookSheet(
                 isConnected = isConnected,
                 isCleaning = isHygieneCleaning,
                 onClose = { hygieneOpen = false },
-                isCrawling = crawlProgress.isCrawling,
+                isCrawling = isCrawling,
                 onScanRemainingFolders = {
                     if (isConnected) {
                         host.session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)

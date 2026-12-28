@@ -1001,6 +1001,36 @@ internal fun Messages.objectDuplicateImpl(
     return Outgoing(Msg.ObjectDuplicate, w.toByteArray(), true)
 }
 
+internal fun Messages.objectDuplicateOnRayImpl(
+    agentId: UUID,
+    sessionId: UUID,
+    localIds: List<Long>,
+    rayStart: Vec3,
+    rayEnd: Vec3,
+    groupId: UUID,
+    bypassRaycast: Boolean,
+    rayEndIsIntersection: Boolean,
+    copyCenters: Boolean,
+    copyRotates: Boolean,
+    rayTargetId: UUID,
+    dupFlags: Long,
+): Outgoing {
+    require(localIds.size in 1..255) { "ObjectDuplicateOnRay requires between 1 and 255 localIds" }
+    val w = agentData(agentId, sessionId)
+        .uuid(groupId)
+        .vec3(rayStart.x, rayStart.y, rayStart.z)
+        .vec3(rayEnd.x, rayEnd.y, rayEnd.z)
+        .bool(bypassRaycast)
+        .bool(rayEndIsIntersection)
+        .bool(copyCenters)
+        .bool(copyRotates)
+        .uuid(rayTargetId)
+        .u32(dupFlags)
+        .u8(localIds.size)
+    localIds.forEach { w.u32(it) }
+    return Outgoing(Msg.ObjectDuplicateOnRay, w.toByteArray(), reliable = true, zeroCoded = true)
+}
+
 internal fun Messages.objectLinkImpl(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
     require(localIds.size in 2..255) { "ObjectLink requires between 2 and 255 localIds" }
     val w = agentData(agentId, sessionId).u8(localIds.size)

@@ -1423,10 +1423,10 @@
     <string name="shell_bug_report_rescan_3d_assets">إعادة فحص موارد 3D</string>
     <string name="shell_bug_report_restore_staging_failed">تعذر على التراجع استعادة جميع الملفات. تم الاحتفاظ بملفات التشخيص الحالية والمرحلية.</string>
     <string name="shell_bug_report_save">حفظ</string>
-    <string name="shell_bug_report_save_all">انقذوا جميعكم</string>
+    <string name="shell_bug_report_save_all">حفظ الكل</string>
     <string name="shell_bug_report_save_all_downloads_cd">حفظ جميع تقارير الأخطاء الملتقطة في مجلد التنزيلات</string>
     <string name="shell_bug_report_save_crash_downloads_cd">حفظ تقرير العطل في مجلد التنزيلات</string>
-    <string name="shell_bug_report_save_endpoint">إنقاذ نقطة النهاية</string>
+    <string name="shell_bug_report_save_endpoint">حفظ نقطة النهاية</string>
     <string name="shell_bug_report_save_failed">فشل الحفظ: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">حفظ تقرير الخطأ اليدوي في مجلد التنزيلات</string>
     <string name="shell_bug_report_save_report_downloads_cd">حفظ التقرير في التنزيلات</string>
@@ -1447,7 +1447,7 @@
     <string name="shell_bug_report_save_result_unknown_error">خطأ غير معروف أثناء الحفظ في Downloads</string>
     <string name="shell_bug_report_save_result_unknown_error_snapshot">خطأ غير معروف أثناء حفظ اللقطة في Downloads</string>
     <string name="shell_bug_report_save_snapshot">حفظ اللقطة</string>
-    <string name="shell_bug_report_save_to_downloads">انقذوا الحمولات</string>
+    <string name="shell_bug_report_save_to_downloads">حفظ في التنزيلات</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
         <item quantity="zero">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d من عناصر المشهد%2$s).</item>
         <item quantity="one">تم حفظ تقرير الخطأ مع التشخيص الكامل (عنصر مشهد واحد: %1$d%2$s).</item>
@@ -1912,7 +1912,7 @@
     <string name="shell_login_brutalist_grid_access">الوصول للشبكة // LINKPOINT</string>
     <string name="shell_login_cancel">إلغاء</string>
     <string name="shell_login_checking_grid_info">التحقق من معلومات الشبكة</string>
-    <string name="shell_login_clear_saved">تم إنقاذه</string>
+    <string name="shell_login_clear_saved">مسح المحفوظات</string>
     <string name="shell_login_confirm_delete_grid_action">حذف الشبكة</string>
     <string name="shell_login_confirm_delete_grid_message_no_accounts">يزيل \"%1$s\" ويمحو بياناتها المحلية على هذا الجهاز، بما في ذلك بيانات الاعتماد المحفوظة وسجلات الدردشة ومسودات البطاقات وإدخالات كتاب الإطلالات وذاكرة التخزين المؤقت والتذكيرات.</string>
     <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
@@ -2110,7 +2110,7 @@
     <string name="shell_more_mute_flag_sounds">الأصوات</string>
     <string name="shell_more_mute_flag_text">النص</string>
     <string name="shell_more_mute_flag_voice">الصوت</string>
-    <string name="shell_more_my_profile_bio_picks_classifieds">ملفي الحيوي، المختارات، الملاحظات السرية</string>
+    <string name="shell_more_my_profile_bio_picks_classifieds">ملفي الشخصي · السيرة الذاتية والمفضلات والإعلانات والملاحظات</string>
     <string name="shell_more_note">ملاحظة</string>
     <string name="shell_more_remove">إزالة الألغام</string>
     <string name="shell_more_return_to_tab">العودة إلى %1$s</string>

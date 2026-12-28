@@ -1,10 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import android.content.res.Resources
 import android.net.Uri
-import android.os.StatFs
-import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,21 +73,17 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
-import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
-import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.LocalScenePrimMapper
-import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.ParcelBudgetPreset
-import app.linkpoint.core.scene.PrimToColladaExporter
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -126,7 +119,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -168,139 +160,6 @@ private data class OfflineAssetPickerRequest(
 private enum class PendingPfsOverwriteAction {
     OPEN,
     RECOVER,
-}
-
-internal data class OfflineBuildUndoRedoUiState(
-    val canUndo: Boolean,
-    val canRedo: Boolean,
-    val undoContentDesc: String,
-    val redoContentDesc: String,
-)
-
-internal fun resolveOfflineBuildUndoRedoUiState(
-    resources: Resources,
-    nextUndoEntry: OfflineSceneHistoryEntry?,
-    nextRedoEntry: OfflineSceneHistoryEntry?,
-): OfflineBuildUndoRedoUiState {
-    val undoContentDesc = if (nextUndoEntry != null) {
-        resources.getString(
-            R.string.world_build_undo_kind_cd,
-            resources.getString(nextUndoEntry.kind.labelRes),
-        )
-    } else {
-        resources.getString(R.string.shell_undo_action)
-    }
-    val redoContentDesc = if (nextRedoEntry != null) {
-        resources.getString(
-            R.string.world_build_redo_kind_cd,
-            resources.getString(nextRedoEntry.kind.labelRes),
-        )
-    } else {
-        resources.getString(R.string.shell_redo_action)
-    }
-    return OfflineBuildUndoRedoUiState(
-        canUndo = nextUndoEntry != null,
-        canRedo = nextRedoEntry != null,
-        undoContentDesc = undoContentDesc,
-        redoContentDesc = redoContentDesc,
-    )
-}
-
-private fun formatOfflineHistoryStatus(
-    resources: Resources,
-    entry: OfflineSceneHistoryEntry,
-    isRedo: Boolean,
-): String {
-    val kindLabel = resources.getString(entry.kind.labelRes)
-    val count = entry.affectedPrimCount
-    val pluralRes = if (isRedo) {
-        R.plurals.offline_build_history_redo_applied
-    } else {
-        R.plurals.offline_build_history_undo_applied
-    }
-    return resources.getQuantityString(pluralRes, count, kindLabel, count)
-}
-
-internal fun formatOfflineColladaExportSuccess(
-    resources: Resources,
-    format: OfflineColladaExportFormat,
-    summary: OfflineColladaExportSummary,
-): String {
-    val baseMessage = when (format) {
-        OfflineColladaExportFormat.SINGLE_DAE -> resources.getQuantityString(
-            R.plurals.offline_build_collada_exported_dae,
-            summary.primCount,
-            summary.primCount,
-            summary.triangleCount,
-        )
-
-        OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> resources.getQuantityString(
-            R.plurals.offline_build_collada_exported_lod_zip,
-            summary.primCount,
-            summary.primCount,
-            summary.fileCount,
-        )
-    }
-    if (summary.warnings.isEmpty()) return baseMessage
-    val warningSuffix = resources.getQuantityString(
-        R.plurals.offline_build_collada_warnings_suffix,
-        summary.warnings.size,
-        summary.warnings.size,
-    )
-    val details = summary.warnings.filter { it.isNotBlank() }
-    return if (details.isEmpty()) {
-        baseMessage + warningSuffix
-    } else {
-        baseMessage + warningSuffix + "\n" + details.joinToString("\n")
-    }
-}
-
-internal fun queryColladaExportAllocatableSpaceBytes(
-    context: Context,
-    dir: File,
-): Long {
-    var target: File? = dir
-    while (target != null && !target.exists()) target = target.parentFile
-    val resolved = target ?: context.cacheDir
-    val androidReported = runCatching {
-        val sm = context.getSystemService(StorageManager::class.java)
-        if (sm != null) {
-            sm.getAllocatableBytes(sm.getUuidForPath(resolved))
-        } else {
-            StatFs(resolved.absolutePath).availableBytes
-        }
-    }.getOrElse {
-        runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
-    }
-    return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
-}
-
-internal fun formatOfflineColladaExportError(
-    resources: Resources,
-    error: Throwable,
-): String = when (error) {
-    is PrimToColladaExporter.FaceLimitExceededException -> resources.getString(
-        R.string.offline_build_collada_face_limit_error,
-        error.primName,
-        error.faceCount,
-        error.maxFaces,
-    )
-
-    is InsufficientColladaStorageException -> resources.getString(
-        R.string.offline_build_collada_insufficient_storage_error,
-        AssetCacheManager.formatBytes(error.requiredBytes),
-        AssetCacheManager.formatBytes(error.availableBytes),
-    )
-
-    is FileNotFoundException -> resources.getString(
-        R.string.offline_build_collada_export_failed,
-        resources.getString(R.string.shell_saf_open_destination_failed),
-    )
-
-    else -> resources.getString(
-        R.string.offline_build_collada_export_failed,
-        resources.getString(R.string.shell_dest_unknown_error),
-    )
 }
 
 /**
@@ -362,6 +221,7 @@ internal fun OfflineBuildStudioScreen(
     val deviceTier by (host?.deviceTierState ?: fallbackDeviceTierFlow).collectAsStateWithLifecycle()
     val requestedBackend by (host?.renderEngineBackend ?: fallbackBackendFlow).collectAsStateWithLifecycle()
     val filamentApiPreference by (host?.filamentGraphicsApi ?: fallbackApiFlow).collectAsStateWithLifecycle()
+    val renderSettings = rememberHostStudioRenderSettings(host)
     val fallbackMemoryBudget = remember {
         MemoryBudgetProfile.forDevice(
             maxHeapBytes = 512L * 1024L * 1024L,
@@ -512,6 +372,13 @@ internal fun OfflineBuildStudioScreen(
     }
     val unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = remember(host) {
         host?.let { h -> { engine -> h.unregisterActiveRenderEngine(engine) } }
+    }
+    val prepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = remember(host) {
+        host?.let { h ->
+            { tier, profile ->
+                val _ = h.prepareForOverlayRenderEngine(deviceTier = tier, profile = profile)
+            }
+        }
     }
 
     val studioSession = remember(state, studioAssetResolver) {
@@ -1256,6 +1123,7 @@ internal fun OfflineBuildStudioScreen(
     }
 
     if (showColladaExportDialog) {
+        val exportStreamingTier = AssetStreamingTier.fromDeviceTier(deviceTier)
         OfflineColladaExportDialog(
             allPrims = prims,
             selectedLocalIds = state.selectedLocalIds,
@@ -1267,6 +1135,8 @@ internal fun OfflineBuildStudioScreen(
             baseMaterialProvider = exportBaseMaterialProvider,
             materialOverridesProvider = state.scene::overridesFor,
             localTextureExists = effectiveLocalAssetStore::hasPng,
+            maxMeshInflatedBytes = exportStreamingTier.meshMaxInflatedBytes,
+            maxSculptSourcePixels = exportStreamingTier.sculptMaxSourcePixels,
             onDismiss = { showColladaExportDialog = false },
             onConfirmExport = { targetPrims, format, policy ->
                 showColladaExportDialog = false
@@ -1274,6 +1144,7 @@ internal fun OfflineBuildStudioScreen(
                 isExportingCollada = true
                 statusBanner = null
                 val _ = scope.launch {
+                    val activeStreamingTier = AssetStreamingTier.fromDeviceTier(currentDeviceTier)
                     val spaceProvider: (File) -> Long = colladaAvailableSpaceBytesProvider
                         ?: { dir -> queryColladaExportAllocatableSpaceBytes(ctx, dir) }
                     var producedStage: OfflineStagedColladaExport? = null
@@ -1293,6 +1164,8 @@ internal fun OfflineBuildStudioScreen(
                                 decodedSculptProvider = studioAssetResolver::peekSculpt,
                                 baseMaterialProvider = exportBaseMaterialProvider,
                                 materialOverridesProvider = state.scene::overridesFor,
+                                maxMeshInflatedBytes = activeStreamingTier.meshMaxInflatedBytes,
+                                maxSculptSourcePixels = activeStreamingTier.sculptMaxSourcePixels,
                             ).also { producedStage = it }
                         }
                         host?.activeColladaStagedExportPath = staged.file.absolutePath
@@ -1408,6 +1281,25 @@ internal fun OfflineBuildStudioScreen(
                                     baseMaterialLookup = projectBaseMaterialProvider,
                                 )
                             }
+                        } else if (state.copySelectionEnabled && hit != null && state.selectedLocalIds.isNotEmpty()) {
+                            val copied = backend.duplicateObjectsOnRay(
+                                localIds = state.selectedLocalIds.toList(),
+                                rayStart = cameraState.eyePosition(),
+                                rayEnd = hit.worldPoint,
+                                rayTargetId = hit.fullId ?: hit.obj.fullId,
+                                surfaceNormal = hit.normal,
+                                bypassRaycast = false,
+                                rayEndIsIntersection = true,
+                                copyCenters = state.copySelectionCenterCopy,
+                                copyRotates = state.copySelectionRotateCopy,
+                                onError = { setStatus(it, true) },
+                            )
+                            if (copied) {
+                                setStatus(resources.getString(R.string.world_build_studio_status_copied_selection), false)
+                                if (!state.copySelectionKeepTool) {
+                                    state.toggleCopySelection(false)
+                                }
+                            }
                         } else if (gizmoMode == GizmoMode.MEASURE) {
                             if (hit != null) {
                                 pinMeasurePoint(hit.worldPoint)
@@ -1421,6 +1313,50 @@ internal fun OfflineBuildStudioScreen(
                         } else {
                             state.handleViewportPick(hit.obj.localId)
                         }
+                    },
+                    boxSelectEnabled = state.boxSelectEnabled,
+                    copySelectionEnabled = state.copySelectionEnabled,
+                    selectedCount = state.selectedLocalIds.size,
+                    onMarqueeSelect = { ids ->
+                        val applied = state.applyMarqueeSelection(ids)
+                        if (applied.isEmpty()) {
+                            setStatus(resources.getString(R.string.world_build_studio_marquee_none_found), false)
+                        }
+                    },
+                    onGroundTap = if (state.copySelectionEnabled && state.selectedLocalIds.isNotEmpty()) {
+                        { groundPoint ->
+                            val copied = backend.duplicateObjectsOnRay(
+                                localIds = state.selectedLocalIds.toList(),
+                                rayStart = cameraState.eyePosition(),
+                                rayEnd = groundPoint,
+                                surfaceNormal = Vec3(0f, 0f, 1f),
+                                bypassRaycast = true,
+                                rayEndIsIntersection = true,
+                                copyCenters = state.copySelectionCenterCopy,
+                                copyRotates = state.copySelectionRotateCopy,
+                                onError = { setStatus(it, true) },
+                            )
+                            if (copied) {
+                                setStatus(resources.getString(R.string.world_build_studio_status_copied_selection), false)
+                                if (!state.copySelectionKeepTool) {
+                                    state.toggleCopySelection(false)
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    marqueeCandidateFilter = { obj, eyePos ->
+                        val settings = state.gridSettings
+                        val movableOk = !settings.selectMovableOnly || !state.isPrimLocked(obj.localId)
+                        val distOk = if (settings.limitSelectDistance) {
+                            val pos = state.scene.worldTransform(obj)?.first ?: obj.position
+                            val maxDist = BuildGridSettings.sanitizeMaxSelectDistance(settings.maxSelectDistanceMeters)
+                            (pos - eyePos).length() <= maxDist
+                        } else {
+                            true
+                        }
+                        movableOk && distOk
                     },
                     viewportContentDescription = viewportContentDescription,
                     modifier = Modifier.fillMaxSize().clip(look.cardShape),
@@ -1456,9 +1392,11 @@ internal fun OfflineBuildStudioScreen(
                     forceFallback = force2DFallback,
                     requestedBackend = requestedBackend,
                     filamentApiPreference = filamentApiPreference,
+                    renderSettings = renderSettings,
                     trimEventFlow = host?.buildStudioTrimEvent,
                     registerAsActiveEngine = registerAsActiveEngine,
                     unregisterAsActiveEngine = unregisterAsActiveEngine,
+                    prepareHostEnginesForLaunch = prepareHostEnginesForLaunch,
                     preFlightEvaluator = preFlightEvaluator,
                     rendererFactory = rendererFactory,
                     fallbackContent = {
@@ -2297,6 +2235,18 @@ internal fun OfflineBuildStudioScreen(
                     onOpenRezStudioPlan = openQueueOutboxDialog,
                     canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
                     foliageSelection = foliageSelection,
+                    selectionModes = BuildStudioSelectionModes(
+                        boxSelectEnabled = state.boxSelectEnabled,
+                        onToggleBoxSelect = { enabled -> state.toggleBoxSelect(enabled) },
+                        copySelectionEnabled = state.copySelectionEnabled,
+                        copySelectionKeepTool = state.copySelectionKeepTool,
+                        copySelectionCenterCopy = state.copySelectionCenterCopy,
+                        copySelectionRotateCopy = state.copySelectionRotateCopy,
+                        onToggleCopySelection = { enabled -> state.toggleCopySelection(enabled) },
+                        onToggleCopySelectionKeepTool = { enabled -> state.toggleCopySelectionKeepTool(enabled) },
+                        onToggleCopySelectionCenterCopy = { enabled -> state.toggleCopySelectionCenterCopy(enabled) },
+                        onToggleCopySelectionRotateCopy = { enabled -> state.toggleCopySelectionRotateCopy(enabled) },
+                    ),
                     onStatus = setStatus,
                 )
 
@@ -2870,232 +2820,6 @@ internal fun OfflineBuildViewportControlBar(
                     .semantics { contentDescription = inspectArCd }
                     .testTag("offline_build_viewport_inspect_ar"),
             )
-        }
-    }
-}
-
-@Composable
-private fun OfflineColladaExportDialog(
-    allPrims: List<SimObject>,
-    selectedLocalIds: List<Long>,
-    isExporting: Boolean,
-    meshBytesProvider: (UUID) -> ByteArray?,
-    sculptBytesProvider: (UUID) -> ByteArray?,
-    decodedMeshProvider: (UUID, String?) -> LlMesh.Decoded?,
-    decodedSculptProvider: (UUID) -> J2kImage?,
-    baseMaterialProvider: (UUID) -> GltfMaterial?,
-    materialOverridesProvider: (Long) -> Map<Int, MaterialOverride>?,
-    localTextureExists: (UUID) -> Boolean,
-    onDismiss: () -> Unit,
-    onConfirmExport: (
-        targetPrims: List<SimObject>,
-        format: OfflineColladaExportFormat,
-        policy: PrimToColladaExporter.FaceLimitPolicy,
-    ) -> Unit,
-) {
-    val selectedSet = remember(selectedLocalIds) { selectedLocalIds.toHashSet() }
-    val selectedPrimsCount = remember(allPrims, selectedSet) {
-        allPrims.count { it.localId in selectedSet }
-    }
-    var exportScope by rememberSaveable(selectedPrimsCount > 0) {
-        mutableStateOf(
-            if (selectedPrimsCount > 0) {
-                OfflineColladaExportScope.SELECTED
-            } else {
-                OfflineColladaExportScope.ALL_SCENE
-            },
-        )
-    }
-    var exportFormat by rememberSaveable {
-        mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE)
-    }
-    var faceLimitPolicy by rememberSaveable {
-        mutableStateOf(PrimToColladaExporter.FaceLimitPolicy.FAIL)
-    }
-
-    val targetPrims = remember(allPrims, selectedLocalIds, exportScope) {
-        OfflineColladaExportHelper.resolveExportPrims(
-            allPrims = allPrims,
-            selectedLocalIds = selectedLocalIds,
-            scope = exportScope,
-        )
-    }
-    var isInspectingFaces by remember(targetPrims, exportFormat) { mutableStateOf(targetPrims.isNotEmpty()) }
-    var faceLimitWarnings by remember(targetPrims, exportFormat) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(targetPrims, exportFormat) {
-        if (targetPrims.isEmpty()) {
-            faceLimitWarnings = emptyList()
-            isInspectingFaces = false
-            return@LaunchedEffect
-        }
-        isInspectingFaces = true
-        faceLimitWarnings = emptyList()
-        val warnings = try {
-            withContext(Dispatchers.IO) {
-                OfflineColladaExportHelper.inspectFaceLimitWarnings(
-                    prims = targetPrims,
-                    meshBytesProvider = meshBytesProvider,
-                    sculptBytesProvider = sculptBytesProvider,
-                    decodedMeshProvider = decodedMeshProvider,
-                    decodedSculptProvider = decodedSculptProvider,
-                    baseMaterialProvider = baseMaterialProvider,
-                    materialOverridesProvider = materialOverridesProvider,
-                    format = exportFormat,
-                    localTextureExists = localTextureExists,
-                )
-            }
-        } finally {
-            isInspectingFaces = false
-        }
-        faceLimitWarnings = warnings
-    }
-
-    ThemedDialog(
-        title = stringResource(R.string.offline_build_collada_dialog_title),
-        subtitle = stringResource(R.string.offline_build_collada_dialog_subtitle),
-        onDismissRequest = onDismiss,
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_build_collada_cancel"),
-            ) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-        confirmButton = {
-            ThemedButton(
-                onClick = { onConfirmExport(targetPrims, exportFormat, faceLimitPolicy) },
-                enabled = targetPrims.isNotEmpty() && !isExporting,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_build_collada_confirm"),
-            ) {
-                Text(stringResource(R.string.offline_build_collada_confirm_export))
-            }
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_build_collada_dialog"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedSectionTitle(stringResource(R.string.offline_build_collada_scope_title))
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                ThemedChip(
-                    selected = exportScope == OfflineColladaExportScope.SELECTED,
-                    enabled = selectedPrimsCount > 0,
-                    onClick = { exportScope = OfflineColladaExportScope.SELECTED },
-                    label = {
-                        Text(stringResource(R.string.offline_build_collada_scope_selected, selectedPrimsCount))
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_scope_selected"),
-                )
-                ThemedChip(
-                    selected = exportScope == OfflineColladaExportScope.ALL_SCENE,
-                    onClick = { exportScope = OfflineColladaExportScope.ALL_SCENE },
-                    label = {
-                        Text(stringResource(R.string.offline_build_collada_scope_all, allPrims.size))
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_scope_all"),
-                )
-            }
-
-            ThemedSectionTitle(stringResource(R.string.offline_build_collada_format_title))
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                ThemedChip(
-                    selected = exportFormat == OfflineColladaExportFormat.SINGLE_DAE,
-                    onClick = { exportFormat = OfflineColladaExportFormat.SINGLE_DAE },
-                    label = { Text(stringResource(R.string.offline_build_collada_format_single_dae)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_format_dae"),
-                )
-                ThemedChip(
-                    selected = exportFormat == OfflineColladaExportFormat.LOD_ZIP_PACKAGE,
-                    onClick = { exportFormat = OfflineColladaExportFormat.LOD_ZIP_PACKAGE },
-                    label = { Text(stringResource(R.string.offline_build_collada_format_lod_zip)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_format_lod_zip"),
-                )
-            }
-
-            ThemedSectionTitle(stringResource(R.string.offline_build_collada_face_policy_title))
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                ThemedChip(
-                    selected = faceLimitPolicy == PrimToColladaExporter.FaceLimitPolicy.FAIL,
-                    onClick = { faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL },
-                    label = { Text(stringResource(R.string.offline_build_collada_policy_fail)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_policy_fail"),
-                )
-                ThemedChip(
-                    selected = faceLimitPolicy == PrimToColladaExporter.FaceLimitPolicy.SPLIT_MESHES,
-                    onClick = { faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.SPLIT_MESHES },
-                    label = { Text(stringResource(R.string.offline_build_collada_policy_split)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_policy_split"),
-                )
-                ThemedChip(
-                    selected = faceLimitPolicy == PrimToColladaExporter.FaceLimitPolicy.REMAP_EXCESS_FACES,
-                    onClick = { faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.REMAP_EXCESS_FACES },
-                    label = { Text(stringResource(R.string.offline_build_collada_policy_remap)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_policy_remap"),
-                )
-            }
-
-            if (isInspectingFaces) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("offline_build_collada_face_inspecting"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.offline_build_collada_inspecting_faces),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    ThemedLinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            } else if (faceLimitWarnings.isNotEmpty()) {
-                ThemedInlineStatusBanner(
-                    message = faceLimitWarnings.joinToString("\n"),
-                    tone = StatusBadgeTone.WARNING,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("offline_build_collada_face_warning"),
-                )
-            }
         }
     }
 }

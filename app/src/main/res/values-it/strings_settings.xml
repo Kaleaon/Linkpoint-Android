@@ -894,6 +894,7 @@
     <string name="settings_cache_shared_outfit_lookbook_label">Miniature del lookbook outfit</string>
     <string name="settings_cache_shared_performance_deck_label">Console performance</string>
     <string name="settings_cache_shared_rent_leases_label">Contratti di affitto</string>
+    <string name="settings_cache_shared_script_dialog_shortcuts_label">Scorciatoie finestre script</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Indice del diario di viaggio</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniature del diario di viaggio</string>
     <string name="settings_cache_shared_spatial_pins_label">Segnaposto spaziali</string>
@@ -2397,6 +2398,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Cursori fisica ripristinati ai valori predefiniti</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Cursori fisica ripristinati ai valori predefiniti</string>
     <string name="settings_outfits_appearance_physics_search_empty">Nessun cursore fisica corrisponde a “%1$s”.</string>
+    <string name="settings_outfits_appearance_physics_search_label">Cerca cursori fisica</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">Cerca %1$d cursore fisica…</item>
         <item quantity="many">Cerca %1$d cursori fisica…</item>
@@ -2446,6 +2448,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Cancella ricerca</string>
     <string name="settings_outfits_appearance_shape_search_empty">Nessun cursore forma corrisponde a \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">Nessun cursore corrispondente</string>
+    <string name="settings_outfits_appearance_shape_search_label">Cerca cursori forma</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Cerca %1$d cursore forma…</item>
         <item quantity="many">Cerca %1$d cursori forma…</item>
@@ -2905,6 +2908,7 @@
     <string name="settings_search_keywords_navigation_layout">navigazione schede barra riordina scambia nascondi layout preset compatto binario</string>
     <string name="settings_search_keywords_notifications">notifiche avvisi messaggi gruppo voce fumetti suono radar canali</string>
     <string name="settings_search_keywords_security">sicurezza biometria impronta pagamento sblocca account privacy cancella cronologia cookie trascrizioni</string>
+    <string name="settings_search_label">Cerca nelle impostazioni</string>
     <string name="settings_search_placeholder">Cerca impostazioni (es. Maturità, Notifiche, RLVa)</string>
     <string name="settings_search_reset_action">Reimposta ricerca</string>
     <string name="settings_security_biometric_account_summary_off">Spento — gli account salvati vengono compilati e cambiati senza conferma biometrica</string>

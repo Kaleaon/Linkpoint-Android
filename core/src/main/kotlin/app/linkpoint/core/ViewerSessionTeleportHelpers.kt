@@ -111,6 +111,11 @@ internal fun ViewerSession.executeTeleportHome() {
 }
 
 internal fun ViewerSession.rlvaTeleportRetryBlockNotice(destination: String): ViewerNotice.Error? = when {
+    isTeleportBlockedWhileSeated() -> ViewerNotice.Error(
+        "Teleporting while seated is restricted by RLVa",
+        typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted,
+    )
+
     destination.equals("home", ignoreCase = true) -> {
         if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
             ViewerNotice.Error(

@@ -23,9 +23,6 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -112,7 +109,7 @@ class NavigationBoundsAndAreaSearchTest {
 
     @Test
     fun constrainedSessionEnforcesLruCapsAndPreservesActiveRegionMapBlock() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(stubHttp(), scope, deviceTier = DeviceTier.CONSTRAINED)
             val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
@@ -185,7 +182,7 @@ class NavigationBoundsAndAreaSearchTest {
 
     @Test
     fun trimNavigationCachesEvictsMapItemsNonCurrentBlocksAndStaleTaskInventories() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
             val agentId = UUID.randomUUID()
@@ -238,7 +235,7 @@ class NavigationBoundsAndAreaSearchTest {
     fun regionTransitionClearsTaskInventoriesAndInFlightXfersWhilePreservingActiveRegionMetadata() = runBlocking<Unit> {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -346,7 +343,7 @@ class NavigationBoundsAndAreaSearchTest {
 
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,

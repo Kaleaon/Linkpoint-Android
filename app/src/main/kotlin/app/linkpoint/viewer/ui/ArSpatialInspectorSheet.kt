@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -172,6 +173,7 @@ internal fun ArSpatialInspectorSheet(
         ?: remember(host) { host?.let { h -> { h.hasRequestedCameraPermission() } } }
     val effectiveMarkCameraPermissionRequested: (() -> Unit)? = markCameraPermissionRequested
         ?: remember(host) { host?.let { h -> { h.markCameraPermissionRequested() } } }
+    val renderSettings = rememberHostStudioRenderSettings(host)
 
     var state by remember(subject) {
         mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
@@ -292,6 +294,7 @@ internal fun ArSpatialInspectorSheet(
                     gridKey = gridKey,
                     requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
                     filamentApiPreference = filamentApiPreference,
+                    settings = initialStudioRenderSettings(host),
                     onTrackingStatusChanged = { tracking ->
                         state = ArSpatialInspectorReducer.onTrackingStatusChanged(state, tracking)
                     },
@@ -308,6 +311,10 @@ internal fun ArSpatialInspectorSheet(
 
     LaunchedEffect(activeRenderer, deviceTier) {
         activeRenderer?.applyDeviceTier(deviceTier)
+    }
+
+    LaunchedEffect(activeRenderer, renderSettings) {
+        activeRenderer?.updateSettings(renderSettings)
     }
 
     DisposableEffect(activeRenderer) {
@@ -613,7 +620,9 @@ internal fun ArSpatialInspectorContent(
         // Height-aware overlay chrome layered over the full-bleed viewport
         val density = LocalLinkpointDensity.current
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
         ) {
             val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
             val horizontalChromePadding = if (isCompactHeight) density.cardPadding else density.sectionSpacing

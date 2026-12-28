@@ -17,8 +17,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages

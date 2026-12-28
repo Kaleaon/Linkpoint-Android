@@ -469,6 +469,119 @@ class ArSpatialInspectorModelsTest {
     }
 
     @Test
+    fun resolveArInspectorFrameRateCapAndProfileHonorUserCapsAndInAppBatterySaver() {
+        val normalPower = DevicePowerState(isCharging = true, batteryPercent = 90)
+        val inAppBatterySaverPower = DevicePowerState(
+            isCharging = false,
+            batteryPercent = 85,
+            osPowerSaveMode = false,
+            appBatterySaver = true,
+        )
+        assertTrue(inAppBatterySaverPower.effectiveBatterySaver)
+
+        val standardProfile = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+        )
+        val constrainedProfile = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+        )
+        val inAppSaverProfile = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+            batterySaverEnabled = inAppBatterySaverPower.effectiveBatterySaver,
+            thermalTier = inAppBatterySaverPower.thermalTier,
+            gameMode = inAppBatterySaverPower.gameMode,
+        )
+        assertTrue(inAppSaverProfile.capTo30Fps)
+        assertFalse(inAppSaverProfile.shadowsEnabled)
+        assertFalse(inAppSaverProfile.ssaoEnabled)
+        assertFalse(inAppSaverProfile.antiAliasingEnabled)
+
+        // Explicit user caps apply in both ARCore and 3D orbit modes on standard tier under normal power.
+        for (cap in listOf(FrameRateCap.FPS_24, FrameRateCap.FPS_30, FrameRateCap.FPS_45, FrameRateCap.FPS_60)) {
+            assertEquals(
+                cap,
+                resolveArInspectorFrameRateCap(
+                    arModeActive = true,
+                    profile = standardProfile,
+                    powerState = normalPower,
+                    userFrameRateCap = cap,
+                ),
+            )
+            assertEquals(
+                cap,
+                resolveArInspectorFrameRateCap(
+                    arModeActive = false,
+                    profile = standardProfile,
+                    powerState = normalPower,
+                    userFrameRateCap = cap,
+                ),
+            )
+        }
+
+        // Constrained tier: ARCore preserves explicit caps above 30 FPS under normal power; 3D orbit clamps to 30 FPS.
+        assertEquals(
+            FrameRateCap.FPS_45,
+            resolveArInspectorFrameRateCap(
+                arModeActive = true,
+                profile = constrainedProfile,
+                powerState = normalPower,
+                userFrameRateCap = FrameRateCap.FPS_45,
+            ),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            resolveArInspectorFrameRateCap(
+                arModeActive = false,
+                profile = constrainedProfile,
+                powerState = normalPower,
+                userFrameRateCap = FrameRateCap.FPS_45,
+            ),
+        )
+        assertEquals(
+            FrameRateCap.FPS_24,
+            resolveArInspectorFrameRateCap(
+                arModeActive = false,
+                profile = constrainedProfile,
+                powerState = normalPower,
+                userFrameRateCap = FrameRateCap.FPS_24,
+            ),
+        )
+
+        // In-app Battery Saver (without OS power save) enforces 30 FPS cap in both ARCore and 3D orbit,
+        // while preserving stricter 24 FPS user cap.
+        assertEquals(
+            FrameRateCap.FPS_30,
+            resolveArInspectorFrameRateCap(
+                arModeActive = true,
+                profile = inAppSaverProfile,
+                powerState = inAppBatterySaverPower,
+                userFrameRateCap = FrameRateCap.FPS_60,
+            ),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            resolveArInspectorFrameRateCap(
+                arModeActive = false,
+                profile = inAppSaverProfile,
+                powerState = inAppBatterySaverPower,
+                userFrameRateCap = FrameRateCap.AUTO,
+            ),
+        )
+        assertEquals(
+            FrameRateCap.FPS_24,
+            resolveArInspectorFrameRateCap(
+                arModeActive = true,
+                profile = inAppSaverProfile,
+                powerState = inAppBatterySaverPower,
+                userFrameRateCap = FrameRateCap.FPS_24,
+            ),
+        )
+    }
+
+    @Test
     fun resolveArSpatialInspectorRenderProfileGatesScreenSpaceRefractionViaPolicy() {
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val profile = resolveArSpatialInspectorRenderProfile(

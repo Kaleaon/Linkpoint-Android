@@ -68,6 +68,7 @@ data class WearCompanionPrivacyPolicy(
  */
 object WearCompanionSnapshotMapper {
     const val DEFAULT_REDACTED_RESIDENT_LABEL = "Resident"
+    const val DEFAULT_REDACTED_CONFERENCE_LABEL = PrivacyShieldPolicy.DEFAULT_REDACTED_CONFERENCE_TITLE
 
     fun mapUnreadIms(
         connectionState: ConnectionState,
@@ -287,6 +288,7 @@ object WearCompanionSnapshotMapper {
         offers: List<PendingOffer>,
         privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
         redactedResidentLabel: String = DEFAULT_REDACTED_RESIDENT_LABEL,
+        redactedConferenceLabel: String = DEFAULT_REDACTED_CONFERENCE_LABEL,
     ): WearOffersSnapshot {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearOffersSnapshot.EMPTY
@@ -360,17 +362,25 @@ object WearCompanionSnapshotMapper {
                 )
 
                 is PendingOffer.ConferenceInvitation -> {
-                    val resolvedSessionTitle = offer.sessionName.trim()
+                    val resolvedSessionTitle = PrivacyShieldPolicy.redactConferenceTitle(
+                        rawTitle = offer.sessionName,
+                        hideNames = privacyPolicy.hideNames,
+                        fallback = redactedConferenceLabel,
+                    )
                     val redactedSender = redactSenderName(offer.fromName)
                     val detail = when {
-                        resolvedSessionTitle.isEmpty() -> null
                         privacyPolicy.hideNames -> redactedSender.takeIf { offer.fromName.isNotBlank() }
+                        offer.sessionName.isBlank() -> null
                         else -> offer.fromName.trim().takeIf { it.isNotEmpty() && it != resolvedSessionTitle }
                     }
                     WearPendingOfferItem(
                         id = offer.id.toString(),
                         kind = WearOfferKind.CONFERENCE_INVITE,
-                        fromName = resolvedSessionTitle.ifEmpty { redactedSender },
+                        fromName = if (offer.sessionName.isBlank() && !privacyPolicy.hideNames) {
+                            redactedSender.ifEmpty { resolvedSessionTitle }
+                        } else {
+                            resolvedSessionTitle
+                        },
                         messagePreview = offer.text,
                         detailLabel = detail,
                     )

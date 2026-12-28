@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -133,9 +130,10 @@ internal fun BoxScope.WorldMovementPadOverlay(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
         surfaceTreatment = look.surfaceTreatment,
-        glassEnabled = LocalGlassEffectsEnabled.current,
+        glassEnabled = glassEnabled,
     )
     val hostWindowView = LocalView.current
     val performHaptic = rememberHapticPerformer()
@@ -145,8 +143,8 @@ internal fun BoxScope.WorldMovementPadOverlay(
         hardwareInputEnabled = hardwareInputEnabled,
         chatMiniFeedExpanded = chatMiniFeedExpanded,
     ) { isRecessed ->
-        val recessedColors = if (isRecessed) cs.hudRecessedOverlayColors(look) else null
-        val padSurfaceColor = recessedColors?.surface ?: cs.hudOverlaySurface(look)
+        val recessedColors = if (isRecessed) cs.hudRecessedOverlayColors(look, glassEnabled = glassEnabled) else null
+        val padSurfaceColor = recessedColors?.surface ?: cs.hudOverlaySurface(look, glassEnabled = glassEnabled)
         val padContentColor = recessedColors?.content ?: cs.onSurface
         val padBorderColor = recessedColors?.border ?: cs.hudOverlayBorderColor(look)
         Column(
@@ -242,7 +240,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             .testTag("world_movement_style_toggle"),
                     ) {
                         Icon(
-                            imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) Icons.Filled.ControlCamera else LinkpointIcons.System.Gamepad,
+                            imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) LinkpointIcons.Action.MoveObject else LinkpointIcons.System.Gamepad,
                             contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) {
                                 stringResource(R.string.world_touch_joystick_action_switch_dpad)
                             } else {
@@ -359,7 +357,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             .testTag("world_joystick_horizontal_mode_toggle"),
                     ) {
                         Icon(
-                            imageVector = if (isStrafe) Icons.Filled.SwapHoriz else Icons.AutoMirrored.Filled.RotateRight,
+                            imageVector = if (isStrafe) Icons.Filled.SwapHoriz else LinkpointIcons.Action.Restart,
                             contentDescription = stringResource(
                                 when {
                                     isMouselookStrafeLocked -> R.string.world_joystick_mode_strafe
@@ -634,12 +632,13 @@ internal fun AlwaysRunToggleButton(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
         surfaceTreatment = look.surfaceTreatment,
-        glassEnabled = LocalGlassEffectsEnabled.current,
+        glassEnabled = glassEnabled,
     )
     val stateTokens = rememberThemedControlStateTokens()
-    val recessedColors = if (recessed) cs.hudRecessedOverlayColors(look) else null
+    val recessedColors = if (recessed) cs.hudRecessedOverlayColors(look, glassEnabled = glassEnabled) else null
     val effectiveSize = buttonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val runStateText = stringResource(
         when {
@@ -685,7 +684,7 @@ internal fun AlwaysRunToggleButton(
                 containerColor = when {
                     recessedColors != null -> recessedColors.surface
                     alwaysRun -> cs.primaryContainer
-                    else -> cs.hudOverlaySurface(look)
+                    else -> cs.hudOverlaySurface(look, glassEnabled = glassEnabled)
                 },
                 contentColor = when {
                     recessedColors != null && alwaysRun -> cs.hudRecessedOverlayContentColor(
@@ -715,7 +714,7 @@ internal fun AlwaysRunToggleButton(
                 .testTag("world_always_run_toggle"),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
+                imageVector = LinkpointIcons.Avatar.Walk,
                 contentDescription = stringResource(
                     when {
                         rlvaLocked -> R.string.world_always_run_locked_cd
@@ -761,7 +760,10 @@ internal fun DirectionalPadButton(
     testTag: String,
     buttonSize: Dp = HUD_MIN_TOUCH_TARGET,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.hudOverlaySurface(LocalLinkpointLook.current),
+    containerColor: Color = MaterialTheme.colorScheme.hudOverlaySurface(
+        LocalLinkpointLook.current,
+        glassEnabled = LocalGlassEffectsEnabled.current,
+    ),
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     borderColor: Color? = null,
 ) {

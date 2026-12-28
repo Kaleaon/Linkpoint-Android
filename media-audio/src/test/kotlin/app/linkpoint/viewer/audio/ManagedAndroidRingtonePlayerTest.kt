@@ -296,4 +296,81 @@ class ManagedAndroidRingtonePlayerTest {
             val _ = executor.shutdownNow()
         }
     }
+
+    @Test
+    fun stopAfterNaturalCompletionCallsRingtoneStopOnceOutsideBridgeLock() {
+        val executor = Executors.newSingleThreadExecutor()
+        val crossThreadCheckPassed = AtomicBoolean(false)
+        lateinit var player: ManagedAndroidRingtonePlayer
+        val handle = FakeRingtoneHandle(
+            onStop = {
+                // Verify ringtone.stop() executes outside bridgeLock even after natural completion.
+                val done = CountDownLatch(1)
+                val _ = executor.submit {
+                    val _ = player.isPlaying(60L)
+                    crossThreadCheckPassed.set(true)
+                    done.countDown()
+                }
+                assertTrue(
+                    "ringtone.stop() must execute outside bridgeLock",
+                    done.await(5, TimeUnit.SECONDS),
+                )
+            },
+        )
+        player = ManagedAndroidRingtonePlayer { _, _, _ -> handle }
+
+        try {
+            assertTrue(
+                player.play(
+                    token = 60L,
+                    uriString = null,
+                    ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                    looping = false,
+                    reuseExistingToken = false,
+                ),
+            )
+            // Simulate natural playback completion before teardown.
+            handle.isPlaying = false
+            assertFalse(player.isPlaying(60L))
+
+            player.stop(60L)
+            assertTrue(crossThreadCheckPassed.get())
+            assertEquals(1, handle.stopCalls)
+            assertFalse(player.isPlaying(60L))
+
+            // Second stop for the same token must not invoke handle.stop() again.
+            player.stop(60L)
+            assertEquals(1, handle.stopCalls)
+        } finally {
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun stopAbsorbsRingtoneStopExceptionAndRemovesToken() {
+        val handle = FakeRingtoneHandle(
+            onStop = { throw IllegalStateException("Ringtone already released") },
+        )
+        val player = ManagedAndroidRingtonePlayer { _, _, _ -> handle }
+
+        assertTrue(
+            player.play(
+                token = 70L,
+                uriString = null,
+                ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                looping = false,
+                reuseExistingToken = false,
+            ),
+        )
+        handle.isPlaying = false
+
+        // Must absorb the exception from handle.stop() and remove the active token.
+        player.stop(70L)
+        assertEquals(1, handle.stopCalls)
+        assertFalse(player.isPlaying(70L))
+
+        // Subsequent stop(token) must not touch the already-removed handle.
+        player.stop(70L)
+        assertEquals(1, handle.stopCalls)
+    }
 }
