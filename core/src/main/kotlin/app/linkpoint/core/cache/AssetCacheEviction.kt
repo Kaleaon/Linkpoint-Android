@@ -4,15 +4,31 @@ import java.io.File
 import java.io.IOException
 import kotlin.math.roundToLong
 
-/**
- * Evaluate disk space headroom, global cache high-water threshold, and max asset age,
- * automatically purging the oldest assets in avatar-preserving priority order when any
- * threshold is crossed.
- *
- * Eviction order preserves avatar-critical caches (`GLTF_ASSETS` and `TEXTURES`) longest,
- * reclaiming `DOWNLOADS`, `SOUNDS`, and older `MESHES_ASSETS` first.
- */
-internal fun AssetCacheManager.autoPurgeIfNeededImpl(
+internal data class InactiveGridSummary(
+    val bytesUsed: Long,
+    val populatedCount: Int,
+    val entries: List<GridCacheSummary> = emptyList(),
+)
+
+internal data class InactiveEvictionUnit(
+    val gridKey: String,
+    val gridDir: File,
+    val target: File,
+    val isAtomicDir: Boolean,
+    val purgePriority: Int,
+    val lastModifiedMs: Long,
+    val sizeBytes: Long,
+    val fileCount: Int,
+)
+
+internal data class InactiveScanRequest(
+    val gridsRoot: File,
+    val activeGridKey: String,
+    val topologyGeneration: Long,
+    val cachedSummary: InactiveGridSummary?,
+)
+
+internal fun AssetCacheManager.autoPurgeIfNeededInternal(
     nowMs: Long = System.currentTimeMillis(),
     forceSweep: Boolean = false,
     shouldAbort: () -> Boolean = { false },
@@ -114,7 +130,7 @@ internal fun AssetCacheManager.autoPurgeIfNeededImpl(
     )
 }
 
-private fun AssetCacheManager.safetyHeadroomBytes(minFreeDiskBytes: Long): Long = (minFreeDiskBytes / 6L).coerceAtMost(128L * AssetCacheManager.BYTES_PER_MIB)
+private fun safetyHeadroomBytes(minFreeDiskBytes: Long): Long = (minFreeDiskBytes / 6L).coerceAtMost(128L * AssetCacheManager.BYTES_PER_MIB)
 
 internal fun AssetCacheManager.updateDiskPressureState(freeDiskBytes: Long, minFreeDiskBytes: Long): Boolean = synchronized(lock) {
     val next = if (minFreeDiskBytes <= 0L) {
@@ -128,8 +144,7 @@ internal fun AssetCacheManager.updateDiskPressureState(freeDiskBytes: Long, minF
     next
 }
 
-/** Enforces each bucket's allocated share of [totalLimitBytes] and trims global multi-grid overflow. */
-internal fun AssetCacheManager.enforceGlobalBudgetImpl() {
+internal fun AssetCacheManager.enforceGlobalBudgetInternal() {
     synchronized(purgeLock) {
         val (limits, currentTotalLimit) = synchronized(lock) {
             computeBucketLimitsLocked() to totalLimitBytes
@@ -144,12 +159,7 @@ internal fun AssetCacheManager.enforceGlobalBudgetImpl() {
     }
 }
 
-/**
- * Perform a single bounded cache reclamation pass targeting [bytesToFree] bytes across
- * inactive grids, expendable external storage contributors, external buckets, and active-grid
- * managed buckets without evicting `PRESERVED_ON_MANUAL_CLEAR` contributors.
- */
-internal fun AssetCacheManager.reclaimBytesImpl(
+internal fun AssetCacheManager.reclaimBytesInternal(
     bytesToFree: Long,
     shouldAbort: () -> Boolean = { false },
 ): PurgeResult = synchronized(purgeLock) {
@@ -356,7 +366,7 @@ private fun AssetCacheManager.purgeInactiveGrids(
     if (units.isEmpty() || shouldAbort()) return PurgeResult()
 
     val ordered = units.sortedWith(
-        compareBy<AssetCacheManager.InactiveEvictionUnit>({ it.purgePriority }, { it.lastModifiedMs }, { it.target.path }),
+        compareBy<InactiveEvictionUnit>({ it.purgePriority }, { it.lastModifiedMs }, { it.target.path }),
     )
     var remaining = bytesToFree
     var total = PurgeResult()
@@ -390,11 +400,11 @@ private fun AssetCacheManager.collectInactiveEvictionUnits(
     gridsRoot: File,
     currentActiveKey: String,
     shouldAbort: () -> Boolean = { false },
-): List<AssetCacheManager.InactiveEvictionUnit> {
+): List<InactiveEvictionUnit> {
     beforeCollectInactiveUnitsHook?.invoke()
     if (shouldAbort()) return emptyList()
     val gridDirs = gridsRoot.listFiles() ?: return emptyList()
-    val units = ArrayList<AssetCacheManager.InactiveEvictionUnit>()
+    val units = ArrayList<InactiveEvictionUnit>()
     for (gridDir in gridDirs) {
         if (shouldAbort()) return emptyList()
         if (!gridDir.isDirectory || gridDir.name == currentActiveKey) continue
@@ -419,7 +429,7 @@ private fun AssetCacheManager.collectInactiveEvictionUnits(
                         }
                     }
                     if (fileCount > 0) {
-                        units += AssetCacheManager.InactiveEvictionUnit(
+                        units += InactiveEvictionUnit(
                             gridKey = gridKey,
                             gridDir = gridDir,
                             target = child,
@@ -435,7 +445,7 @@ private fun AssetCacheManager.collectInactiveEvictionUnits(
                     for (f in child.walkTopDown()) {
                         if (shouldAbort()) return emptyList()
                         if (f.isFile) {
-                            units += AssetCacheManager.InactiveEvictionUnit(
+                            units += InactiveEvictionUnit(
                                 gridKey = gridKey,
                                 gridDir = gridDir,
                                 target = f,
@@ -448,7 +458,7 @@ private fun AssetCacheManager.collectInactiveEvictionUnits(
                         }
                     }
                 } else if (child.isFile) {
-                    units += AssetCacheManager.InactiveEvictionUnit(
+                    units += InactiveEvictionUnit(
                         gridKey = gridKey,
                         gridDir = gridDir,
                         target = child,
@@ -466,7 +476,7 @@ private fun AssetCacheManager.collectInactiveEvictionUnits(
 }
 
 private fun AssetCacheManager.deleteInactiveUnit(
-    unit: AssetCacheManager.InactiveEvictionUnit,
+    unit: InactiveEvictionUnit,
     gridsRoot: File,
     skippedGrids: MutableSet<String>,
 ): PurgeResult {
@@ -545,13 +555,6 @@ internal fun AssetCacheManager.totalBytesUsedOffLock(): Long = CacheBucket.entri
 
 internal fun AssetCacheManager.gridDirectoryLocked(sanitizedKey: String): File = File(File(baseRootDir, AssetCacheManager.GRIDS_DIR_NAME), sanitizedKey)
 
-internal data class InactiveScanRequest(
-    val gridsRoot: File,
-    val activeGridKey: String,
-    val topologyGeneration: Long,
-    val cachedSummary: AssetCacheManager.InactiveGridSummary?,
-)
-
 internal fun AssetCacheManager.invalidateInactiveGridSummaryLocked() {
     gridTopologyGeneration++
     cachedInactiveGridSummary = null
@@ -561,9 +564,9 @@ internal fun AssetCacheManager.resolveInactiveGridSummary(
     gridsRoot: File,
     currentActiveGridKey: String,
     topologyGeneration: Long,
-    cachedSummary: AssetCacheManager.InactiveGridSummary?,
+    cachedSummary: InactiveGridSummary?,
     shouldAbort: () -> Boolean = { false },
-): AssetCacheManager.InactiveGridSummary {
+): InactiveGridSummary {
     if (cachedSummary != null) return cachedSummary
     val scanned = scanInactiveGrids(gridsRoot, currentActiveGridKey, shouldAbort)
     if (!shouldAbort()) {
@@ -580,14 +583,14 @@ private fun AssetCacheManager.scanInactiveGrids(
     gridsRoot: File,
     currentActiveGridKey: String,
     shouldAbort: () -> Boolean = { false },
-): AssetCacheManager.InactiveGridSummary {
-    if (shouldAbort()) return AssetCacheManager.InactiveGridSummary(bytesUsed = 0L, populatedCount = 0)
-    val children = gridsRoot.listFiles() ?: return AssetCacheManager.InactiveGridSummary(bytesUsed = 0L, populatedCount = 0)
+): InactiveGridSummary {
+    if (shouldAbort()) return InactiveGridSummary(bytesUsed = 0L, populatedCount = 0)
+    val children = gridsRoot.listFiles() ?: return InactiveGridSummary(bytesUsed = 0L, populatedCount = 0)
     var totalBytes = 0L
     val entries = mutableListOf<GridCacheSummary>()
     val sizeProvider = inactiveGridDirectorySizeProvider
     for (child in children) {
-        if (shouldAbort()) return AssetCacheManager.InactiveGridSummary(bytesUsed = 0L, populatedCount = 0)
+        if (shouldAbort()) return InactiveGridSummary(bytesUsed = 0L, populatedCount = 0)
         if (!child.isDirectory || child.name == currentActiveGridKey) continue
         val size = sizeProvider(child).coerceAtLeast(0L)
         if (size > 0L) {
@@ -600,7 +603,7 @@ private fun AssetCacheManager.scanInactiveGrids(
         }
     }
     entries.sortWith(compareByDescending<GridCacheSummary> { it.bytesUsed }.thenBy { it.gridKey })
-    return AssetCacheManager.InactiveGridSummary(
+    return InactiveGridSummary(
         bytesUsed = totalBytes,
         populatedCount = entries.size,
         entries = entries,

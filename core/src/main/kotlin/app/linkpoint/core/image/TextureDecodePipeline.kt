@@ -16,6 +16,11 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 import kotlin.math.max
 
+internal data class MipRequestResult(
+    val deferred: Deferred<Result<TextureData>>?,
+    val newlyQueued: Boolean,
+)
+
 internal fun TextureFetcher.requestForDistanceDeferred(
     id: UUID,
     targetMaxDimension: Int,
@@ -319,20 +324,14 @@ internal fun TextureFetcher.requestForDistanceDeferred(
     return job
 }
 
-/**
- * Progressive avatar texture request coalesced onto the dedicated high-priority avatar decode
- * lane. Avoids launching a redundant low-resolution preview decode alongside an immediate
- * full-resolution request for the same texture UUID.
- */
-
 internal fun TextureFetcher.requestMipDeferred(
     id: UUID,
     targetMaxDimension: Int = TextureFetcher.DEFAULT_PRELOAD_MIP_DIM,
     usage: TextureUsage = TextureUsage.LINEAR_DATA,
-): TextureFetcher.MipRequestResult {
-    if (isNullUuid(id)) return TextureFetcher.MipRequestResult(null, newlyQueued = false)
-    if (AvatarTextureSlots.isBomSentinel(id)) return TextureFetcher.MipRequestResult(null, newlyQueued = false)
-    if (LocalTextureRegistry.isLocalTextureId(id)) return TextureFetcher.MipRequestResult(null, newlyQueued = false)
+): MipRequestResult {
+    if (isNullUuid(id)) return MipRequestResult(null, newlyQueued = false)
+    if (AvatarTextureSlots.isBomSentinel(id)) return MipRequestResult(null, newlyQueued = false)
+    if (LocalTextureRegistry.isLocalTextureId(id)) return MipRequestResult(null, newlyQueued = false)
     val usageKey = TextureFetcher.UsageCacheKey(id, usage)
     val existingFull = fullCache[usageKey]
     if (existingFull != null) {
@@ -340,7 +339,7 @@ internal fun TextureFetcher.requestMipDeferred(
             val _ = fullCache.remove(usageKey, existingFull)
         } else {
             val activeMip = mipCache[usageKey]?.takeUnless { it.isCancelled }
-            return TextureFetcher.MipRequestResult(activeMip ?: existingFull, newlyQueued = false)
+            return MipRequestResult(activeMip ?: existingFull, newlyQueued = false)
         }
     }
     val existingMip = mipCache[usageKey]
@@ -348,11 +347,11 @@ internal fun TextureFetcher.requestMipDeferred(
         if (existingMip.isCancelled) {
             val _ = mipCache.remove(usageKey, existingMip)
         } else {
-            return TextureFetcher.MipRequestResult(existingMip, newlyQueued = false)
+            return MipRequestResult(existingMip, newlyQueued = false)
         }
     }
     (fullFailures.get(usageKey) ?: mipFailures.get(usageKey))?.let { err ->
-        return TextureFetcher.MipRequestResult(CompletableDeferred(Result.failure(err)), newlyQueued = false)
+        return MipRequestResult(CompletableDeferred(Result.failure(err)), newlyQueued = false)
     }
     val cacheKey = cacheKeyFor(id)
     val safeMax = maxDimension.coerceAtLeast(1)
@@ -372,11 +371,11 @@ internal fun TextureFetcher.requestMipDeferred(
             null
         }
     if (_sceneFetchPaused) {
-        return TextureFetcher.MipRequestResult(null, newlyQueued = false)
+        return MipRequestResult(null, newlyQueued = false)
     }
     val cap = capability()
     if (cap == null && !hasLocalRaw(id, cacheKey) && (compCacheKey == null || diskCache?.contains(compCacheKey) != true)) {
-        return TextureFetcher.MipRequestResult(null, newlyQueued = false)
+        return MipRequestResult(null, newlyQueued = false)
     }
 
     val reqGen = generation.get()
@@ -534,12 +533,12 @@ internal fun TextureFetcher.requestMipDeferred(
     val prior = mipCache.putIfAbsent(usageKey, job)
     if (prior != null) {
         job.cancel()
-        return TextureFetcher.MipRequestResult(prior, newlyQueued = false)
+        return MipRequestResult(prior, newlyQueued = false)
     }
     if (generation.get() != reqGen) {
         val _ = mipCache.remove(usageKey, job)
         job.cancel()
-        return TextureFetcher.MipRequestResult(null, newlyQueued = false)
+        return MipRequestResult(null, newlyQueued = false)
     }
     job.invokeOnCompletion { cause ->
         if (cause != null) {
@@ -547,10 +546,10 @@ internal fun TextureFetcher.requestMipDeferred(
         }
     }
     job.start()
-    return TextureFetcher.MipRequestResult(job, newlyQueued = true)
+    return MipRequestResult(job, newlyQueued = true)
 }
 
-internal fun TextureFetcher.buildTextureData(
+private fun TextureFetcher.buildTextureData(
     img: J2kImage,
     isPreviewMip: Boolean,
     targetMaxDimension: Int,

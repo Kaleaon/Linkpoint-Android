@@ -35,23 +35,6 @@ class AssetCacheManager(
     internal val onStreamingDirDeleted: (File) -> Unit = {},
     initialExternalLocation: Boolean = false,
 ) {
-    internal data class InactiveGridSummary(
-        val bytesUsed: Long,
-        val populatedCount: Int,
-        val entries: List<GridCacheSummary> = emptyList(),
-    )
-
-    internal data class InactiveEvictionUnit(
-        val gridKey: String,
-        val gridDir: File,
-        val target: File,
-        val isAtomicDir: Boolean,
-        val purgePriority: Int,
-        val lastModifiedMs: Long,
-        val sizeBytes: Long,
-        val fileCount: Int,
-    )
-
     private data class BucketOverviewSnapshot(
         val bucket: CacheBucket,
         val disk: DiskByteCache.StatsSnapshot?,
@@ -818,14 +801,16 @@ class AssetCacheManager(
         nowMs: Long = System.currentTimeMillis(),
         forceSweep: Boolean = false,
         shouldAbort: () -> Boolean = { false },
-    ): AutoPurgeSummary = autoPurgeIfNeededImpl(
+    ): AutoPurgeSummary = autoPurgeIfNeededInternal(
         nowMs = nowMs,
         forceSweep = forceSweep,
         shouldAbort = shouldAbort,
     )
 
     /** Enforces each bucket's allocated share of [totalLimitBytes] and trims global multi-grid overflow. */
-    fun enforceGlobalBudget() = enforceGlobalBudgetImpl()
+    fun enforceGlobalBudget() {
+        enforceGlobalBudgetInternal()
+    }
 
     /**
      * Perform a single bounded cache reclamation pass targeting [bytesToFree] bytes across
@@ -835,7 +820,7 @@ class AssetCacheManager(
     fun reclaimBytes(
         bytesToFree: Long,
         shouldAbort: () -> Boolean = { false },
-    ): PurgeResult = reclaimBytesImpl(
+    ): PurgeResult = reclaimBytesInternal(
         bytesToFree = bytesToFree,
         shouldAbort = shouldAbort,
     )
@@ -894,7 +879,7 @@ class AssetCacheManager(
             .coerceIn(0L, totalLimitBytes)
     }
 
-    internal fun diskCacheFor(bucket: CacheBucket): DiskByteCache? = when (bucket) {
+    private fun diskCacheFor(bucket: CacheBucket): DiskByteCache? = when (bucket) {
         CacheBucket.SOUNDS -> sounds
         CacheBucket.TEXTURES -> textures
         CacheBucket.MESHES_ASSETS -> meshesAssets

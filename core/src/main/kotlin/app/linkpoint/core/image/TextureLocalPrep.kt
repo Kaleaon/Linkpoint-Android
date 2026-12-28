@@ -5,8 +5,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
-import kotlin.math.max
 
 internal class CachedLocalTexture(
     val source: TextureData,
@@ -23,11 +23,11 @@ internal class InFlightLocalPrep(
     val job: Deferred<Result<TextureData>>,
 )
 
-internal fun TextureFetcher.getLocalPrepared(key: TextureFetcher.UsageCacheKey): CachedLocalTexture? = synchronized(localPreparedLock) {
+private fun TextureFetcher.getLocalPrepared(key: TextureFetcher.UsageCacheKey): CachedLocalTexture? = synchronized(localPreparedLock) {
     localPreparedCache[key]
 }
 
-internal fun TextureFetcher.putLocalPrepared(
+private fun TextureFetcher.putLocalPrepared(
     key: TextureFetcher.UsageCacheKey,
     entry: CachedLocalTexture,
     reqGen: Long,
@@ -51,7 +51,7 @@ internal fun TextureFetcher.putLocalPrepared(
     }
 }
 
-internal fun TextureFetcher.removeLocalPrepared(key: TextureFetcher.UsageCacheKey) {
+private fun TextureFetcher.removeLocalPrepared(key: TextureFetcher.UsageCacheKey) {
     synchronized(localPreparedLock) {
         localPreparedCache.remove(key)?.let { old ->
             localPreparedBytes = (localPreparedBytes - old.byteSize).coerceAtLeast(0L)
@@ -59,7 +59,7 @@ internal fun TextureFetcher.removeLocalPrepared(key: TextureFetcher.UsageCacheKe
     }
 }
 
-internal fun TextureFetcher.cancelInFlightLocalPrep(key: TextureFetcher.UsageCacheKey) {
+private fun TextureFetcher.cancelInFlightLocalPrep(key: TextureFetcher.UsageCacheKey) {
     localPrepInFlight.remove(key)?.let { inFlight ->
         if (!inFlight.job.isCompleted) {
             inFlight.job.cancel()
@@ -79,12 +79,7 @@ internal fun TextureFetcher.evictLocalPreparedToLimitsLocked(protectedKey: Textu
     }
 }
 
-/**
- * Evict prepared local texture entries (and cancel any in-flight preparation jobs) for [id].
- * Called on explicit local texture removal or format incompatibility, never on normal post-upload
- * [release].
- */
-internal fun TextureFetcher.evictLocalPreparedImpl(id: UUID, usage: TextureUsage? = null) {
+internal fun TextureFetcher.evictLocalPreparedInternal(id: UUID, usage: TextureUsage? = null) {
     val usages = if (usage != null) listOf(usage) else TextureUsage.entries
     for (u in usages) {
         val key = TextureFetcher.UsageCacheKey(id, u)
@@ -93,11 +88,7 @@ internal fun TextureFetcher.evictLocalPreparedImpl(id: UUID, usage: TextureUsage
     }
 }
 
-/**
- * Evict all prepared local texture entries and cancel all in-flight local preparation jobs.
- * Called on session reset, explicit local texture clear, memory trim, or compression/cap changes.
- */
-internal fun TextureFetcher.evictAllLocalPreparedImpl() {
+internal fun TextureFetcher.evictAllLocalPreparedInternal() {
     val _ = localPreparedEpoch.incrementAndGet()
     synchronized(localPreparedLock) {
         localPreparedCache.clear()
@@ -239,8 +230,6 @@ private fun TextureFetcher.compressLocalTexture(
         isTopDown = true,
     )
 }
-
-/** Predictive low-resolution preview mipmap if decoded (and not yet released). */
 
 internal fun TextureFetcher.requestLocalTexturePreparation(
     id: UUID,

@@ -6,7 +6,6 @@ import app.linkpoint.core.diagnostics.DiagnosticsTrace
 import app.linkpoint.core.net.AssetTelemetryCounters
 import app.linkpoint.core.net.BoundedFailureCache
 import app.linkpoint.core.net.DynamicConcurrencyGate
-import app.linkpoint.core.net.FailureTombstone
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
@@ -16,13 +15,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.max
 
 /**
  * Downloads textures from the region's GetTexture capability and decodes them (JPEG 2000).
@@ -100,7 +101,7 @@ class TextureFetcher(
     val maxResponseBytes: Int get() = _maxResponseBytes
 
     @Volatile
-    internal var _maxSourcePixels: Long = maxSourcePixels.coerceAtLeast(1L)
+    private var _maxSourcePixels: Long = maxSourcePixels.coerceAtLeast(1L)
 
     /** Active JPEG 2000 source pixel ceiling. */
     val maxSourcePixels: Long get() = _maxSourcePixels
@@ -329,7 +330,7 @@ class TextureFetcher(
     }
 
     @Volatile
-    internal var _maxStagedRawBytesLimit: Long = maxStagedRawBytes.coerceAtLeast(0L)
+    private var _maxStagedRawBytesLimit: Long = maxStagedRawBytes.coerceAtLeast(0L)
 
     /** Active limit on in-flight staged raw J2K bytes held in memory. */
     val maxStagedRawBytesLimit: Long get() = _maxStagedRawBytesLimit
@@ -519,14 +520,17 @@ class TextureFetcher(
      * Called on explicit local texture removal or format incompatibility, never on normal post-upload
      * [release].
      */
-    fun evictLocalPrepared(id: UUID, usage: TextureUsage? = null) = evictLocalPreparedImpl(id, usage)
+    fun evictLocalPrepared(id: UUID, usage: TextureUsage? = null) {
+        evictLocalPreparedInternal(id, usage)
+    }
 
     /**
      * Evict all prepared local texture entries and cancel all in-flight local preparation jobs.
      * Called on session reset, explicit local texture clear, memory trim, or compression/cap changes.
      */
-    fun evictAllLocalPrepared() = evictAllLocalPreparedImpl()
-
+    fun evictAllLocalPrepared() {
+        evictAllLocalPreparedInternal()
+    }
     internal val inFlightRaw = ConcurrentHashMap<UUID, Deferred<Result<ByteArray>>>()
     internal val generation = AtomicLong(0L)
 
@@ -578,6 +582,7 @@ class TextureFetcher(
         return value
     }
 
+    /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
     fun peekMip(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): TextureData? {
         if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) return null
         if (LocalTextureRegistry.isLocalTextureId(id)) return null
@@ -718,11 +723,6 @@ class TextureFetcher(
      * later approaches close enough that [targetMaxDimension] is at least 2x higher than the
      * currently queued/decoded target, upgrades seamlessly from the cached raw J2K codestream.
      */
-    internal data class MipRequestResult(
-        val deferred: Deferred<Result<TextureData>>?,
-        val newlyQueued: Boolean,
-    )
-
     fun requestForDistance(
         id: UUID,
         targetMaxDimension: Int,
@@ -743,6 +743,11 @@ class TextureFetcher(
         ) != null
     }
 
+    /**
+     * Progressive avatar texture request coalesced onto the dedicated high-priority avatar decode
+     * lane. Avoids launching a redundant low-resolution preview decode alongside an immediate
+     * full-resolution request for the same texture UUID.
+     */
     fun requestAvatarProgressive(
         id: UUID,
         targetMaxDimension: Int = maxDimension,

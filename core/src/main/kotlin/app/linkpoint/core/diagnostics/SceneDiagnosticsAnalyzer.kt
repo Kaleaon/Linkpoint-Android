@@ -1,14 +1,11 @@
 package app.linkpoint.core.diagnostics
 
-import app.linkpoint.core.scene.AttachmentPoint
-import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.max

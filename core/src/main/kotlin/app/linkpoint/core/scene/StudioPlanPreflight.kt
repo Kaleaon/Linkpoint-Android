@@ -173,6 +173,11 @@ sealed interface StudioPlanPreflightBlocker {
         val maxAllowedMeters: Float = LinksetRules.MAX_LINK_DISTANCE_METERS,
     ) : StudioPlanPreflightBlocker
     data class InPlaceUpdateApprovalRequired(val updateCount: Int) : StudioPlanPreflightBlocker
+    data class UploadFeeQuoteRequired(val unquotedAssetCount: Int) : StudioPlanPreflightBlocker
+    data class UploadFeeApprovalRequired(
+        val quotedUploadFeeLinden: Int,
+        val approvedUploadFeeLinden: Int?,
+    ) : StudioPlanPreflightBlocker
 }
 
 /** Result of evaluating parcel permissions, prim capacity, wire compatibility, and advisory Land Impact before rezzing. */
@@ -220,11 +225,11 @@ fun evaluateStudioProjectPreflight(
     requiredNewPrims: Int = project.prims.size,
     isGodlike: Boolean = false,
     targetParcelBudget: Int? = null,
-    anchorAvailable: Boolean = true,
+    anchorAvailable: Boolean,
     hasModifyMaterialParamsCapability: Boolean = true,
     hasRenderMaterialsCapability: Boolean = true,
     hasObjectMediaCapability: Boolean = true,
-    rlvaAllowsEdit: Boolean = true,
+    rlvaAllowsEdit: Boolean,
 ): StudioPlanPreflightResult {
     val blockers = ArrayList<StudioPlanPreflightBlocker>()
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -336,8 +341,8 @@ fun evaluateStudioPlanPreflight(
     plan: StudioPlan,
     isGodlike: Boolean = false,
     targetParcelBudget: Int? = null,
-    anchorAvailable: Boolean = true,
-    rlvaAllowsEdit: Boolean = true,
+    anchorAvailable: Boolean,
+    rlvaAllowsEdit: Boolean,
 ): StudioPlanPreflightResult = evaluateStudioProjectPreflight(
     connectionState = connectionState,
     parcel = parcel,
