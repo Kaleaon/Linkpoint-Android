@@ -71,8 +71,8 @@ import app.linkpoint.viewer.CompanionStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ChatHistoryHydrator
-import app.linkpoint.viewer.data.ChatLogNavigationTarget
 import app.linkpoint.viewer.data.ChatLogExportRequest
+import app.linkpoint.viewer.data.ChatLogNavigationTarget
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
