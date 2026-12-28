@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -235,12 +236,14 @@ fun ContactSheetStudioSheet(
         modifier = modifier.testTag("contact_sheet_studio"),
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         headerFocusRequester = headerFocusRequester,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "contact_sheet_backdrop",
     ) {
         val sheetSpec = LocalAdaptiveSheetSpec.current
+        val useCompactUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val bodyScrollState = rememberScrollState()
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -284,12 +287,18 @@ fun ContactSheetStudioSheet(
             }
 
             // Scrollable studio canvas, grid layout chips, and toggles
-            val studioScrollState = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(studioScrollState),
+                    .then(
+                        if (!useCompactUnifiedScroll) {
+                            Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(bodyScrollState)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 MovableTwoPaneLayout(
