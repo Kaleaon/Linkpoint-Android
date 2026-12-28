@@ -180,6 +180,10 @@ internal fun WorldRenderer.destroyWorldRenderer() {
                 splitTransmissionThicknessGpuCache.onBeforeDestroyTexture = null
                 splitTransmissionThicknessGpuCache.destroy()
             }
+            if (ormRepackGpuCacheLazy.isInitialized()) {
+                ormRepackGpuCache.onBeforeDestroyTexture = null
+                ormRepackGpuCache.destroy()
+            }
             planarMirrorPass.destroy()
             waterPlanarReflectionPass.destroy()
             projectorShadowPass.destroy()
@@ -298,4 +302,43 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     arCoreConsecutiveTransferErrors = 0
     arCoreCustomProjection = null
     arCoreLightingOverrideActive = false
+}
+
+internal fun WorldRenderer.destroyDrawnSkinningBuffer(d: Drawn) {
+    val slice = d.skinningSlice
+    if (slice != null) {
+        d.skinningSlice = null
+        d.skinningBuffer = null
+        d.skinningBufferOffset = 0
+        avatarRenderer.releaseAttachmentSkinningSlice(slice)
+        return
+    }
+    d.skinningBuffer?.let { sb ->
+        d.skinningBuffer = null
+        d.skinningBufferOffset = 0
+        engine.destroySkinningBuffer(sb)
+    }
+}
+
+internal fun WorldRenderer.finishDestroyDrawnBody(
+    d: Drawn,
+    destroyAvatarSilhouetteResources: (Long) -> Unit,
+) {
+    destroyDrawnSkinningBuffer(d)
+    d.blendEntity = 0
+    if (d.isolatedMaterialKey != 0L) {
+        val _ = materials.retireIsolated(d.isolatedMaterialKey)
+    }
+    if (d.mirrorLocalId != 0L) {
+        val _ = materials.retireMirror(d.mirrorLocalId)
+    }
+    val avOwnerId = d.ownerAvatarLocalId
+    if (avOwnerId != null && !d.isBodyAttachment) {
+        destroyAvatarSilhouetteResources(avOwnerId)
+    }
+    for (i in d.faces.indices) {
+        if (d.ownsFace(i)) {
+            d.faces[i].destroy(engine)
+        }
+    }
 }

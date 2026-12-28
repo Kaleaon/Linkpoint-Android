@@ -85,6 +85,25 @@ internal class BoundedGpuLruCache<K, E>(
         currentBytes = 0L
     }
 
+    /**
+     * Evicts all entries whose key matches [predicate], invoking [onEvict] for each removed entry
+     * and returning the number of evicted entries.
+     */
+    fun evictWhere(predicate: (K) -> Boolean): Int {
+        var evicted = 0
+        val iter = lru.entries.iterator()
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            if (predicate(entry.key)) {
+                currentBytes = (currentBytes - bytesOf(entry.value)).coerceAtLeast(0L)
+                iter.remove()
+                onEvict(entry.value)
+                evicted++
+            }
+        }
+        return evicted
+    }
+
     fun evictToLimits(
         targetEntries: Int,
         targetBytes: Long,

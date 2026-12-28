@@ -78,6 +78,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         d.appliedThickness[i] = null
                         d.appliedTransmissionThicknessChannelMask[i] = TransmissionThicknessChannelMask.NONE
                         d.appliedTransmissionThicknessPacked[i] = false
+                        d.appliedOrmPacked[i] = false
                         d.appliedExtPbrReady[i] = false
                         d.appliedAllowSecondaryMaps[i] = false
                         d.pbrFp[i] = Int.MIN_VALUE
@@ -414,6 +415,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedThickness[i] == thicknessId &&
                     d.appliedTransmissionThicknessChannelMask[i] == expectedRefractMask &&
                     d.appliedTransmissionThicknessPacked[i] == refractNeedsPacked &&
+                    d.appliedOrmPacked[i] == isOrmRepackEligible(pbr, extPlan.hasAnyId, mrId, occlusionId) &&
                     d.appliedExtPbrReady[i] == extPbrReadyForFace &&
                     d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                     d.pbrFp[i] == fp &&
@@ -490,6 +492,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedThickness[i] = thicknessId
                     d.appliedTransmissionThicknessChannelMask[i] = TransmissionThicknessChannelMask.NONE
                     d.appliedTransmissionThicknessPacked[i] = false
+                    d.appliedOrmPacked[i] = false
                     d.appliedExtPbrReady[i] = extPbrReadyForFace
                     d.desiredNormal[i] = null
                     d.desiredMr[i] = null
@@ -750,6 +753,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     distMeters = distMeters,
                     targetDim = secondaryTargetDim,
                 )
+                val fetchedOrmSel = resolveOrmRepackForFace(pbr, extPlan.hasAnyId, mrId, occlusionId, mrTex, occlusionTex, secondaryTargetDim)
                 val transmissionTex = fetchLinearSecondaryTexture(
                     id = transmissionId,
                     prioritize = prioritize,
@@ -869,6 +873,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedThickness[i] == thicknessId &&
                     d.appliedTransmissionThicknessChannelMask[i] == fetchedRefractSel.channelMask &&
                     d.appliedTransmissionThicknessPacked[i] == fetchedRefractSel.usingPackedRg &&
+                    d.appliedOrmPacked[i] == fetchedOrmSel.usingPackedOrm &&
                     d.appliedExtPbrReady[i] == extPbrReadyForFace &&
                     d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                     d.pbrFp[i] == fp &&
@@ -953,6 +958,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedThickness[i] = thicknessId
                     d.appliedTransmissionThicknessChannelMask[i] = TransmissionThicknessChannelMask.NONE
                     d.appliedTransmissionThicknessPacked[i] = false
+                    d.appliedOrmPacked[i] = false
                     d.appliedExtPbrReady[i] = extPbrReadyForFace
                     d.desiredNormal[i] = null
                     d.desiredMr[i] = null
@@ -1011,6 +1017,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     packedTransform = liveSplitSpecGpu?.outputTransform,
                 )
                 val liveExtPbr = sceneSyncDelegate.peekResidentExtendedPbrTextures(extPlan)
+                val liveOrmSel = peekOrmRepackForFace(pbr, extPlan.hasAnyId, mrId, occlusionId, liveMrTex, liveOcclusionTex, secondaryTargetDim)
                 val liveTransmissionTex = if (transmissionId != null) {
                     gpuTextures.peekResident(transmissionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
                 } else {
@@ -1086,12 +1093,12 @@ internal class WorldRendererMaterialTextureDelegate(
                         liveTex,
                         pbr,
                         liveNormalTex,
-                        liveMrTex,
+                        liveOrmSel.mrTexture,
                         liveEmissiveTex,
                         hud,
                         isBom = isBom,
                         legacyMaterial = legacyMat,
-                        occlusionTex = liveOcclusionTex,
+                        occlusionTex = liveOrmSel.occlusionTexture,
                         specularTextureOverride = liveSpecSel.texture?.texture,
                         specularRequiresSrgbOverride = liveSpecSel.texture?.requiresShaderSrgbDecode,
                         specularKhrOverride = if (liveSpecSel.texture != null) liveSpecSel.transform else null,
@@ -1195,6 +1202,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 }
                 d.appliedTransmissionThicknessChannelMask[i] = liveRefractSel.channelMask
                 d.appliedTransmissionThicknessPacked[i] = liveRefractSel.usingPackedRg
+                d.appliedOrmPacked[i] = liveOrmSel.usingPackedOrm
                 d.appliedExtPbrReady[i] = extPbrReadyForFace
                 d.appliedPreview[i] = liveTex?.isPreviewMip == true
                 d.appliedPbrPreview[i] = (liveNormalTex?.isPreviewMip == true) ||
@@ -1826,50 +1834,12 @@ internal class WorldRendererMaterialTextureDelegate(
                     EntityManager.get().destroy(ent)
                 },
                 destroySkinningBuffer = {
-                    destroyDrawnSkinningBuffer(d)
+                    host.destroyDrawnSkinningBuffer(d)
                 },
             )
             finishDestroyDrawn(d)
         }
     }
 
-    private fun destroyDrawnSkinningBuffer(d: Drawn) {
-        with(host) {
-            val slice = d.skinningSlice
-            if (slice != null) {
-                d.skinningSlice = null
-                d.skinningBuffer = null
-                d.skinningBufferOffset = 0
-                avatarRenderer.releaseAttachmentSkinningSlice(slice)
-                return
-            }
-            d.skinningBuffer?.let { sb ->
-                d.skinningBuffer = null
-                d.skinningBufferOffset = 0
-                engine.destroySkinningBuffer(sb)
-            }
-        }
-    }
-
-    fun finishDestroyDrawn(d: Drawn) {
-        with(host) {
-            destroyDrawnSkinningBuffer(d)
-            d.blendEntity = 0
-            if (d.isolatedMaterialKey != 0L) {
-                val _ = materials.retireIsolated(d.isolatedMaterialKey)
-            }
-            if (d.mirrorLocalId != 0L) {
-                val _ = materials.retireMirror(d.mirrorLocalId)
-            }
-            val avOwnerId = d.ownerAvatarLocalId
-            if (avOwnerId != null && !d.isBodyAttachment) {
-                destroyAvatarSilhouetteResources(avOwnerId)
-            }
-            for (i in d.faces.indices) {
-                if (d.ownsFace(i)) {
-                    d.faces[i].destroy(engine)
-                }
-            }
-        }
-    }
+    fun finishDestroyDrawn(d: Drawn) = host.finishDestroyDrawnBody(d, ::destroyAvatarSilhouetteResources)
 }

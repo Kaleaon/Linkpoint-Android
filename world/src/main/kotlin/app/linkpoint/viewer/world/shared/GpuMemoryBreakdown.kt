@@ -55,6 +55,7 @@ internal class GpuMemoryBreakdown {
             localProbeTargetBytes: Long = 0L,
             planarMirrorTargetBytes: Long = 0L,
             splitTransmissionThicknessTextureBytes: Long = 0L,
+            ormRepackTextureBytes: Long = 0L,
             refractionTargetBytes: Long = 0L,
             sceneDepthTargetBytes: Long = 0L,
             projectorGoboAtlasTargetBytes: Long = 0L,
@@ -66,6 +67,7 @@ internal class GpuMemoryBreakdown {
                 skyIblTextureBytes.coerceAtLeast(0L) +
                 splitSpecularTextureBytes.coerceAtLeast(0L) +
                 splitTransmissionThicknessTextureBytes.coerceAtLeast(0L) +
+                ormRepackTextureBytes.coerceAtLeast(0L) +
                 environmentTextureBytes.coerceAtLeast(0L),
             geometryBytes =
             sharedGeometryCacheBytes.coerceAtLeast(0L) +

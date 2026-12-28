@@ -307,6 +307,11 @@ class SharedRenderResourcePool(
         workerPermitLimiter = splitPackWorkerPermitLimiter,
     )
 
+    /** Shared bounded LRU background cache for CPU-repacked linear RGBA8 ORM textures. */
+    val ormRepackPackCache: OrmRepackCache = OrmRepackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
 
     internal fun advanceTextureEpoch(): Long = synchronized(textureLock) {
@@ -429,6 +434,10 @@ class SharedRenderResourcePool(
         splitTransmissionThicknessPackCache.resize(
             newMaxEntries = profile.splitTransmissionThicknessPackCacheEntries,
             newMaxBytes = profile.splitTransmissionThicknessPackCacheBytes,
+        )
+        ormRepackPackCache.resize(
+            newMaxEntries = profile.ormRepackPackCacheEntries,
+            newMaxBytes = profile.ormRepackPackCacheBytes,
         )
         splitPackWorkerPermitLimiter.updateConcurrency(profile.deviceTier)
         textureStreamer.updateWorkerConcurrency(profile.deviceTier)
@@ -884,6 +893,7 @@ class SharedRenderResourcePool(
         geometryScratchPool.clear()
         splitSpecularPackCache.trimMemory(aggressive)
         splitTransmissionThicknessPackCache.trimMemory(aggressive)
+        ormRepackPackCache.trimMemory(aggressive)
         if (aggressive) {
             synchronized(textureLock) {
                 val _ = textureEpoch.incrementAndGet()
@@ -915,6 +925,7 @@ class SharedRenderResourcePool(
         }
         splitSpecularPackCache.clear()
         splitTransmissionThicknessPackCache.clear()
+        ormRepackPackCache.clear()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()
@@ -928,6 +939,7 @@ class SharedRenderResourcePool(
     fun shutdown() {
         splitSpecularPackCache.close()
         splitTransmissionThicknessPackCache.close()
+        ormRepackPackCache.close()
         textureStreamer.shutdown()
         clear()
     }
