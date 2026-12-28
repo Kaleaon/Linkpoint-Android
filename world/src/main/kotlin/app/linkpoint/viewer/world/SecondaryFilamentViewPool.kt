@@ -157,7 +157,6 @@ internal fun WorldRenderer.renderSecondaryExternalFrameWithDedicatedView(
             Camera.Fov.VERTICAL,
         )
         executeSecondaryExternalMirrorPass(
-            beginFrameBackoff = beginFrameBackoff,
             mirrorPacer = externalDisplayMirrorPacer,
             beginFrame = { renderer.beginFrame(extSc, frameTimeNanos) },
             renderPass = {
@@ -180,9 +179,6 @@ internal fun WorldRenderer.renderSecondaryExternalFrameWithDedicatedView(
                 WorldFrameTrace.swapAndSubmit {
                     renderer.endFrame()
                 }
-            },
-            onConsecutiveSkipsUpdated = { skips ->
-                consecutiveSkippedBeginFrames = skips
             },
         )
     } finally {

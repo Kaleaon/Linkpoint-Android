@@ -151,6 +151,8 @@ internal fun ViewerHost.finishCustomGridUpdateImpl(
                             legacyGridKey = null,
                         )
                         prefs.removePendingGridStoragePurge(oldCacheKey)
+                        // Invalidate sweeps taken while the old grid was being purged.
+                        val _ = advanceCacheTopologyEpoch()
                         publishCacheOverview(caches.overview())
                     } else {
                         prefs.addPendingGridStoragePurge(oldCacheKey)

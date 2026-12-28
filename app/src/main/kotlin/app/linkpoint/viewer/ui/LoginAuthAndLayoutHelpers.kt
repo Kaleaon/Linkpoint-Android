@@ -293,9 +293,9 @@ internal fun resolveStartupOverlayBackTransition(
 
     StartupOverlay.DEBUG_SETTINGS -> StartupOverlayBackTransition(StartupOverlay.DEVELOPER_SETTINGS)
 
-    StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlayBackTransition(StartupOverlay.SETTINGS)
+    StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS, StartupOverlay.SOUND -> StartupOverlayBackTransition(StartupOverlay.SETTINGS)
 
-    StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> StartupOverlayBackTransition(StartupOverlay.NONE)
+    StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> StartupOverlayBackTransition(StartupOverlay.NONE)
 
     StartupOverlay.NONE -> StartupOverlayBackTransition(StartupOverlay.NONE)
 }
@@ -326,7 +326,6 @@ internal fun LoginResponsiveLayout(
     savedReports: List<BugReport>,
     loginFormCard: @Composable (Modifier) -> Unit,
     onOpenLanguagePicker: () -> Unit,
-    onOpenSound: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenSettings: () -> Unit,
     onCompactPaneChange: (CompactLoginPane) -> Unit,
@@ -472,7 +471,8 @@ internal fun LoginResponsiveLayout(
                         .testTag("login_scroll_container"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // Startup top bar: Master audio mute first (WCAG 1.4.2 / G170) + Sound mixer + Appearance + Settings.
+                    // Startup top bar: Master audio mute first (WCAG 1.4.2 / G170) + Language + Appearance + Proxy + Settings.
+                    // Full Sound settings are routed through Settings per the pre-login header contract.
                     // Measure fixed chips at their natural single-line width first; let the longer
                     // layout/palette chip absorb remaining space (or wrap cleanly via FlowRow on narrow screens / large font scales).
                     LoginTopBar(
@@ -483,7 +483,6 @@ internal fun LoginResponsiveLayout(
                         layoutKey = layoutKey,
                         appLanguageTag = appLanguageTag,
                         onOpenLanguagePicker = onOpenLanguagePicker,
-                        onOpenSound = onOpenSound,
                         onOpenAppearance = onOpenAppearance,
                         onOpenSettings = onOpenSettings,
                     )
@@ -643,7 +642,6 @@ internal fun LoginResponsiveLayout(
                                             layoutKey = layoutKey,
                                             appLanguageTag = appLanguageTag,
                                             onOpenLanguagePicker = onOpenLanguagePicker,
-                                            onOpenSound = onOpenSound,
                                             onOpenAppearance = onOpenAppearance,
                                             onOpenSettings = onOpenSettings,
                                         )
@@ -698,7 +696,6 @@ internal fun LoginResponsiveLayout(
                                             layoutKey = layoutKey,
                                             appLanguageTag = appLanguageTag,
                                             onOpenLanguagePicker = onOpenLanguagePicker,
-                                            onOpenSound = onOpenSound,
                                             onOpenAppearance = onOpenAppearance,
                                             onOpenSettings = onOpenSettings,
                                         )
@@ -754,7 +751,6 @@ internal fun LoginResponsiveLayout(
                                     layoutKey = layoutKey,
                                     appLanguageTag = appLanguageTag,
                                     onOpenLanguagePicker = onOpenLanguagePicker,
-                                    onOpenSound = onOpenSound,
                                     onOpenAppearance = onOpenAppearance,
                                     onOpenSettings = onOpenSettings,
                                 )

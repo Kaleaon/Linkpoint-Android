@@ -1204,7 +1204,7 @@ internal fun ViewerSession.checkWaterPrimMarkers(killed: Set<UUID> = emptySet())
     }
 }
 
-internal fun ViewerSession.onSimStats(stats: Map<Int, Float>, nowMs: Long = this@onSimStats.clock()): Boolean {
+internal fun ViewerSession.onSimStats(stats: Map<Int, Float>, nowMs: Long = this@onSimStats.clock()): Boolean = synchronized(simTelemetryLock) {
     val last = lastSimTelemetryEmitAtMs
     if (last > 0L && (nowMs - last) in 0L until SimStatId.MIN_TELEMETRY_INTERVAL_MS) {
         return false

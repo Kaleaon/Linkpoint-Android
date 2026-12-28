@@ -507,7 +507,7 @@ object CatalogScreenRegistry {
     val BY_ID: Map<String, CatalogScreenEntry> = ENTRIES.associateBy { it.id }
 
     /**
-     * All 21 Android-only screens (`androidUnmodeledScreens` in `canonical-screen-catalog.json`):
+     * All 23 Android-only screens (`androidUnmodeledScreens` in `screen-catalog.json`):
      * 14 [MoreScreen] routes outside the 23 canonical screens plus 7 standalone UI screens.
      */
     val EXTENDED_ENTRIES: List<CatalogScreenEntry> = listOf(
