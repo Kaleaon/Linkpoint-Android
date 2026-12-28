@@ -338,6 +338,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
         _releaseParkedWorldSignal.value += 1L
     }
     evictAllHttpIdleConnections()
+    prefs.evictBlobMemoryCache()
     streamingCache.trimMemory(tier)
     mapTileLoader.clearMemoryCache()
     textures.trimMemory()

@@ -100,8 +100,17 @@ class All21ShellsRailChromeBudgetContractTest(
 
             NavChrome.LCARS_SPLIT_FRAME -> {
                 val railBaseGap = (listSpacing * 0.5f).coerceIn(2.dp, 4.dp)
-                val baseHeader = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail)
+                val baseHeader = resolveLcarsRailBaseHeaderHeight(
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    effectiveFontScale = fontScale,
+                )
                 val minHeader = if (mergeHeaderIntoRail) baseHeader else SHELL_FIT_RAIL_MIN_HEADER_HEIGHT
+                val safeScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+                val expectedBadgeHeight = maxOf(
+                    LCARS_RAIL_MERGED_BADGE_HEIGHT,
+                    (LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP * safeScale).dp +
+                        (LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING * 2),
+                )
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
                     baseItemHeight = 58.dp,
@@ -110,7 +119,11 @@ class All21ShellsRailChromeBudgetContractTest(
                     baseHeaderHeight = baseHeader,
                     minHeaderHeight = minHeader,
                     extraFixedHeight = 0.dp,
-                    expectedMinChromeHeight = if (mergeHeaderIntoRail) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 0.dp,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        expectedBadgeHeight + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+                    } else {
+                        0.dp
+                    },
                 )
             }
 
@@ -167,7 +180,10 @@ class All21ShellsRailChromeBudgetContractTest(
 
             NavChrome.BOTTOM_EDITORIAL -> {
                 val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
-                val divider = resolveShellRuleWidth(pack.borderWidth)
+                val divider = maxOf(
+                    resolveShellRuleWidth(pack.borderWidth),
+                    if (highContrast) 2.dp else 1.dp,
+                )
                 val safeScale = fontScale.coerceAtLeast(1f)
                 val budget = resolvePressRailChromeBudget(
                     baseGap = railBaseGap,
@@ -798,6 +814,39 @@ class All21ShellsRailChromeBudgetContractTest(
                 assertEquals(32.dp, subScale.baseHeaderHeight)
                 assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, subScale.minHeaderHeight)
                 assertEquals(12.dp, subScale.extraFixedHeight)
+
+                val hcUnmerged10 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f, highContrast = true)
+                val hcMerged10 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f, highContrast = true)
+                assertEquals(32.dp, hcUnmerged10.baseHeaderHeight)
+                assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, hcUnmerged10.minHeaderHeight)
+                assertEquals(12.dp, hcUnmerged10.extraFixedHeight)
+                assertEquals(merged10.extraFixedHeight + 1.dp, hcMerged10.extraFixedHeight)
+
+                for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+                    val hcMerged = resolveSpec(mergeHeaderIntoRail = true, fontScale = scale, highContrast = true)
+                    val hcCompactMetrics = computeFitRailMetrics(
+                        availableHeight = 440.dp - hcMerged.verticalPadding,
+                        itemCount = hcMerged.itemCount,
+                        baseItemHeight = hcMerged.baseItemHeight,
+                        baseHeaderHeight = hcMerged.baseHeaderHeight,
+                        baseGap = hcMerged.baseGap,
+                        minHeaderHeight = hcMerged.minHeaderHeight,
+                        extraFixedHeight = hcMerged.extraFixedHeight,
+                    )
+                    assertTrue(
+                        "PressEditorialShell high-contrast merged rail at 440dp ($scale) must require scroll",
+                        hcCompactMetrics.requiresScroll,
+                    )
+                    assertTrue(
+                        "PressEditorialShell high-contrast merged rail ($scale) must preserve 48dp touch target floor",
+                        hcCompactMetrics.itemHeight >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    )
+                    assertTrue(
+                        "PressEditorialShell high-contrast budgeted chrome ($scale) must cover merged header + 2dp divider + 3dp contents rule",
+                        hcCompactMetrics.headerHeight + hcMerged.extraFixedHeight >=
+                            hcMerged.expectedMinChromeHeight - 0.01.dp,
+                    )
+                }
             }
 
             NavChrome.TOP_PIVOT,
@@ -1027,6 +1076,82 @@ class All21ShellsRailChromeBudgetContractTest(
                 assertEquals(20.dp, subScale.baseHeaderHeight)
                 assertEquals(20.dp, subScale.minHeaderHeight)
                 assertEquals(0.dp, subScale.extraFixedHeight)
+            }
+
+            NavChrome.LCARS_SPLIT_FRAME -> {
+                val unmerged10 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f)
+                val unmerged15 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.5f)
+                val unmerged20 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 2.0f)
+                assertEquals(0.dp, unmerged10.baseHeaderHeight)
+                assertEquals(0.dp, unmerged15.baseHeaderHeight)
+                assertEquals(0.dp, unmerged20.baseHeaderHeight)
+
+                val merged10 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f)
+                val merged15 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.5f)
+                val merged20 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 2.0f)
+                assertEquals(72.dp, merged10.baseHeaderHeight)
+                assertEquals(72.dp, merged10.minHeaderHeight)
+                assertEquals(80.dp, merged15.baseHeaderHeight)
+                assertEquals(80.dp, merged15.minHeaderHeight)
+                assertEquals(88.dp, merged20.baseHeaderHeight)
+                assertEquals(88.dp, merged20.minHeaderHeight)
+
+                // Large Type (22.sp labelSmall line height): 26/37/48dp badge + 4dp gap + 48dp trigger.
+                assertEquals(
+                    78.dp,
+                    resolveLcarsRailBaseHeaderHeight(
+                        mergeHeaderIntoRail = true,
+                        effectiveFontScale = 1.0f,
+                        labelSmallLineHeightSp = 22f,
+                    ),
+                )
+                assertEquals(
+                    89.dp,
+                    resolveLcarsRailBaseHeaderHeight(
+                        mergeHeaderIntoRail = true,
+                        effectiveFontScale = 1.5f,
+                        labelSmallLineHeightSp = 22f,
+                    ),
+                )
+                assertEquals(
+                    100.dp,
+                    resolveLcarsRailBaseHeaderHeight(
+                        mergeHeaderIntoRail = true,
+                        effectiveFontScale = 2.0f,
+                        labelSmallLineHeightSp = 22f,
+                    ),
+                )
+
+                // Sanitization for non-finite, sub-unity, or non-positive inputs.
+                for (invalidScale in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0.5f, -1f)) {
+                    assertEquals(
+                        72.dp,
+                        resolveLcarsRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            effectiveFontScale = invalidScale,
+                        ),
+                    )
+                }
+                for (invalidLineHeight in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0f, -12f)) {
+                    assertEquals(
+                        80.dp,
+                        resolveLcarsRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            effectiveFontScale = 1.5f,
+                            labelSmallLineHeightSp = invalidLineHeight,
+                        ),
+                    )
+                }
+                for (invalidPadding in listOf((-4).dp, Dp.Unspecified, Dp.Infinity)) {
+                    assertEquals(
+                        72.dp,
+                        resolveLcarsRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            effectiveFontScale = 1.0f,
+                            badgeVerticalPadding = invalidPadding,
+                        ),
+                    )
+                }
             }
 
             NavChrome.CYBERPUNK -> {
