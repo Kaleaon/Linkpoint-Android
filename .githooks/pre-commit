@@ -21,7 +21,7 @@ if [ -x tools/ci/sort_string_catalogs.py ] && { [ -d app/src/main/res ] || [ -d 
 fi
 
 # 2. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
-STAGED_PNM_FILES="$(git diff --cached --name-only --diff-filter=ACMR -- 'core/src/test/resources/j2k/*.pgm' 'core/src/test/resources/j2k/*.ppm' || true)"
+STAGED_PNM_FILES="$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR -- 'core/src/test/resources/j2k/*.pgm' 'core/src/test/resources/j2k/*.ppm' || true)"
 if [ -n "$STAGED_PNM_FILES" ]; then
     if ! command -v python3 >/dev/null 2>&1; then
         echo "pre-commit error: 'python3' is required to inspect staged J2K PNM fixtures." >&2
@@ -42,7 +42,7 @@ if [ -n "$STAGED_PNM_FILES" ]; then
 fi
 
 # 3. Skip Python unit tests and Gradle build/test gates only when staged changes exist and are exclusively Markdown/docs.
-ALL_STAGED="$(git diff --cached --name-only --diff-filter=ACMRD || true)"
+ALL_STAGED="$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRD || true)"
 if [ -n "$ALL_STAGED" ]; then
     NON_DOC_STAGED="$(printf '%s\n' "$ALL_STAGED" | grep -vE '(\.md$|^docs/)' || true)"
     if [ -z "$NON_DOC_STAGED" ]; then
@@ -98,7 +98,7 @@ fi
 
 # 5. Reject tracked .filamat binaries and verify Filament shader compilation when shader sources or the Filament version entry are staged.
 if [ -n "$ALL_STAGED" ]; then
-    STAGED_FILAMAT_FILES="$(git diff --cached --name-only --diff-filter=ACMR -- 'app/src/main/assets/materials/*.filamat' || true)"
+    STAGED_FILAMAT_FILES="$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR -- 'app/src/main/assets/materials/*.filamat' || true)"
     if [ -n "$STAGED_FILAMAT_FILES" ]; then
         echo "pre-commit error: Compiled .filamat binaries must not be committed under app/src/main/assets/materials/ (Gradle generates them at build time via :app:compileFilamentMaterials):" >&2
         printf '%s\n' "$STAGED_FILAMAT_FILES" | sed 's/^/  /' >&2
@@ -170,7 +170,7 @@ if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${AND
     exit 1
 fi
 
-echo "[pre-commit] Running Kotlin style check (Spotless), design token parity, native texcomp, J2K & Vorbis tests, unit tests, instrumentation test compilation, AAR metadata, and Android Lint guardrails..."
+echo "[pre-commit] Running Kotlin style check (Spotless), design token parity, native texcomp, occlusion, J2K & Vorbis tests, unit tests, instrumentation test compilation, AAR metadata, and Android Lint guardrails..."
 PRECOMMIT_GRADLE_TASKS=(
     spotlessCheck
     :build-logic:test
@@ -182,6 +182,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :mockgrid:test
     :app:verifyDesignTokensParity
     :app:testNativeTexcomp
+    :app:testNativeOcclusion
     :app:testNativeJ2k
     :app:testNativeVorbis
     :viewer-contracts:testDebugUnitTest
@@ -189,24 +190,50 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-data:testDebugUnitTest
     :media-audio:testDebugUnitTest
     :viewer-host:testDebugUnitTest
+    :viewer-theme:testDebugUnitTest
+    :viewer-ui-state:testDebugUnitTest
     :app:testDebugUnitTest
     :app:compileDebugAndroidTestKotlin
     :app:checkDebugAarMetadata
+    :app:mergeDexBenchmark
     :app:checkReleaseAarMetadata
     :viewer-contracts:lintDebug
     :world:lintDebug
     :viewer-data:lintDebug
     :media-audio:lintDebug
     :viewer-host:lintDebug
+    :viewer-theme:lintDebug
+    :viewer-ui-state:lintDebug
     :app:lintDebug
     :viewer-contracts:lintRelease
     :world:lintRelease
     :viewer-data:lintRelease
     :media-audio:lintRelease
     :viewer-host:lintRelease
+    :viewer-theme:lintRelease
+    :viewer-ui-state:lintRelease
     :app:lintRelease
 )
-if [ -z "$ALL_STAGED" ] || printf '%s\n' "$ALL_STAGED" | grep -Eq '^(app/src/main/kotlin/app/linkpoint/viewer/(ui|theme|layout)/|app/src/main/res/|app/src/test/|app/build\.gradle\.kts$|gradle/libs\.versions\.toml$|viewer-contracts/|world/|viewer-data/)'; then
+RUN_ROBORAZZI=true
+if [ -n "$ALL_STAGED" ]; then
+    if [ -f tools/ci/detect_ci_changes.py ] && command -v python3 >/dev/null 2>&1; then
+        roborazzi_gate_result=""
+        if roborazzi_gate_result="$(
+            git_env_vars="$(git rev-parse --local-env-vars)"
+            while IFS= read -r git_var; do
+                [ -n "$git_var" ] && unset "$git_var"
+            done <<< "$git_env_vars"
+            printf '%s\n' "$ALL_STAGED" | python3 tools/ci/detect_ci_changes.py --check-precommit-roborazzi 2>/dev/null
+        )" && [ "$roborazzi_gate_result" = "false" ]; then
+            RUN_ROBORAZZI=false
+        elif [ "$roborazzi_gate_result" != "true" ]; then
+            echo "[pre-commit] Warning: failed to classify staged paths for Roborazzi via tools/ci/detect_ci_changes.py; failing open and running :app:verifyRoborazziDebug." >&2
+        fi
+    elif [ ! -f tools/ci/detect_ci_changes.py ]; then
+        echo "[pre-commit] Warning: tools/ci/detect_ci_changes.py missing; failing open and running :app:verifyRoborazziDebug." >&2
+    fi
+fi
+if [ "$RUN_ROBORAZZI" = true ]; then
     PRECOMMIT_GRADLE_TASKS+=(:app:verifyRoborazziDebug)
 fi
 if [ -f "wear/build.gradle.kts" ]; then
@@ -229,7 +256,7 @@ PRECOMMIT_GRADLE_ARGS=(
     --dependency-verification=strict
     --build-cache
 )
-if [ -n "$ALL_STAGED" ] && printf '%s\n' "$ALL_STAGED" | grep -Eq '^(\.editorconfig|build\.gradle(\.kts)?|gradle/libs\.versions\.toml)$'; then
+if [ -n "$ALL_STAGED" ] && printf '%s\n' "$ALL_STAGED" | grep -Eq '^(\.editorconfig|build\.gradle(\.kts)?|gradle/libs\.versions\.toml|build-logic/src/main/kotlin/app/linkpoint/buildlogic/SpotlessConventionPlugin\.kt)$'; then
     echo "[pre-commit] Formatter configuration staged; running Spotless in full-repository mode (-PspotlessRatchetFrom=none)."
     PRECOMMIT_GRADLE_ARGS+=(-PspotlessRatchetFrom=none)
 fi

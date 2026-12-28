@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,6 +19,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -66,9 +66,9 @@ class GuardedModalDismissalAudioComposeTest {
         var sheetOpen by mutableStateOf(false)
 
         composeRule.setContent {
-            val paletteKey by host.palette.collectAsState()
-            val layoutKey by host.layout.collectAsState()
-            val customTheme by host.customTheme.collectAsState()
+            val paletteKey by host.palette.collectAsStateWithLifecycle()
+            val layoutKey by host.layout.collectAsStateWithLifecycle()
+            val customTheme by host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -120,9 +120,9 @@ class GuardedModalDismissalAudioComposeTest {
         var sheetOpen by mutableStateOf(false)
 
         composeRule.setContent {
-            val paletteKey by host.palette.collectAsState()
-            val layoutKey by host.layout.collectAsState()
-            val customTheme by host.customTheme.collectAsState()
+            val paletteKey by host.palette.collectAsStateWithLifecycle()
+            val layoutKey by host.layout.collectAsStateWithLifecycle()
+            val customTheme by host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),

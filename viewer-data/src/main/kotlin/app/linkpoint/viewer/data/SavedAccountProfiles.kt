@@ -145,7 +145,11 @@ data class SavedAccountProfile(
     val startLocation: String = "last",
     val lastLoginMs: Long = 0L,
 ) {
-    fun normalizedIdentity(): String = "${gridKey.trim().lowercase(Locale.US)}|${residentName.trim().lowercase(Locale.US)}"
+    fun normalizedIdentity(): String = normalizedIdentity(gridKey, residentName)
+
+    companion object {
+        fun normalizedIdentity(gridKey: String, residentName: String): String = "${gridKey.trim().lowercase(Locale.US)}|${residentName.trim().lowercase(Locale.US)}"
+    }
 }
 
 /** Dependency-free wire codec for persisting [SavedAccountProfile] lists in SharedPreferences. */

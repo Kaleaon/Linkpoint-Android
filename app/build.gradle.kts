@@ -1,4 +1,5 @@
 import app.linkpoint.buildlogic.BenchmarkNativeJ2kTask
+import app.linkpoint.buildlogic.BenchmarkNativeOcclusionTask
 import app.linkpoint.buildlogic.BenchmarkNativeTexcompTask
 import app.linkpoint.buildlogic.BenchmarkNativeVorbisTask
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
@@ -9,6 +10,7 @@ import app.linkpoint.buildlogic.CompileNativeVorbisHostTask
 import app.linkpoint.buildlogic.CompilerVersionValueSource
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS
 import app.linkpoint.buildlogic.GenerateAppFunctionsSchemaTask
 import app.linkpoint.buildlogic.GenerateDesignTokensTask
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
@@ -17,6 +19,7 @@ import app.linkpoint.buildlogic.StageFilamentMaterialsAssetsTask
 import app.linkpoint.buildlogic.StampManifestBugReportKeyTask
 import app.linkpoint.buildlogic.StampReleaseManifestTask
 import app.linkpoint.buildlogic.TestNativeJ2kTask
+import app.linkpoint.buildlogic.TestNativeOcclusionTask
 import app.linkpoint.buildlogic.TestNativeTexcompTask
 import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
@@ -25,24 +28,31 @@ import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
 import app.linkpoint.buildlogic.configureTestSharding
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
-import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
+import app.linkpoint.buildlogic.configureUnitTestMethodTimeoutWatchdog
+import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredExcludeRoborazzi
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredRoborazziOnly
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredTestShard
+import app.linkpoint.buildlogic.resolveConfiguredUnitTestMethodTimeoutSeconds
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
+import com.google.firebase.appdistribution.gradle.firebaseAppDistribution
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
-import java.io.File
 import java.time.Duration
 
 plugins {
     id("linkpoint.build-logic")
+    id("linkpoint.android-signing")
     id("linkpoint.lint-limiter")
     id("linkpoint.kotlin-compile-limiter")
     id("linkpoint.robolectric-test-limiter")
+    id("linkpoint.verification-dependencies")
+    id("linkpoint.git-hooks")
+    id("linkpoint.spotless")
     alias(libs.plugins.android.application)
     // AGP 9 has built-in Kotlin support: applying the
     // org.jetbrains.kotlin.android plugin is a hard error since AGP 9.0
@@ -50,9 +60,10 @@ plugins {
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
+    alias(libs.plugins.firebase.appdistribution)
 }
-
-apply(from = rootProject.file("gradle/signing.gradle.kts"))
 
 val disableCcache =
     providers
@@ -74,15 +85,18 @@ val resolvedCcachePathProvider =
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .orElse(
+                pathCcacheProvider
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() },
+            )
+            .orElse(
                 providers
                     .environmentVariable("CCACHE_PATH")
                     .map { it.trim() }
                     .filter { it.isNotEmpty() },
             )
-            .orElse(pathCcacheProvider.map { it.trim() })
             .orElse("")
     }
-
 val isImportBuild = isImportBuild(project)
 
 if (!isImportBuild) {
@@ -91,10 +105,11 @@ if (!isImportBuild) {
         outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
     }
 }
+val rootProjectDir = isolated.rootProject.projectDirectory
 val hasCoreTestFixtures =
-    !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+    !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
 val hasWorldTestFixtures =
-    !isImportBuild && rootProject.layout.projectDirectory.dir("world/src/testFixtures").asFile.isDirectory
+    !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
 val hasAppTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasAppBenchmarkTestSources =
@@ -105,17 +120,20 @@ val hasAnyUnitTestSources = hasAppTestSources || hasAppBenchmarkTestSources
 val nativeTexcompTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_test.cpp")
 val hasNativeTexcompTestSource =
     !isImportBuild && nativeTexcompTestSource.asFile.isFile
+val nativeOcclusionTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_occlusion_test.cpp")
+val hasNativeOcclusionTestSource =
+    !isImportBuild && nativeOcclusionTestSource.asFile.isFile
 val nativeJ2kTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_test.cpp")
-val nativeJ2kCorpusDir = rootProject.layout.projectDirectory.dir("core/src/test/resources/j2k")
+val nativeJ2kCorpusDir = rootProjectDir.dir("core/src/test/resources/j2k")
 val hasNativeJ2kTestSource =
     !isImportBuild && nativeJ2kTestSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory
 val nativeVorbisTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_vorbis_test.cpp")
 val hasNativeVorbisTestSource =
     !isImportBuild && nativeVorbisTestSource.asFile.isFile
-val filamentMaterialsSourceDir = rootProject.layout.projectDirectory.dir("materials")
-val compileMaterialsScript = rootProject.layout.projectDirectory.file("tools/compile_materials.sh")
-val setupFilamentMatcScript = rootProject.layout.projectDirectory.file("tools/ci/setup_filament_matc.sh")
-val matcSha256Manifest = rootProject.layout.projectDirectory.file("tools/ci/filament_matc.sha256")
+val filamentMaterialsSourceDir = rootProjectDir.dir("materials")
+val compileMaterialsScript = rootProjectDir.file("tools/compile_materials.sh")
+val setupFilamentMatcScript = rootProjectDir.file("tools/ci/setup_filament_matc.sh")
+val matcSha256Manifest = rootProjectDir.file("tools/ci/filament_matc.sha256")
 val hasFilamentMaterialSources =
     filamentMaterialsSourceDir.asFile.isDirectory &&
         compileMaterialsScript.asFile.isFile &&
@@ -161,9 +179,9 @@ val generateAppFunctionsSchema =
         outputAssetsDir.set(layout.buildDirectory.dir("generated/assets/appFunctionsSchema"))
     }
 
-val prepareSharedRobolectricDependencies =
+val sharedRobolectricDependencies =
     if (hasAnyUnitTestSources) {
-        findSharedRobolectricDependenciesTask(project)
+        createSharedRobolectricDependenciesConfiguration(project)
     } else {
         null
     }
@@ -259,18 +277,18 @@ val skipNativeBuild =
 if (skipNativeBuild) {
     val blockedSkipNativeTaskPattern =
         Regex(
-            """^(?:assemble|bundle|package|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
+            """^(?:assemble|bundle(?!.*ClassesTo(?:Compile|Runtime)Jar$)|package(?!(?:.*Resources$|.*UnitTestForUnitTest$))|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
         )
-    val blockedTasks =
-        gradle.startParameter.taskNames.filter { rawTask ->
-            val simpleTaskName = rawTask.substringAfterLast(':')
-            blockedSkipNativeTaskPattern.containsMatchIn(simpleTaskName)
+    tasks.configureEach {
+        if (blockedSkipNativeTaskPattern.containsMatchIn(name)) {
+            val blockedTaskPath = path
+            doFirst {
+                throw org.gradle.api.GradleException(
+                    "linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): " +
+                        "$blockedTaskPath. Omit -Plinkpoint.skipNativeBuild=true so native .so libraries are compiled and packaged.",
+                )
+            }
         }
-    if (blockedTasks.isNotEmpty()) {
-        throw org.gradle.api.GradleException(
-            "linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): " +
-                "${blockedTasks.joinToString(", ")}. Omit -Plinkpoint.skipNativeBuild=true so native .so libraries are compiled and packaged.",
-        )
     }
 }
 
@@ -311,7 +329,7 @@ android {
     fun escapeBuildConfigString(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
     val dotEnvText =
-        providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
+        providers.fileContents(rootProjectDir.file(".env")).asText.orNull
             ?: providers.fileContents(layout.projectDirectory.file(".env")).asText.orNull
 
     defaultConfig {
@@ -335,6 +353,23 @@ android {
                 ).trim()
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
 
+        val flickrConsumerKey =
+            (
+                providers.gradleProperty("flickrConsumerKey").orNull?.takeIf { it.isNotBlank() }
+                    ?: providers.environmentVariable("FLICKR_CONSUMER_KEY").orNull?.takeIf { it.isNotBlank() }
+                    ?: readDotEnvValue(dotEnvText, "FLICKR_CONSUMER_KEY")?.takeIf { it.isNotBlank() }
+                    ?: ""
+                ).trim()
+        val flickrConsumerSecret =
+            (
+                providers.gradleProperty("flickrConsumerSecret").orNull?.takeIf { it.isNotBlank() }
+                    ?: providers.environmentVariable("FLICKR_CONSUMER_SECRET").orNull?.takeIf { it.isNotBlank() }
+                    ?: readDotEnvValue(dotEnvText, "FLICKR_CONSUMER_SECRET")?.takeIf { it.isNotBlank() }
+                    ?: ""
+                ).trim()
+        buildConfigField("String", "FLICKR_CONSUMER_KEY", escapeBuildConfigString(flickrConsumerKey))
+        buildConfigField("String", "FLICKR_CONSUMER_SECRET", escapeBuildConfigString(flickrConsumerSecret))
+
         if (!skipNativeBuild) {
             val ccachePath = resolvedCcachePathProvider.orNull?.trim().orEmpty()
             if (ccachePath.isNotEmpty()) {
@@ -351,33 +386,21 @@ android {
         }
     }
 
-    val hasDebugSigning = project.extra["linkpointHasDebugSigning"] as Boolean
-    val debugKeystoreFile = project.extra["linkpointDebugKeystoreFile"] as File?
-    val debugKeystorePassword = project.extra["linkpointDebugKeystorePassword"] as String?
-    val debugKeyAlias = project.extra["linkpointDebugKeyAlias"] as String?
-    val debugKeyPassword = project.extra["linkpointDebugKeyPassword"] as String?
-
-    val hasReleaseSigning = project.extra["linkpointHasReleaseSigning"] as Boolean
-    val releaseKeystoreFile = project.extra["linkpointReleaseKeystoreFile"] as File?
-    val releaseStorePassword = project.extra["linkpointReleaseStorePassword"] as String?
-    val releaseKeyAlias = project.extra["linkpointReleaseKeyAlias"] as String?
-    val releaseKeyPassword = project.extra["linkpointReleaseKeyPassword"] as String?
-
     signingConfigs {
-        if (hasDebugSigning) {
+        linkpointSigning.debug?.let { debugSigning ->
             getByName("debug") {
-                storeFile = debugKeystoreFile
-                storePassword = debugKeystorePassword
-                keyAlias = debugKeyAlias
-                keyPassword = debugKeyPassword
+                storeFile = debugSigning.storeFile
+                storePassword = debugSigning.storePassword
+                keyAlias = debugSigning.keyAlias
+                keyPassword = debugSigning.keyPassword
             }
         }
-        if (hasReleaseSigning) {
+        linkpointSigning.release?.let { releaseSigning ->
             create("release") {
-                storeFile = releaseKeystoreFile
-                storePassword = releaseStorePassword
-                keyAlias = releaseKeyAlias
-                keyPassword = releaseKeyPassword
+                storeFile = releaseSigning.storeFile
+                storePassword = releaseSigning.storePassword
+                keyAlias = releaseSigning.keyAlias
+                keyPassword = releaseSigning.keyPassword
             }
         }
     }
@@ -404,6 +427,10 @@ android {
                 }
             }
             signingConfig = signingConfigs.getByName("debug")
+            configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
+                nativeSymbolUploadEnabled = false
+            }
         }
         release {
             // BUG_REPORT_KEY is stamped post-compile into merged manifest
@@ -424,13 +451,31 @@ android {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
                 debugSymbolLevel = "FULL"
             }
-            if (hasReleaseSigning) {
+            if (linkpointSigning.hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            }
+            // Crashlytics is disabled by default in AndroidManifest.xml pending opt-in.
+            // Mapping/native symbol uploads stay off until CI has Firebase
+            // credentials: release is unminified (no mapping file), and an
+            // unauthenticated symbol upload would fail the release build.
+            configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
+                nativeSymbolUploadEnabled = false
+            }
+            // App Distribution readiness only: no testers/groups configured
+            // here; uploading is a manual/CI-credential step (docs/FIREBASE.md).
+            firebaseAppDistribution {
+                artifactType = "APK"
             }
         }
         if (!isImportBuild) {
             create("benchmark") {
                 initWith(getByName("release"))
+                // Do not assume AGP initWith copies extensions registered by other plugins.
+                configure<CrashlyticsExtension> {
+                    mappingFileUploadEnabled = false
+                    nativeSymbolUploadEnabled = false
+                }
                 signingConfig = signingConfigs.getByName("debug")
                 matchingFallbacks += listOf("release")
                 isDebuggable = false
@@ -545,6 +590,11 @@ android {
             defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
         )
     val appUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 15L)
+    val appUnitTestMethodTimeoutSeconds =
+        resolveConfiguredUnitTestMethodTimeoutSeconds(
+            providers = providers,
+            defaultSeconds = DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+        )
     val appTestMaxHeapSize =
         providers
             .gradleProperty("linkpoint.appTestMaxHeapSize")
@@ -553,6 +603,14 @@ android {
             ?.takeIf { it.isNotEmpty() }
             ?: "1536m"
     val configuredAppTestShard = resolveConfiguredTestShard(providers)
+    val appTestShardTimingManifestRegularFile = rootProjectDir.file("tools/ci/app_test_shard_timings.json")
+    val appTestShardTimingManifestFile = appTestShardTimingManifestRegularFile.asFile
+    val appTestShardTimingManifestContent =
+        if (configuredAppTestShard != null) {
+            providers.fileContents(appTestShardTimingManifestRegularFile).asText.orNull
+        } else {
+            null
+        }
     val appRoborazziOnly = resolveConfiguredRoborazziOnly(providers)
     val appExcludeRoborazzi = resolveConfiguredExcludeRoborazzi(providers)
 
@@ -567,21 +625,27 @@ android {
                 roborazziOnly = appRoborazziOnly,
                 excludeRoborazzi = appExcludeRoborazzi,
             )
-            configureTestSharding(test, configuredAppTestShard)
+            configureTestSharding(
+                test = test,
+                shard = configuredAppTestShard,
+                timingManifestFile = appTestShardTimingManifestFile,
+                timingManifestContent = appTestShardTimingManifestContent,
+            )
             test.maxHeapSize = appTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
+            configureUnitTestMethodTimeoutWatchdog(
+                test = test,
+                thresholdSeconds = appUnitTestMethodTimeoutSeconds,
+            )
             configureAdaptiveMaxParallelForks(test, configuredAppTestMaxParallelForks, appTestDefaultMaxForksCap)
             configureTestWorkerIsolation(
                 test = test,
                 forkEvery = configuredAppTestForkEvery,
                 maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
             )
-            prepareSharedRobolectricDependencies?.let { robolectricTask ->
-                test.dependsOn(robolectricTask)
+            sharedRobolectricDependencies?.let { robolectricDeps ->
                 test.jvmArgumentProviders.add(
-                    RobolectricOfflineArgProvider(
-                        robolectricTask.map { it.destinationDir },
-                    ),
+                    RobolectricOfflineArgProvider(robolectricDeps),
                 )
             }
             test.testLogging {
@@ -646,7 +710,7 @@ val releaseVersionName =
         .orElse("2.0.0")
 val dotEnvBugReportKey =
     providers
-        .fileContents(rootProject.layout.projectDirectory.file(".env"))
+        .fileContents(rootProjectDir.file(".env"))
         .asText
         .orElse(providers.fileContents(layout.projectDirectory.file(".env")).asText)
         .map { StampManifestBugReportKeyTask.readDotEnvValue(it, "BUG_REPORT_KEY").orEmpty() }
@@ -798,6 +862,8 @@ dependencies {
     implementation(project(":viewer-data"))
     implementation(project(":media-audio"))
     implementation(project(":viewer-host"))
+    implementation(project(":viewer-theme"))
+    implementation(project(":viewer-ui-state"))
     add("appFunctionsGeneratorClasspath", project(path = ":core", configuration = "mcpSchemaRuntimeElements"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -806,12 +872,13 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
-    implementation(libs.androidx.appsearch)
-    implementation(libs.androidx.appsearch.platform.storage)
-    annotationProcessor(libs.androidx.appsearch.compiler)
-    implementation(libs.androidx.biometric)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.googleid)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -823,19 +890,14 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
+    implementation(libs.media3.cast)
+    implementation(libs.androidx.mediarouter)
     implementation(libs.okhttp)
-    implementation(libs.mlkit.language.id)
-    implementation(libs.mlkit.translate)
-    implementation(libs.mlkit.smart.reply)
-    implementation(libs.mlkit.genai.summarization)
-    implementation(libs.mlkit.pose.detection)
-    implementation(libs.mlkit.text.recognition)
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
-    implementation(libs.zxing.core)
     implementation(libs.play.services.code.scanner)
     implementation(libs.play.services.wearable)
     if (hasAnyUnitTestSources) {
@@ -857,6 +919,8 @@ dependencies {
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
         testImplementation(libs.filament.android)
+        testImplementation(libs.androidx.appsearch)
+        testImplementation(libs.androidx.biometric)
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))
@@ -878,6 +942,9 @@ dependencies {
         androidTestImplementation(libs.androidx.test.rules)
         androidTestImplementation(libs.compose.ui.test.junit4)
         androidTestImplementation(libs.filament.android)
+        androidTestImplementation(libs.stream.webrtc.android)
+        androidTestImplementation(libs.play.services.mlkit.language.id)
+        androidTestImplementation(libs.mlkit.translate)
         // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
         // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
         androidTestImplementation(libs.androidx.work.runtime) {
@@ -899,7 +966,7 @@ kotlin {
 
 composeCompiler {
     stabilityConfigurationFiles.add(
-        rootProject.layout.projectDirectory.file("compose_stability.conf"),
+        isolated.rootProject.projectDirectory.file("compose_stability.conf"),
     )
     if (providers.gradleProperty("linkpoint.composeMetrics").orNull?.toBoolean() == true) {
         val composeCompilerOut = layout.buildDirectory.dir("compose_compiler")
@@ -911,17 +978,22 @@ composeCompiler {
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
 val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
 val iconRegistrySnapshot = layout.projectDirectory.file("src/main/design-tokens/icon-registry.v1.json")
+val screenCatalogSnapshot = layout.projectDirectory.file("src/test/resources/screen-catalog.json")
 val generatedLayoutPacksKt =
-    layout.projectDirectory.file(
-        "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
     )
 val generatedPalettesKt =
-    layout.projectDirectory.file(
-        "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
     )
 val generatedIconsKt =
-    layout.projectDirectory.file(
-        "src/main/kotlin/app/linkpoint/viewer/theme/LinkpointIcons.kt",
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LinkpointIcons.kt",
+    )
+val generatedWearTokensKt =
+    isolated.rootProject.projectDirectory.file(
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt",
     )
 
 val generateDesignTokens =
@@ -929,13 +1001,14 @@ val generateDesignTokens =
         tasks.register<GenerateDesignTokensTask>("generateDesignTokens") {
             group = "design tokens"
             description =
-                "Generates immutable Kotlin canonical layout pack, palette, and icon catalogs " +
+                "Generates immutable Kotlin canonical layout pack, palette, icon, and Wear token catalogs " +
                 "from canonical-tokens.json and icon-registry.v1.json."
             snapshotFile.set(canonicalTokensSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             layoutPacksOutputFile.set(generatedLayoutPacksKt)
             palettesOutputFile.set(generatedPalettesKt)
             iconsOutputFile.set(generatedIconsKt)
+            wearTokensOutputFile.set(generatedWearTokensKt)
         }
     } else {
         null
@@ -952,9 +1025,11 @@ val verifyDesignTokensParity =
             snapshotFile.set(canonicalTokensSnapshot)
             skinContractsFile.set(skinContractsSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
+            screenCatalogFile.set(screenCatalogSnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
             palettesFile.set(generatedPalettesKt)
             iconsFile.set(generatedIconsKt)
+            wearTokensFile.set(generatedWearTokensKt)
             upstreamDesignRepoDir.set(
                 providers
                     .gradleProperty("linkpoint.designRepoDir")
@@ -985,6 +1060,7 @@ if (!isImportBuild) {
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
         iconRegistryFile.set(iconRegistrySnapshot)
+        screenCatalogFile.set(screenCatalogSnapshot)
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }
@@ -1029,6 +1105,25 @@ if (!isImportBuild) {
                 hostOsArch.set(hostOsArchProvider)
                 outputDir.set(layout.buildDirectory.dir("native-tests/texcomp"))
                 resultFile.set(layout.buildDirectory.file("native-tests/texcomp/test-passed.txt"))
+            }
+        } else {
+            null
+        }
+
+    val testNativeOcclusion =
+        if (hasNativeOcclusionTestSource) {
+            tasks.register<TestNativeOcclusionTask>("testNativeOcclusion") {
+                group = "verification"
+                description = "Compiles and runs host C++17 tests for linkpoint_occlusion using CXX or c++."
+                headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.h"))
+                sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.cpp"))
+                testSourceFile.set(nativeOcclusionTestSource)
+                compilerExecutable.set(hostCxxCompilerProvider)
+                compilerVersion.set(hostCxxCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                outputDir.set(layout.buildDirectory.dir("native-tests/occlusion"))
+                resultFile.set(layout.buildDirectory.file("native-tests/occlusion/test-passed.txt"))
             }
         } else {
             null
@@ -1119,18 +1214,21 @@ if (!isImportBuild) {
 
     tasks.named("check") {
         testNativeTexcomp?.let { dependsOn(it) }
+        testNativeOcclusion?.let { dependsOn(it) }
         testNativeJ2k?.let { dependsOn(it) }
         testNativeVorbis?.let { dependsOn(it) }
     }
 
-    val nativeBenchmarkRootDir = rootProject.layout.projectDirectory
+    // Capture the Directory, not the Kotlin build-script instance, in this retained provider.
+    val reportRootDir = rootProjectDir
     val nativeBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { nativeBenchmarkRootDir.dir(it) }
+            .map { reportRootDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     val nativeBenchmarkJsonHeader = layout.projectDirectory.file("src/test/cpp/linkpoint_native_benchmark_json.h")
     val nativeTexcompBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_benchmark.cpp")
+    val nativeOcclusionBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_occlusion_benchmark.cpp")
     val nativeJ2kBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_benchmark.cpp")
     val nativeVorbisBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_vorbis_benchmark.cpp")
 
@@ -1148,6 +1246,25 @@ if (!isImportBuild) {
             hostOsArch.set(hostOsArchProvider)
             outputDir.set(layout.buildDirectory.dir("native-benchmarks/texcomp"))
             reportFile.set(nativeBenchmarkReportDir.map { it.file("NativeTexcompBenchmark.json") })
+            outputs.upToDateWhen { false }
+            mustRunAfter(tasks.matching { it.name == "benchmarkTest" })
+        }
+    }
+
+    if (nativeOcclusionBenchmarkSource.asFile.isFile) {
+        tasks.register<BenchmarkNativeOcclusionTask>("benchmarkNativeOcclusion") {
+            group = "verification"
+            description = "Compiles (-O3) and runs host C++17 benchmarks for linkpoint_occlusion, emitting schema v1 JSON."
+            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.h"))
+            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.cpp"))
+            benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
+            benchmarkSourceFile.set(nativeOcclusionBenchmarkSource)
+            compilerExecutable.set(hostCxxCompilerProvider)
+            compilerVersion.set(hostCxxCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
+            outputDir.set(layout.buildDirectory.dir("native-benchmarks/occlusion"))
+            reportFile.set(nativeBenchmarkReportDir.map { it.file("NativeOcclusionBenchmark.json") })
             outputs.upToDateWhen { false }
             mustRunAfter(tasks.matching { it.name == "benchmarkTest" })
         }
@@ -1238,11 +1355,12 @@ if (!isImportBuild) {
 }
 
 if (hasAppBenchmarkTestSources) {
-    val rootProjectDir = rootProject.layout.projectDirectory
+    // Capture the Directory, not the Kotlin build-script instance, in this retained provider.
+    val reportRootDir = rootProjectDir
     val appBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { rootProjectDir.dir(it) }
+            .map { reportRootDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     tasks.register<Test>("benchmarkTest") {
         group = "verification"
@@ -1265,12 +1383,9 @@ if (hasAppBenchmarkTestSources) {
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
-        prepareSharedRobolectricDependencies?.let { robolectricTask ->
-            dependsOn(robolectricTask)
+        sharedRobolectricDependencies?.let { robolectricDeps ->
             jvmArgumentProviders.add(
-                RobolectricOfflineArgProvider(
-                    robolectricTask.map { it.destinationDir },
-                ),
+                RobolectricOfflineArgProvider(robolectricDeps),
             )
         }
         testLogging {

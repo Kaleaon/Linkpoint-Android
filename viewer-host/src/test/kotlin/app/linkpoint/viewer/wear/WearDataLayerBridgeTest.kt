@@ -32,8 +32,10 @@ import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.locale.AppLocaleController
 import com.google.android.gms.wearable.DataMap
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1641,5 +1643,263 @@ class WearDataLayerBridgeTest {
         assertFalse(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = true, canSendIm = false))
         assertFalse(canSendWearImReply(privacyShieldActive = true, rlvaEnabled = false, canSendIm = true))
         assertFalse(canSendWearImReply(privacyShieldActive = true, rlvaEnabled = true, canSendIm = true))
+    }
+
+    @Test
+    fun `codec and publisher propagate phone UI sound and haptic preference flags`() {
+        val snapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 2,
+        )
+        val map = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = snapshot,
+            updatedAtMs = 50_000L,
+            uiSoundsEnabled = false,
+            hapticFeedbackEnabled = false,
+        )
+        assertFalse(map.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true))
+        assertFalse(map.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true))
+
+        val publishedMaps = mutableListOf<Pair<DataMap, Boolean>>()
+        var uiSoundsOn = true
+        var hapticsOn = true
+        WearPresencePublisher.clockMs = { 60_000L }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.uiSoundsEnabledProvider = { uiSoundsOn }
+        WearPresencePublisher.hapticFeedbackEnabledProvider = { hapticsOn }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, urgent ->
+            assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+            publishedMaps += dataMap to urgent
+        }
+
+        ViewerService.isRunning = true
+        val _ = SessionPresenceStore.publish(context, snapshot, forceImmediate = true)
+        assertTrue(WearPresencePublisher.publish(context, snapshot))
+        assertEquals(1, publishedMaps.size)
+        assertTrue(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, false))
+        assertTrue(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, false))
+
+        // Flip phone audio & haptic preferences and trigger immediate publish.
+        uiSoundsOn = false
+        hapticsOn = false
+        assertTrue(WearPresencePublisher.publishAudioPreferencesUpdate(context))
+        assertEquals(2, publishedMaps.size)
+        assertFalse(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true))
+        assertFalse(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true))
+        assertTrue(publishedMaps.last().second)
+    }
+
+    @Test
+    fun `remote snapshot capture plays SNAPSHOT_SHUTTER on capture success and skips when viewport is inactive`() = runTest {
+        val playedSounds = mutableListOf<Pair<UiSoundEffect, Boolean>>()
+        val statuses = mutableListOf<WearCameraStatusSnapshot>()
+
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 0,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { true },
+            captureJpegBytes = { byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()) },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "Linkpoint_01.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertEquals(listOf(UiSoundEffect.SNAPSHOT_SHUTTER to false), playedSounds)
+        assertEquals(
+            listOf(
+                WearCameraCaptureState.CAPTURING,
+                WearCameraCaptureState.SAVED,
+            ),
+            statuses.map { it.state },
+        )
+        assertEquals("Linkpoint_01.jpg", statuses.last().fileName)
+
+        // Inactive viewport initially skips capture and shutter sound.
+        playedSounds.clear()
+        statuses.clear()
+        var captureCalled = false
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 0,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { false },
+            captureJpegBytes = {
+                captureCalled = true
+                byteArrayOf(1, 2, 3)
+            },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "unused.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertFalse(captureCalled)
+        assertTrue(playedSounds.isEmpty())
+        assertEquals(listOf(WearCameraCaptureState.ERROR), statuses.map { it.state })
+        assertEquals("Viewport inactive", statuses.single().errorMessage)
+
+        // Viewport becoming inactive after countdown skips capture and shutter sound.
+        playedSounds.clear()
+        statuses.clear()
+        var viewportChecks = 0
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 3,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { ++viewportChecks == 1 },
+            captureJpegBytes = {
+                captureCalled = true
+                byteArrayOf(1, 2, 3)
+            },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "unused.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertFalse(captureCalled)
+        assertTrue(playedSounds.isEmpty())
+        assertEquals(
+            listOf(WearCameraCaptureState.CAPTURING, WearCameraCaptureState.ERROR),
+            statuses.map { it.state },
+        )
+
+        // Empty JPEG bytes skips shutter sound and publishes ERROR.
+        playedSounds.clear()
+        statuses.clear()
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 0,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { true },
+            captureJpegBytes = { ByteArray(0) },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "unused.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertTrue(playedSounds.isEmpty())
+        assertEquals(
+            listOf(WearCameraCaptureState.CAPTURING, WearCameraCaptureState.ERROR),
+            statuses.map { it.state },
+        )
+    }
+
+    @Test
+    fun `watchConnected StateFlow stays synchronized across connect, disconnect, probe, and resetForTesting`() {
+        assertFalse(WearPresencePublisher.watchConnected.value)
+
+        WearPresencePublisher.markWatchConnected()
+        assertTrue(WearPresencePublisher.watchConnected.value)
+
+        WearPresencePublisher.markWatchDisconnected()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+
+        // Positive node probe transitions watchConnected to true.
+        WearPresencePublisher.resetForTesting()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, _, _, _ -> }
+        var probeCallback: ((Boolean) -> Unit)? = null
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            probeCallback = onResult
+        }
+        assertFalse(WearPresencePublisher.ensureWatchConnectedOrProbe(context))
+        assertFalse(WearPresencePublisher.watchConnected.value)
+        probeCallback!!.invoke(true)
+        assertTrue(WearPresencePublisher.watchConnected.value)
+
+        // resetForTesting restores watchConnected to false.
+        WearPresencePublisher.resetForTesting()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+    }
+
+    @Test
+    fun `publishAllLatest pulls fresh snapshots from registered providers and skips redundant normalization`() {
+        var now = 80_000L
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        var imProviderCalls = 0
+        var radarProviderCalls = 0
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+
+        val freshIm = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "11111111-2222-3333-4444-555555555555",
+                    peerName = "Resident",
+                    lastMessagePreview = "Fresh IM",
+                    unreadCount = 1,
+                    timestampMs = 2_000L,
+                ),
+            ),
+        ).normalized()
+        val freshRadar = WearRadarSnapshot(
+            connected = true,
+            avatars = listOf(WearNearbyAvatar("av-1", "Resident", 3.5)),
+            totalCount = 1,
+        ).normalized()
+
+        WearCompanionPublisher.unreadImsProvider = {
+            imProviderCalls++
+            freshIm
+        }
+        WearCompanionPublisher.nearbyRadarProvider = {
+            radarProviderCalls++
+            freshRadar
+        }
+
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertEquals(1, imProviderCalls)
+        assertEquals(1, radarProviderCalls)
+        assertEquals(2, dispatched.size)
+        val publishedIm = WearCompanionDataMapCodec.unreadImsFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.IM_UNREAD_DATA_PATH }.second,
+        )
+        val publishedRadar = WearCompanionDataMapCodec.radarFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }.second,
+        )
+        assertEquals("Resident", publishedIm.threads.single().peerName)
+        assertEquals("Resident", publishedRadar.avatars.single().displayName)
+
+        // resetForTesting clears providers so no stale callbacks leak between tests.
+        WearCompanionPublisher.resetForTesting()
+        assertNull(WearCompanionPublisher.unreadImsProvider)
+        assertNull(WearCompanionPublisher.nearbyRadarProvider)
+        assertNull(WearCompanionPublisher.routinesProvider)
+        assertNull(WearCompanionPublisher.pendingOffersProvider)
+        assertNull(WearCompanionPublisher.savedOutfitsProvider)
+    }
+
+    @Test
+    fun `publishPaletteUpdate immediately dispatches active paletteKey to connected watch`() {
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.latestSnapshotProvider = {
+            SessionPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 2,
+            )
+        }
+        WearPresencePublisher.paletteKeyProvider = { "dracula" }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+        WearPresencePublisher.markWatchConnected()
+
+        assertTrue(WearPresencePublisher.publishPaletteUpdate(context))
+        assertEquals(1, dispatched.size)
+        val (path, dataMap) = dispatched.single()
+        assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+        assertEquals("dracula", dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY))
     }
 }

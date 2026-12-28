@@ -16,10 +16,8 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.LlMesh
 import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -66,7 +64,7 @@ class MockGridMultiRegionTeleportTest {
     fun viewerSessionTeleportsAcrossMultipleMockRegionsAndReceivesDistinctAssets() = runBlocking<Unit> {
         MockGrid(regionCount = 6).start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
+            val scope = liveIoTestScope() + CoroutineExceptionHandler { _, _ -> }
             try {
                 val login = LoginClient.login(
                     http,
@@ -152,7 +150,7 @@ class MockGridMultiRegionTeleportTest {
             assertEquals("Expected unique mesh IDs across all regions", allMeshIds.size, allMeshIds.toSet().size)
 
             val http = UrlConnectionHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })
+            val scope = liveIoTestScope() + CoroutineExceptionHandler { _, _ -> }
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,
