@@ -1559,27 +1559,27 @@ class AndroidBackgroundNotificationPoster(
  * aggregation, group summaries, deep-link intents, and automatic cancellation.
  */
 class BackgroundNotificationManager constructor(
-    private val session: ViewerSession,
+    internal val session: ViewerSession,
     private val scope: CoroutineScope,
-    private val appInForeground: StateFlow<Boolean>,
+    internal val appInForeground: StateFlow<Boolean>,
     private val notifyPrivateIm: StateFlow<Boolean>,
     private val notifyGroupChat: StateFlow<Boolean>,
     private val notifyLocalChat: StateFlow<Boolean>,
     private val notifyWorldAlerts: StateFlow<Boolean>,
     private val poster: BackgroundNotificationPoster,
     val store: UnreadNotificationStore = UnreadNotificationStore(),
-    private val clock: () -> Long = { System.currentTimeMillis() },
+    internal val clock: () -> Long = { System.currentTimeMillis() },
     private val groupChatFlow: StateFlow<Map<UUID, List<GroupChatEntry>>> = session.groupChat,
     private val groupNoticesFlow: StateFlow<List<GroupNotice>> = session.groupNotices,
-    private val stringsProvider: () -> BackgroundNotificationStrings = { BackgroundNotificationStrings() },
+    internal val stringsProvider: () -> BackgroundNotificationStrings = { BackgroundNotificationStrings() },
     private val conferenceChatFlow: StateFlow<Map<UUID, List<ConferenceChatEntry>>> = session.conferenceChat,
-    private val notifyInventoryOffers: StateFlow<Boolean> = MutableStateFlow(true),
+    internal val notifyInventoryOffers: StateFlow<Boolean> = MutableStateFlow(true),
     private val offersFlow: StateFlow<List<PendingOffer>> = session.offers,
     private val alertCooldownMs: Long = DEFAULT_ALERT_COOLDOWN_MS,
     private val notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
     private val notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
     private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
-    private val mutedIdsProvider: () -> Set<UUID> = { session.mutedIds.value },
+    internal val mutedIdsProvider: () -> Set<UUID> = { session.mutedIds.value },
     private val sessionStateFlow: StateFlow<ConnectionState> = session.state,
     private val scriptTeleportRequestsFlow: kotlinx.coroutines.flow.SharedFlow<app.linkpoint.core.model.ScriptTeleportRequestEvent> =
         session.scriptTeleportRequests,
@@ -1588,8 +1588,8 @@ class BackgroundNotificationManager constructor(
     private val isGroupMuted: (UUID) -> Boolean = { false },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val ioDispatcherProvider: (() -> CoroutineDispatcher)? = null,
-    private val isPrivacyShieldActive: () -> Boolean = { false },
-    private val canShowNames: () -> Boolean = { true },
+    internal val isPrivacyShieldActive: () -> Boolean = { false },
+    internal val canShowNames: () -> Boolean = { true },
     private val canSendIm: (UUID?) -> Boolean = { true },
     private val canReceiveIm: (UUID?) -> Boolean = { true },
     private val canShowLocation: () -> Boolean = { true },
@@ -1608,6 +1608,7 @@ class BackgroundNotificationManager constructor(
 
         override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
     },
+    private val paymentNoticesFlow: StateFlow<List<PaymentNotice>> = session.paymentNotices,
 ) {
     constructor(
         context: Context,
@@ -1705,7 +1706,7 @@ class BackgroundNotificationManager constructor(
         val enqueuedAtMs: Long,
     )
 
-    private val seenWorldAlertKeys = LinkedHashSet<String>()
+    internal val seenWorldAlertKeys = LinkedHashSet<String>()
     private val lastAlertTimeByConversation = HashMap<String, Long>()
     private val openBubbleConversationsByToken = LinkedHashMap<Any, String>()
     private val trackedQueuedReplies = LinkedHashMap<String, TrackedQueuedDirectReply>()
@@ -1803,6 +1804,7 @@ class BackgroundNotificationManager constructor(
         observeGroupChat()
         observeGroupNotices()
         observeOffers()
+        observePaymentNotices()
         observeDialogs()
         observeScriptPermissions()
         observeExperiencePermissions()
@@ -2536,6 +2538,12 @@ class BackgroundNotificationManager constructor(
         syncSummary()
     }
 
+    fun onIncomingPaymentNotice(notice: PaymentNotice) {
+        val snapshot = appendPrimaryPaymentNotice(notice) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+        syncSummary()
+    }
+
     fun onNewWorldAlert(alertKey: String, summaryLine: String, timestampMs: Long = clock()) {
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
@@ -3123,6 +3131,8 @@ class BackgroundNotificationManager constructor(
         }
     }
 
+    private fun observePaymentNotices() = launchPaymentNoticeObserver(scope, paymentNoticesFlow, ::onIncomingPaymentNotice)
+
     private fun observeDialogs() {
         scope.launch {
             var activeKeys = emptySet<String>()
@@ -3335,6 +3345,8 @@ class BackgroundNotificationManager constructor(
         }
 
         fun offerAlertKey(offer: PendingOffer): String = "offer:${offer.id}"
+
+        fun paymentNoticeAlertKey(notice: PaymentNotice): String = primaryPaymentNoticeAlertKey(notice)
 
         fun dialogAlertKey(dialog: ScriptDialog): String = "dlg:${dialog.objectId}:${dialog.channel}:${dialog.receivedAt}"
 
