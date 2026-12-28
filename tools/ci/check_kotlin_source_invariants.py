@@ -88,6 +88,10 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      rules plus mid-alpha container and sub-floor HUD surface fill checks)
      backed by the shared exemption manifest at
      tools/ci/ui_token_exemption_manifest.json.
+ 22. Duplicate Kotlin relative source paths between :app
+     (app/src/main/kotlin/) and library modules in
+     NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS (preventing stale :app copies
+     left behind after module extractions from colliding during DEX packaging).
 """
 
 from __future__ import annotations
@@ -1917,6 +1921,37 @@ def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str)
     return violations
 
 
+def find_duplicate_app_and_library_kotlin_path_violations(repo_root: Path) -> list[str]:
+    """Invariant 22: reject duplicate relative .kt paths across :app and library modules."""
+    app_main_dir = repo_root / MAIN_KOTLIN_REL_PATH
+    if not app_main_dir.is_dir():
+        return []
+
+    app_rel_paths = {
+        kt_file.relative_to(app_main_dir).as_posix()
+        for kt_file in app_main_dir.rglob("*.kt")
+        if kt_file.is_file()
+    }
+    violations: list[str] = []
+    for lib_rel_root in NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS:
+        lib_dir = repo_root / lib_rel_root
+        if not lib_dir.is_dir():
+            continue
+        lib_rel_paths = {
+            kt_file.relative_to(lib_dir).as_posix()
+            for kt_file in lib_dir.rglob("*.kt")
+            if kt_file.is_file()
+        }
+        for dup_rel_path in sorted(app_rel_paths & lib_rel_paths):
+            app_repo_path = (MAIN_KOTLIN_REL_PATH / dup_rel_path).as_posix()
+            lib_repo_path = (lib_rel_root / dup_rel_path).as_posix()
+            violations.append(
+                f"{app_repo_path}: duplicate Kotlin source path also exists in {lib_repo_path} "
+                f"(remove the stale :app copy to prevent JVM/DEX class collisions)"
+            )
+    return violations
+
+
 def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
     """Return True when LookResolver.kt exists under any candidate theme source path."""
     return any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS)
@@ -2133,6 +2168,7 @@ def check_repo(
     violations.extend(find_filament_effective_draw_distance_violations(main_sources))
     violations.extend(find_creative_studio_sheet_spec_usage_violations(main_sources))
     violations.extend(find_branded_loading_state_violations(main_sources))
+    violations.extend(find_duplicate_app_and_library_kotlin_path_violations(repo_root))
 
     return violations, len(ui_files), len(main_files)
 
@@ -2164,7 +2200,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 21 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 22 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
