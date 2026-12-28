@@ -9,20 +9,26 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -46,12 +52,42 @@ data class BuildStudioSelectionModes(
     val onToggleCopySelectionRotateCopy: (Boolean) -> Unit = {},
 )
 
+/** Resolved dual-layer primary stroke and contrasting halo colors for [BuildMarqueeOverlay]. */
+internal data class BuildMarqueeStrokeColors(
+    val strokeColor: Color,
+    val haloColor: Color,
+)
+
+/**
+ * Resolves the primary marquee stroke and contrasting outer halo color for [BuildMarqueeOverlay]
+ * so the dashed selection rectangle and corner handles maintain at least [minRatio] (default
+ * [ColorContrast.WCAG_AA_CHROME], `3.0:1`) against both pure-black and pure-white 3D viewports.
+ */
+internal fun resolveBuildMarqueeStrokeColors(
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+    minRatio: Double = ColorContrast.WCAG_AA_CHROME,
+): BuildMarqueeStrokeColors {
+    val strokeColor = colorScheme.primary
+    val haloColor = ColorContrast.bestOnColor(
+        container = strokeColor,
+        preferred = extra.reticleHalo,
+        alternate = colorScheme.surface,
+        minRatio = minRatio,
+    ).copy(alpha = 1f)
+    return BuildMarqueeStrokeColors(
+        strokeColor = strokeColor,
+        haloColor = haloColor,
+    )
+}
+
 /**
  * 2D viewport overlay for Build Studio Box Select and Copy Selection modes.
  *
  * Renders:
  * - A floating top-center status pill showing the active mode and selection count.
- * - A translucent dashed selection rectangle with corner handles while dragging in Box Select mode.
+ * - A translucent dashed selection rectangle with corner handles and a contrasting outer halo
+ *   while dragging in Box Select mode.
  */
 @Composable
 internal fun BuildMarqueeOverlay(
@@ -63,12 +99,21 @@ internal fun BuildMarqueeOverlay(
 ) {
     if (!boxSelectEnabled && !copySelectionEnabled && marqueeRect == null) return
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
 
     Box(modifier = modifier.fillMaxSize()) {
         if (marqueeRect != null && (marqueeRect.width > 1f || marqueeRect.height > 1f)) {
-            val strokeColor = cs.primary
+            val marqueeColors = remember(cs, lp, look.chromeFloor) {
+                resolveBuildMarqueeStrokeColors(
+                    colorScheme = cs,
+                    extra = lp,
+                    minRatio = look.chromeFloor,
+                )
+            }
+            val strokeColor = marqueeColors.strokeColor
+            val haloColor = marqueeColors.haloColor
             val fillColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
             Canvas(
                 modifier = Modifier
@@ -80,7 +125,10 @@ internal fun BuildMarqueeOverlay(
                 val dashPx = 8.dp.toPx()
                 val gapPx = 5.dp.toPx()
                 val strokePx = 2.dp.toPx()
+                val haloPadPx = 2.dp.toPx()
                 val handleRadiusPx = 4.dp.toPx()
+                val handleHaloRadiusPx = handleRadiusPx + 1.5.dp.toPx()
+                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx), 0f)
 
                 drawRect(
                     color = fillColor,
@@ -88,18 +136,35 @@ internal fun BuildMarqueeOverlay(
                     size = rectSize,
                 )
                 drawRect(
+                    color = haloColor,
+                    topLeft = topLeft,
+                    size = rectSize,
+                    style = Stroke(
+                        width = strokePx + haloPadPx,
+                        pathEffect = dashEffect,
+                    ),
+                )
+                drawRect(
                     color = strokeColor,
                     topLeft = topLeft,
                     size = rectSize,
                     style = Stroke(
                         width = strokePx,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx), 0f),
+                        pathEffect = dashEffect,
                     ),
                 )
-                drawCircle(color = strokeColor, radius = handleRadiusPx, center = Offset(marqueeRect.left, marqueeRect.top))
-                drawCircle(color = strokeColor, radius = handleRadiusPx, center = Offset(marqueeRect.right, marqueeRect.top))
-                drawCircle(color = strokeColor, radius = handleRadiusPx, center = Offset(marqueeRect.left, marqueeRect.bottom))
-                drawCircle(color = strokeColor, radius = handleRadiusPx, center = Offset(marqueeRect.right, marqueeRect.bottom))
+                val topLeftCorner = Offset(marqueeRect.left, marqueeRect.top)
+                val topRightCorner = Offset(marqueeRect.right, marqueeRect.top)
+                val bottomLeftCorner = Offset(marqueeRect.left, marqueeRect.bottom)
+                val bottomRightCorner = Offset(marqueeRect.right, marqueeRect.bottom)
+                drawCircle(color = haloColor, radius = handleHaloRadiusPx, center = topLeftCorner)
+                drawCircle(color = haloColor, radius = handleHaloRadiusPx, center = topRightCorner)
+                drawCircle(color = haloColor, radius = handleHaloRadiusPx, center = bottomLeftCorner)
+                drawCircle(color = haloColor, radius = handleHaloRadiusPx, center = bottomRightCorner)
+                drawCircle(color = strokeColor, radius = handleRadiusPx, center = topLeftCorner)
+                drawCircle(color = strokeColor, radius = handleRadiusPx, center = topRightCorner)
+                drawCircle(color = strokeColor, radius = handleRadiusPx, center = bottomLeftCorner)
+                drawCircle(color = strokeColor, radius = handleRadiusPx, center = bottomRightCorner)
             }
         }
 
