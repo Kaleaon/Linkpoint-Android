@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -13,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,11 +20,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,12 +37,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
-import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
-import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -49,144 +49,21 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-
-internal const val DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD: Float = 0.22f
-internal const val DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD: Float = 0.14f
-internal val DESKTOP_CAMERA_HUD_WIDTH: Dp = 200.dp
-internal val DESKTOP_CAMERA_HUD_MAX_WIDTH: Dp = 320.dp
-internal val DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT: Dp = 172.dp
-internal val DESKTOP_TASKBAR_HEIGHT: Dp = 48.dp
-internal val DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH: Dp = 108.dp
-internal val DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH: Dp = 120.dp
-
-/**
- * Six interactive actions exposed by the 3x2 [DesktopCameraHud] control grid,
- * matching `linkpoint-design/docs/react/src/components/FloatersDesktop.jsx:L271-L485`.
- */
-internal enum class DesktopCameraHudAction {
-    ORBIT_UP,
-    TOGGLE_MODE,
-    ORBIT_DOWN,
-    ORBIT_LEFT,
-    RESET,
-    ORBIT_RIGHT,
-}
-
-/**
- * Returns the next [CameraMode] when toggling between `ORB` ([CameraMode.ORBIT]) and
- * `LOOK` ([CameraMode.MOUSELOOK]) from the floating desktop camera HUD.
- */
-internal fun nextDesktopCameraHudMode(currentMode: CameraMode): CameraMode = if (currentMode == CameraMode.MOUSELOOK) CameraMode.ORBIT else CameraMode.MOUSELOOK
-
-/**
- * Applies a [DesktopCameraHudAction] directly to [CameraRig] without touching tool drawers,
- * chat bar visibility, or sound radar suppression.
- */
-internal fun applyDesktopCameraHudAction(
-    cameraRig: CameraRig,
-    action: DesktopCameraHudAction,
-    avatarYawRadians: Float? = null,
-) {
-    when (action) {
-        DesktopCameraHudAction.ORBIT_UP -> cameraRig.orbit(
-            deltaYaw = 0f,
-            deltaPitch = DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD,
-        )
-
-        DesktopCameraHudAction.ORBIT_DOWN -> cameraRig.orbit(
-            deltaYaw = 0f,
-            deltaPitch = -DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD,
-        )
-
-        DesktopCameraHudAction.ORBIT_LEFT -> cameraRig.orbit(
-            deltaYaw = DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD,
-            deltaPitch = 0f,
-        )
-
-        DesktopCameraHudAction.ORBIT_RIGHT -> cameraRig.orbit(
-            deltaYaw = -DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD,
-            deltaPitch = 0f,
-        )
-
-        DesktopCameraHudAction.TOGGLE_MODE -> {
-            val nextMode = nextDesktopCameraHudMode(cameraRig.mode)
-            cameraRig.selectMode(nextMode, avatarYawRadians)
-        }
-
-        DesktopCameraHudAction.RESET -> cameraRig.resetToDefault(avatarYawRadians)
-    }
-}
-
-/**
- * Resolves the shadow elevation for [DesktopCameraHud] from its legacy [DesktopCameraHudTokens.shadow],
- * suppressing drop shadow to `0.dp` for flat wireframe packs when [flatOverlayChrome] is true.
- */
-internal fun resolveDesktopCameraHudShadowElevation(
-    tokens: DesktopCameraHudTokens,
-    flatOverlayChrome: Boolean = false,
-): Dp = if (flatOverlayChrome) {
-    0.dp
-} else {
-    when (tokens.shadow) {
-        ShadowPolicy.NONE -> 0.dp
-        ShadowPolicy.BEVEL -> 1.dp
-        ShadowPolicy.ELEVATED -> 6.dp
-    }
-}
-
-/**
- * Resolves the shadow elevation for [DesktopCameraHud] from [DesktopAdaptationCameraHudTokens.shadow].
- */
-internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopAdaptationCameraHudTokens): Dp = LookResolver.resolveDesktopShadowElevation(tokens.shadow, maxElevation = 12.dp)
-
-/**
- * Resolves the outer [BorderStroke] for [DesktopCameraHud]. Omits the flat border under
- * [ShadowPolicy.BEVEL] so the 2dp [bevel3DFrame] remains unobstructed, and under borderless
- * [CardStyle.TONAL] layouts (`M3_EXPRESSIVE`) whose [LayoutPack.borderWidth] is `<= 0.dp`.
- */
-internal fun resolveDesktopCameraHudBorder(
-    tokens: DesktopCameraHudTokens,
-    layout: LayoutPack,
-    outlineColor: Color,
-): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL || (layout.look.card == CardStyle.TONAL && layout.borderWidth <= 0.dp)) {
-    null
-} else {
-    LookResolver.borderStroke(color = outlineColor, width = layout.borderWidth.coerceAtLeast(1.dp))
-}
-
-/**
- * Resolves the minimum panel width for [DesktopCameraHud] so that the 3x2 grid always preserves
- * scaled [HUD_MIN_TOUCH_TARGET] width per control even on spacious layout packs whose
- * `densityTokens.listSpacing` exceeds the compact 4dp gap, while preserving the exact 200dp
- * default width at 1.0x scale on standard packs.
- */
-internal fun resolveDesktopCameraHudMinWidth(
-    gridSpacing: Dp,
-    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
-): Dp {
-    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
-    val scaledBaseWidth = (DESKTOP_CAMERA_HUD_WIDTH.value * clampedScale).dp
-    val buttonMinSize = computeScaledTouchTargetDp(scale = clampedScale)
-    return maxOf(
-        scaledBaseWidth,
-        16.dp + buttonMinSize * 3 + gridSpacing * 2,
-    )
-}
 
 /**
  * Resolves the button [CornerBasedShape] for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
@@ -218,6 +95,7 @@ internal fun DesktopCameraHud(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isChamfer = look.look.card == CardStyle.CHAMFER
     val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
@@ -250,8 +128,10 @@ internal fun DesktopCameraHud(
     val scaledMinWidth = resolveDesktopCameraHudMinWidth(
         gridSpacing = gridSpacing,
         hudScale = clampedHudScale,
+        horizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding,
     )
-    val hardMinWidth = 16.dp + HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2
+    val hardMinWidth = LocalLinkpointDensity.current.textButtonHorizontalPadding * 2 +
+        HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2 + 2.dp
     val effectiveMaxWidth = if (maxWidthDp.isSpecified) {
         maxOf(maxWidthDp, hardMinWidth)
     } else {
@@ -281,20 +161,29 @@ internal fun DesktopCameraHud(
             },
         )
         .then(
-            if (isSharpBevel || look.flatOverlayChrome) {
+            if (look.flatOverlayChrome) {
                 Modifier
             } else {
                 Modifier.desktopShadow(spec = hudChrome.shadow, shape = hudChrome.panelShape)
             },
         )
-        .semantics { paneTitle = hudTitle }
+        .accessibleOverlayPane(hudTitle)
+        .onKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                onClose()
+                true
+            } else {
+                false
+            }
+        }
         .consumeUnconsumedOverlayPointerEvents()
         .testTag("desktop_camera_hud")
 
     ThemedHudSurface(
         modifier = panelModifier,
         shapeOverride = hudChrome.panelShape,
-        shadowElevationOverride = if (isSharpBevel) null else 0.dp,
+        shadowElevationOverride = 0.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -334,12 +223,25 @@ internal fun DesktopCameraHud(
                         sound = UiInteractionSound.DRAWER_CLOSE,
                     )
                 }
+                val cs = MaterialTheme.colorScheme
+                val pinstripeTitleColor = if (isMacAqua) {
+                    ColorContrast.bestOnMacAquaPinstripeColor(
+                        base = cs.surfaceContainerHigh,
+                        stripeColor = cs.onSurface,
+                        preferred = cs.onSurface,
+                        alternate = cs.onBackground,
+                        minRatio = look.textFloor,
+                    )
+                } else {
+                    Color.Unspecified
+                }
                 Text(
                     text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = layout.displayFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = layout.headerLetterSpacing.sp,
+                    color = pinstripeTitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -364,6 +266,12 @@ internal fun DesktopCameraHud(
                         )
                     }
                 }
+            }
+
+            if (isMacAqua) {
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("desktop_camera_hud_header_divider"),
+                )
             }
 
             Column(
@@ -476,7 +384,7 @@ internal fun DesktopCameraHud(
                             .testTag("desktop_camera_hud_reset"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.RestartAlt,
+                            imageVector = LinkpointIcons.Action.Restart,
                             contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
                         )
                     }
@@ -553,6 +461,7 @@ internal fun DesktopCameraHudTaskbarToggle(
         contentDescription = toggleCd,
         shape = buttonShape,
         playInteractionSound = false,
+        allowHairlineTab = false,
         modifier = modifier
             .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
             .then(

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,8 +50,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.OledVoidTokens
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -300,78 +301,68 @@ internal fun CustomThemeStudioTabContent(
     }
 
     val swatchesColumn: @Composable (Modifier) -> Unit = { colModifier ->
-        Column(
+        AdaptiveTileGrid(
+            items = CustomThemeCodec.EDITABLE_THEME_TOKENS,
+            minColumnWidth = 152.dp,
+            maxColumns = 4,
             modifier = colModifier,
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            for (pair in CustomThemeCodec.EDITABLE_THEME_TOKENS.chunked(2)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    for (token in pair) {
-                        val resolvedHex = (
-                            draftTheme.colors[token.key]
-                                ?: fallbackColors[token.key]
-                                ?: draftTheme.colors["ink"]
-                                ?: "#FFFFFF"
-                            ).uppercase(Locale.ROOT)
-                        val swatchColor = CustomThemeCodec.parseHexToColor(resolvedHex) ?: cs.primary
-                        val voidOverrideHex = if (useVoidBackground) {
-                            OledVoidTokens.overrideHexForToken(token.key, isLightPalette)
-                        } else {
-                            null
-                        }
-                        val voidOverrideColor = if (useVoidBackground) {
-                            OledVoidTokens.overrideColorForToken(token.key, isLightPalette)
-                        } else {
-                            null
-                        }
-                        TokenSwatchTile(
-                            token = token,
-                            hex = resolvedHex,
-                            swatchColor = swatchColor,
-                            onClick = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onSelectToken(token)
-                            },
-                            modifier = Modifier.weight(1f),
-                            voidOverrideHex = voidOverrideHex,
-                            voidOverrideColor = voidOverrideColor,
-                        )
-                    }
-                    if (pair.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
+        ) { token, itemModifier ->
+            val resolvedHex = (
+                draftTheme.colors[token.key]
+                    ?: fallbackColors[token.key]
+                    ?: draftTheme.colors["ink"]
+                    ?: "#FFFFFF"
+                ).uppercase(Locale.ROOT)
+            val swatchColor = CustomThemeCodec.parseHexToColor(resolvedHex) ?: cs.primary
+            val voidOverrideHex = if (useVoidBackground) {
+                OledVoidTokens.overrideHexForToken(token.key, isLightPalette)
+            } else {
+                null
             }
+            val voidOverrideColor = if (useVoidBackground) {
+                OledVoidTokens.overrideColorForToken(token.key, isLightPalette)
+            } else {
+                null
+            }
+            TokenSwatchTile(
+                token = token,
+                hex = resolvedHex,
+                swatchColor = swatchColor,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    onSelectToken(token)
+                },
+                modifier = itemModifier,
+                voidOverrideHex = voidOverrideHex,
+                voidOverrideColor = voidOverrideColor,
+            )
         }
     }
 
     val windowLayoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
+    val inSplitCockpitPane = LocalInSplitCockpitPane.current
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val useTwoColumn = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
-        if (useTwoColumn) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("theme_studio_two_column_layout"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                verticalAlignment = Alignment.Top,
-            ) {
-                metadataColumn(Modifier.weight(0.42f))
-                swatchesColumn(Modifier.weight(0.58f))
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                metadataColumn(Modifier.fillMaxWidth())
-                swatchesColumn(Modifier.fillMaxWidth())
-            }
-        }
+        val useTwoColumn = windowLayoutClass.canUseInternalTwoPaneSplit(
+            containerWidthDp = maxWidth,
+            splitSelection = splitSelection,
+            inSplitCockpitPane = inSplitCockpitPane,
+        )
+        val sectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
+        MovableTwoPaneContainer(
+            useTwoPane = useTwoColumn,
+            twoPaneModifier = Modifier
+                .fillMaxWidth()
+                .testTag("theme_studio_two_column_layout"),
+            stackedModifier = Modifier.fillMaxWidth(),
+            primaryTwoPaneModifier = { Modifier.weight(0.42f) },
+            secondaryTwoPaneModifier = { Modifier.weight(0.58f) },
+            horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
+            verticalAlignment = Alignment.Top,
+            verticalArrangement = Arrangement.spacedBy(sectionSpacing),
+            primaryContent = metadataColumn,
+            secondaryContent = swatchesColumn,
+        )
     }
 }
 

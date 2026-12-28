@@ -21,7 +21,7 @@ class MockGridTest {
     @Test fun fullSessionAgainstTheMockGrid() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val result = LoginClient.login(http, LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "t"))
             assertEquals(grid.agent.toString(), result.agentId)
 
@@ -74,7 +74,7 @@ class MockGridTest {
 
             // Capabilities, then textures, a mesh and a sculpt map through the real fetchers.
             val caps = s.capabilities.awaitStateValue(what = "capabilities") { it.takeIf { c -> "GetTexture" in c && "GetMesh2" in c } }
-            val fetcherScope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default)
+            val fetcherScope = liveIoTestScope() + SupervisorJob(scope.coroutineContext[Job])
             val textures = TextureFetcher(http, fetcherScope, { caps["GetTexture"] })
             val _ = textures.request(MockGrid.TEX_CHECKER)
             for (id in MockGrid.TERRAIN_DETAIL) {

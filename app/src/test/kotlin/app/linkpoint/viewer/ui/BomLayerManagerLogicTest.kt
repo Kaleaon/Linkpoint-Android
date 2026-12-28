@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -13,12 +15,10 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,11 +31,7 @@ import java.util.UUID
 
 class BomLayerManagerLogicTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     private fun solidFace(textureId: UUID): FaceAppearance = FaceAppearance(textureId = textureId, color = floatArrayOf(1f, 1f, 1f, 1f), repeatU = 1f, repeatV = 1f, glow = 0f)
 
@@ -445,7 +441,7 @@ class BomLayerManagerLogicTest {
                 maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(500, ByteArray(0))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(noopHttp, scope)
             val layerId = UUID.randomUUID()
@@ -481,18 +477,17 @@ class BomLayerManagerLogicTest {
             assertNull("Found raw Material control '${match?.value}' in $relPath", match)
         }
 
-        val tabSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt").readText()
+        val tabSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(tabSrc.contains("bom_open_wardrobe_button"))
         assertTrue(tabSrc.contains("bom_rebake_button"))
         assertTrue(tabSrc.contains("bom_channel_"))
 
-        val cardSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BomLayerCards.kt").readText()
+        val cardSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(cardSrc.contains("bom_layer_up_"))
         assertTrue(cardSrc.contains("bom_layer_down_"))
         assertTrue(cardSrc.contains("bom_layer_remove_"))
 
-        val outfitsSrc = listOf("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt", "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-            .joinToString("\n") { resolveAppFile(it).readText() }
+        val outfitsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(outfitsSrc.contains("outfits_tab_layers"))
         assertTrue(outfitsSrc.contains("BomLayerManagerTab"))
     }
@@ -1067,6 +1062,7 @@ class BomLayerManagerLogicTest {
         // 4. InspectAvatarAttachmentsSheet search & LocaleCollation sort use localized attachment labels.
         val scene = app.linkpoint.core.scene.SceneStore()
         val headObj = SimObject(localId = 1502L, fullId = UUID.randomUUID(), parentId = 10L, attachmentPoint = 2)
+        scene.putForTest(SimObject(localId = 10L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR))
         scene.putForTest(chestObj)
         scene.putForTest(headObj)
         val inspected = resolveInspectedAttachments(

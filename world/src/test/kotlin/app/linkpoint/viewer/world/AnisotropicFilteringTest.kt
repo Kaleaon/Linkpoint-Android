@@ -21,7 +21,11 @@ class AnisotropicFilteringTest {
 
     private class FakeTexture(val label: String, var alive: Boolean = true)
 
-    private class FakeMaterialInstance(val id: Int, var alive: Boolean = true) {
+    private class FakeMaterialInstance(
+        val id: Int,
+        var alive: Boolean = true,
+        val hasProjMap: Boolean = true,
+    ) {
         val reboundParams = mutableListOf<Pair<String, FakeTexture>>()
     }
 
@@ -326,5 +330,181 @@ class AnisotropicFilteringTest {
 
         assertSame(white, bound1)
         assertSame(cur, bound2)
+    }
+
+    @Test
+    fun `rebindProjectorMapForAnisotropy rebinds direct single and shared gobos only on alive instances with hasProjMap`() {
+        val gobo = FakeTexture("gobo0", alive = true)
+        val litWithProj = FakeMaterialInstance(1, alive = true, hasProjMap = true)
+        val extWithoutProj = FakeMaterialInstance(2, alive = true, hasProjMap = false)
+        val deadWithProj = FakeMaterialInstance(3, alive = false, hasProjMap = true)
+        val instances = listOf(litWithProj, extWithoutProj, deadWithProj)
+        val atlasState = ProjectorGoboAtlas.State<FakeTexture>()
+
+        // Single projector direct binding
+        val singlePlan = atlasState.resolvePlan(
+            hasProjector0 = true,
+            tex0 = gobo,
+            srgb0 = false,
+            hasProjector1 = false,
+            tex1 = null,
+            srgb1 = false,
+        )
+        SamplerAnisotropyLogic.rebindProjectorMapForAnisotropy(
+            atlasPlan = singlePlan,
+            isTextureAlive = { it.alive },
+            forEachLitInstance = { visit -> instances.forEach(visit) },
+            isInstanceAlive = { it.alive },
+            hasProjMap = { it.hasProjMap },
+            rebindProjMap = { mi, tex -> mi.reboundParams.add("uProjMap" to tex) },
+        )
+
+        assertEquals(listOf("uProjMap" to gobo), litWithProj.reboundParams)
+        assertTrue("Extended PBR material without uProjMap must be skipped", extWithoutProj.reboundParams.isEmpty())
+        assertTrue("Destroyed MaterialInstance must be skipped", deadWithProj.reboundParams.isEmpty())
+
+        // Shared gobo across both projector slots
+        litWithProj.reboundParams.clear()
+        val sharedPlan = atlasState.resolvePlan(
+            hasProjector0 = true,
+            tex0 = gobo,
+            srgb0 = false,
+            hasProjector1 = true,
+            tex1 = gobo,
+            srgb1 = true,
+        )
+        SamplerAnisotropyLogic.rebindProjectorMapForAnisotropy(
+            atlasPlan = sharedPlan,
+            isTextureAlive = { it.alive },
+            forEachLitInstance = { visit -> instances.forEach(visit) },
+            isInstanceAlive = { it.alive },
+            hasProjMap = { it.hasProjMap },
+            rebindProjMap = { mi, tex -> mi.reboundParams.add("uProjMap" to tex) },
+        )
+
+        assertEquals(listOf("uProjMap" to gobo), litWithProj.reboundParams)
+        assertTrue(extWithoutProj.reboundParams.isEmpty())
+        assertTrue(deadWithProj.reboundParams.isEmpty())
+    }
+
+    @Test
+    fun `rebindProjectorMapForAnisotropy preserves active dual-projector atlas and rebinds pending fallback safely`() {
+        val gobo0 = FakeTexture("gobo0", alive = true)
+        val gobo1 = FakeTexture("gobo1", alive = true)
+        val atlasTex = FakeTexture("gobo_atlas", alive = true)
+        val litWithProj = FakeMaterialInstance(1, alive = true, hasProjMap = true)
+        val extWithoutProj = FakeMaterialInstance(2, alive = true, hasProjMap = false)
+        val deadWithProj = FakeMaterialInstance(3, alive = false, hasProjMap = true)
+        val instances = listOf(litWithProj, extWithoutProj, deadWithProj)
+        val atlasState = ProjectorGoboAtlas.State<FakeTexture>()
+
+        // Pending dual-projector composite falls back to slot 0 direct binding (usesAtlas == false, needsComposite == true).
+        val pendingPlan = atlasState.resolvePlan(
+            hasProjector0 = true,
+            tex0 = gobo0,
+            srgb0 = false,
+            hasProjector1 = true,
+            tex1 = gobo1,
+            srgb1 = false,
+        )
+        assertTrue(pendingPlan.needsComposite)
+        assertTrue(!pendingPlan.usesAtlas)
+
+        SamplerAnisotropyLogic.rebindProjectorMapForAnisotropy(
+            atlasPlan = pendingPlan,
+            isTextureAlive = { it.alive },
+            forEachLitInstance = { visit -> instances.forEach(visit) },
+            isInstanceAlive = { it.alive },
+            hasProjMap = { it.hasProjMap },
+            rebindProjMap = { mi, tex -> mi.reboundParams.add("uProjMap" to tex) },
+        )
+
+        assertEquals(listOf("uProjMap" to gobo0), litWithProj.reboundParams)
+        assertTrue(extWithoutProj.reboundParams.isEmpty())
+        assertTrue(deadWithProj.reboundParams.isEmpty())
+
+        // Once composited, usesAtlas == true must preserve the clamped atlas binding with zero repeating rebinds.
+        litWithProj.reboundParams.clear()
+        atlasState.markComposited(
+            atlasTexture = atlasTex,
+            tex0 = gobo0,
+            srgb0 = false,
+            tex1 = gobo1,
+            srgb1 = false,
+        )
+        val activeAtlasPlan = atlasState.resolvePlan(
+            hasProjector0 = true,
+            tex0 = gobo0,
+            srgb0 = false,
+            hasProjector1 = true,
+            tex1 = gobo1,
+            srgb1 = false,
+        )
+        assertTrue(activeAtlasPlan.usesAtlas)
+
+        var visitedInstances = 0
+        SamplerAnisotropyLogic.rebindProjectorMapForAnisotropy(
+            atlasPlan = activeAtlasPlan,
+            isTextureAlive = { it.alive },
+            forEachLitInstance = { visit ->
+                instances.forEach {
+                    visitedInstances++
+                    visit(it)
+                }
+            },
+            isInstanceAlive = { it.alive },
+            hasProjMap = { it.hasProjMap },
+            rebindProjMap = { mi, tex -> mi.reboundParams.add("uProjMap" to tex) },
+        )
+
+        assertEquals(0, visitedInstances)
+        assertTrue("Active dual-projector atlas binding must not be overwritten", litWithProj.reboundParams.isEmpty())
+        assertTrue(extWithoutProj.reboundParams.isEmpty())
+        assertTrue(deadWithProj.reboundParams.isEmpty())
+    }
+
+    @Test
+    fun `rebindProjectorMapForAnisotropy skips rebind when projector texture is null or destroyed`() {
+        val deadGobo = FakeTexture("dead_gobo", alive = false)
+        val litWithProj = FakeMaterialInstance(1, alive = true, hasProjMap = true)
+        val atlasState = ProjectorGoboAtlas.State<FakeTexture>()
+
+        // No active projector -> boundTexture is null.
+        val emptyPlan = atlasState.resolvePlan(
+            hasProjector0 = false,
+            tex0 = null,
+            srgb0 = false,
+            hasProjector1 = false,
+            tex1 = null,
+            srgb1 = false,
+        )
+        SamplerAnisotropyLogic.rebindProjectorMapForAnisotropy(
+            atlasPlan = emptyPlan,
+            isTextureAlive = { it.alive },
+            forEachLitInstance = { visit -> visit(litWithProj) },
+            isInstanceAlive = { it.alive },
+            hasProjMap = { it.hasProjMap },
+            rebindProjMap = { mi, tex -> mi.reboundParams.add("uProjMap" to tex) },
+        )
+        assertTrue(litWithProj.reboundParams.isEmpty())
+
+        // Destroyed boundTexture -> skipped cleanly.
+        val deadPlan = atlasState.resolvePlan(
+            hasProjector0 = true,
+            tex0 = deadGobo,
+            srgb0 = false,
+            hasProjector1 = false,
+            tex1 = null,
+            srgb1 = false,
+        )
+        SamplerAnisotropyLogic.rebindProjectorMapForAnisotropy(
+            atlasPlan = deadPlan,
+            isTextureAlive = { it.alive },
+            forEachLitInstance = { visit -> visit(litWithProj) },
+            isInstanceAlive = { it.alive },
+            hasProjMap = { it.hasProjMap },
+            rebindProjMap = { mi, tex -> mi.reboundParams.add("uProjMap" to tex) },
+        )
+        assertTrue("Destroyed projector texture must be skipped", litWithProj.reboundParams.isEmpty())
     }
 }
