@@ -948,7 +948,7 @@ fun WorldChatBar(
                                     ) {
                                         Box(
                                             contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
                                         ) {
                                             Text(
                                                 text = unreadBadgeLabel,
@@ -972,7 +972,7 @@ fun WorldChatBar(
                             modifier = rowModifier
                                 .defaultMinSize(minHeight = resolvedTargetSize)
                                 .padding(
-                                    horizontal = if (isCompact) 0.dp else 4.dp,
+                                    horizontal = if (isCompact) 0.dp else LocalLinkpointDensity.current.microSpacing,
                                     vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
@@ -993,7 +993,7 @@ fun WorldChatBar(
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 2.dp),
                                     )
                                 }
                             }
@@ -1218,7 +1218,7 @@ fun WorldChatBar(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = rowHorizontalPadding, vertical = 4.dp),
+                                        .padding(horizontal = rowHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                                     verticalArrangement = Arrangement.spacedBy(rowSpacing),
                                 ) {
                                     Row(
@@ -1254,7 +1254,7 @@ fun WorldChatBar(
                                                 ) {
                                                     if (useHorizontalPillInTopRow) {
                                                         Row(
-                                                            modifier = Modifier.padding(horizontal = pillHorizontalPadding, vertical = 6.dp),
+                                                            modifier = Modifier.padding(horizontal = pillHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                                             verticalAlignment = Alignment.CenterVertically,
                                                             horizontalArrangement = Arrangement.spacedBy(pillInnerGap),
                                                         ) {
@@ -1281,7 +1281,7 @@ fun WorldChatBar(
                                                         }
                                                     } else {
                                                         Column(
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 3.dp),
                                                             horizontalAlignment = Alignment.CenterHorizontally,
                                                             verticalArrangement = Arrangement.Center,
                                                         ) {
@@ -1436,7 +1436,7 @@ fun WorldChatBar(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                             ) {
@@ -1473,7 +1473,7 @@ fun WorldChatBar(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(
                                                 horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                                vertical = 5.dp,
+                                                vertical = LocalLinkpointDensity.current.compactSpacing,
                                             ),
                                         )
                                     }

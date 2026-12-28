@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -16,10 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.KeyOff
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -77,6 +74,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -89,8 +87,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import androidx.compose.ui.semantics.testTag as semanticsTestTag
 
-private val WORLD_TOOLS_MENU_ICON = Icons.Filled.Apps
-private val WORLD_RELEASE_KEYS_ICON = Icons.Filled.KeyOff
+private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
+private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
 
 private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.TOOLS_MENU,
@@ -368,7 +366,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
                 ThemedHudChip(
                     label = stringResource(R.string.world_theater_mode_chip),
-                    icon = Icons.Filled.Cast,
+                    icon = LinkpointIcons.Media.ParcelStream,
                     checked = externalPresentationState.isPresentingExternally,
                     accent = cs.primary,
                     playInteractionSound = false,
@@ -440,7 +438,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             if (activeTool == ActiveWorldTool.PHOTOTOOLS && gyroViewfinderState.hasSensor) {
                 ThemedHudChip(
                     label = stringResource(R.string.phototools_gyro_viewfinder),
-                    icon = Icons.Filled.ScreenRotation,
+                    icon = LinkpointIcons.Action.Refresh,
                     checked = gyroViewfinderState.enabled,
                     accent = cs.secondary,
                     onClick = {
@@ -1266,70 +1264,102 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 }
             } else {
                 // Slot 2 (Top-End): 1-tap Zen 3D toggle (plus always-reachable MCP Kill Switch chip & Zen Notification Center badge)
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                    paneContentAlignment = Alignment.TopEnd,
+                    paneTestTag = "world_top_end_controls_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) { overlayMetrics ->
+                    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                    val topEndMeasureAndPadModifier = Modifier
                         .onSizeChanged {
                             topEndHudWidthPx = it.width
                             topEndHudHeightPx = it.height
                             topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else topEssentialsHeightPx, it.height)
                         }
-                        .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding + extraHudPadTop, end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
-                        McpHudKillSwitchChip(
-                            killSwitchEngaged = mcpKillSwitchEngaged,
-                            pendingCount = mcpPendingApprovals.size,
-                            onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
-                            onOpenCenter = {
-                                selectedPick = null
-                                lastToolTriggerFocus = mcpKillChipFocusRequester
-                                if (zenMode) {
-                                    onToggleZen()
-                                }
-                                onOpenMoreDestination("MCP_AGENT")
-                            },
-                            modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
+                        .padding(
+                            top = LocalLinkpointDensity.current.menuItemVerticalPadding + extraHudPadTop,
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                            bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        )
+                    val topEndControlsContent: @Composable () -> Unit = {
+                        if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
+                            McpHudKillSwitchChip(
+                                killSwitchEngaged = mcpKillSwitchEngaged,
+                                pendingCount = mcpPendingApprovals.size,
+                                onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                                onOpenCenter = {
+                                    selectedPick = null
+                                    lastToolTriggerFocus = mcpKillChipFocusRequester
+                                    if (zenMode) {
+                                        onToggleZen()
+                                    }
+                                    onOpenMoreDestination("MCP_AGENT")
+                                },
+                                modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
+                            )
+                        }
+                        if (zenMode) {
+                            MasterAudioMuteButton(
+                                muted = audioSettings.masterMuted,
+                                onToggle = host::toggleMasterMute,
+                                tonalFloating = true,
+                                modifier = Modifier.testTag("world_zen_master_mute_button"),
+                            )
+                            NotificationBellButton(
+                                host = host,
+                                onClick = host::openNotificationDrawer,
+                                tonalFloating = true,
+                                testTagName = "world_zen_notifications_button",
+                            )
+                        }
+                        if (!zenMode && !hudVisibility.showTopEssentialsBar) {
+                            WorldHudRestoreControls(
+                                quickPrefsOpen = activeTool == ActiveWorldTool.QUICK_PREFS,
+                                quickPrefsTriggerFocusRequester = quickPrefsTriggerFocusRequester,
+                                onToggleQuickPrefs = {
+                                    selectedPick = null
+                                    camControlsExpanded = false
+                                    lastToolTriggerFocus = quickPrefsTriggerFocusRequester
+                                    activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
+                                },
+                                onRestoreAllHud = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.showAllHudClusters()
+                                },
+                            )
+                        }
+                        WorldZenToggleButton(
+                            zenMode = zenMode,
+                            hapticsEnabled = hapticsEnabled,
+                            onToggleZen = onToggleZen,
+                            modifier = Modifier.testTag("world_zen_toggle"),
                         )
                     }
-                    if (zenMode) {
-                        MasterAudioMuteButton(
-                            muted = audioSettings.masterMuted,
-                            onToggle = host::toggleMasterMute,
-                            tonalFloating = true,
-                            modifier = Modifier.testTag("world_zen_master_mute_button"),
-                        )
-                        NotificationBellButton(
-                            host = host,
-                            onClick = host::openNotificationDrawer,
-                            tonalFloating = true,
-                            testTagName = "world_zen_notifications_button",
-                        )
+                    if (overlayMetrics.isConstrained) {
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .widthIn(max = overlayMetrics.paneWidthDp)
+                                .then(topEndMeasureAndPadModifier)
+                                .testTag("world_top_end_controls_row"),
+                            horizontalSpacing = spacing,
+                            verticalSpacing = spacing,
+                            horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.End),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                            fillMaxWidth = false,
+                        ) {
+                            topEndControlsContent()
+                        }
+                    } else {
+                        Row(
+                            modifier = topEndMeasureAndPadModifier.testTag("world_top_end_controls_row"),
+                            horizontalArrangement = Arrangement.spacedBy(spacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            topEndControlsContent()
+                        }
                     }
-                    if (!zenMode && !hudVisibility.showTopEssentialsBar) {
-                        WorldHudRestoreControls(
-                            quickPrefsOpen = activeTool == ActiveWorldTool.QUICK_PREFS,
-                            quickPrefsTriggerFocusRequester = quickPrefsTriggerFocusRequester,
-                            onToggleQuickPrefs = {
-                                selectedPick = null
-                                camControlsExpanded = false
-                                lastToolTriggerFocus = quickPrefsTriggerFocusRequester
-                                activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
-                            },
-                            onRestoreAllHud = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                host.showAllHudClusters()
-                            },
-                        )
-                    }
-                    WorldZenToggleButton(
-                        zenMode = zenMode,
-                        hapticsEnabled = hapticsEnabled,
-                        onToggleZen = onToggleZen,
-                        modifier = Modifier.testTag("world_zen_toggle"),
-                    )
                 }
             }
 

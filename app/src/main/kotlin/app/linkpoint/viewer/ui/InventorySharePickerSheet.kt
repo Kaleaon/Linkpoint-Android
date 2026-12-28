@@ -1236,9 +1236,19 @@ internal fun InventoryPickerBrowserContent(
         }
 
         if (guardMessage != null) {
-            LinkpointInlineStatusBanner(
-                feedback = AsyncActionFeedback.Error(guardMessage),
-                testTag = "${testTagPrefix}_guard_banner",
+            // Mirror c1178 / iOS guard adoption (470b2024):
+            // share guard migrates to ThemedInline banner --
+            // error assertive, no bottom/trailing action,
+            // explicit bodySmall (footnote analog),
+            // guard_banner testTag kept.
+            ThemedInlineStatusBanner(
+                message = guardMessage,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag(
+                    "${testTagPrefix}_guard_banner",
+                ),
             )
         } else {
             // Mirror c1176 / iOS s2110: share feedback migrates
