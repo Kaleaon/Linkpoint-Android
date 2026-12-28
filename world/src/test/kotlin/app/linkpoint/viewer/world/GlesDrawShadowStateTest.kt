@@ -77,6 +77,7 @@ class GlesDrawShadowStateTest {
                 "uRevealParams",
                 "uMirrorParams",
                 "uMirrorViewProj",
+                "uBlendAlpha",
             )
         val attribNames = listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights")
 
@@ -158,6 +159,7 @@ class GlesDrawShadowStateTest {
         assertEquals(44, prog.uTexLoc)
         assertEquals(49, prog.uMirrorParamsLoc)
         assertEquals(50, prog.uMirrorViewProjLoc)
+        assertEquals(51, prog.uBlendAlphaLoc)
         assertEquals(100, prog.aPositionLoc)
         assertEquals(101, prog.aNormalLoc)
         assertEquals(102, prog.aUvLoc)
@@ -189,6 +191,7 @@ class GlesDrawShadowStateTest {
         assertEquals(-1, prog.uTexLoc)
         assertEquals(-1, prog.uMirrorParamsLoc)
         assertEquals(-1, prog.uMirrorViewProjLoc)
+        assertEquals(-1, prog.uBlendAlphaLoc)
         assertEquals(-1, prog.aPositionLoc)
         assertEquals(-1, prog.aWeightsLoc)
     }

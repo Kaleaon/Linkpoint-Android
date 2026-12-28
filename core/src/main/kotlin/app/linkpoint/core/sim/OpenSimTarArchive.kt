@@ -1,11 +1,14 @@
 package app.linkpoint.core.sim
 
-import java.io.ByteArrayOutputStream
+import java.io.BufferedOutputStream
 import java.io.EOFException
+import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 /**
  * `:core`-internal POSIX ustar TAR streaming reader, writer, bounded decompression stream,
@@ -47,7 +50,7 @@ internal object OpenSimTarArchive {
             val data = if (size > 0L) {
                 val buf = ByteArray(size.toInt())
                 val read = readFully(stream, buf)
-                if (requireFull && read != buf.size) {
+                if ((strictEof || requireFull) && read != buf.size) {
                     throw EOFException(truncatedMessage)
                 }
                 buf
@@ -82,8 +85,10 @@ internal object OpenSimTarArchive {
      * Streams a gzip-compressed POSIX ustar TAR archive from [input], enforcing [maxEntries],
      * [maxTotalDecompressedBytes], path normalization, and rejection of symlink/hardlink entries.
      *
-     * When [strictEof] is `true`, truncated headers, payloads, and skips throw [EOFException];
-     * when `false`, truncated headers and skips break silently.
+     * Strict mode requires complete records/payloads/padding and a full zero end marker. It
+     * consumes only zero record padding through gzip EOF (CRC/size validation); a single complete
+     * zero marker is accepted for older writers. The explicit permissive mode retains its legacy
+     * early-EOF behavior and must not be used for committing imported user content.
      */
     internal fun forEachGzipEntry(
         input: InputStream,
@@ -107,14 +112,16 @@ internal object OpenSimTarArchive {
             val header = ByteArray(512)
             while (true) {
                 val read = readFully(bounded, header)
-                if (read == 0) break
                 if (read != header.size) {
                     if (strictEof) {
-                        throw EOFException("Truncated $archiveLabel tar header")
+                        throw EOFException("Truncated $archiveLabel tar header or missing end marker ($read/${header.size} bytes)")
                     }
                     break
                 }
-                if (header.all { it.toInt() == 0 }) break
+                if (header.all { it.toInt() == 0 }) {
+                    if (strictEof) validateTarEnd(bounded, skipScratch, archiveLabel)
+                    break
+                }
 
                 entryCount++
                 if (entryCount > maxEntries) {
@@ -151,6 +158,16 @@ internal object OpenSimTarArchive {
                 )
                 onEntry(entry)
                 entry.ensureConsumed()
+            }
+        }
+    }
+
+    private fun validateTarEnd(input: InputStream, scratch: ByteArray, archiveLabel: String) {
+        while (true) {
+            val n = input.read(scratch)
+            if (n < 0) return
+            for (i in 0 until n) {
+                if (scratch[i].toInt() != 0) throw IOException("Nonzero data follows $archiveLabel tar end marker")
             }
         }
     }
@@ -257,7 +274,11 @@ internal object OpenSimTarArchive {
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (len == 0) return 0
             val remaining = maxBytes - totalBytesRead
-            val maxToRead = if (remaining <= 0L) 1 else minOf(len.toLong(), remaining + 1L).toInt()
+            val maxToRead = when {
+                remaining <= 0L -> 1
+                remaining >= len.toLong() -> len
+                else -> (remaining + 1L).toInt()
+            }
             val n = delegate.read(b, off, maxToRead)
             if (n > 0) {
                 totalBytesRead += n.toLong()
@@ -273,8 +294,51 @@ internal object OpenSimTarArchive {
         }
     }
 
-    internal class TarWriter {
-        private val out = ByteArrayOutputStream()
+    /** Stream a complete TAR through gzip, retaining caller ownership and exact compressed count. */
+    internal fun writeGzip(output: OutputStream, writeEntries: (TarWriter) -> Unit): Long {
+        val counted = CountingOutputStream(output)
+        // Buffer even the constructor's 10-byte gzip header so caller I/O can only fail after
+        // the deflater is available for deterministic release. Both buffers are fixed-size.
+        val buffered = BufferedOutputStream(counted, EXPORT_BUFFER_BYTES)
+        val gzip = ExportGzipStream(buffered)
+        try {
+            val tar = TarWriter(gzip)
+            writeEntries(tar)
+            tar.finish()
+            gzip.finish()
+            buffered.flush()
+        } finally {
+            // Do not close gzip: close() would try to finish a partial archive after failure.
+            gzip.release()
+        }
+        output.flush()
+        return counted.bytesWritten
+    }
+
+    private const val EXPORT_BUFFER_BYTES = 8192
+
+    private class CountingOutputStream(private val output: OutputStream) : OutputStream() {
+        var bytesWritten = 0L
+            private set
+
+        override fun write(value: Int) {
+            output.write(value)
+            bytesWritten += 1L
+        }
+
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            output.write(bytes, offset, length)
+            bytesWritten += length.toLong()
+        }
+    }
+
+    private class ExportGzipStream(output: OutputStream) : GZIPOutputStream(output, EXPORT_BUFFER_BYTES) {
+        fun release() {
+            def.end()
+        }
+    }
+
+    internal class TarWriter(private val out: OutputStream) {
 
         fun addDirectory(name: String) {
             writeEntry(name = name, data = ByteArray(0), typeFlag = "5")
@@ -316,9 +380,8 @@ internal object OpenSimTarArchive {
             }
         }
 
-        fun finish(): ByteArray {
+        fun finish() {
             out.write(ByteArray(1024))
-            return out.toByteArray()
         }
     }
 }

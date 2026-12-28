@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -32,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -64,7 +64,6 @@ enum class CameraPermissionReason {
 internal enum class RuntimePermissionAction {
     GRANTED,
     REQUEST_RUNTIME_PERMISSION,
-    SHOW_SETTINGS_RECOVERY,
 }
 
 private data class PendingPermissionRequest(
@@ -84,7 +83,7 @@ internal data class RuntimePermissionRecoveryConfig(
 internal fun microphoneRecoveryConfig(
     reason: MicrophonePermissionReason,
 ): RuntimePermissionRecoveryConfig = RuntimePermissionRecoveryConfig(
-    icon = Icons.Filled.MicOff,
+    icon = LinkpointIcons.Media.VoiceMicOff,
     titleRes = when (reason) {
         MicrophonePermissionReason.VOICE -> R.string.mic_permission_recovery_voice_title
         MicrophonePermissionReason.DICTATION -> R.string.mic_permission_recovery_dictation_title
@@ -128,33 +127,29 @@ internal fun cameraRecoveryConfig(
 )
 
 /**
- * Pure decision helper determining whether a runtime permission (`CAMERA`, `RECORD_AUDIO`, etc.)
- * is already granted, eligible for the standard runtime permission prompt, or permanently denied
- * (requiring Android App Settings).
+ * Pure pre-launch decision helper determining whether a runtime permission (`CAMERA`,
+ * `RECORD_AUDIO`, etc.) is already granted or should launch the standard OS runtime permission
+ * prompt. Ungranted permissions always launch the OS prompt first rather than inferring permanent
+ * denial from persisted request flags, which breaks after Android 11+ one-time expiry, unused-app
+ * auto-reset, or manual revocation.
  */
 internal fun resolveRuntimePermissionAction(
     isGranted: Boolean,
-    alreadyRequested: Boolean,
-    shouldShowRationale: Boolean,
-): RuntimePermissionAction = when {
-    isGranted -> RuntimePermissionAction.GRANTED
-    !alreadyRequested || shouldShowRationale -> RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION
-    else -> RuntimePermissionAction.SHOW_SETTINGS_RECOVERY
+): RuntimePermissionAction = if (isGranted) {
+    RuntimePermissionAction.GRANTED
+} else {
+    RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION
 }
 
 /**
- * Returns `true` when a runtime permission is permanently denied (not granted, previously
- * requested, and Android will no longer display the runtime permission prompt).
+ * Pure post-result decision helper evaluated strictly in the OS permission callback. Returns
+ * `true` only when the OS returned denied (`granted == false`) and
+ * `Activity.shouldShowRequestPermissionRationale` is `false`.
  */
 internal fun isRuntimePermissionPermanentlyDenied(
-    isGranted: Boolean,
-    alreadyRequested: Boolean,
+    granted: Boolean,
     shouldShowRationale: Boolean,
-): Boolean = resolveRuntimePermissionAction(
-    isGranted = isGranted,
-    alreadyRequested = alreadyRequested,
-    shouldShowRationale = shouldShowRationale,
-) == RuntimePermissionAction.SHOW_SETTINGS_RECOVERY
+): Boolean = !granted && !shouldShowRationale
 
 internal fun hasRuntimePermission(
     context: Context,
@@ -216,6 +211,7 @@ internal fun launchAppDetailsSettings(context: Context): Boolean = runCatching {
 class RuntimePermissionRequester internal constructor(
     private val checkPermission: () -> Boolean,
     private val requestPermission: (onGranted: () -> Unit, onDenied: () -> Unit) -> Unit,
+    private val dismissRecoveryDialog: () -> Unit = {},
 ) {
     fun hasPermission(): Boolean = checkPermission()
 
@@ -225,6 +221,10 @@ class RuntimePermissionRequester internal constructor(
     ) {
         requestPermission(onGranted, onDenied)
     }
+
+    fun dismissRecovery() {
+        dismissRecoveryDialog()
+    }
 }
 
 typealias MicrophonePermissionRequester = RuntimePermissionRequester
@@ -232,12 +232,13 @@ typealias CameraPermissionRequester = RuntimePermissionRequester
 
 /**
  * Creates a shared Compose controller for `RECORD_AUDIO` requests that:
- * 1. Launches the runtime permission dialog on first request or single denial.
- * 2. Detects permanent denial before and after requests using [ViewerHost.hasRequestedMicrophonePermission]
- *    and [android.app.Activity.shouldShowRequestPermissionRationale] on the safely unwrapped host `Activity`.
+ * 1. Always launches the native runtime permission request when `RECORD_AUDIO` is not granted.
+ * 2. Detects permanent denial only in the OS permission callback when `granted` is `false` and
+ *    [android.app.Activity.shouldShowRequestPermissionRationale] is `false` on the safely unwrapped
+ *    host `Activity`.
  * 3. Displays a [ThemedAlertDialog] routing the user to Android App Settings.
  * 4. Observes [Lifecycle.Event.ON_RESUME] and resumes the pending continuation automatically if
- *    `RECORD_AUDIO` was granted in App Settings.
+ *    `RECORD_AUDIO` was granted in App Settings, or invokes `onDenied` if it remains ungranted.
  */
 @Composable
 fun rememberMicrophonePermissionRequester(
@@ -352,7 +353,7 @@ internal fun rememberCameraPermissionRequester(
 @Composable
 internal fun rememberRuntimePermissionRequester(
     recoveryConfig: RuntimePermissionRecoveryConfig,
-    hasRequestedPermission: () -> Boolean,
+    @Suppress("UNUSED_PARAMETER") hasRequestedPermission: () -> Boolean,
     markPermissionRequested: () -> Unit,
     checkPermission: () -> Boolean,
     shouldShowRationale: () -> Boolean,
@@ -363,7 +364,6 @@ internal fun rememberRuntimePermissionRequester(
     var showRecoveryDialog by remember { mutableStateOf(false) }
     var awaitingSettingsResume by remember { mutableStateOf(false) }
 
-    val currentHasRequestedPermission by rememberUpdatedState(hasRequestedPermission)
     val currentMarkPermissionRequested by rememberUpdatedState(markPermissionRequested)
     val currentCheckPermission by rememberUpdatedState(checkPermission)
     val currentShouldShowRationale by rememberUpdatedState(shouldShowRationale)
@@ -381,8 +381,7 @@ internal fun rememberRuntimePermissionRequester(
             return
         }
         val permanentlyDenied = isRuntimePermissionPermanentlyDenied(
-            isGranted = false,
-            alreadyRequested = currentHasRequestedPermission(),
+            granted = false,
             shouldShowRationale = currentShouldShowRationale(),
         )
         if (permanentlyDenied) {
@@ -398,11 +397,21 @@ internal fun rememberRuntimePermissionRequester(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && awaitingSettingsResume) {
-                awaitingSettingsResume = false
-                val request = pendingRequest
-                pendingRequest = null
-                if (currentCheckPermission()) {
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (awaitingSettingsResume) {
+                    awaitingSettingsResume = false
+                    showRecoveryDialog = false
+                    val request = pendingRequest
+                    pendingRequest = null
+                    if (currentCheckPermission()) {
+                        request?.onGranted?.invoke()
+                    } else {
+                        request?.onDenied?.invoke()
+                    }
+                } else if (showRecoveryDialog && currentCheckPermission()) {
+                    showRecoveryDialog = false
+                    val request = pendingRequest
+                    pendingRequest = null
                     request?.onGranted?.invoke()
                 }
             }
@@ -444,12 +453,7 @@ internal fun rememberRuntimePermissionRequester(
         RuntimePermissionRequester(
             checkPermission = { currentCheckPermission() },
             requestPermission = { onGranted, onDenied ->
-                val action = resolveRuntimePermissionAction(
-                    isGranted = currentCheckPermission(),
-                    alreadyRequested = currentHasRequestedPermission(),
-                    shouldShowRationale = currentShouldShowRationale(),
-                )
-                when (action) {
+                when (resolveRuntimePermissionAction(isGranted = currentCheckPermission())) {
                     RuntimePermissionAction.GRANTED -> {
                         pendingRequest = null
                         showRecoveryDialog = false
@@ -467,16 +471,12 @@ internal fun rememberRuntimePermissionRequester(
                         currentMarkPermissionRequested()
                         currentLaunchPermissionRequest(::handlePermissionResult)
                     }
-
-                    RuntimePermissionAction.SHOW_SETTINGS_RECOVERY -> {
-                        pendingRequest = PendingPermissionRequest(
-                            onGranted = onGranted,
-                            onDenied = onDenied,
-                        )
-                        awaitingSettingsResume = false
-                        showRecoveryDialog = true
-                    }
                 }
+            },
+            dismissRecoveryDialog = {
+                showRecoveryDialog = false
+                pendingRequest = null
+                awaitingSettingsResume = false
             },
         )
     }

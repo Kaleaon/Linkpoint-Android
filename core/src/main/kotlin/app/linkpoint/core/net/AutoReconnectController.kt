@@ -29,7 +29,12 @@ enum class ReconnectAttemptResult {
 sealed class AutoReconnectState {
     data object Idle : AutoReconnectState()
     data class WaitingForNetwork(val attempt: Int, val maxAttempts: Int) : AutoReconnectState()
-    data class Scheduled(val attempt: Int, val maxAttempts: Int, val delayMs: Long) : AutoReconnectState()
+    data class Scheduled(
+        val attempt: Int,
+        val maxAttempts: Int,
+        val delayMs: Long,
+        val scheduledDeadlineElapsedMs: Long? = null,
+    ) : AutoReconnectState()
     data class Attempting(val attempt: Int, val maxAttempts: Int) : AutoReconnectState()
     data class Exhausted(val attempts: Int) : AutoReconnectState()
 
@@ -52,6 +57,7 @@ class AutoReconnectController(
     private val baseDelayMs: Long = 2_000L,
     private val maxDelayMs: Long = 30_000L,
     private val delayCalculator: ((attempt: Int) -> Long)? = null,
+    private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val _state = MutableStateFlow<AutoReconnectState>(AutoReconnectState.Idle)
     val state: StateFlow<AutoReconnectState> = _state.asStateFlow()
@@ -106,7 +112,12 @@ class AutoReconnectController(
                         if (backoffMs > 0L) {
                             val startGen = networkMonitor.networkGeneration.value
                             val startWakeGen = wakeGeneration.value
-                            _state.value = AutoReconnectState.Scheduled(attempt, maxAttempts, backoffMs)
+                            _state.value = AutoReconnectState.Scheduled(
+                                attempt = attempt,
+                                maxAttempts = maxAttempts,
+                                delayMs = backoffMs,
+                                scheduledDeadlineElapsedMs = monotonicClock() + backoffMs,
+                            )
                             awaitDelayOrNetworkChange(backoffMs, startGen, startWakeGen)
                             if (!shouldContinue()) {
                                 val _ = publishTerminalState(self, AutoReconnectState.Idle)
@@ -196,19 +207,26 @@ class AutoReconnectController(
     }
 
     /**
-     * Wakes any currently scheduled backoff delay and, if a reconnect attempt is actively in
-     * [AutoReconnectState.Scheduled] while online, suspends up to [timeoutMs] until the woken
-     * coroutine leaves `awaitDelayOrNetworkChange()` (entering `Attempting`, `WaitingForNetwork`,
-     * or a terminal state, or going offline).
+     * Wakes a currently scheduled backoff delay if its `scheduledDeadlineElapsedMs` has elapsed
+     * according to [monotonicClock] (or if no deadline is recorded) and, while online, suspends
+     * up to [timeoutMs] until the woken coroutine leaves `awaitDelayOrNetworkChange()` (entering
+     * `Attempting`, `WaitingForNetwork`, or a terminal state, or going offline). Returns `false`
+     * without waking the coroutine when not in [AutoReconnectState.Scheduled] or when the
+     * controller's own backoff deadline is still in the future.
      */
     suspend fun wakeScheduledBackoffAndAwait(
         timeoutMs: Long = DEFAULT_WAKE_AWAIT_TIMEOUT_MS,
     ): Boolean {
         val scheduledBefore = synchronized(lock) {
+            val current = _state.value as? AutoReconnectState.Scheduled ?: return false
+            val deadline = current.scheduledDeadlineElapsedMs
+            if (deadline != null && monotonicClock() < deadline) {
+                return false
+            }
             wakeGeneration.value += 1L
-            _state.value as? AutoReconnectState.Scheduled
+            current
         }
-        if (scheduledBefore == null || timeoutMs <= 0L || !networkMonitor.isOnline.value) {
+        if (timeoutMs <= 0L || !networkMonitor.isOnline.value) {
             return false
         }
         val awaited = withTimeoutOrNull(timeoutMs) {

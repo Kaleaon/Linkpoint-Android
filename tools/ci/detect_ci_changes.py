@@ -70,7 +70,23 @@ SPOTLESS_FULL_RE = re.compile(
     r"\.editorconfig$"
     r"|build\.gradle(\.kts)?$"
     r"|gradle/libs\.versions\.toml$"
+    r"|build-logic/src/main/kotlin/app/linkpoint/buildlogic/SpotlessConventionPlugin\.kt$"
     r")"
+)
+
+ANDROID_SPOTLESS_RE = re.compile(
+    r"^("
+    r"app"
+    r"|wear"
+    r"|macrobenchmark"
+    r"|viewer-contracts"
+    r"|world"
+    r"|viewer-data"
+    r"|media-audio"
+    r"|viewer-host"
+    r"|viewer-theme"
+    r"|viewer-ui-state"
+    r")/.*\.kts?$"
 )
 
 CI_HELPERS_RE = re.compile(
@@ -117,7 +133,10 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|viewer-data/"
     r"|media-audio/"
     r"|viewer-host/"
-    r"|wear-contract/"
+    r"|viewer-theme/"
+    r"|viewer-ui-state/"
+    r"|wear-contract/src/main/"
+    r"|wear-contract/build\.gradle"
     r"|core/src/main/"
     r"|core/src/mcpSchema/"
     r"|core/src/testFixtures/"
@@ -173,6 +192,10 @@ APP_BUILD_RE = re.compile(
     r"|media-audio/build\.gradle"
     r"|viewer-host/src/main/"
     r"|viewer-host/build\.gradle"
+    r"|viewer-theme/src/main/"
+    r"|viewer-theme/build\.gradle"
+    r"|viewer-ui-state/src/main/"
+    r"|viewer-ui-state/build\.gradle"
     r"|wear-contract/src/main/"
     r"|wear-contract/build\.gradle"
     r"|core/src/main/"
@@ -212,8 +235,11 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/macrobenchmark_baseline\.json$"
     r"|tools/ci/macrobenchmark_baseline_physical\.json$"
+    r"|tools/ci/device_baseline_ratchet\.py$"
+    r"|tools/ci/device_baseline_ratchet\.json$"
     r"|tools/ci/pss_soak_baseline\.json$"
     r"|tools/ci/pss_soak_baseline_physical\.json$"
+    r"|tools/ci/baseline_common\.py$"
     r"|tools/ci/report_pss_soak\.py$"
     r"|tools/ci/thermal_stability_baseline\.json$"
     r"|tools/ci/thermal_stability_baseline_physical\.json$"
@@ -231,11 +257,12 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|core/build\.gradle"
     r"|\.github/actions/setup-(android-(sdk|gmd)|ccache|filament-matc)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager|MemoryBudgetProfile|BoundedBitmapDecoder|CacheOperationCoordinator|TerrainTileBitmapPipeline|ReactivePreloadingPolicy|ViewerHostCacheMaintenance|ViewerReconnect)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/(host|mediaaudio|ui|widgets)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(diagnostics|host|input|mediaaudio|net|notifications|search|tiles|ui|voice|widgets|xr)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/audio/(AndroidVorbisAudioTranscoder|NativeVorbisEncoder)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/data/(OfflineInventorySnapshotStore|.*CacheController)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/theme/(Palettes|Theme)\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/theme/Theme\.kt$"
+    r"|viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/Palettes\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/world/"
     r"|viewer-contracts/src/main/"
     r"|viewer-contracts/build\.gradle"
@@ -248,6 +275,12 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|media-audio/build\.gradle"
     r"|viewer-host/src/main/"
     r"|viewer-host/build\.gradle"
+    r"|viewer-theme/src/main/"
+    r"|viewer-theme/build\.gradle"
+    r"|viewer-ui-state/src/main/"
+    r"|viewer-ui-state/build\.gradle"
+    r"|wear-contract/src/main/"
+    r"|wear-contract/build\.gradle(\.kts)?$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
     r")"
 )
@@ -274,7 +307,7 @@ OPENSIM_RE = re.compile(
     r"|build\.gradle(\.kts)?$"
     r"|settings\.gradle(\.kts)?$"
     r"|gradle\.properties$"
-    r"|\.github/workflows/opensim-live\.yml$"
+    r"|\.github/workflows/(opensim-live|reusable-opensim-live)\.yml$"
     r"|\.github/workflows/opensim-live-latency-baseline-refresh\.yml$"
     r"|\.github/workflows/opensim-workload-baseline-refresh\.yml$"
     r")"
@@ -296,6 +329,8 @@ IMPORT_BUILD_RE = re.compile(
     r"|viewer-data/build\.gradle"
     r"|media-audio/build\.gradle"
     r"|viewer-host/build\.gradle"
+    r"|viewer-theme/build\.gradle"
+    r"|viewer-ui-state/build\.gradle"
     r"|app/build\.gradle"
     r"|app/src/main/cpp/"
     r"|app/src/debug/"
@@ -331,11 +366,24 @@ BENCHMARKS_RE = re.compile(
     r")"
 )
 
+FIRESTORE_RULES_RE = re.compile(
+    r"^("
+    r"firestore\.rules$"
+    r"|tools/firebase-rules-tests/"
+    r"|firebase\.json$"
+    r"|firestore\.indexes\.json$"
+    r"|\.github/workflows/(ci|reusable-verify)\.yml$"
+    r"|tools/ci/detect_ci_changes\.py$"
+    r")"
+)
+
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
     "ci_helpers": True,
+    "firestore_rules": True,
     "spotless": True,
     "spotless_full": True,
+    "android_spotless": True,
     "core": True,
     "mockgrid": True,
     "jvm_gradle": True,
@@ -402,8 +450,14 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
 
     shared_build = any(SHARED_BUILD_CI_RE.search(path) for path in non_doc_files)
     ci_helpers = any(CI_HELPERS_RE.search(path) for path in non_doc_files)
+    firestore_rules = any(FIRESTORE_RULES_RE.search(path) for path in non_doc_files)
     spotless_full = any(SPOTLESS_FULL_RE.search(path) for path in non_doc_files)
     spotless = shared_build or spotless_full or any(SPOTLESS_RE.search(path) for path in non_doc_files)
+    android_spotless = (
+        spotless_full
+        or shared_build
+        or any(ANDROID_SPOTLESS_RE.search(path) for path in non_doc_files)
+    )
     core = shared_build or any(CORE_RE.search(path) for path in non_doc_files)
     mockgrid = shared_build or any(MOCKGRID_RE.search(path) for path in non_doc_files)
     app = shared_build or any(APP_TEST_AND_LINT_RE.search(path) for path in non_doc_files)
@@ -421,8 +475,10 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     return {
         "code": True,
         "ci_helpers": ci_helpers,
+        "firestore_rules": firestore_rules,
         "spotless": spotless,
         "spotless_full": spotless_full,
+        "android_spotless": android_spotless,
         "core": core,
         "mockgrid": mockgrid,
         "jvm_gradle": spotless or core or mockgrid,
@@ -438,9 +494,49 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     }
 
 
+PRECOMMIT_ROBORAZZI_APP_PATHS_RE = re.compile(
+    r"^("
+    r"app/src/main/kotlin/app/linkpoint/viewer/(ui|theme|layout)/"
+    r"|app/src/main/design-tokens/"
+    r"|app/src/main/res/"
+    r"|app/src/test/"
+    r"|app/build\.gradle\.kts$"
+    r"|gradle/libs\.versions\.toml$"
+    r"|wear-contract/src/main/"
+    r"|wear-contract/build\.gradle"
+    r")"
+)
+
+_NON_LIBRARY_APP_PREFIXES: frozenset[str] = frozenset({"app/", "materials/"})
+
+
+def get_app_library_module_prefixes() -> tuple[str, ...]:
+    """Return top-level library module prefixes matched by APP_TEST_AND_LINT_RE."""
+    prefixes: list[str] = []
+    for match in re.finditer(r"(?<=[(|])([a-z0-9-]+/)(?=[|)])", APP_TEST_AND_LINT_RE.pattern):
+        prefix = match.group(1)
+        if prefix not in _NON_LIBRARY_APP_PREFIXES and prefix not in prefixes:
+            prefixes.append(prefix)
+    return tuple(prefixes)
+
+
 def needs_ci_helper_tests(changed_files: Iterable[str]) -> bool:
     """Return True when any changed path matches CI_HELPERS_RE via classify_changed_files."""
     return classify_changed_files(changed_files)["ci_helpers"]
+
+
+def needs_precommit_roborazzi(changed_files: Iterable[str]) -> bool:
+    """Return True when any non-doc changed path affects Roborazzi UI snapshots or an app library module."""
+    files = [path.strip() for path in changed_files if path and path.strip()]
+    non_doc_files = [path for path in files if not DOC_ONLY_RE.search(path)]
+    if not non_doc_files:
+        return False
+    library_prefixes = get_app_library_module_prefixes()
+    return any(
+        PRECOMMIT_ROBORAZZI_APP_PATHS_RE.search(path)
+        or any(path.startswith(prefix) for prefix in library_prefixes)
+        for path in non_doc_files
+    )
 
 
 def get_pr_changed_files(repo_root: str = ".") -> list[str] | None:
@@ -679,6 +775,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             if skipped:
                 msg += f" Skipping: {', '.join(skipped)}."
             lines.append(msg)
+    elif job == "android-spotless":
+        if not flags["android_spotless"]:
+            lines.append("No Android Kotlin/Gradle or formatter configuration changes detected; skipping Android Spotless.")
+        else:
+            lines.append("Running Android Spotless checks across all Android modules.")
     elif job == "app-checks":
         if not flags["app"] and not flags["filament_matc"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and Gradle checks.")
@@ -753,6 +854,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             )
         else:
             lines.append("Running core and app JVM benchmark suites and baseline comparison.")
+    elif job == "firestore-rules-tests":
+        if not flags["firestore_rules"]:
+            lines.append("No Firestore rules or rules test paths changed; skipping Firestore rules tests.")
+        else:
+            lines.append("Firestore rules or rules test paths changed; running local Firestore Emulator rules tests.")
     elif job == "opensim-live":
         if not flags["opensim"]:
             lines.append("No OpenSim-relevant paths changed; skipping simulator boot.")
@@ -977,6 +1083,7 @@ def main(argv: list[str] | None = None) -> int:
         "--job",
         choices=(
             "core-and-mockgrid",
+            "android-spotless",
             "app-checks",
             "app-unit-tests",
             "app-roborazzi",
@@ -988,6 +1095,7 @@ def main(argv: list[str] | None = None) -> int:
             "wear-test-and-lint",
             "import-build-compile",
             "benchmarks",
+            "firestore-rules-tests",
             "opensim-live",
         ),
         default="",
@@ -1024,11 +1132,19 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--check-precommit-roborazzi",
+        action="store_true",
+        help=(
+            "Classify repo-relative paths from --path arguments or stdin using "
+            "needs_precommit_roborazzi and print 'true' or 'false'."
+        ),
+    )
+    parser.add_argument(
         "--path",
         action="append",
         dest="paths",
         default=None,
-        help="Optional repo-relative path for --check-ci-helpers (may be repeated; reads stdin if omitted).",
+        help="Optional repo-relative path for --check-ci-helpers or --check-precommit-roborazzi (may be repeated; reads stdin if omitted).",
     )
     parser.add_argument(
         "--check-gate",
@@ -1075,6 +1191,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.check_ci_helpers:
         candidate_paths = args.paths if args.paths is not None else sys.stdin.read().splitlines()
         print("true" if needs_ci_helper_tests(candidate_paths) else "false")
+        return 0
+
+    if args.check_precommit_roborazzi:
+        candidate_paths = args.paths if args.paths is not None else sys.stdin.read().splitlines()
+        print("true" if needs_precommit_roborazzi(candidate_paths) else "false")
         return 0
 
     if args.check_gate:

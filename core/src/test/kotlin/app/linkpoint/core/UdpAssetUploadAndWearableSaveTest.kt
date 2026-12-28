@@ -23,18 +23,31 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -258,7 +271,7 @@ class UdpAssetUploadAndWearableSaveTest {
 
     @Test
     fun uploaderHandlesMultiPacketXferWithRetransmissionAndBigPackets() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sent = CopyOnWriteArrayList<Outgoing>()
         val sentSignal = TestSignal()
         val uploader = UdpAssetUploader(
@@ -380,7 +393,7 @@ class UdpAssetUploadAndWearableSaveTest {
 
     @Test
     fun uploaderCorrelatesConcurrentUploadsByDerivedAssetIdOutOfOrder() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sent = CopyOnWriteArrayList<Outgoing>()
         val sentSignal = TestSignal()
         val uploader = UdpAssetUploader(
@@ -420,7 +433,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveWearableInPlaceStreamsLargeWearableOverXferAndBindsConfirmedTransaction(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildNonSsaHttp(),
                 scope = scope,
@@ -542,7 +555,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun abortXferRejectionAndTimeoutFailWithoutMutatingInventoryOrSendingUpdateInventoryItem() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildNonSsaHttp(),
                 scope = scope,
@@ -648,7 +661,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun canSaveWearableInPlaceRespectsConnectionWornPresencePermissionsAndRlvaWithoutCaps() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildNonSsaHttp(),
                 scope = scope,
@@ -697,7 +710,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveAndSyncShapeOnNonSsaGridPersistsAssetBeforeAgentSetAppearanceForBothModes(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val newCapItemId = UUID.fromString("dddddddd-0000-4000-8000-000000000001")
             val newCapAssetId = UUID.fromString("dddddddd-0000-4000-8000-000000000002")
             var newFileUploaded = false
@@ -1006,7 +1019,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveUnloadedModifiableShapeAndClothingHydratesViaFetchInventory2AndPreservesOriginalMetadata(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val clothingFolderId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000004")
             val shirtItemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000002")
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000002")
@@ -1250,7 +1263,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveUnloadedModifiableClothingHydratesViaAisV3WhenFetchInventory2Absent(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val clothingFolderId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000005")
             val shirtItemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000003")
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000003")
@@ -1368,26 +1381,103 @@ class UdpAssetUploadAndWearableSaveTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun explicitAppearanceSaveWaitsForDetachedCancelledLegacyBakeCleanup() = runTest {
+        val sessionScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val session = ViewerSession(
+            http = buildNonSsaHttp(),
+            scope = sessionScope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val cleanupEntered = CompletableDeferred<Unit>()
+        val releaseCleanup = CompletableDeferred<Unit>()
+        var saveEntered = false
+
+        try {
+            val priorBake = sessionScope.launch {
+                session.legacyBakeMutex.withLock {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        withContext(NonCancellable) {
+                            val _ = cleanupEntered.complete(Unit)
+                            releaseCleanup.await()
+                        }
+                    }
+                }
+            }
+            assertNull(
+                session.legacyBakeTracker.installExplicit(
+                    LegacyBakeTracker.ActiveBakeContext(
+                        job = priorBake,
+                        forcedRebakeIndices = emptySet(),
+                        isWearableSave = false,
+                    ),
+                ),
+            )
+            runCurrent()
+            assertTrue(session.legacyBakeMutex.isLocked)
+
+            // The real coordinator callback cancels and detaches the tracked bake
+            // before its finally block has finished under the legacy pipeline lock.
+            val _ = session.appearanceBakeCoordinator.onRegionChanging()
+            runCurrent()
+            assertNull(session.legacyBakeTracker.currentJob())
+            assertTrue(priorBake.isCancelled)
+            assertTrue(cleanupEntered.isCompleted)
+            assertFalse(priorBake.isCompleted)
+            assertTrue(session.legacyBakeMutex.isLocked)
+
+            val save = async {
+                session.runSessionAppearanceSave { markTerminalState ->
+                    saveEntered = true
+                    markTerminalState()
+                    true
+                }
+            }
+            runCurrent()
+            assertFalse("Explicit save must wait for detached legacy bake cleanup", saveEntered)
+            assertFalse(save.isCompleted)
+
+            val _ = releaseCleanup.complete(Unit)
+            runCurrent()
+            assertTrue(priorBake.isCompleted)
+            assertTrue(save.await())
+            assertTrue(saveEntered)
+            assertFalse(session.legacyBakeMutex.isLocked)
+        } finally {
+            val _ = releaseCleanup.complete(Unit)
+            sessionScope.cancel()
+            runCurrent()
+        }
+    }
+
     @Test
     fun saveUnloadedNoModifyShapeAndClothingFailsWithoutUploadingOrSendingUpdateInventoryItem(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val clothingFolderId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000006")
             val shirtItemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000004")
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000004")
             val noModMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER
 
-            val legacyFetchStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
-            val activeLegacyFetches = java.util.concurrent.atomic.AtomicInteger()
+            val activeLegacyFetches = MutableStateFlow<Set<Job>>(emptySet())
+            fun Job.containsFetch(fetch: Job): Boolean = this === fetch || children.any { it.containsFetch(fetch) }
+
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                    if (!url.startsWith("https://sim.test/viewer-asset")) return HttpResponse(404, ByteArray(0))
-                    val _ = activeLegacyFetches.incrementAndGet()
-                    legacyFetchStarted.complete(Unit)
+                    if (url != "https://sim.test/viewer-asset?bodypart_id=$oldShapeAssetId" &&
+                        url != "https://sim.test/viewer-asset?clothing_id=$oldShirtAssetId"
+                    ) {
+                        return HttpResponse(404, ByteArray(0))
+                    }
+                    val fetchJob = checkNotNull(currentCoroutineContext()[Job])
+                    activeLegacyFetches.update { it + fetchJob }
                     try {
                         kotlinx.coroutines.awaitCancellation()
                     } finally {
-                        val _ = activeLegacyFetches.decrementAndGet()
+                        activeLegacyFetches.update { it - fetchJob }
                     }
                 }
 
@@ -1450,7 +1540,12 @@ class UdpAssetUploadAndWearableSaveTest {
             )
             try {
                 session.connect(buildLogin(sim))
-                val _ = session.capabilities.awaitState(what = "FetchInventory2 capability") { it["FetchInventory2"] != null }
+                val _ = session.capabilities.awaitState(what = "inventory and ViewerAsset capabilities") {
+                    it["FetchInventory2"] != null && it["ViewerAsset"] != null
+                }
+                val _ = session.capabilitiesSettled.awaitState(what = "region capabilities settled") { it }
+                assertTrue(session.appearanceBakeCoordinator.isRegionConfigured)
+                assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
                 val wearablesBody = WireWriter()
                     .uuid(sim.agent)
                     .uuid(UUID.randomUUID())
@@ -1471,12 +1566,20 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertFalse(session.canModifyWornShape())
                 assertFalse(session.canModifyWearable(WearableType.SHIRT))
 
-                // An already-running legacy bake must not overwrite this save's terminal failure.
-                session.syncAppearanceToGrid()
-                kotlinx.coroutines.withTimeout(5_000L) { legacyFetchStarted.await() }
-                assertTrue(activeLegacyFetches.get() > 0)
+                // The server's AgentWearablesUpdate starts a legacy bake automatically.
+                // Do not request a second sync that could cancel the job whose fetch signalled readiness.
+                // Require the live HTTP fetch to be a child of the currently tracked bake, not a stale
+                // startup fetch. The explicit save must join that job before publishing its denial.
+                val legacyBake = activeLegacyFetches.awaitStateValue(what = "current legacy bake fetching worn asset") { fetches ->
+                    session.legacyBakeTracker.currentJob()?.takeIf { bake ->
+                        bake.isActive && fetches.any { fetch -> fetch.isActive && bake.containsFetch(fetch) }
+                    }
+                }
+                assertTrue("Expected an active legacy bake", legacyBake.isActive)
+                assertTrue(activeLegacyFetches.value.any { it.isActive && legacyBake.containsFetch(it) })
                 assertFalse(session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false))
-                assertEquals(0, activeLegacyFetches.get())
+                assertTrue("Denied save must join the superseded legacy bake", legacyBake.isCompleted)
+                assertTrue("No legacy HTTP fetch should survive the denied save", activeLegacyFetches.value.isEmpty())
                 val failedState = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
                 assertNotNull(failedState)
                 assertEquals(AppearanceSyncFailureReason.WornShapeNoModify, failedState!!.failureReason)
@@ -1487,6 +1590,8 @@ class UdpAssetUploadAndWearableSaveTest {
                     val _ = session.saveWearableInPlace(WearableType.SHIRT, LLWearable.createDefault(WearableType.SHIRT, "Locked Shirt"))
                     fail("Expected no-modify clothing saveWearableInPlace to fail")
                 } catch (e: IllegalStateException) {
+                    assertTrue(e.message.orEmpty().contains("no-modify"))
+                    assertTrue(e.message.orEmpty().contains("Locked Shirt"))
                     assertTrue(e.message.orEmpty().contains("Save As Copy"))
                 }
 
@@ -1502,7 +1607,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveUnloadedWearableWithoutFetchCapabilitiesFailsCleanlyAndPromptsSaveAsNewOrCopy(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildNonSsaHttp(),
                 scope = scope,
@@ -1553,7 +1658,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun uploadWearableAssetFailsOnUnconfirmedTimeoutAndSucceedsOnMatchingRefetchFallback(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             var currentServerAssetId = oldShapeAssetId
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))

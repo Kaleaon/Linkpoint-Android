@@ -31,7 +31,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -41,6 +40,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -326,7 +326,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -536,7 +536,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -706,7 +706,7 @@ class ShapeSaveAndBakeStatusTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(
             fakeHttp,
             scope,
@@ -899,7 +899,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -1188,7 +1188,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -1543,7 +1543,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -1850,7 +1850,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -2097,8 +2097,8 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val callerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
+            val callerScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -2271,7 +2271,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -2425,7 +2425,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -2588,7 +2588,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -2757,8 +2757,8 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val callerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
+            val callerScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -2945,8 +2945,8 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val callerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
+            val callerScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -3183,7 +3183,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -3404,7 +3404,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -3638,7 +3638,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -3834,7 +3834,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -4052,7 +4052,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = scope,
@@ -4204,17 +4204,26 @@ class ShapeSaveAndBakeStatusTest {
                 maxResponseBytes: Int,
             ): HttpResponse {
                 if (url == "https://sim.test/seed") {
-                    return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                    return HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("UpdateAvatarAppearance" to "https://sim.test/ssa-bake")).toByteArray(),
+                    )
                 }
                 return HttpResponse(404, ByteArray(0))
             }
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = fakeHttp, scope = scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
+                // This test exercises incoming appearance packets, not the legacy bake pipeline.
+                // Resolve SSA first so the initial random Shape marker cannot start a background
+                // legacy bake that recomputes unrelated preview bytes during the two injections.
+                val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(what = "SSA enabled") {
+                    it.isSsaEnabled
+                }
                 syncInitialWearables(sim, session)
 
                 val localParams = VisualParams.defaultParams().also {
@@ -4240,9 +4249,7 @@ class ShapeSaveAndBakeStatusTest {
                     it[uncuratedSkinIdx] = 66.toByte()
                 }
                 injectAvatarAppearance(sim, sim.agent, serverParamsWhileDirty, appearanceVersion = 2, cofVersion = 3)
-                // Await the full merged state, not the version alone: a concurrent
-                // local/default preview apply can land between the version flip
-                // and the assertions below, racing the byte checks.
+                // Await the actual merged bytes and version together.
                 val mergedAppearanceWhileDirty = session.scene.awaitSceneValue(what = "AvatarAppearance v2 while dirty") { sc ->
                     sc.avatarAppearance(sim.agent)?.takeIf {
                         it.appearanceVersion == 2 &&
@@ -4252,6 +4259,7 @@ class ShapeSaveAndBakeStatusTest {
                     }
                 }
 
+                assertArrayEquals(serverParamsWhileDirty, mergedAppearanceWhileDirty.persistedVisualParams)
                 val mergedWhileDirty = mergedAppearanceWhileDirty.visualParams
                 assertEquals(
                     "Dirty SOCKS slot must preserve local uncurated wire byte",
@@ -4286,6 +4294,7 @@ class ShapeSaveAndBakeStatusTest {
                     }
                 }
 
+                assertArrayEquals(serverParamsWhenClean, mergedAppearanceWhenClean.persistedVisualParams)
                 val mergedWhenClean = mergedAppearanceWhenClean.visualParams
                 assertEquals(
                     "Clean SOCKS slot must adopt server wire byte",
@@ -4426,7 +4435,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = scope,
@@ -4748,52 +4757,75 @@ class ShapeSaveAndBakeStatusTest {
             val session = createTestViewerSession(http = fakeHttp, scope = scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
-                val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(2)
-                    .uuid(shapeItemId).uuid(shapeAssetId).u8(WearableType.SHAPE.code and 0xFF)
-                    .uuid(shirtItemId).uuid(shirtAssetId).u8(WearableType.SHIRT.code and 0xFF)
-                sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
-                val _ = session.wornWearables.awaitState(what = "worn shape and shirt") {
-                    it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
-                }
+                // This test checks the incoming server appearance's dirty-slot merge, not the
+                // independently scheduled legacy bake's required reset of an unworn slot.
+                // Hold the bake lock so that a local default-param commit cannot race these assertions.
+                session.legacyBakeMutex.withLock {
+                    val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(2)
+                        .uuid(shapeItemId).uuid(shapeAssetId).u8(WearableType.SHAPE.code and 0xFF)
+                        .uuid(shirtItemId).uuid(shirtAssetId).u8(WearableType.SHIRT.code and 0xFF)
+                    sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
+                    val _ = session.wornWearables.awaitState(what = "worn shape and shirt") {
+                        it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
+                    }
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                    val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
+                    val _ = session.isOutfitMutationBusy.awaitState(what = "outfit mutation idle") { !it }
 
-                val localParams = VisualParams.defaultParams().also {
-                    it[shapeIdx] = 215.toByte()
-                    it[shirtIdx] = 205.toByte()
-                }
-                val _ = session.scene.applyAvatarAppearance(
-                    avatarId = sim.agent,
-                    textureEntryBytes = ByteArray(0),
-                    visualParams = localParams,
-                    appearanceVersion = 1,
-                    cofVersion = 2,
-                    hoverHeight = Vec3.ZERO,
-                )
+                    val localParams = VisualParams.defaultParams().also {
+                        it[shapeIdx] = 215.toByte()
+                        it[shirtIdx] = 205.toByte()
+                    }
+                    val _ = session.scene.applyAvatarAppearance(
+                        avatarId = sim.agent,
+                        textureEntryBytes = ByteArray(0),
+                        visualParams = localParams,
+                        appearanceVersion = 1,
+                        cofVersion = 2,
+                        hoverHeight = Vec3.ZERO,
+                    )
 
-                session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SHIRT))
-                val takeOffRes = session.takeOffWearableResult(WearableType.SHIRT)
-                assertTrue("Expected Success, got $takeOffRes", takeOffRes is OutfitActionResult.Success)
-                assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
+                    session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SHIRT))
+                    val takeOffRes = session.takeOffWearableResult(WearableType.SHIRT)
+                    assertTrue("Expected Success, got $takeOffRes", takeOffRes is OutfitActionResult.Success)
+                    assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
 
-                val serverParams = VisualParams.defaultParams().also {
-                    it[shapeIdx] = 48.toByte()
-                    it[shirtIdx] = 73.toByte()
-                }
-                injectAvatarAppearance(sim, sim.agent, serverParams, appearanceVersion = 2, cofVersion = 3)
-                val _ = session.scene.awaitSceneValue(what = "AvatarAppearance v2 after take-off") { sc ->
-                    sc.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 2 }
-                }
+                    val serverParams = VisualParams.defaultParams().also {
+                        it[shapeIdx] = 48.toByte()
+                        it[shirtIdx] = 73.toByte()
+                    }
+                    injectAvatarAppearance(sim, sim.agent, serverParams, appearanceVersion = 2, cofVersion = 3)
+                    val _ = session.scene.awaitSceneValue(what = "AvatarAppearance v2 after take-off") { sc ->
+                        sc.avatarAppearance(sim.agent)?.takeIf {
+                            it.appearanceVersion == 2 &&
+                                (it.visualParams[shapeIdx].toInt() and 0xFF) == 215 &&
+                                (it.visualParams[shirtIdx].toInt() and 0xFF) == 73
+                        }
+                    }
 
-                val merged = session.scene.avatarAppearance(sim.agent)!!.visualParams
-                assertEquals(
-                    "Dirty SHAPE slot must keep local preview byte after taking off SHIRT",
-                    215,
-                    merged[shapeIdx].toInt() and 0xFF,
-                )
-                assertEquals(
-                    "Taken-off SHIRT slot must adopt incoming server byte instead of stale preview byte",
-                    73,
-                    merged[shirtIdx].toInt() and 0xFF,
-                )
+                    val merged = session.scene.avatarAppearance(sim.agent)!!.visualParams
+                    assertEquals(
+                        "Dirty SHAPE slot must keep local preview byte after taking off SHIRT",
+                        215,
+                        merged[shapeIdx].toInt() and 0xFF,
+                    )
+                    assertEquals(
+                        "Taken-off SHIRT slot must adopt incoming server byte instead of stale preview byte",
+                        73,
+                        merged[shirtIdx].toInt() and 0xFF,
+                    )
+                }
+                // The queued legacy bake still runs afterwards: an unworn SHIRT is neutralized,
+                // while the unrelated unsaved SHAPE remains protected. Verify both phases so the
+                // isolation above cannot conceal a legacy reset or suppress a pending bake.
+                val neutralShirt = VisualParams.defaultParams()[shirtIdx]
+                val bakedPreview = session.scene.awaitSceneValue(what = "legacy bake resets unworn SHIRT") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf {
+                        it.appearanceVersion == 2 && it.persistedVisualParams[shirtIdx] == neutralShirt
+                    }
+                }
+                assertEquals(neutralShirt.toInt() and 0xFF, bakedPreview.visualParams[shirtIdx].toInt() and 0xFF)
+                assertEquals(215, bakedPreview.visualParams[shapeIdx].toInt() and 0xFF)
             } finally {
                 session.logout()
                 scope.cancel()

@@ -5,7 +5,6 @@ import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
-import app.linkpoint.viewer.world.WorldRenderer.FilamentParticleBatchSlot
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
@@ -109,7 +108,8 @@ internal class WorldRendererParticleDelegate(
                         gpuTextures.touch(evicted.textureId)
                     }
                 }
-                val baseMaterial = when (resolveFilamentParticleBlendPreset(blendMode)) {
+                val blendPreset = resolveFilamentParticleBlendPreset(blendMode)
+                val baseMaterial = when (blendPreset) {
                     FilamentParticleBlendPreset.TRANSPARENT -> materials.particle
                     FilamentParticleBlendPreset.ADD -> materials.particleAdd
                     FilamentParticleBlendPreset.MULTIPLY -> materials.particleMultiply
@@ -125,7 +125,13 @@ internal class WorldRendererParticleDelegate(
                 val slot = FilamentParticleBatchSlot(
                     textureId = texId,
                     blendMode = blendMode,
-                    batch = ParticleBatch(engine, scene, mi, capacity = particleLimits.batchCapacity),
+                    batch = ParticleBatch(
+                        engine = engine,
+                        scene = scene,
+                        material = mi,
+                        capacity = particleLimits.batchCapacity,
+                        blendPreset = blendPreset,
+                    ),
                     materialInstance = mi,
                 )
                 applyParticleDepthBinding(slot, effectiveParticleDepth, force = true)
