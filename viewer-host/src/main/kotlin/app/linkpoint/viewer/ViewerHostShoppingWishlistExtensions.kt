@@ -3,7 +3,6 @@ package app.linkpoint.viewer
 import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.data.ShoppingWishlistItem
-import app.linkpoint.viewer.data.ShoppingWishlistStore
 import java.util.WeakHashMap
 
 private val shoppingWishlistControllersLock = Any()
@@ -14,11 +13,22 @@ val ViewerHost.shoppingWishlistController: ShoppingWishlistController
     get() = synchronized(shoppingWishlistControllersLock) {
         shoppingWishlistControllers.getOrPut(this) {
             ShoppingWishlistController(
-                store = ShoppingWishlistStore(app),
+                store = runtime.shoppingWishlistStore,
                 hopItineraryController = hopItineraryController,
             )
         }
     }
+
+/**
+ * Refreshes an already-instantiated [ShoppingWishlistController] after Tier 4 reclamation without
+ * triggering lazy controller construction.
+ */
+internal fun ViewerHost.syncShoppingWishlistAfterReclamation() {
+    val existing = synchronized(shoppingWishlistControllersLock) {
+        shoppingWishlistControllers[this]
+    }
+    existing?.reloadBoundAccountFromStore()
+}
 
 /** Opens the dedicated Shopping Wishlist bottom-sheet drawer. */
 fun ViewerHost.openShoppingWishlist() {

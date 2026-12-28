@@ -245,6 +245,10 @@ internal class ViewerHostAudioVoiceDomainImpl(
         set(value) {
             runtime.trackJournalStoreRef = value
         }
+    private var streamLibraryStoreRef get() = runtime.streamLibraryStoreRef
+        set(value) {
+            runtime.streamLibraryStoreRef = value
+        }
     private val uiAudioSurfaceActive get() = runtime.uiAudioSurfaceActive
     private var uiSoundsRef get() = runtime.uiSoundsRef
         set(value) {
@@ -350,6 +354,11 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     internal val parcelAudioAutoReconnectActive = MutableStateFlow(false)
 
+    /** Global disk store for saved radio/parcel stream bookmarks. */
+    private val streamLibraryStore = StreamLibraryStore(
+        StreamLibraryStore.defaultFile(app),
+    ).also { streamLibraryStoreRef = it }
+
     /** Per-account partitioned store for heard parcel/radio track history. */
     override val trackJournalStore = TrackJournalStore(
         TrackJournalStore.defaultRootDir(app),
@@ -370,6 +379,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
         dataSaverActive = cellularDataSaverActive,
         mediaPlayerFactory = mediaPlayerFactory,
         hideLocation = parcelAudioHideLocation,
+        streamLibraryStore = streamLibraryStore,
         trackJournalStore = trackJournalStore,
         autoReconnectActive = parcelAudioAutoReconnectActive,
         musicBeatProcessor = danceDeckController.parcelAudioBeatProcessor,

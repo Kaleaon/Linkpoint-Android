@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.ScriptDialogMacroEngine
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptDialogMacroStep
 import app.linkpoint.core.model.ScriptDialogMacroStepKind
@@ -238,7 +239,8 @@ class ScriptDialogShortcutsStore(
     private val rootDir: File,
     maxPinsPerAccount: Int = DEFAULT_MAX_PINS_PER_ACCOUNT,
     maxMacrosPerAccount: Int = DEFAULT_MAX_MACROS_PER_ACCOUNT,
-) {
+    override val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+) : GovernedDiskStore {
     private val lock = Any()
     private val _revision = MutableStateFlow(0L)
 
@@ -443,9 +445,126 @@ class ScriptDialogShortcutsStore(
         return deleted
     }
 
+    /** Total bytes currently occupied by persisted shortcut files across all accounts. */
+    override fun totalBytesOnDisk(): Long = synchronized(lock) {
+        totalBytesOnDiskLocked()
+    }
+
     /** Per-grid bytes currently occupied by persisted shortcut files grouped by canonical grid key. */
-    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+    override fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
         AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = INDEX_FILE_NAME)
+    }
+
+    /**
+     * Reclaims at least [bytesToFree] bytes of persisted script dialog shortcuts, evicting oldest
+     * inactive account directories first before trimming oldest pinned buttons and macros from
+     * [protectedAccountScope] when additional space is still required. Updates [revision] inside
+     * the store lock.
+     */
+    override fun reclaimBytes(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            val result = reclaimBytesLocked(bytesToFree, protectedAccountScope)
+            if (result.bytesFreed > 0L) {
+                _revision.value += 1L
+            }
+            result
+        }
+    }
+
+    private fun totalBytesOnDiskLocked(): Long {
+        if (!rootDir.isDirectory) return 0L
+        var total = 0L
+        for (child in rootDir.listFiles().orEmpty()) {
+            if (!child.isDirectory) continue
+            val file = File(child, INDEX_FILE_NAME)
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    private fun enforceGlobalByteCapLocked(protectedDir: File): PurgeResult = AccountGridStorageHelper.enforceGlobalByteCap(
+        maxTotalBytes = maxTotalBytes,
+        currentBytesProvider = ::totalBytesOnDiskLocked,
+        reclaim = { overflow -> reclaimBytesLocked(overflow, protectedDir = protectedDir) },
+    )
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        val protectedDir = protectedAccountScope?.trim()?.takeIf { it.isNotEmpty() }?.let(::accountDirectory)
+        return reclaimBytesLocked(bytesToFree, protectedDir)
+    }
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedDir: File?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val inactiveResult = AccountGridStorageHelper.reclaimAccountDirs(
+            rootDir = rootDir,
+            bytesToFree = bytesToFree,
+            protectedDir = protectedDir,
+        )
+        var filesRemoved = inactiveResult.filesRemoved
+        var bytesFreed = inactiveResult.bytesFreed
+        val remainingNeeded = bytesToFree - bytesFreed
+        if (remainingNeeded > 0L && protectedDir != null) {
+            val activeResult = trimAccountDirLocked(protectedDir, remainingNeeded)
+            filesRemoved += activeResult.filesRemoved
+            bytesFreed += activeResult.bytesFreed
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    private fun trimAccountDirLocked(
+        accountDir: File,
+        bytesToFree: Long,
+    ): PurgeResult {
+        val target = File(accountDir, INDEX_FILE_NAME)
+        if (!target.isFile || bytesToFree <= 0L) return PurgeResult()
+        val beforeBytes = target.length().coerceAtLeast(0L)
+        val snapshot = readSnapshotLocked(accountDir)
+        val remainingPins = snapshot.pins
+            .sortedWith(compareBy<ScriptDialogPinnedButton> { it.pinnedAtEpochMs }.thenBy { it.label })
+            .toMutableList()
+        val remainingMacros = snapshot.macros
+            .sortedWith(compareBy<ScriptDialogMacro> { it.updatedAtEpochMs }.thenBy { it.id.toString() })
+            .toMutableList()
+        if (remainingPins.isEmpty() && remainingMacros.isEmpty()) {
+            val deleted = runCatching { target.delete() }.getOrDefault(false)
+            if (deleted) {
+                if (accountDir.isDirectory && accountDir.listFiles()?.isEmpty() == true) {
+                    val _ = accountDir.delete()
+                }
+                return PurgeResult(filesRemoved = 1, bytesFreed = beforeBytes)
+            }
+            return PurgeResult()
+        }
+        var currentBytes = beforeBytes
+        while ((remainingPins.isNotEmpty() || remainingMacros.isNotEmpty()) && (beforeBytes - currentBytes) < bytesToFree) {
+            if (remainingPins.isNotEmpty()) {
+                val _ = remainingPins.removeAt(0)
+            } else {
+                val _ = remainingMacros.removeAt(0)
+            }
+            writeOrPruneRawLocked(
+                accountDir = accountDir,
+                snapshot = ScriptDialogShortcutsCodec.Snapshot(
+                    pins = remainingPins.toList(),
+                    macros = remainingMacros.toList(),
+                ),
+            )
+            currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+        }
+        val freed = (beforeBytes - currentBytes).coerceAtLeast(0L)
+        return PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
     }
 
     private fun readSnapshotLocked(accountDir: File): ScriptDialogShortcutsCodec.Snapshot {
@@ -456,6 +575,13 @@ class ScriptDialogShortcutsStore(
     }
 
     private fun writeOrPruneLocked(accountDir: File, snapshot: ScriptDialogShortcutsCodec.Snapshot) {
+        writeOrPruneRawLocked(accountDir, snapshot)
+        if (snapshot.pins.isNotEmpty() || snapshot.macros.isNotEmpty()) {
+            val _ = enforceGlobalByteCapLocked(protectedDir = accountDir)
+        }
+    }
+
+    private fun writeOrPruneRawLocked(accountDir: File, snapshot: ScriptDialogShortcutsCodec.Snapshot) {
         if (snapshot.pins.isEmpty() && snapshot.macros.isEmpty()) {
             val _ = File(accountDir, INDEX_FILE_NAME).delete()
             if (accountDir.isDirectory && accountDir.listFiles()?.isEmpty() == true) {
@@ -473,6 +599,7 @@ class ScriptDialogShortcutsStore(
         const val INDEX_FILE_NAME = "script_dialog_shortcuts.tsv"
         const val DEFAULT_MAX_PINS_PER_ACCOUNT = 500
         const val DEFAULT_MAX_MACROS_PER_ACCOUNT = 200
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 4L * 1024L * 1024L
 
         fun sanitizeScope(accountScope: String): String = ChatLogStore.sanitizeKey(accountScope.ifBlank { "default" })
     }

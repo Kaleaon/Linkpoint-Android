@@ -719,6 +719,17 @@ class ParcelAudioPlayer(
         }
     }
 
+    /**
+     * Synchronizes in-memory [bookmarks] with [remainingBookmarks] after Tier 4 storage reclamation
+     * trims `stream_library.json`. Must be invoked strictly after [StreamLibraryStore]'s lock is released.
+     */
+    fun syncBookmarksAfterReclamation(remainingBookmarks: List<StreamBookmark>) {
+        synchronized(libraryLock) {
+            libraryDirty = false
+            _bookmarks.value = remainingBookmarks
+        }
+    }
+
     /** Clears in-memory [trackJournal] entries when the currently bound scope matches [accountScope]. */
     fun clearInMemoryTrackJournalIfAccountMatches(accountScope: String) {
         val clean = accountScope.trim()
@@ -981,13 +992,17 @@ class ParcelAudioPlayer(
     }
 
     private fun persistLibrarySnapshot() {
+        val expectedEpoch = streamLibraryStore.reclamationEpoch()
         scope.launch(libraryIoDispatcher) {
             val snapshot = synchronized(libraryLock) {
                 if (!libraryHydrated || !libraryDirty) return@synchronized null
                 libraryDirty = false
                 StreamLibrarySnapshot(trackJournal = emptyList(), bookmarks = _bookmarks.value)
             } ?: return@launch
-            val _ = streamLibraryStore.save(snapshot)
+            val _ = streamLibraryStore.save(
+                snapshot = snapshot,
+                expectedReclamationEpoch = expectedEpoch,
+            )
         }
     }
 

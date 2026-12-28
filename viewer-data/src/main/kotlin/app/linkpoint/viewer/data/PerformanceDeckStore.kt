@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.data
 
 import android.content.Context
+import app.linkpoint.core.cache.PurgeResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -307,7 +311,8 @@ object PerformanceDeckCodec {
  */
 class PerformanceDeckStore(
     private val rootDir: File,
-) {
+    override val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+) : GovernedDiskStore {
     /**
      * Snapshot of clear-epoch counters and the account's latest reserved write revision.
      * Passing this token back to [save] ensures a queued write never recreates directories
@@ -322,6 +327,11 @@ class PerformanceDeckStore(
     )
 
     private val lock = Any()
+    private val _revision = MutableStateFlow(0L)
+
+    /** Monotonically incremented whenever performance deck configs change or are reclaimed on disk. */
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     private var globalClearEpoch: Long = 0L
     private val gridClearEpochs = HashMap<String, Long>()
     private val accountClearEpochs = HashMap<String, Long>()
@@ -392,7 +402,7 @@ class PerformanceDeckStore(
             if (!isWriteEpochCurrentLocked(scope, expectedEpoch)) return@synchronized false
             val accDir = File(rootDir, scope)
             val target = File(accDir, CONFIG_FILE_NAME)
-            runCatching {
+            val written = runCatching {
                 if (!accDir.isDirectory && !accDir.mkdirs()) return@runCatching false
                 val tmp = File(accDir, CONFIG_FILE_NAME + TMP_SUFFIX)
                 val encoded = PerformanceDeckCodec.encode(config)
@@ -406,6 +416,11 @@ class PerformanceDeckStore(
                 }
                 true
             }.getOrDefault(false)
+            if (written) {
+                val _ = enforceGlobalByteCapLocked(protectedScope = scope)
+                _revision.value += 1L
+            }
+            written
         }
     }
 
@@ -415,7 +430,11 @@ class PerformanceDeckStore(
         val scope = sanitizeScope(accountScope)
         return synchronized(lock) {
             accountClearEpochs[scope] = (accountClearEpochs[scope] ?: 0L) + 1L
-            AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, scope))
+            val deleted = AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, scope))
+            if (deleted) {
+                _revision.value += 1L
+            }
+            deleted
         }
     }
 
@@ -425,12 +444,16 @@ class PerformanceDeckStore(
         val normalizedGrid = gridKey.trim().lowercase(Locale.US)
         return synchronized(lock) {
             gridClearEpochs[normalizedGrid] = (gridClearEpochs[normalizedGrid] ?: 0L) + 1L
-            AccountGridStorageHelper.clearFlatGridDirs(
+            val count = AccountGridStorageHelper.clearFlatGridDirs(
                 rootDir = rootDir,
                 gridKey = gridKey,
                 rejectBlank = true,
                 sanitizeScope = ::sanitizeScope,
             )
+            if (count > 0) {
+                _revision.value += 1L
+            }
+            count
         }
     }
 
@@ -444,12 +467,127 @@ class PerformanceDeckStore(
                 count++
             }
         }
+        if (count > 0) {
+            _revision.value += 1L
+        }
         count
     }
 
+    /** Total bytes currently occupied by persisted performance deck configs across all accounts. */
+    override fun totalBytesOnDisk(): Long = synchronized(lock) {
+        totalBytesOnDiskLocked()
+    }
+
     /** Per-grid bytes currently occupied by persisted performance deck configs grouped by canonical grid key. */
-    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+    override fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
         AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = CONFIG_FILE_NAME)
+    }
+
+    /**
+     * Reclaims at least [bytesToFree] bytes of persisted performance deck configs, evicting oldest
+     * inactive account directories first before evicting [protectedAccountScope] when additional
+     * space is still required. Bumps per-account write-epoch counters and [revision] inside the
+     * store lock so in-flight saves cannot resurrect reclaimed files.
+     */
+    override fun reclaimBytes(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult = reclaimBytes(
+        bytesToFree = bytesToFree,
+        protectedAccountScope = protectedAccountScope,
+        onAccountReclaimed = null,
+    )
+
+    /**
+     * Reclaims at least [bytesToFree] bytes of persisted performance deck configs and invokes
+     * [onAccountReclaimed] for each evicted account scope strictly after releasing the store lock.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        protectedAccountScope: String? = null,
+        onAccountReclaimed: ((String) -> Unit)? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val reclaimedScopes = ArrayList<String>()
+        val result = synchronized(lock) {
+            val protectedScope = protectedAccountScope?.trim()?.takeIf { it.isNotEmpty() }?.let(::sanitizeScope)
+            val purged = reclaimBytesLocked(
+                bytesToFree = bytesToFree,
+                protectedScope = protectedScope,
+                reclaimedScopesOut = reclaimedScopes,
+            )
+            if (purged.bytesFreed > 0L) {
+                _revision.value += 1L
+            }
+            purged
+        }
+        if (onAccountReclaimed != null) {
+            for (scope in reclaimedScopes) {
+                onAccountReclaimed(scope)
+            }
+        }
+        return result
+    }
+
+    private fun totalBytesOnDiskLocked(): Long {
+        if (!rootDir.isDirectory) return 0L
+        var total = 0L
+        for (child in rootDir.listFiles().orEmpty()) {
+            if (!child.isDirectory) continue
+            val file = File(child, CONFIG_FILE_NAME)
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    private fun enforceGlobalByteCapLocked(protectedScope: String): PurgeResult = AccountGridStorageHelper.enforceGlobalByteCap(
+        maxTotalBytes = maxTotalBytes,
+        currentBytesProvider = ::totalBytesOnDiskLocked,
+        reclaim = { overflow ->
+            reclaimBytesLocked(
+                bytesToFree = overflow,
+                protectedScope = protectedScope,
+                reclaimedScopesOut = null,
+            )
+        },
+    )
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedScope: String?,
+        reclaimedScopesOut: MutableList<String>?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val protectedDir = protectedScope?.let { File(rootDir, it) }
+        val inactiveResult = AccountGridStorageHelper.reclaimAccountDirs(
+            rootDir = rootDir,
+            bytesToFree = bytesToFree,
+            protectedDir = protectedDir,
+            onBeforeDeleteAccountDir = { victim ->
+                val victimScope = victim.dir.name
+                accountClearEpochs[victimScope] = (accountClearEpochs[victimScope] ?: 0L) + 1L
+                if (reclaimedScopesOut != null) {
+                    val _ = reclaimedScopesOut.add(victimScope)
+                }
+            },
+        )
+        var filesRemoved = inactiveResult.filesRemoved
+        var bytesFreed = inactiveResult.bytesFreed
+        val remainingNeeded = bytesToFree - bytesFreed
+        if (remainingNeeded > 0L && protectedScope != null && protectedDir != null && protectedDir.exists()) {
+            accountClearEpochs[protectedScope] = (accountClearEpochs[protectedScope] ?: 0L) + 1L
+            val activeResult = AccountGridStorageHelper.deleteDirAndReport(rootDir, protectedDir)
+            if (activeResult.bytesFreed > 0L) {
+                if (reclaimedScopesOut != null) {
+                    val _ = reclaimedScopesOut.add(protectedScope)
+                }
+                filesRemoved += activeResult.filesRemoved
+                bytesFreed += activeResult.bytesFreed
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
     private fun effectiveGridEpochLocked(scope: String): Long {
@@ -474,6 +612,7 @@ class PerformanceDeckStore(
     companion object {
         const val ROOT_DIR_NAME: String = "performance_deck"
         const val CONFIG_FILE_NAME: String = "performance_deck.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 1L * 1024L * 1024L
         private const val TMP_SUFFIX = ".tmp"
 
         fun defaultRootDir(context: Context): File = File(context.applicationContext.filesDir, ROOT_DIR_NAME)

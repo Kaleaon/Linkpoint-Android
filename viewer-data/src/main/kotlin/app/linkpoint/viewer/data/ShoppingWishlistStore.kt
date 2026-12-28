@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.SlurlParser
@@ -453,7 +454,8 @@ object ShoppingWishlistReducer {
  */
 class ShoppingWishlistStore(
     private val storageDir: File,
-) {
+    override val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+) : GovernedDiskStore {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
 
     private val lock = Any()
@@ -479,14 +481,19 @@ class ShoppingWishlistStore(
             if (!parentDir.isDirectory && !parentDir.mkdirs()) return
             val tmp = File(parentDir, "${target.name}$TMP_SUFFIX")
             val encoded = encode(snapshot)
-            val _ = runCatching {
+            val written = runCatching {
                 tmp.writeText(encoded, Charsets.UTF_8)
                 if (!tmp.renameTo(target)) {
                     target.writeText(encoded, Charsets.UTF_8)
                     val _ = tmp.delete()
                 }
-            }.onFailure {
+                true
+            }.getOrElse {
                 val _ = tmp.delete()
+                false
+            }
+            if (written) {
+                val _ = enforceGlobalByteCapLocked(protectedAccountScope = accountScope)
             }
         }
     }
@@ -524,6 +531,141 @@ class ShoppingWishlistStore(
                 val _ = child.deleteRecursively()
             }
         }
+    }
+
+    /** Per-grid wishlist bytes across canonical `<storageDir>/<gridCacheKey>/<accountHash>/wishlist.json` files. */
+    override fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        perGridBytesOnDiskLocked()
+    }
+
+    /** Total bytes stored under non-canonical fallback `<storageDir>/<accountDirName>/wishlist.json` directories. */
+    override fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        sharedLegacyBytesOnDiskLocked()
+    }
+
+    /** Total bytes occupied by all persisted shopping wishlist files across canonical and fallback locations. */
+    override fun totalBytesOnDisk(): Long = synchronized(lock) {
+        totalBytesOnDiskLocked()
+    }
+
+    /**
+     * Reclaims at least [bytesToFree] bytes of persisted shopping wishlists, evicting oldest
+     * inactive account directories first and only trimming oldest items from
+     * [protectedAccountScope] when additional space is still required.
+     */
+    override fun reclaimBytes(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult = reclaimBytes(
+        bytesToFree = bytesToFree,
+        protectedAccountScope = protectedAccountScope,
+        onReclaimed = null,
+    )
+
+    /**
+     * Reclaims at least [bytesToFree] bytes of persisted shopping wishlists and invokes
+     * [onReclaimed] strictly after releasing the internal store lock when any bytes were freed.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        protectedAccountScope: String? = null,
+        onReclaimed: (() -> Unit)? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val result = synchronized(lock) {
+            reclaimBytesLocked(bytesToFree, protectedAccountScope)
+        }
+        if (result.bytesFreed > 0L) {
+            onReclaimed?.invoke()
+        }
+        return result
+    }
+
+    private fun perGridBytesOnDiskLocked(): Map<String, Long> = AccountGridStorageHelper.perCanonicalGridBytesOnDisk(storageDir, targetFileName = WISHLIST_FILENAME)
+
+    private fun sharedLegacyBytesOnDiskLocked(): Long {
+        if (!storageDir.isDirectory) return 0L
+        var total = 0L
+        for (child in storageDir.listFiles().orEmpty()) {
+            if (!child.isDirectory) continue
+            val flatFile = File(child, WISHLIST_FILENAME)
+            if (flatFile.isFile) {
+                total += flatFile.length().coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    private fun totalBytesOnDiskLocked(): Long = perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
+
+    private fun enforceGlobalByteCapLocked(protectedAccountScope: String): PurgeResult = AccountGridStorageHelper.enforceGlobalByteCap(
+        maxTotalBytes = maxTotalBytes,
+        currentBytesProvider = ::totalBytesOnDiskLocked,
+        reclaim = { overflow -> reclaimBytesLocked(overflow, protectedAccountScope) },
+    )
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val protectedDir = protectedAccountScope?.trim()?.takeIf { it.isNotEmpty() }?.let(::dirForAccount)
+        val inactiveResult = AccountGridStorageHelper.reclaimAccountDirs(
+            rootDir = storageDir,
+            bytesToFree = bytesToFree,
+            protectedDir = protectedDir,
+        )
+        var filesRemoved = inactiveResult.filesRemoved
+        var bytesFreed = inactiveResult.bytesFreed
+        val remainingNeeded = bytesToFree - bytesFreed
+        if (remainingNeeded > 0L && protectedDir != null) {
+            val activeResult = trimAccountDirLocked(protectedDir, remainingNeeded)
+            filesRemoved += activeResult.filesRemoved
+            bytesFreed += activeResult.bytesFreed
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    private fun trimAccountDirLocked(
+        accountDir: File,
+        bytesToFree: Long,
+    ): PurgeResult {
+        val target = File(accountDir, WISHLIST_FILENAME)
+        if (!target.isFile || bytesToFree <= 0L) return PurgeResult()
+        val beforeBytes = target.length().coerceAtLeast(0L)
+        val raw = runCatching { target.readText(Charsets.UTF_8) }.getOrNull()
+        val decoded = raw?.let(::decode)
+        if (decoded == null || decoded.items.isEmpty()) {
+            val deleted = runCatching { target.delete() }.getOrDefault(false)
+            if (deleted) {
+                AccountGridStorageHelper.pruneEmptyParents(storageDir, accountDir)
+                return PurgeResult(filesRemoved = 1, bytesFreed = beforeBytes)
+            }
+            return PurgeResult()
+        }
+        val evictionOrder = decoded.items.sortedWith(
+            compareBy<ShoppingWishlistItem> { it.updatedAtMs }
+                .thenBy { it.createdAtMs }
+                .thenBy { it.id },
+        )
+        val remaining = decoded.items.toMutableList()
+        var currentBytes = beforeBytes
+        for (victim in evictionOrder) {
+            if ((beforeBytes - currentBytes) >= bytesToFree) break
+            val _ = remaining.removeAll { it.id == victim.id }
+            if (remaining.isEmpty()) {
+                val _ = runCatching { target.delete() }
+                AccountGridStorageHelper.pruneEmptyParents(storageDir, accountDir)
+                currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+                break
+            } else {
+                val encoded = encode(ShoppingWishlistSnapshot(items = remaining)).toByteArray(Charsets.UTF_8)
+                val _ = AccountGridStorageHelper.writeAtomically(target, encoded, fallbackToDirectWrite = true)
+                currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+            }
+        }
+        val freed = (beforeBytes - currentBytes).coerceAtLeast(0L)
+        return PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
     }
 
     internal fun dirForAccount(accountScope: String): File? {
@@ -570,6 +712,7 @@ class ShoppingWishlistStore(
     companion object {
         private const val DIRECTORY_NAME = "shopping_wishlists"
         const val WISHLIST_FILENAME = "wishlist.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
         private const val TMP_SUFFIX = ".tmp"
         const val CURRENT_SCHEMA_VERSION: Int = 1
 

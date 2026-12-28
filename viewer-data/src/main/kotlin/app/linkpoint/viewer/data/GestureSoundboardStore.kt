@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -207,7 +208,8 @@ class GestureSoundboardStore(
     maxGesturesPerPack: Int = DEFAULT_MAX_GESTURES_PER_PACK,
     maxRecentEntries: Int = DEFAULT_MAX_RECENT_ENTRIES,
     maxTileStyles: Int = DEFAULT_MAX_TILE_STYLES,
-) {
+    override val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+) : GovernedDiskStore {
     private val lock = Any()
     private val _revision = MutableStateFlow(0L)
 
@@ -388,9 +390,130 @@ class GestureSoundboardStore(
         removed
     }
 
+    /** Total bytes currently occupied by persisted gesture soundboard files across all accounts. */
+    override fun totalBytesOnDisk(): Long = synchronized(lock) {
+        totalBytesOnDiskLocked()
+    }
+
     /** Per-grid bytes currently occupied by persisted gesture soundboard files grouped by canonical grid key. */
-    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+    override fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
         AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = FILE_NAME)
+    }
+
+    /**
+     * Reclaims at least [bytesToFree] bytes of persisted gesture soundboard state, evicting oldest
+     * inactive account directories first before progressively trimming [protectedAccountScope]
+     * when additional space is still required. Updates [revision] inside the store lock.
+     */
+    override fun reclaimBytes(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            val result = reclaimBytesLocked(bytesToFree, protectedAccountScope)
+            if (result.bytesFreed > 0L) {
+                _revision.value += 1L
+            }
+            result
+        }
+    }
+
+    private fun totalBytesOnDiskLocked(): Long {
+        if (!rootDir.isDirectory) return 0L
+        var total = 0L
+        for (child in rootDir.listFiles().orEmpty()) {
+            if (!child.isDirectory) continue
+            val file = File(child, FILE_NAME)
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    private fun enforceGlobalByteCapLocked(protectedAccountScope: String): PurgeResult = AccountGridStorageHelper.enforceGlobalByteCap(
+        maxTotalBytes = maxTotalBytes,
+        currentBytesProvider = ::totalBytesOnDiskLocked,
+        reclaim = { overflow -> reclaimBytesLocked(overflow, protectedAccountScope) },
+    )
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val protectedDir = protectedAccountScope?.trim()?.takeIf { it.isNotEmpty() }?.let(::accountDir)
+        val inactiveResult = AccountGridStorageHelper.reclaimAccountDirs(
+            rootDir = rootDir,
+            bytesToFree = bytesToFree,
+            protectedDir = protectedDir,
+        )
+        var filesRemoved = inactiveResult.filesRemoved
+        var bytesFreed = inactiveResult.bytesFreed
+        val remainingNeeded = bytesToFree - bytesFreed
+        if (remainingNeeded > 0L && protectedDir != null) {
+            val activeResult = trimAccountDirLocked(protectedDir, remainingNeeded)
+            filesRemoved += activeResult.filesRemoved
+            bytesFreed += activeResult.bytesFreed
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    private fun trimAccountDirLocked(
+        accountDir: File,
+        bytesToFree: Long,
+    ): PurgeResult {
+        val target = File(accountDir, FILE_NAME)
+        if (!target.isFile || bytesToFree <= 0L) return PurgeResult()
+        val beforeBytes = target.length().coerceAtLeast(0L)
+        val raw = runCatching { target.readText(Charsets.UTF_8) }.getOrNull()
+        var current = boundState(GestureSoundboardCodec.decode(raw))
+        var currentBytes = beforeBytes
+
+        fun writeOrDelete(next: GestureSoundboardState) {
+            if (next.favoriteIds.isEmpty() && next.packs.isEmpty() && next.tileStyles.isEmpty() && next.recentUsedAtMs.isEmpty()) {
+                val _ = runCatching { target.delete() }
+                if (accountDir.isDirectory && accountDir.listFiles()?.isEmpty() == true) {
+                    val _ = accountDir.delete()
+                }
+            } else {
+                val encoded = GestureSoundboardCodec.encode(next).toByteArray(Charsets.UTF_8)
+                val _ = AccountGridStorageHelper.writeAtomically(target, encoded, fallbackToDirectWrite = true)
+            }
+            current = next
+            currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+        }
+
+        if ((beforeBytes - currentBytes) < bytesToFree && current.recentUsedAtMs.isNotEmpty()) {
+            writeOrDelete(current.copy(recentUsedAtMs = emptyMap()))
+        }
+        if ((beforeBytes - currentBytes) < bytesToFree && current.tileStyles.isNotEmpty()) {
+            writeOrDelete(current.copy(tileStyles = emptyMap()))
+        }
+        if ((beforeBytes - currentBytes) < bytesToFree && current.packs.isNotEmpty()) {
+            val packs = current.packs.toMutableList()
+            while (packs.isNotEmpty() && (beforeBytes - currentBytes) < bytesToFree) {
+                val _ = packs.removeAt(packs.lastIndex)
+                writeOrDelete(current.copy(packs = packs.toList()))
+            }
+        }
+        if ((beforeBytes - currentBytes) < bytesToFree && current.favoriteIds.isNotEmpty()) {
+            val favorites = current.favoriteIds.toMutableList()
+            while (favorites.isNotEmpty() && (beforeBytes - currentBytes) < bytesToFree) {
+                val _ = favorites.removeAt(favorites.lastIndex)
+                writeOrDelete(current.copy(favoriteIds = favorites.toList()))
+            }
+        }
+        if ((beforeBytes - currentBytes) < bytesToFree && target.isFile) {
+            val _ = runCatching { target.delete() }
+            if (accountDir.isDirectory && accountDir.listFiles()?.isEmpty() == true) {
+                val _ = accountDir.delete()
+            }
+            currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+        }
+        val freed = (beforeBytes - currentBytes).coerceAtLeast(0L)
+        return PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
     }
 
     private fun mutate(
@@ -465,6 +588,7 @@ class GestureSoundboardStore(
             if (legacyDir != dir && legacyDir.exists()) {
                 val _ = legacyDir.deleteRecursively()
             }
+            val _ = enforceGlobalByteCapLocked(protectedAccountScope = accountScope)
         }
         _revision.value += 1L
     }
@@ -479,6 +603,7 @@ class GestureSoundboardStore(
 
     companion object {
         const val FILE_NAME: String = "gesture_soundboard.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
         const val DEFAULT_MAX_FAVORITES: Int = 64
         const val DEFAULT_MAX_PACKS: Int = 16
         const val DEFAULT_MAX_GESTURES_PER_PACK: Int = 64

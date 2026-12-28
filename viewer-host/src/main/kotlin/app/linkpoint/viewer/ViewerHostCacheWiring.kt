@@ -404,6 +404,14 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 purgePriority = 16,
                 bytesUsedProvider = { with(runtime.host) { hopItineraryStoreRef?.sharedLegacyBytesOnDisk() ?: 0L } },
                 perGridBytesProvider = { with(runtime.host) { hopItineraryStoreRef?.perGridBytesOnDisk() ?: emptyMap() } },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        hopItineraryStoreRef?.reclaimBytes(
+                            bytesToFree = bytesToFree,
+                            protectedAccountScope = activeAccountKey(),
+                        ) ?: PurgeResult()
+                    }
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
@@ -413,6 +421,14 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 purgePriority = 14,
                 bytesUsedProvider = { with(runtime.host) { rentLeaseStoreRef?.sharedLegacyBytesOnDisk() ?: 0L } },
                 perGridBytesProvider = { with(runtime.host) { rentLeaseStoreRef?.perGridBytesOnDisk() ?: emptyMap() } },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        rentLeaseStoreRef?.reclaimBytes(
+                            bytesToFree = bytesToFree,
+                            protectedAccountScope = activeAccountKey(),
+                        ) ?: PurgeResult()
+                    }
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
@@ -442,24 +458,88 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 id = AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS,
                 purgePriority = 19,
                 perGridBytesProvider = { with(runtime.host) { spatialPinStoreRef?.perGridBytesOnDisk() ?: emptyMap() } },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        spatialPinStoreRef?.reclaimBytes(
+                            bytesToFree = bytesToFree,
+                            protectedAccountScope = activeAccountKey(),
+                        ) ?: PurgeResult()
+                    }
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK,
                 purgePriority = 20,
                 perGridBytesProvider = { with(runtime.host) { performanceDeckStoreRef?.perGridBytesOnDisk() ?: emptyMap() } },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        performanceDeckStoreRef?.reclaimBytes(
+                            bytesToFree = bytesToFree,
+                            protectedAccountScope = activeAccountKey(),
+                        ) ?: PurgeResult()
+                    }
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD,
                 purgePriority = 21,
                 perGridBytesProvider = { with(runtime.host) { gestureSoundboardStoreRef?.perGridBytesOnDisk() ?: emptyMap() } },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        gestureSoundboardStoreRef?.reclaimBytes(
+                            bytesToFree = bytesToFree,
+                            protectedAccountScope = activeAccountKey(),
+                        ) ?: PurgeResult()
+                    }
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS,
                 purgePriority = 22,
                 perGridBytesProvider = { with(runtime.host) { scriptDialogShortcutsStoreRef?.perGridBytesOnDisk() ?: emptyMap() } },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        scriptDialogShortcutsStoreRef?.reclaimBytes(
+                            bytesToFree = bytesToFree,
+                            protectedAccountScope = activeAccountKey(),
+                        ) ?: PurgeResult()
+                    }
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLIST,
+                purgePriority = 23,
+                bytesUsedProvider = { shoppingWishlistStore.sharedLegacyBytesOnDisk() },
+                perGridBytesProvider = { shoppingWishlistStore.perGridBytesOnDisk() },
+                reclaimer = { bytesToFree ->
+                    shoppingWishlistStore.reclaimBytes(
+                        bytesToFree = bytesToFree,
+                        protectedAccountScope = activeAccountKey(),
+                        onReclaimed = {
+                            runtime.host.syncShoppingWishlistAfterReclamation()
+                        },
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_STREAM_LIBRARY,
+                purgePriority = 24,
+                bytesUsedProvider = { with(runtime.host) { streamLibraryStoreRef?.totalBytesOnDisk() ?: 0L } },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        streamLibraryStoreRef?.reclaimBytes(
+                            bytesToFree = bytesToFree,
+                            onReclaimed = { remaining ->
+                                parcelAudioRef?.syncBookmarksAfterReclamation(remaining.bookmarks)
+                            },
+                        ) ?: PurgeResult()
+                    }
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),

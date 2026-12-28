@@ -88,6 +88,20 @@ class ShoppingWishlistController(
         }
     }
 
+    /** Reloads in-memory state from [store] when an account is currently bound (e.g. after Tier 4 reclamation). */
+    fun reloadBoundAccountFromStore() {
+        val loaded = synchronized(lock) {
+            val scope = boundAccountScope ?: return
+            store.load(scope)
+        }
+        _state.update {
+            it.copy(
+                items = loaded.items,
+                pendingPurchaseConfirmation = null,
+            )
+        }
+    }
+
     /** Evicts in-memory state if [accountScope] is bound and deletes persisted wishlist files for it. */
     fun clearAccount(accountScope: String) {
         val normalized = accountScope.trim()

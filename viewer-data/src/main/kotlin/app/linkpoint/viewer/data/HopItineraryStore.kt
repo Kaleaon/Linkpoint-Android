@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.tools.DecodedHopTour
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
@@ -355,7 +356,8 @@ object HopItineraryReducer {
  */
 class HopItineraryStore(
     private val storageDir: File,
-) {
+    override val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+) : GovernedDiskStore {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
 
     private val lock = Any()
@@ -406,6 +408,9 @@ class HopItineraryStore(
             if (written && resolved.legacyFile.exists()) {
                 val _ = resolved.legacyFile.delete()
             }
+            if (written) {
+                val _ = enforceGlobalByteCapLocked(protectedAccountScope = accountScope)
+            }
         }
     }
 
@@ -448,7 +453,7 @@ class HopItineraryStore(
     }
 
     /** Per-grid itinerary bytes across canonical `<storageDir>/<gridCacheKey>/<accountHash>/itineraries.json` files. */
-    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+    override fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
         perGridBytesOnDiskLocked()
     }
 
@@ -456,13 +461,140 @@ class HopItineraryStore(
      * Total bytes occupied by unmigrated legacy flat `itineraries_<24hex>.json` files and
      * non-canonical flat-subdirectory `<storageDir>/<accountDirName>/itineraries.json` files.
      */
-    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+    override fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
         sharedLegacyBytesOnDiskLocked()
     }
 
     /** Total bytes occupied by all persisted hop itinerary files across canonical and legacy locations. */
-    fun totalBytesOnDisk(): Long = synchronized(lock) {
-        perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
+    override fun totalBytesOnDisk(): Long = synchronized(lock) {
+        totalBytesOnDiskLocked()
+    }
+
+    /**
+     * Reclaims at least [bytesToFree] bytes of persisted hop itineraries, evicting oldest inactive
+     * legacy files and account directories first before trimming oldest itineraries from
+     * [protectedAccountScope] when additional space is still required.
+     */
+    override fun reclaimBytes(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            reclaimBytesLocked(bytesToFree, protectedAccountScope)
+        }
+    }
+
+    private fun totalBytesOnDiskLocked(): Long = perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
+
+    private fun enforceGlobalByteCapLocked(protectedAccountScope: String): PurgeResult = AccountGridStorageHelper.enforceGlobalByteCap(
+        maxTotalBytes = maxTotalBytes,
+        currentBytesProvider = ::totalBytesOnDiskLocked,
+        reclaim = { overflow -> reclaimBytesLocked(overflow, protectedAccountScope) },
+    )
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val normalizedProtected = protectedAccountScope?.trim()?.takeIf { it.isNotEmpty() }
+        val protectedDir = normalizedProtected?.let(::dirForAccount)
+        val protectedLegacyPath = normalizedProtected?.let { runCatching { legacyFileForScope(it).canonicalPath }.getOrNull() }
+        var filesRemoved = 0
+        var bytesFreed = 0L
+
+        if (storageDir.isDirectory) {
+            val legacyVictims = storageDir.listFiles()
+                .orEmpty()
+                .filter { child ->
+                    child.isFile &&
+                        child.name.startsWith(LEGACY_FILE_PREFIX) &&
+                        child.name.endsWith(LEGACY_FILE_SUFFIX) &&
+                        (protectedLegacyPath == null || runCatching { child.canonicalPath }.getOrNull() != protectedLegacyPath)
+                }
+                .sortedBy { it.lastModified() }
+            for (victim in legacyVictims) {
+                if (bytesFreed >= bytesToFree) break
+                val size = victim.length().coerceAtLeast(0L)
+                if (runCatching { victim.delete() }.getOrDefault(false)) {
+                    filesRemoved += 1
+                    bytesFreed += size
+                }
+            }
+        }
+
+        if (bytesFreed < bytesToFree) {
+            val inactiveResult = AccountGridStorageHelper.reclaimAccountDirs(
+                rootDir = storageDir,
+                bytesToFree = bytesToFree - bytesFreed,
+                protectedDir = protectedDir,
+            )
+            filesRemoved += inactiveResult.filesRemoved
+            bytesFreed += inactiveResult.bytesFreed
+        }
+
+        if (bytesFreed < bytesToFree && protectedDir != null) {
+            val activeResult = trimAccountDirLocked(protectedDir, bytesToFree - bytesFreed)
+            filesRemoved += activeResult.filesRemoved
+            bytesFreed += activeResult.bytesFreed
+        }
+
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    private fun trimAccountDirLocked(
+        accountDir: File,
+        bytesToFree: Long,
+    ): PurgeResult {
+        val target = File(accountDir, ITINERARIES_FILENAME)
+        if (!target.isFile || bytesToFree <= 0L) return PurgeResult()
+        val beforeBytes = target.length().coerceAtLeast(0L)
+        val raw = runCatching { target.readText(Charsets.UTF_8) }.getOrNull()
+        val decoded = raw?.let(::decode)
+        if (decoded == null || decoded.itineraries.isEmpty()) {
+            val deleted = runCatching { target.delete() }.getOrDefault(false)
+            if (deleted) {
+                AccountGridStorageHelper.pruneEmptyParents(storageDir, accountDir)
+                return PurgeResult(filesRemoved = 1, bytesFreed = beforeBytes)
+            }
+            return PurgeResult()
+        }
+        val evictionOrder = decoded.itineraries.sortedWith(
+            compareBy<HopItinerary> { it.id == decoded.activeItineraryId }
+                .thenBy { it.updatedAtMs }
+                .thenBy { it.createdAtMs }
+                .thenBy { it.id },
+        )
+        val remaining = decoded.itineraries.toMutableList()
+        var activeId = decoded.activeItineraryId
+        var activePaused = decoded.activePaused
+        var currentBytes = beforeBytes
+        for (victim in evictionOrder) {
+            if ((beforeBytes - currentBytes) >= bytesToFree) break
+            val _ = remaining.removeAll { it.id == victim.id }
+            if (activeId == victim.id) {
+                activeId = null
+                activePaused = false
+            }
+            if (remaining.isEmpty()) {
+                val _ = runCatching { target.delete() }
+                AccountGridStorageHelper.pruneEmptyParents(storageDir, accountDir)
+                currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+                break
+            } else {
+                val updatedSnapshot = HopItinerarySnapshot(
+                    itineraries = remaining,
+                    activeItineraryId = activeId,
+                    activePaused = activePaused,
+                )
+                val encoded = encode(updatedSnapshot).toByteArray(Charsets.UTF_8)
+                val _ = AccountGridStorageHelper.writeAtomically(target, encoded, fallbackToDirectWrite = true)
+                currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+            }
+        }
+        val freed = (beforeBytes - currentBytes).coerceAtLeast(0L)
+        return PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
     }
 
     internal fun dirForAccount(accountScope: String): File? {
@@ -580,6 +712,7 @@ class HopItineraryStore(
     companion object {
         private const val DIRECTORY_NAME = "hop_itineraries"
         const val ITINERARIES_FILENAME = "itineraries.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
         private const val LEGACY_FILE_PREFIX = "itineraries_"
         private const val LEGACY_FILE_SUFFIX = ".json"
         private const val TMP_SUFFIX = ".tmp"

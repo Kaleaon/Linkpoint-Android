@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
@@ -127,7 +128,8 @@ object SpatialPinCodec {
 class SpatialPinStore(
     private val rootDir: File,
     maxPinsPerAccount: Int = DEFAULT_MAX_PINS_PER_ACCOUNT,
-) {
+    override val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+) : GovernedDiskStore {
     private val lock = Any()
     private val _revision = MutableStateFlow(0L)
 
@@ -158,6 +160,7 @@ class SpatialPinStore(
             val cap = effectiveMaxPinsPerAccount
             val kept = if (merged.size > cap) merged.take(cap) else merged
             if (writePinsLocked(accDir, kept)) {
+                val _ = enforceGlobalByteCapLocked(protectedAccountScope = accountScope)
                 _revision.value += 1L
             }
         }
@@ -194,6 +197,7 @@ class SpatialPinStore(
             if (persisted.isEmpty() || !writePinsLocked(accDir, kept)) {
                 emptyList()
             } else {
+                val _ = enforceGlobalByteCapLocked(protectedAccountScope = accountScope)
                 _revision.value += 1L
                 persisted
             }
@@ -286,9 +290,113 @@ class SpatialPinStore(
         return deleted
     }
 
+    /** Total bytes currently occupied by persisted spatial pin files across all accounts. */
+    override fun totalBytesOnDisk(): Long = synchronized(lock) {
+        totalBytesOnDiskLocked()
+    }
+
     /** Per-grid bytes currently occupied by persisted spatial pin files grouped by canonical grid key. */
-    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+    override fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
         AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = INDEX_FILE_NAME)
+    }
+
+    /**
+     * Reclaims at least [bytesToFree] bytes of persisted spatial pins, evicting oldest inactive
+     * account directories first before trimming oldest pins from [protectedAccountScope] when
+     * additional space is still required. Updates [revision] inside the store lock.
+     */
+    override fun reclaimBytes(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            val result = reclaimBytesLocked(bytesToFree, protectedAccountScope)
+            if (result.bytesFreed > 0L) {
+                _revision.value += 1L
+            }
+            result
+        }
+    }
+
+    private fun totalBytesOnDiskLocked(): Long {
+        if (!rootDir.isDirectory) return 0L
+        var total = 0L
+        for (child in rootDir.listFiles().orEmpty()) {
+            if (!child.isDirectory) continue
+            val file = File(child, INDEX_FILE_NAME)
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    private fun enforceGlobalByteCapLocked(protectedAccountScope: String): PurgeResult = AccountGridStorageHelper.enforceGlobalByteCap(
+        maxTotalBytes = maxTotalBytes,
+        currentBytesProvider = ::totalBytesOnDiskLocked,
+        reclaim = { overflow -> reclaimBytesLocked(overflow, protectedAccountScope) },
+    )
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val protectedDir = protectedAccountScope?.trim()?.takeIf { it.isNotEmpty() }?.let(::accountDirectory)
+        val inactiveResult = AccountGridStorageHelper.reclaimAccountDirs(
+            rootDir = rootDir,
+            bytesToFree = bytesToFree,
+            protectedDir = protectedDir,
+        )
+        var filesRemoved = inactiveResult.filesRemoved
+        var bytesFreed = inactiveResult.bytesFreed
+        val remainingNeeded = bytesToFree - bytesFreed
+        if (remainingNeeded > 0L && protectedDir != null) {
+            val activeResult = trimAccountDirLocked(protectedDir, remainingNeeded)
+            filesRemoved += activeResult.filesRemoved
+            bytesFreed += activeResult.bytesFreed
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    private fun trimAccountDirLocked(
+        accountDir: File,
+        bytesToFree: Long,
+    ): PurgeResult {
+        val target = File(accountDir, INDEX_FILE_NAME)
+        if (!target.isFile || bytesToFree <= 0L) return PurgeResult()
+        val beforeBytes = target.length().coerceAtLeast(0L)
+        val remaining = readPinsLocked(accountDir)
+            .sortedWith(
+                compareBy<SpatialPin> { it.updatedAtEpochMs }
+                    .thenBy { it.createdAtEpochMs }
+                    .thenBy { it.id.toString() },
+            )
+            .toMutableList()
+        if (remaining.isEmpty()) {
+            val deleted = runCatching { target.delete() }.getOrDefault(false)
+            if (deleted) {
+                pruneEmptyAccountDirLocked(accountDir)
+                return PurgeResult(filesRemoved = 1, bytesFreed = beforeBytes)
+            }
+            return PurgeResult()
+        }
+        var currentBytes = beforeBytes
+        while (remaining.isNotEmpty() && (beforeBytes - currentBytes) < bytesToFree) {
+            val _ = remaining.removeAt(0)
+            if (remaining.isEmpty()) {
+                val _ = runCatching { target.delete() }
+                pruneEmptyAccountDirLocked(accountDir)
+                currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+                break
+            } else {
+                val _ = writePinsLocked(accountDir, remaining.sortedByDescending { it.updatedAtEpochMs })
+                currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+            }
+        }
+        val freed = (beforeBytes - currentBytes).coerceAtLeast(0L)
+        return PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
     }
 
     private fun readPinsLocked(accountDir: File): List<SpatialPin> {
@@ -332,6 +440,7 @@ class SpatialPinStore(
     companion object {
         const val INDEX_FILE_NAME = "pins.tsv"
         const val DEFAULT_MAX_PINS_PER_ACCOUNT = 500
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 4L * 1024L * 1024L
 
         fun sanitizeScope(accountScope: String): String = ChatLogStore.sanitizeKey(accountScope.ifBlank { "default" })
     }

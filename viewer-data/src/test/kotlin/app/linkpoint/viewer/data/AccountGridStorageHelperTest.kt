@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -216,5 +217,37 @@ class AccountGridStorageHelperTest {
         assertTrue(AccountGridStorageHelper.writeAtomically(targetA, payload2, fallbackToDirectWrite = true))
         assertArrayEquals(payload2, targetA.readBytes())
         assertFalse(File(targetA.parentFile, "data.json.tmp").exists())
+    }
+
+    @Test
+    fun enforceGlobalByteCapIteratesUntilWithinBudgetAndStopsOnZeroProgress() {
+        var currentBytes = 1000L
+        var calls = 0
+        val result = AccountGridStorageHelper.enforceGlobalByteCap(
+            maxTotalBytes = 400L,
+            currentBytesProvider = { currentBytes },
+            reclaim = { overflow ->
+                calls++
+                val freed = minOf(250L, overflow)
+                currentBytes -= freed
+                PurgeResult(filesRemoved = 1, bytesFreed = freed)
+            },
+        )
+        assertEquals(3, calls)
+        assertEquals(3, result.filesRemoved)
+        assertEquals(600L, result.bytesFreed)
+        assertEquals(400L, currentBytes)
+
+        var stallCalls = 0
+        val stalled = AccountGridStorageHelper.enforceGlobalByteCap(
+            maxTotalBytes = 100L,
+            currentBytesProvider = { 500L },
+            reclaim = {
+                stallCalls++
+                PurgeResult()
+            },
+        )
+        assertEquals(1, stallCalls)
+        assertEquals(0L, stalled.bytesFreed)
     }
 }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.tools.SlurlParser
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -66,8 +67,13 @@ data class RentLeaseRecord(
  */
 class RentLeaseStore(
     private val rootDir: File,
-) {
+    maxLeasesPerAccount: Int = DEFAULT_MAX_LEASES_PER_ACCOUNT,
+    override val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+) : GovernedDiskStore {
     private val lock = Any()
+    private val effectiveMaxLeasesPerAccount: Int = maxLeasesPerAccount.coerceAtLeast(1)
+
+    val maxLeasesPerAccount: Int get() = effectiveMaxLeasesPerAccount
 
     @Serializable
     private data class RentLeaseDto(
@@ -99,17 +105,17 @@ class RentLeaseStore(
     )
 
     /** Total bytes currently occupied by all `leases.json` files across canonical and legacy accounts. */
-    fun totalBytesOnDisk(): Long = synchronized(lock) {
+    override fun totalBytesOnDisk(): Long = synchronized(lock) {
         totalBytesOnDiskLocked()
     }
 
     /** Per-grid lease bytes across canonical `<rootDir>/<gridCacheKey>/<accountHash>/leases.json` dirs. */
-    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+    override fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
         AccountGridStorageHelper.perCanonicalGridBytesOnDisk(rootDir, targetFileName = LEASES_FILENAME)
     }
 
     /** Total bytes stored under non-canonical flat `<rootDir>/<accountDir>/leases.json` directories. */
-    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+    override fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
         if (!rootDir.isDirectory) return@synchronized 0L
         val children = rootDir.listFiles() ?: return@synchronized 0L
         var total = 0L
@@ -140,10 +146,21 @@ class RentLeaseStore(
     ): List<RentLeaseRecord> = synchronized(lock) {
         val accountDir = dirForAccount(accountKey)
         val current = loadAllLocked(accountDir)
-        val updated = (current.filterNot { it.id == lease.id } + lease)
+        val others = current.filterNot { it.id == lease.id }
+        val boundedOthers = if (others.size >= effectiveMaxLeasesPerAccount) {
+            others.sortedWith(
+                compareByDescending<RentLeaseRecord> { it.expiryTimeUtcMs }
+                    .thenByDescending { it.updatedAtUtcMs }
+                    .thenByDescending { it.id },
+            ).take(effectiveMaxLeasesPerAccount - 1)
+        } else {
+            others
+        }
+        val updated = (boundedOthers + lease)
             .sortedWith(compareBy<RentLeaseRecord> { it.expiryTimeUtcMs }.thenBy { it.id })
         writeAllLocked(accountDir, updated)
-        updated
+        val _ = enforceGlobalByteCapLocked(protectedAccountScope = accountKey)
+        loadAllLocked(accountDir)
     }
 
     fun delete(
@@ -171,6 +188,88 @@ class RentLeaseStore(
         synchronized(lock) {
             val _ = AccountGridStorageHelper.clearCanonicalGridDir(rootDir, gridCacheKey, rejectBlank = true)
         }
+    }
+
+    /**
+     * Reclaims at least [bytesToFree] bytes of persisted leases, evicting oldest inactive account
+     * directories first and only trimming oldest leases from [protectedAccountScope] when
+     * additional space is still required.
+     */
+    override fun reclaimBytes(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            reclaimBytesLocked(bytesToFree, protectedAccountScope)
+        }
+    }
+
+    private fun enforceGlobalByteCapLocked(protectedAccountScope: String): PurgeResult = AccountGridStorageHelper.enforceGlobalByteCap(
+        maxTotalBytes = maxTotalBytes,
+        currentBytesProvider = ::totalBytesOnDiskLocked,
+        reclaim = { overflow -> reclaimBytesLocked(overflow, protectedAccountScope) },
+    )
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedAccountScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val protectedDir = protectedAccountScope?.trim()?.takeIf { it.isNotEmpty() }?.let(::dirForAccount)
+        val inactiveResult = AccountGridStorageHelper.reclaimAccountDirs(
+            rootDir = rootDir,
+            bytesToFree = bytesToFree,
+            protectedDir = protectedDir,
+        )
+        var filesRemoved = inactiveResult.filesRemoved
+        var bytesFreed = inactiveResult.bytesFreed
+        val remainingNeeded = bytesToFree - bytesFreed
+        if (remainingNeeded > 0L && protectedDir != null) {
+            val activeResult = trimAccountDirLocked(protectedDir, remainingNeeded)
+            filesRemoved += activeResult.filesRemoved
+            bytesFreed += activeResult.bytesFreed
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    private fun trimAccountDirLocked(
+        accountDir: File,
+        bytesToFree: Long,
+    ): PurgeResult {
+        val target = leaseFile(accountDir)
+        if (!target.isFile || bytesToFree <= 0L) return PurgeResult()
+        val beforeBytes = target.length().coerceAtLeast(0L)
+        val remaining = loadAllLocked(accountDir)
+            .sortedWith(
+                compareBy<RentLeaseRecord> { it.expiryTimeUtcMs }
+                    .thenBy { it.updatedAtUtcMs }
+                    .thenBy { it.id },
+            )
+            .toMutableList()
+        if (remaining.isEmpty()) {
+            val deleted = runCatching { target.delete() }.getOrDefault(false)
+            if (deleted) {
+                AccountGridStorageHelper.pruneEmptyParents(rootDir, accountDir)
+                return PurgeResult(filesRemoved = 1, bytesFreed = beforeBytes)
+            }
+            return PurgeResult()
+        }
+        var currentBytes = beforeBytes
+        while (remaining.isNotEmpty() && (beforeBytes - currentBytes) < bytesToFree) {
+            val _ = remaining.removeAt(0)
+            if (remaining.isEmpty()) {
+                val _ = runCatching { target.delete() }
+                AccountGridStorageHelper.pruneEmptyParents(rootDir, accountDir)
+                currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+                break
+            } else {
+                writeAllLocked(accountDir, remaining)
+                currentBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+            }
+        }
+        val freed = (beforeBytes - currentBytes).coerceAtLeast(0L)
+        return PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
     }
 
     fun dirForAccount(accountKey: String): File {
@@ -296,6 +395,8 @@ class RentLeaseStore(
 
     companion object {
         const val DIRECTORY_NAME = "rent_leases"
+        const val DEFAULT_MAX_LEASES_PER_ACCOUNT = 250
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
         internal const val LEASES_FILENAME = "leases.json"
 
         private val storeJson = Json {

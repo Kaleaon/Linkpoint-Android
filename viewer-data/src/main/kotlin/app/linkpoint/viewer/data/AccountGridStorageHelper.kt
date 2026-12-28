@@ -6,6 +6,37 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
+ * Shared storage governance contract implemented by persistent disk stores in `:viewer-data`.
+ *
+ * Standardizes byte accounting, global cross-account byte cap visibility, and Tier 4
+ * (`LOW_DISK_SPACE`) emergency reclamation while keeping each store's own lock, write-epoch,
+ * and on-disk file format intact.
+ */
+interface GovernedDiskStore {
+    /** Global byte cap enforced across all accounts/grids (`<= 0L` disables automatic cap enforcement). */
+    val maxTotalBytes: Long
+
+    /** Total bytes currently occupied on disk across all accounts, grids, and legacy/global files. */
+    fun totalBytesOnDisk(): Long
+
+    /** Per-grid bytes currently occupied on disk keyed by canonical grid key (empty for global stores). */
+    fun perGridBytesOnDisk(): Map<String, Long> = emptyMap()
+
+    /** Bytes not attributed to any canonical grid in [perGridBytesOnDisk] (legacy or global files). */
+    fun sharedLegacyBytesOnDisk(): Long = 0L
+
+    /**
+     * Reclaims at least [bytesToFree] bytes of persisted data (oldest-first), protecting
+     * [protectedAccountScope] first by evicting oldest inactive accounts before trimming or
+     * evicting active-account state when additional space is still required.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        protectedAccountScope: String? = null,
+    ): PurgeResult
+}
+
+/**
  * Stateless filesystem lifecycle helpers shared across account- and grid-scoped persistence stores
  * in `:viewer-data` and `:viewer-host`.
  *
@@ -367,6 +398,31 @@ object AccountGridStorageHelper {
             }
         }
         return PurgeResult(filesRemoved = deletedFiles, bytesFreed = freedBytes)
+    }
+
+    /**
+     * Iteratively invokes [reclaim] while [currentBytesProvider] exceeds [maxTotalBytes] and
+     * stops as soon as usage is within budget or a pass frees zero bytes.
+     *
+     * Callers must hold their own store lock while calling this helper.
+     */
+    fun enforceGlobalByteCap(
+        maxTotalBytes: Long,
+        currentBytesProvider: () -> Long,
+        reclaim: (bytesToFree: Long) -> PurgeResult,
+    ): PurgeResult {
+        if (maxTotalBytes <= 0L) return PurgeResult()
+        var totalFilesRemoved = 0
+        var totalBytesFreed = 0L
+        while (true) {
+            val overflow = currentBytesProvider() - maxTotalBytes
+            if (overflow <= 0L) break
+            val step = reclaim(overflow)
+            if (step.bytesFreed <= 0L) break
+            totalFilesRemoved += step.filesRemoved
+            totalBytesFreed += step.bytesFreed
+        }
+        return PurgeResult(filesRemoved = totalFilesRemoved, bytesFreed = totalBytesFreed)
     }
 
     /**

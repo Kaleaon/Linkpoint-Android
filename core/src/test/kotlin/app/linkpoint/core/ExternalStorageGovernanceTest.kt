@@ -1260,4 +1260,76 @@ class ExternalStorageGovernanceTest {
         assertEquals(expectedAllGrids + expectedSharedReclaimable, ov.clearAllReclaimableBytes)
         assertEquals(expectedAllGrids + expectedSharedTotal, ov.enforcedGlobalBytesUsed)
     }
+
+    @Test
+    fun shoppingWishlistAndStreamLibraryContributorsAccountedPreservedAndReclaimedUnderLowDisk() {
+        val mib = AssetCacheManager.BYTES_PER_MIB
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val wishlistBytes = AtomicLong(12L * mib)
+        val streamLibraryBytes = AtomicLong(4L * mib)
+        val simulatedFreeDisk = AtomicLong(4L * AssetCacheManager.BYTES_PER_GIB)
+
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "wishlist-stream-gov"),
+            initialTotalLimitBytes = 64L * mib,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 200L * mib,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                autoPurgeEnabled = true,
+                maxAssetAgeMs = 0L,
+            ),
+            freeSpaceProvider = { simulatedFreeDisk.get() },
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLIST,
+                    purgePriority = 23,
+                    perGridBytesProvider = {
+                        val v = wishlistBytes.get()
+                        if (v > 0L) mapOf(agniKey to v) else emptyMap()
+                    },
+                    reclaimer = { bytesToFree ->
+                        val freed = minOf(wishlistBytes.get(), bytesToFree)
+                        wishlistBytes.addAndGet(-freed)
+                        simulatedFreeDisk.addAndGet(freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_STREAM_LIBRARY,
+                    purgePriority = 24,
+                    bytesUsedProvider = { streamLibraryBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        val freed = minOf(streamLibraryBytes.get(), bytesToFree)
+                        streamLibraryBytes.addAndGet(-freed)
+                        simulatedFreeDisk.addAndGet(freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+            ),
+        )
+
+        val before = manager.overview()
+        assertEquals(12L * mib, before.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLIST])
+        assertEquals(4L * mib, before.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STREAM_LIBRARY])
+        assertEquals(16L * mib, before.externalContributorsTotalBytes)
+        assertEquals(4L * mib, before.sharedPreservedExternalBytes)
+        assertEquals(0L, before.sharedReclaimableExternalBytes)
+
+        // Manual clears must preserve both PRESERVED_ON_MANUAL_CLEAR stores.
+        manager.clearAll()
+        assertEquals(12L * mib, wishlistBytes.get())
+        assertEquals(4L * mib, streamLibraryBytes.get())
+
+        // Tier 4 LOW_DISK_SPACE emergency sweep invokes both reclaimers.
+        simulatedFreeDisk.set(100L * mib)
+        val report = manager.autoPurgeIfNeeded(nowMs = 9_000_000L, forceSweep = true)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, report.reason)
+        assertEquals(16L * mib, report.bytesFreed)
+        assertEquals(0L, wishlistBytes.get())
+        assertEquals(0L, streamLibraryBytes.get())
+    }
 }

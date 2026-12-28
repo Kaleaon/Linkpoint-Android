@@ -408,6 +408,11 @@ internal class ViewerHostRuntime(
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile
+    internal var streamLibraryStoreRef: StreamLibraryStore? = null
+
+    internal val shoppingWishlistStore: ShoppingWishlistStore = ShoppingWishlistStore(app)
+
+    @Volatile
     internal var snapshotJournalStoreRef: SnapshotJournalStore? = null
 
     @Volatile
@@ -918,6 +923,7 @@ internal class ViewerHostRuntime(
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     override val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
+
     /** Persisted 3D visual comfort shield preset and individual shield switches. */
     override val visualComfortSettings = MutableStateFlow(prefs.visualComfortSettings)
     override val visualComfortMode = MutableStateFlow(visualComfortSettings.value.mode)
