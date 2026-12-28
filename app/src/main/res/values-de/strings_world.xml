@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="alpha_body_map_canvas_cd">Interaktive 2D-Körperzonenkarte des Avatars</string>
+    <string name="alpha_body_map_canvas_cd">Interaktive 2D-Körperzonenkarte des Avatars (Ansicht %1$s, %2$s). Nutzen Sie die Körperzonenliste darunter für Tastatur- oder Schaltersteuerung.</string>
     <string name="alpha_body_map_channel_eyes">Augen-Alpha</string>
     <string name="alpha_body_map_channel_hair">Haar-Alpha</string>
     <string name="alpha_body_map_channel_head">Kopf-Alpha</string>
@@ -40,6 +40,33 @@
     <string name="alpha_body_map_view_back">Hinten</string>
     <string name="alpha_body_map_view_front">Vorne</string>
     <string name="alpha_body_map_wearable_name_label">Name der Alpha-Maske</string>
+    <string name="alpha_body_map_zone_abdomen">Bauch</string>
+    <string name="alpha_body_map_zone_back">Rücken</string>
+    <string name="alpha_body_map_zone_calf_l">Linke Wade</string>
+    <string name="alpha_body_map_zone_calf_r">Rechte Wade</string>
+    <string name="alpha_body_map_zone_chest">Brust</string>
+    <string name="alpha_body_map_zone_foot_l">Linker Fuß</string>
+    <string name="alpha_body_map_zone_foot_r">Rechter Fuß</string>
+    <string name="alpha_body_map_zone_forearm_l">Linker Unterarm</string>
+    <string name="alpha_body_map_zone_forearm_r">Rechter Unterarm</string>
+    <string name="alpha_body_map_zone_hand_l">Linke Hand</string>
+    <string name="alpha_body_map_zone_hand_r">Rechte Hand</string>
+    <string name="alpha_body_map_zone_head">Kopf</string>
+    <string name="alpha_body_map_zone_neck">Hals</string>
+    <string name="alpha_body_map_zone_pelvis">Becken</string>
+    <string name="alpha_body_map_zone_shoulder_l">Linke Schulter</string>
+    <string name="alpha_body_map_zone_shoulder_r">Rechte Schulter</string>
+    <string name="alpha_body_map_zone_state_hidden">Ausgeblendet</string>
+    <string name="alpha_body_map_zone_state_visible">Sichtbar</string>
+    <string name="alpha_body_map_zone_thigh_l">Linker Oberschenkel</string>
+    <string name="alpha_body_map_zone_thigh_r">Rechter Oberschenkel</string>
+    <string name="alpha_body_map_zone_upper_arm_l">Linker Oberarm</string>
+    <string name="alpha_body_map_zone_upper_arm_r">Rechter Oberarm</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">%1$d Zone ausgeblendet</item>
+        <item quantity="other">%1$d Zonen ausgeblendet</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Körperzonen</string>
     <string name="automation_add_step_button">Schritt zur Routine hinzufügen</string>
     <string name="automation_add_step_section_title">Schritt hinzufügen</string>
     <string name="automation_back_cd">Zurück</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="alpha_body_map_canvas_cd">インタラクティブな2Dアバター部位マップ</string>
+    <string name="alpha_body_map_canvas_cd">インタラクティブな2Dアバター部位マップ（%1$s表示、%2$s）。キーボードやスイッチ操作には下の部位リストを使用してください。</string>
     <string name="alpha_body_map_channel_eyes">目アルファ</string>
     <string name="alpha_body_map_channel_hair">髪アルファ</string>
     <string name="alpha_body_map_channel_head">頭アルファ</string>
@@ -39,6 +39,32 @@
     <string name="alpha_body_map_view_back">背面</string>
     <string name="alpha_body_map_view_front">前面</string>
     <string name="alpha_body_map_wearable_name_label">アルファウェアラブル名</string>
+    <string name="alpha_body_map_zone_abdomen">腹部</string>
+    <string name="alpha_body_map_zone_back">背中</string>
+    <string name="alpha_body_map_zone_calf_l">左ふくらはぎ</string>
+    <string name="alpha_body_map_zone_calf_r">右ふくらはぎ</string>
+    <string name="alpha_body_map_zone_chest">胸部</string>
+    <string name="alpha_body_map_zone_foot_l">左足</string>
+    <string name="alpha_body_map_zone_foot_r">右足</string>
+    <string name="alpha_body_map_zone_forearm_l">左前腕</string>
+    <string name="alpha_body_map_zone_forearm_r">右前腕</string>
+    <string name="alpha_body_map_zone_hand_l">左手</string>
+    <string name="alpha_body_map_zone_hand_r">右手</string>
+    <string name="alpha_body_map_zone_head">頭</string>
+    <string name="alpha_body_map_zone_neck">首</string>
+    <string name="alpha_body_map_zone_pelvis">骨盤</string>
+    <string name="alpha_body_map_zone_shoulder_l">左肩</string>
+    <string name="alpha_body_map_zone_shoulder_r">右肩</string>
+    <string name="alpha_body_map_zone_state_hidden">非表示</string>
+    <string name="alpha_body_map_zone_state_visible">表示</string>
+    <string name="alpha_body_map_zone_thigh_l">左太もも</string>
+    <string name="alpha_body_map_zone_thigh_r">右太もも</string>
+    <string name="alpha_body_map_zone_upper_arm_l">左上腕</string>
+    <string name="alpha_body_map_zone_upper_arm_r">右上腕</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="other">%1$d 部位を非表示</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">体の部位</string>
     <string name="automation_add_step_button">ルーチンにステップを追加</string>
     <string name="automation_add_step_section_title">ステップを追加</string>
     <string name="automation_back_cd">戻る</string>

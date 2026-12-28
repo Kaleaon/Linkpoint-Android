@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="alpha_body_map_canvas_cd">Интерактивная 2D-карта зон тела аватара</string>
+    <string name="alpha_body_map_canvas_cd">Интерактивная 2D-карта зон тела аватара (вид: %1$s, %2$s). Используйте список зон тела ниже для управления с клавиатуры или переключателей.</string>
     <string name="alpha_body_map_channel_eyes">Альфа глаз</string>
     <string name="alpha_body_map_channel_hair">Альфа волос</string>
     <string name="alpha_body_map_channel_head">Альфа головы</string>
@@ -42,6 +42,35 @@
     <string name="alpha_body_map_view_back">Сзади</string>
     <string name="alpha_body_map_view_front">Спереди</string>
     <string name="alpha_body_map_wearable_name_label">Название альфа-маски</string>
+    <string name="alpha_body_map_zone_abdomen">Живот</string>
+    <string name="alpha_body_map_zone_back">Спина</string>
+    <string name="alpha_body_map_zone_calf_l">Левая голень</string>
+    <string name="alpha_body_map_zone_calf_r">Правая голень</string>
+    <string name="alpha_body_map_zone_chest">Грудь</string>
+    <string name="alpha_body_map_zone_foot_l">Левая стопа</string>
+    <string name="alpha_body_map_zone_foot_r">Правая стопа</string>
+    <string name="alpha_body_map_zone_forearm_l">Левое предплечье</string>
+    <string name="alpha_body_map_zone_forearm_r">Правое предплечье</string>
+    <string name="alpha_body_map_zone_hand_l">Левая кисть</string>
+    <string name="alpha_body_map_zone_hand_r">Правая кисть</string>
+    <string name="alpha_body_map_zone_head">Голова</string>
+    <string name="alpha_body_map_zone_neck">Шея</string>
+    <string name="alpha_body_map_zone_pelvis">Таз</string>
+    <string name="alpha_body_map_zone_shoulder_l">Левое плечо</string>
+    <string name="alpha_body_map_zone_shoulder_r">Правое плечо</string>
+    <string name="alpha_body_map_zone_state_hidden">Скрыто</string>
+    <string name="alpha_body_map_zone_state_visible">Видимо</string>
+    <string name="alpha_body_map_zone_thigh_l">Левое бедро</string>
+    <string name="alpha_body_map_zone_thigh_r">Правое бедро</string>
+    <string name="alpha_body_map_zone_upper_arm_l">Левое плечо (верх руки)</string>
+    <string name="alpha_body_map_zone_upper_arm_r">Правое плечо (верх руки)</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">Скрыта %1$d зона</item>
+        <item quantity="few">Скрыты %1$d зоны</item>
+        <item quantity="many">Скрыто %1$d зон</item>
+        <item quantity="other">Скрыто %1$d зон</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Зоны тела</string>
     <string name="automation_add_step_button">Добавить шаг в сценарий</string>
     <string name="automation_add_step_section_title">Добавить шаг</string>
     <string name="automation_back_cd">Назад</string>
