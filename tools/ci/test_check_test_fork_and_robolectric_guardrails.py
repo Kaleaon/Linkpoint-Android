@@ -329,7 +329,7 @@ class CommentAndStringTest {
             errors, _ = check_repository(root)
             self.assertEqual(errors, [])
 
-    def test_fails_when_distinct_config_cap_is_exceeded(self) -> None:
+    def test_allows_any_number_of_distinct_config_combinations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _create_valid_repo(root)
@@ -342,10 +342,7 @@ class CommentAndStringTest {
                 "\n".join(lines),
             )
             errors, _ = check_repository(root)
-            self.assertTrue(
-                any(":viewer-data: expected at most 10 distinct @Config combinations" in e for e in errors),
-                msg=errors,
-            )
+            self.assertEqual(errors, [])
 
     def test_fails_when_test_config_helpers_omits_fork_every_or_gc_flags(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

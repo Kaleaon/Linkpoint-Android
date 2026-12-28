@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui.components
 
 import android.graphics.BlurMaskFilter
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -353,6 +353,24 @@ internal fun Modifier.desktopShadow(
 }
 
 /**
+ * Resolves whether desktop chrome controls should stroke a flat interactive hover/press border
+ * via [Modifier.themedInteractiveState]. Suppresses flat borders when a custom frame modifier is
+ * installed or when the active look renders a sharp retro bevel or rounded Skeuomorph tactile
+ * bevel, matching [Modifier.themedInteractiveState]'s default bevel policy.
+ */
+internal fun shouldDrawDesktopChromeInteractiveBorder(
+    look: ResolvedLook,
+    isSharpBevel: Boolean,
+    hasCustomFrameModifier: Boolean,
+): Boolean {
+    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+    return !hasCustomFrameModifier &&
+        !isSharpBevel &&
+        !isRoundedBevel &&
+        !look.usesSkeuomorphTactileBevel()
+}
+
+/**
  * Shared accessible menu bar header trigger used by [app.linkpoint.viewer.ui.DesktopMenuButtonsRow]
  * and [app.linkpoint.viewer.ui.Win95MenuBarStrip].
  *
@@ -469,12 +487,16 @@ internal fun DesktopMenuBarTrigger(
                 enabled = true,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
-                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
+                drawBorder = shouldDrawDesktopChromeInteractiveBorder(
+                    look = look,
+                    isSharpBevel = isSharpBevel,
+                    hasCustomFrameModifier = hasCustomFrameModifier,
+                ),
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
@@ -562,7 +584,7 @@ internal fun DesktopDropdownMenuItemRow(
         Modifier.audioToggleable(
             value = checked,
             interactionSource = interactionSource,
-            indication = LocalIndication.current,
+            indication = ripple(),
             enabled = enabled,
             role = Role.Checkbox,
             sound = toggleSound,
@@ -571,7 +593,7 @@ internal fun DesktopDropdownMenuItemRow(
     } else {
         Modifier.audioClickable(
             interactionSource = interactionSource,
-            indication = LocalIndication.current,
+            indication = ripple(),
             enabled = enabled,
             role = Role.Button,
             sound = sound,
@@ -685,7 +707,7 @@ internal fun DesktopStatusActionButton(
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
@@ -970,7 +992,7 @@ internal fun DesktopInlineChatInput(
                     .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
                         interactionSource = sayInteractionSource,
-                        indication = LocalIndication.current,
+                        indication = ripple(),
                         role = Role.Button,
                         sound = submitSound,
                         onClick = onSubmit,
@@ -1412,12 +1434,16 @@ internal fun DesktopTaskbarWindowPill(
                 enabled = true,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
-                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+                drawBorder = shouldDrawDesktopChromeInteractiveBorder(
+                    look = look,
+                    isSharpBevel = isSharpBevel,
+                    hasCustomFrameModifier = hasCustomFrameModifier,
+                ),
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
@@ -1634,13 +1660,17 @@ internal fun DesktopTaskbarToggleButton(
                 enabled = enabled,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
-                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+                drawBorder = shouldDrawDesktopChromeInteractiveBorder(
+                    look = look,
+                    isSharpBevel = isSharpBevel,
+                    hasCustomFrameModifier = hasCustomFrameModifier,
+                ),
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioToggleable(
                 value = active,
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 enabled = enabled,
                 role = Role.Button,
                 sound = sound,
