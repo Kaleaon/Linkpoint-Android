@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1221,6 +1222,7 @@ internal fun SubViewBarHost(
     modifier: Modifier = Modifier,
     hideOnLcars: Boolean = true,
     bookMaxWidthDp: Dp? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current == screenKey
@@ -1231,6 +1233,24 @@ internal fun SubViewBarHost(
         modifier.widthIn(max = bookMaxWidthDp)
     } else {
         modifier
+    }
+    val effectiveAvailableWidth = bookMaxWidthDp
+        ?: LocalCompactNavBarAvailableWidth.current
+        ?: rememberWindowWidthDp()
+    val effectiveTrailingContent: (@Composable RowScope.() -> Unit)? = when {
+        trailingContent != null -> trailingContent
+
+        screenKey == ScreenSubViewRegistry.SCREEN_CHAT -> {
+            {
+                ChatSubViewTrailingActions(
+                    host = host,
+                    activeSubView = resolved.selectedId,
+                    availableWidth = effectiveAvailableWidth,
+                )
+            }
+        }
+
+        else -> null
     }
     val renderBar: @Composable () -> Unit = {
         ThemedSegmentedSubViewBar(
@@ -1296,6 +1316,7 @@ internal fun SubViewBarHost(
                     else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                 }
             },
+            trailingContent = effectiveTrailingContent,
         )
     }
     if (bookMaxWidthDp != null) {

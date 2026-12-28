@@ -1007,6 +1007,10 @@ class InventoryRepository(
 
     private fun recordAisSuccess(isProbe: Boolean) {
         synchronized(breakerLock) {
+            // A request admitted before a concurrent failure opened the breaker
+            // may finish successfully later. Only the designated recovery probe
+            // may close OPEN; otherwise an old 200 bypasses the cooldown.
+            if (breakerState == BreakerState.OPEN && !isProbe) return
             breakerState = BreakerState.CLOSED
             consecutiveServiceFaults = 0
             openedAtMs = 0L
