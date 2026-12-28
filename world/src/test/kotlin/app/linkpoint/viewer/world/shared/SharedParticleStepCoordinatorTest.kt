@@ -2,6 +2,11 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.env.WeatherFrame
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteFlags
+import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistType
@@ -20,6 +25,7 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -474,6 +480,48 @@ class SharedParticleStepCoordinatorTest {
         assertEquals(0.85f, thirdSprite.g(0), 1e-4f)
         assertEquals(0.05f, thirdSprite.r(4), 1e-4f)
         assertEquals(0.95f, thirdSprite.g(4), 1e-4f)
+    }
+
+    @Test
+    fun `recycled local id does not preserve another object's particles or elapsed age`() {
+        val scene = SceneStore()
+        val params = testParams(burstRate = 0.25f, burstPartCount = 2, partMaxAge = 5f)
+        var factoryCalls = 0
+        val coordinator = SharedParticleStepCoordinator {
+            factoryCalls++
+            ParticleEmitter(it, seed = 1L)
+        }
+
+        fun step() = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+        )
+
+        scene.putForTest(testPrim(localId = 32L, position = Vec3(0f, 5f, 0f), particles = params))
+        assertEquals(2, step().totalSprites)
+        assertEquals(4, step().totalSprites)
+        assertEquals(1, factoryCalls)
+
+        // A different simulator object can occupy the same local ID before the next render frame.
+        scene.putForTest(
+            testPrim(
+                localId = 32L,
+                fullId = UUID(1L, 32L),
+                position = Vec3(0f, 5f, 0f),
+                particles = params.copy(startColor = floatArrayOf(0f, 1f, 0f, 1f)),
+            ),
+        )
+        assertEquals(2, step().totalSprites)
+        assertEquals(2, factoryCalls)
     }
 
     @Test
@@ -1005,5 +1053,732 @@ class SharedParticleStepCoordinatorTest {
             !result.batches.contains(headSlotAnimeshTex, ParticleParams.DEFAULT_BLEND_MODE),
         )
         assertEquals(2, coordinator.activeEmitterCount)
+    }
+
+    @Test
+    fun `skips and prunes emitters matching muted object, linkset root, or owner UUID while preserving unmuted and self-owned emitters`() {
+        val scene = SceneStore()
+        val selfId = UUID(0x1000L, 0x0001L)
+        val mutedObjId = UUID(0x2000L, 0x0001L)
+        val mutedRootId = UUID(0x2000L, 0x0002L)
+        val mutedOwnerId = UUID(0x2000L, 0x0003L)
+        val mutedAvatarId = UUID(0x2000L, 0x0004L)
+        val allowedOwnerId = UUID(0x3000L, 0x0001L)
+
+        val texMutedObj = UUID(0x5001L, 0x0001L)
+        val texMutedRootChild = UUID(0x5001L, 0x0002L)
+        val texMutedOwner = UUID(0x5001L, 0x0003L)
+        val texMutedAttached = UUID(0x5001L, 0x0004L)
+        val texAllowed = UUID(0x5001L, 0x0005L)
+        val texSelfOwned = UUID(0x5001L, 0x0006L)
+
+        // 1. Direct muted object UUID
+        val directMuted = testPrim(
+            localId = 701L,
+            position = Vec3(0f, 5f, 0f),
+            fullId = mutedObjId,
+            particles = testParams(textureId = texMutedObj),
+        )
+        // 2. Child prim of muted linkset root
+        val mutedRoot = testPrim(
+            localId = 702L,
+            position = Vec3(1f, 5f, 0f),
+            fullId = mutedRootId,
+            particles = null,
+        )
+        val mutedRootChild = testPrim(
+            localId = 703L,
+            position = Vec3(0f, 0f, 0f),
+            parentId = 702L,
+            particles = testParams(textureId = texMutedRootChild),
+        )
+        // 3. Rezzed prim owned by muted owner UUID
+        val ownedByMuted = testPrim(
+            localId = 704L,
+            position = Vec3(2f, 5f, 0f),
+            particles = testParams(textureId = texMutedOwner),
+        ).copy(ownerId = mutedOwnerId)
+        // 4. Attached prim worn by muted avatar (even with null ownerId on the prim)
+        val mutedAvatar = testAvatar(localId = 705L, position = Vec3(3f, 5f, 0f), fullId = mutedAvatarId)
+        val attachedToMutedAvatar = testPrim(
+            localId = 706L,
+            position = Vec3.ZERO,
+            parentId = 705L,
+            attachmentPoint = 2,
+            particles = testParams(textureId = texMutedAttached),
+        )
+        // 5. Unmuted emitter
+        val allowedEmitter = testPrim(
+            localId = 707L,
+            position = Vec3(4f, 5f, 0f),
+            particles = testParams(textureId = texAllowed),
+        ).copy(ownerId = allowedOwnerId)
+        // 6. Self-owned emitter (must never be skipped even if selfId is in mutedParticleIds)
+        val selfOwnedEmitter = testPrim(
+            localId = 708L,
+            position = Vec3(5f, 5f, 0f),
+            particles = testParams(textureId = texSelfOwned),
+        ).copy(ownerId = selfId)
+
+        scene.putForTest(directMuted)
+        scene.putForTest(mutedRoot)
+        scene.putForTest(mutedRootChild)
+        scene.putForTest(ownedByMuted)
+        scene.putForTest(mutedAvatar)
+        scene.putForTest(attachedToMutedAvatar)
+        scene.putForTest(allowedEmitter)
+        scene.putForTest(selfOwnedEmitter)
+
+        val coordinator = newCoordinator()
+
+        // First step with no mutes: all 6 emitters are active and cached.
+        val unmutedResult = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 200,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            selfUuid = selfId,
+            mutedParticleIds = emptySet(),
+        )
+        assertEquals(6, coordinator.activeEmitterCount)
+        assertTrue(unmutedResult.totalSprites > 0)
+
+        // Second step with mutedParticleIds including object, root, owner, wearing avatar, and selfId.
+        val mutedResult = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 200,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            selfUuid = selfId,
+            mutedParticleIds = setOf(mutedObjId, mutedRootId, mutedOwnerId, mutedAvatarId, selfId),
+        )
+
+        assertEquals(2, coordinator.activeEmitterCount)
+        assertTrue(!mutedResult.batches.contains(texMutedObj, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(!mutedResult.batches.contains(texMutedRootChild, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(!mutedResult.batches.contains(texMutedOwner, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(!mutedResult.batches.contains(texMutedAttached, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(mutedResult.batches.contains(texAllowed, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(mutedResult.batches.contains(texSelfOwned, ParticleParams.DEFAULT_BLEND_MODE))
+    }
+
+    @Test
+    fun `resolveMutedParticleIds includes only entries blocking MuteFlags PARTICLES`() {
+        val fullMuteId = UUID(0x8001L, 0x0001L)
+        val particlesOnlyId = UUID(0x8001L, 0x0002L)
+        val particlesAllowedId = UUID(0x8001L, 0x0003L)
+        val byNameId = UUID(0x8001L, 0x0004L)
+
+        val entries = listOf(
+            MuteEntry(id = fullMuteId, name = "Full Block", type = MuteType.AGENT, flags = MuteFlags.DEFAULT),
+            MuteEntry(
+                id = particlesOnlyId,
+                name = "Particles Only",
+                type = MuteType.AGENT,
+                flags = MuteFlags.ALL and MuteFlags.PARTICLES.inv(),
+            ),
+            MuteEntry(
+                id = particlesAllowedId,
+                name = "Particles Allowed",
+                type = MuteType.OBJECT,
+                flags = MuteFlags.PARTICLES,
+            ),
+            MuteEntry(id = byNameId, name = "Legacy Name", type = MuteType.BY_NAME, flags = MuteFlags.DEFAULT),
+            MuteEntry(id = MuteListCodec.NULL_UUID, name = "Null UUID", type = MuteType.AGENT, flags = MuteFlags.DEFAULT),
+        )
+
+        val resolved = SharedParticleStepCoordinator.resolveMutedParticleIds(entries)
+        assertEquals(setOf(fullMuteId, particlesOnlyId), resolved)
+    }
+
+    @Test
+    fun `resolveParticleWind maps finite weather drift and falls back to Vec3 ZERO without allocating`() {
+        assertSame(Vec3.ZERO, SharedParticleStepCoordinator.resolveParticleWind(null))
+        assertSame(Vec3.ZERO, SharedParticleStepCoordinator.resolveParticleWind(WeatherFrame.CLEAR))
+        assertSame(
+            Vec3.ZERO,
+            SharedParticleStepCoordinator.resolveParticleWind(
+                WeatherFrame.CLEAR.copy(windDriftX = Float.NaN, windDriftY = 2.5f),
+            ),
+        )
+        assertSame(
+            Vec3.ZERO,
+            SharedParticleStepCoordinator.resolveParticleWind(
+                WeatherFrame.CLEAR.copy(windDriftX = 1.5f, windDriftY = Float.POSITIVE_INFINITY),
+            ),
+        )
+        assertSame(
+            Vec3.ZERO,
+            SharedParticleStepCoordinator.resolveParticleWind(
+                WeatherFrame.CLEAR.copy(windDriftX = Float.NEGATIVE_INFINITY, windDriftY = 0f),
+            ),
+        )
+
+        val resolved = SharedParticleStepCoordinator.resolveParticleWind(
+            WeatherFrame.CLEAR.copy(windDriftX = 4.25f, windDriftY = -2.5f),
+        )
+        assertEquals(4.25f, resolved.x, 1e-5f)
+        assertEquals(-2.5f, resolved.y, 1e-5f)
+        assertEquals(0f, resolved.z, 1e-5f)
+    }
+
+    @Test
+    fun `applies resolved weather wind to PSYS_PART_WIND_MASK emitters while leaving non-wind emitters unaffected`() {
+        val scene = SceneStore()
+        val origin = Vec3(0f, 5f, 0f)
+        val windParams = testParams(
+            textureId = defaultTex,
+            burstRate = 0.25f,
+            burstPartCount = 1,
+            partMaxAge = 5f,
+        ).copy(dataFlags = ParticleParams.FLAG_INTERP_COLOR or ParticleParams.FLAG_WIND)
+        val calmParams = testParams(
+            textureId = secondTex,
+            burstRate = 0.25f,
+            burstPartCount = 1,
+            partMaxAge = 5f,
+        ).copy(dataFlags = ParticleParams.FLAG_INTERP_COLOR)
+        scene.putForTest(testPrim(localId = 301L, position = origin, particles = windParams))
+        scene.putForTest(testPrim(localId = 302L, position = origin, particles = calmParams))
+
+        val weatherWind = SharedParticleStepCoordinator.resolveParticleWind(
+            WeatherFrame.CLEAR.copy(windDriftX = 6f, windDriftY = -4f),
+        )
+        val coordinator = newCoordinator()
+        // Step 1 spawns particles at origin; step 2 integrates velocity with active weather wind.
+        val first = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            wind = weatherWind,
+        )
+        assertEquals(2, first.totalSprites)
+
+        val second = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            wind = weatherWind,
+        )
+
+        val windSprites = second.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
+        val calmSprites = second.batches.find(secondTex, ParticleParams.DEFAULT_BLEND_MODE)!!
+        // Step 1 (dt=0.25s, windBlend=0.25): vx=1.5, vy=-1.0 -> x=0.375, y=4.75.
+        // Step 2 (dt=0.5s, windBlend=0.5): vx=3.75, vy=-2.5 -> x=2.25, y=3.5.
+        assertEquals(2.25f, windSprites.x(0), 1e-4f)
+        assertEquals(3.5f, windSprites.y(0), 1e-4f)
+        assertEquals(0f, windSprites.z(0), 1e-4f)
+
+        // Non-wind particle remains at the emitter origin.
+        assertEquals(origin.x, calmSprites.x(0), 1e-4f)
+        assertEquals(origin.y, calmSprites.y(0), 1e-4f)
+        assertEquals(origin.z, calmSprites.z(0), 1e-4f)
+    }
+
+    @Test
+    fun `resolves attached Animesh emitter world transform with isAnimesh true even when not yet in drawn`() {
+        val scene = SceneStore()
+        val avatarPos = Vec3(10f, 20f, 5f)
+        val avatar = testAvatar(localId = 400L, position = avatarPos)
+        val animeshRoot = SimObject(
+            localId = 401L,
+            fullId = UUID(0L, 401L),
+            pcode = PCode.PRIM,
+            parentId = avatar.localId,
+            attachmentPoint = 9, // Right Shoulder
+            position = Vec3(0.4f, 0.2f, 0.1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            isAnimesh = true,
+        )
+        val animeshChildEmitter = SimObject(
+            localId = 402L,
+            fullId = UUID(0L, 402L),
+            pcode = PCode.PRIM,
+            parentId = animeshRoot.localId,
+            attachmentPoint = 0,
+            position = Vec3(2.0f, -1.0f, 0.5f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            particles = testParams(textureId = defaultTex, burstRate = 0.25f, burstPartCount = 1),
+            isAnimesh = false,
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(animeshRoot)
+        scene.putForTest(animeshChildEmitter)
+
+        val poseCoordinator = SharedAvatarPoseCoordinator()
+        val expectedAnimeshTransform = poseCoordinator.attachmentWorldTransform(
+            avatar = avatar,
+            avatarWorldPos = avatarPos,
+            avatarWorldRot = Quat.IDENTITY,
+            attachRoot = animeshRoot,
+            member = animeshChildEmitter,
+            scene = scene,
+            isRigged = false,
+            isAnimesh = true,
+        )!!
+        val nonAnimeshTransform = poseCoordinator.attachmentWorldTransform(
+            avatar = avatar,
+            avatarWorldPos = avatarPos,
+            avatarWorldRot = Quat.IDENTITY,
+            attachRoot = animeshRoot,
+            member = animeshChildEmitter,
+            scene = scene,
+            isRigged = false,
+            isAnimesh = false,
+        )!!
+        // Verify that isAnimesh = true produces a distinct world position from isAnimesh = false.
+        assertTrue(
+            "Expected Animesh attachment root transform to differ from non-Animesh child offset",
+            expectedAnimeshTransform.first != nonAnimeshTransform.first,
+        )
+
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = avatarPos.x,
+            camY = avatarPos.y - 5f,
+            camZ = avatarPos.z,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            attachmentWorldTransform = { ownerAvatar, avPos, avRot, attachRoot, o ->
+                poseCoordinator.attachmentWorldTransform(
+                    ownerAvatar,
+                    avPos,
+                    avRot,
+                    attachRoot,
+                    o,
+                    scene,
+                    isRigged = false,
+                    isAnimesh = scene.animeshRoot(o) != null,
+                )?.let { it.first to it.second }
+            },
+        )
+
+        assertEquals(1, result.totalSprites)
+        val sprites = result.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
+        assertEquals(expectedAnimeshTransform.first.x, sprites.x(0), 1e-4f)
+        assertEquals(expectedAnimeshTransform.first.y, sprites.y(0), 1e-4f)
+        assertEquals(expectedAnimeshTransform.first.z, sprites.z(0), 1e-4f)
+    }
+
+    private fun backwardLookingCuller(): FrustumCuller = FrustumCuller.fromCamera(
+        pose = CameraPose(
+            eye = Vec3(0f, 0f, 0f),
+            center = Vec3(0f, -10f, 0f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        ),
+        aspect = 1.5f,
+        near = 0.1f,
+        far = 256f,
+    )
+
+    @Test
+    fun `off-screen prim with large cloud spread stays visible beyond 8m`() {
+        val culler = forwardLookingCuller()
+        val offscreenOrigin = Vec3(0f, -15f, 0f)
+        val cases = listOf(
+            "burstRadius" to (
+                testParams(burstRate = 0.25f, burstPartCount = 1, partMaxAge = 1f).copy(
+                    burstRadius = 18f,
+                ) to Vec3.ZERO
+                ),
+            "burstSpeed" to (
+                testParams(burstRate = 0.25f, burstPartCount = 1, partMaxAge = 5f).copy(
+                    burstSpeedMax = 4f,
+                ) to Vec3.ZERO
+                ),
+            "partAcceleration" to (
+                testParams(burstRate = 0.25f, burstPartCount = 1, partMaxAge = 4f).copy(
+                    partAcceleration = Vec3(0f, 2.5f, 0f),
+                ) to Vec3.ZERO
+                ),
+            "windDrift" to (
+                testParams(burstRate = 0.25f, burstPartCount = 1, partMaxAge = 5f).copy(
+                    dataFlags = ParticleParams.FLAG_WIND,
+                ) to Vec3(0f, 4f, 0f)
+                ),
+            "largeSpriteScale" to (
+                testParams(burstRate = 0.25f, burstPartCount = 1, partMaxAge = 1f).copy(
+                    dataFlags = ParticleParams.FLAG_INTERP_SCALE,
+                    endScaleX = 24f,
+                    endScaleY = 24f,
+                ) to Vec3.ZERO
+                ),
+        )
+
+        for ((label, pair) in cases) {
+            val (params, wind) = pair
+            val scene = SceneStore()
+            scene.putForTest(testPrim(localId = 500L, position = offscreenOrigin, particles = params))
+            val coordinator = newCoordinator()
+            val result = coordinator.step(
+                dt = 0.25f,
+                scene = scene,
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                drawDistanceMeters = 128f,
+                filter = RenderDebugFilter(),
+                isMouselook = false,
+                maxParticles = 100,
+                particleStepDivisor = 1,
+                frustumCuller = culler,
+                wind = wind,
+            )
+            assertEquals("Expected $label cloud to stay unculled", 1, coordinator.activeEmitterCount)
+            assertEquals("Expected $label cloud to emit sprites", 1, result.totalSprites)
+        }
+    }
+
+    @Test
+    fun `targeted emitter pads segment sphere with burst and sprite margins`() {
+        val scene = SceneStore()
+        val targetUuid = UUID(0xCAFEBABEL, 1L)
+        // Both source and target are behind the camera (-16m and -14m), so the segment midpoint
+        // is at -15m with half-span 1m; burstRadius + sprite half-diagonal extends into the frustum.
+        scene.putForTest(
+            testPrim(
+                localId = 510L,
+                fullId = targetUuid,
+                position = Vec3(0f, -14f, 0f),
+                particles = null,
+            ),
+        )
+        val paddedTargetParams = testParams(burstRate = 0.25f, burstPartCount = 1, partMaxAge = 2f).copy(
+            targetId = targetUuid,
+            dataFlags = ParticleParams.FLAG_TARGET_POS,
+            burstRadius = 14f,
+            startScaleX = 4f,
+            startScaleY = 4f,
+        )
+        scene.putForTest(
+            testPrim(
+                localId = 511L,
+                position = Vec3(0f, -16f, 0f),
+                particles = paddedTargetParams,
+            ),
+        )
+
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = forwardLookingCuller(),
+        )
+        assertEquals(1, coordinator.activeEmitterCount)
+        assertEquals(1, result.totalSprites)
+    }
+
+    @Test
+    fun `culled live emitter retains state on look-back without stepping or reallocating`() {
+        val scene = SceneStore()
+        scene.putForTest(
+            testPrim(
+                localId = 520L,
+                position = Vec3(0f, 15f, 0f),
+                particles = testParams(burstRate = 0.25f, burstPartCount = 2, partMaxAge = 5f),
+            ),
+        )
+
+        var factoryCalls = 0
+        val coordinator = SharedParticleStepCoordinator {
+            factoryCalls++
+            ParticleEmitter(it, seed = 1L)
+        }
+
+        fun stepWith(culler: FrustumCuller) = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = culler,
+        )
+
+        val forward = forwardLookingCuller()
+        val backward = backwardLookingCuller()
+
+        // Visible for 2 frames -> 4 live particles accumulated.
+        assertEquals(2, stepWith(forward).totalSprites)
+        assertEquals(4, stepWith(forward).totalSprites)
+        assertEquals(1, factoryCalls)
+        assertEquals(1, coordinator.activeEmitterCount)
+
+        // Pan away so the emitter is frustum-culled -> retained in cache, but not stepped or packed.
+        assertEquals(0, stepWith(backward).totalSprites)
+        assertEquals(1, coordinator.activeEmitterCount)
+        assertEquals(0, stepWith(backward).totalSprites)
+        assertEquals(1, coordinator.activeEmitterCount)
+        assertEquals(1, factoryCalls)
+
+        // Pan back -> existing emitter is reused with its 4 preserved particles plus 2 newly emitted.
+        assertEquals(6, stepWith(forward).totalSprites)
+        assertEquals(1, factoryCalls)
+        assertEquals(1, coordinator.activeEmitterCount)
+    }
+
+    @Test
+    fun `live particle extent keeps off-screen emitter visible after parameters shrink`() {
+        val scene = SceneStore()
+        val origin = Vec3(0f, -15f, 0f)
+        val fastParams = testParams(burstRate = 0.25f, burstPartCount = 1, partMaxAge = 5f).copy(
+            partAcceleration = Vec3(0f, 40f, 0f),
+        )
+        scene.putForTest(testPrim(localId = 530L, position = origin, particles = fastParams))
+
+        val coordinator = newCoordinator()
+        // Face -Y so the emitter is in view and emits a particle that accelerates far along +Y.
+        val backward = backwardLookingCuller()
+        val step1 = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = backward,
+        )
+        assertTrue(step1.totalSprites > 0)
+        val step2 = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = backward,
+        )
+        assertTrue(step2.totalSprites > 0)
+
+        // Shrink parameters to zero spread while the already-live particles are >15m from origin.
+        val calmParams = testParams(burstRate = 0.25f, burstPartCount = 1, partMaxAge = 5f)
+        scene.putForTest(testPrim(localId = 530L, position = origin, particles = calmParams))
+
+        // Look forward (+Y): source prim is behind camera at -15m, but live particle extent keeps it visible.
+        val lookForward = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = forwardLookingCuller(),
+        )
+        assertEquals(1, coordinator.activeEmitterCount)
+        assertTrue(lookForward.totalSprites > 0)
+    }
+
+    @Test
+    fun `extreme and non-finite parameters clamp safely without defeating frustum culling`() {
+        val malformedParams = testParams(partMaxAge = Float.NaN).copy(
+            burstRadius = Float.POSITIVE_INFINITY,
+            burstSpeedMin = Float.NEGATIVE_INFINITY,
+            burstSpeedMax = Float.NaN,
+            partAcceleration = Vec3(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY),
+            startScaleX = Float.NaN,
+            startScaleY = Float.POSITIVE_INFINITY,
+            endScaleX = Float.NEGATIVE_INFINITY,
+            endScaleY = Float.NaN,
+            dataFlags = ParticleParams.FLAG_WIND or ParticleParams.FLAG_INTERP_SCALE,
+        )
+        val malformedRadius = SharedParticleStepCoordinator.computeParticleCloudRadius(
+            params = malformedParams,
+            wind = Vec3(Float.NaN, Float.POSITIVE_INFINITY, 0f),
+            baseRadius = SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS,
+            liveExtent = Float.NaN,
+            maxRadius = 64f,
+        )
+        assertEquals(SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS, malformedRadius, 1e-4f)
+
+        val negativeAgeParams = testParams(partMaxAge = -10f).copy(
+            burstSpeedMax = 50f,
+            partAcceleration = Vec3(0f, 100f, 0f),
+            dataFlags = ParticleParams.FLAG_WIND,
+        )
+        val negativeAgeRadius = SharedParticleStepCoordinator.computeParticleCloudRadius(
+            params = negativeAgeParams,
+            wind = Vec3(50f, 0f, 0f),
+            baseRadius = SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS,
+            maxRadius = 64f,
+        )
+        assertEquals(SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS, negativeAgeRadius, 1e-4f)
+
+        val hugeFiniteParams = testParams(partMaxAge = 1e6f).copy(
+            burstRadius = 1e6f,
+            burstSpeedMax = 1e6f,
+            partAcceleration = Vec3(1e6f, 1e6f, 1e6f),
+            startScaleX = 1e6f,
+            startScaleY = 1e6f,
+            dataFlags = ParticleParams.FLAG_WIND,
+        )
+        val clampedRadius = SharedParticleStepCoordinator.computeParticleCloudRadius(
+            params = hugeFiniteParams,
+            wind = Vec3(1e6f, 0f, 0f),
+            baseRadius = SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS,
+            liveExtent = 1e6f,
+            maxRadius = 64f,
+        )
+        assertTrue(clampedRadius.isFinite())
+        assertEquals(64f, clampedRadius, 1e-4f)
+
+        val clampedTargetedMargin = SharedParticleStepCoordinator.computeTargetedCullMargin(
+            params = hugeFiniteParams,
+            baseRadius = SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS,
+            maxRadius = 64f,
+        )
+        assertTrue(clampedTargetedMargin.isFinite())
+        assertEquals(64f, clampedTargetedMargin, 1e-4f)
+
+        // Malformed off-screen emitter behind camera must still be culled and not allocated.
+        val scene = SceneStore()
+        scene.putForTest(testPrim(localId = 540L, position = Vec3(0f, -15f, 0f), particles = malformedParams))
+        var factoryCalls = 0
+        val coordinator = SharedParticleStepCoordinator {
+            factoryCalls++
+            ParticleEmitter(it, seed = 1L)
+        }
+        val result = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = forwardLookingCuller(),
+        )
+        assertEquals(0, result.totalSprites)
+        assertEquals(0, coordinator.activeEmitterCount)
+        assertEquals(0, factoryCalls)
+    }
+
+    @Test
+    fun `recycled localId behind camera evicts stale cached emitter`() {
+        val scene = SceneStore()
+        val params = testParams(burstRate = 0.25f, burstPartCount = 2, partMaxAge = 5f)
+        scene.putForTest(
+            testPrim(
+                localId = 550L,
+                fullId = UUID(0L, 550L),
+                position = Vec3(0f, 15f, 0f),
+                particles = params,
+            ),
+        )
+
+        var factoryCalls = 0
+        val coordinator = SharedParticleStepCoordinator {
+            factoryCalls++
+            ParticleEmitter(it, seed = 1L)
+        }
+
+        val forward = forwardLookingCuller()
+        val first = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = forward,
+        )
+        assertEquals(2, first.totalSprites)
+        assertEquals(1, coordinator.activeEmitterCount)
+        assertEquals(1, factoryCalls)
+
+        // Reuse the same localId for a different object behind the camera -> stale emitter must be evicted.
+        scene.putForTest(
+            testPrim(
+                localId = 550L,
+                fullId = UUID(1L, 550L),
+                position = Vec3(0f, -15f, 0f),
+                particles = params,
+            ),
+        )
+        val second = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = forward,
+        )
+        assertEquals(0, second.totalSprites)
+        assertEquals(0, coordinator.activeEmitterCount)
+        assertEquals(1, factoryCalls)
     }
 }

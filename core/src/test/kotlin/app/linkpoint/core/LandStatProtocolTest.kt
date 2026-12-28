@@ -16,9 +16,6 @@ import app.linkpoint.core.net.Packet
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
@@ -185,7 +182,7 @@ class LandStatProtocolTest {
 
     @Test
     fun viewerSessionAccumulatesMultiPacketLandStatRepliesReturnsTasksAndResetsOnDisconnect() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val received = MutableSharedFlow<Packet>(replay = 64, extraBufferCapacity = 64)
         MockGrid().start().use { grid ->
             grid.onUdpPacket = { pkt -> val _ = received.tryEmit(pkt) }

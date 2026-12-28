@@ -404,10 +404,46 @@ internal class GlesPlanarMirrorPass(
             frustumCuller: FrustumCuller? = null,
             allReflectionOnlyLocalIds: Set<Long> = emptySet(),
             planarMirrorOnlyLocalIds: Set<Long> = emptySet(),
+        ): List<GlesDrawItem<T>> = filterDrawItemsForMirrorPass(
+            items = opaqueItems,
+            out = out,
+            frustumCuller = frustumCuller,
+            allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+            planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
+        )
+
+        /**
+         * Populate reusable [out] with transparent draw items eligible for the planar mirror
+         * reflection pass while preserving back-to-front draw order, excluding all `isMirror` prims
+         * so mirrors never reflect themselves or create a read/write texture feedback loop. Items in
+         * [allReflectionOnlyLocalIds] are included only when they belong to
+         * [planarMirrorOnlyLocalIds]; remaining main-pass static items outside [frustumCuller] are
+         * skipped while rigged/unbounded items are kept conservatively.
+         */
+        fun <T> filterTransparentDrawItemsForMirrorPass(
+            transparentItems: List<GlesDrawItem<T>>,
+            out: MutableList<GlesDrawItem<T>>,
+            frustumCuller: FrustumCuller? = null,
+            allReflectionOnlyLocalIds: Set<Long> = emptySet(),
+            planarMirrorOnlyLocalIds: Set<Long> = emptySet(),
+        ): List<GlesDrawItem<T>> = filterDrawItemsForMirrorPass(
+            items = transparentItems,
+            out = out,
+            frustumCuller = frustumCuller,
+            allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+            planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
+        )
+
+        private fun <T> filterDrawItemsForMirrorPass(
+            items: List<GlesDrawItem<T>>,
+            out: MutableList<GlesDrawItem<T>>,
+            frustumCuller: FrustumCuller?,
+            allReflectionOnlyLocalIds: Set<Long>,
+            planarMirrorOnlyLocalIds: Set<Long>,
         ): List<GlesDrawItem<T>> {
             out.clear()
-            for (i in opaqueItems.indices) {
-                val item = opaqueItems[i]
+            for (i in items.indices) {
+                val item = items[i]
                 if (item.isMirror) continue
                 if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
                     if (planarMirrorOnlyLocalIds.isNotEmpty() && item.localId in planarMirrorOnlyLocalIds) {

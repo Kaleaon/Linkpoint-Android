@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.exp
 
@@ -125,14 +126,32 @@ class SceneStore(
     private val activeMovingIds = ConcurrentHashMap.newKeySet<Long>()
     private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
 
+    private val _revision = MutableStateFlow(0L)
+
+    /** Flow mirror of [version]: bumps on any object change, incl. motion [structuralRevision] excludes. */
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     @Volatile var version: Long = 0
-        private set
+        internal set(value) {
+            field = value
+            _revision.value = value
+        }
 
     @Volatile var structuralVersion: Long = 0
         private set
 
     @Volatile var lightVersion: Long = 0
-        private set
+        internal set
+
+    private val _animationEpoch = AtomicLong(0L)
+
+    /** Animation epoch bumped on scene clears/handoffs so retained players rebase AnimSequenceID. */
+    val animationEpoch: Long get() = _animationEpoch.get()
+
+    /** Advance [animationEpoch] so retained [AnimationPlayer] instances rebase sequence IDs. */
+    fun advanceAnimationEpoch() {
+        val _ = _animationEpoch.incrementAndGet()
+    }
 
     private val _structuralRevision = MutableStateFlow(0L)
 
@@ -142,7 +161,7 @@ class SceneStore(
      */
     val structuralRevision: StateFlow<Long> = _structuralRevision.asStateFlow()
 
-    private fun bumpStructuralVersion() {
+    internal fun bumpStructuralVersion() {
         structuralVersion++
         _structuralRevision.update { it + 1L }
     }
@@ -159,6 +178,21 @@ class SceneStore(
     private fun bumpSelfAttachmentRevision() {
         _selfAttachmentRevision.update { it + 1L }
     }
+
+    private val _mediaRevision = MutableStateFlow(0L)
+
+    /**
+     * Monotonic revision counter incremented non-blockingly only when object media entries
+     * change via [applyObjectMedia], an object is removed, or the region is cleared.
+     */
+    val mediaRevision: StateFlow<Long> = _mediaRevision.asStateFlow()
+
+    private fun bumpMediaRevision() {
+        _mediaRevision.update { it + 1L }
+    }
+
+    /** Observe the latest [SimObject] for [fullId] on media updates, removal, or region clear. */
+    fun observeObjectMedia(fullId: java.util.UUID): Flow<SimObject?> = mediaRevision.map { findByFullId(fullId) }.distinctUntilChanged()
 
     private fun currentSelfAvatarId(): java.util.UUID? = selfIdProvider()
 
@@ -263,8 +297,13 @@ class SceneStore(
     /** Live reflection probe volumes in the current region ($O(\text{probes})$). */
     fun reflectionProbeObjects(): List<SimObject> = collectBucket(reflectionProbeIds)
 
+    /** Optional test-only callback invoked at the start of each [forEachReflectionProbe] scan. */
+    @PublishedApi
+    internal var onReflectionProbeScan: (() -> Unit)? = null
+
     /** Iterates live reflection probe objects without allocating a snapshot list. */
     inline fun forEachReflectionProbe(action: (SimObject) -> Unit) {
+        onReflectionProbeScan?.invoke()
         for (id in reflectionProbeIds) {
             val obj = get(id) ?: continue
             if (obj.reflectionProbe != null) action(obj)
@@ -290,6 +329,17 @@ class SceneStore(
         for (cid in childIds) {
             val child = objects[cid] ?: continue
             if (AttachmentPoint.isHud(child.attachmentPoint)) out += child
+        }
+        return out
+    }
+
+    /** Direct non-HUD body attachment roots worn by [ownerLocalId]. */
+    internal fun wornBodyAttachmentRoots(ownerLocalId: Long): List<SimObject> {
+        val childIds = childrenByParent[ownerLocalId] ?: return emptyList()
+        val out = ArrayList<SimObject>(8)
+        for (cid in childIds) {
+            val child = objects[cid] ?: continue
+            if (child.attachmentPoint != 0 && !AttachmentPoint.isHud(child.attachmentPoint)) out += child
         }
         return out
     }
@@ -326,6 +376,23 @@ class SceneStore(
         }
         return matched.values.toList()
     }
+
+    /**
+     * Classifies active external Animation Overrider sources for [avatarFullId] from paired
+     * [AvatarAppearanceState.animationEntries]: worn HUD attachments, worn non-HUD body
+     * attachments whose decoded [KeyframeAnim] animates [CORE_POSTURE_JOINTS], and server-side
+     * `llSetAnimationOverride` entries (`sourceObjectId == null` or [avatarFullId]) that are
+     * neither built-in nor in [locallyStartedAnimations].
+     */
+    fun activeExternalAoSources(
+        avatarFullId: java.util.UUID?,
+        peekAnimation: (java.util.UUID) -> KeyframeAnim? = { null },
+        locallyStartedAnimations: Set<java.util.UUID> = emptySet(),
+    ): ExternalAoDetectionResult = detectExternalAoSources(
+        avatarFullId = avatarFullId,
+        peekAnimation = peekAnimation,
+        locallyStartedAnimations = locallyStartedAnimations,
+    )
 
     /**
      * An in-world (non-attachment, non-self) animation source currently driving an avatar via
@@ -664,6 +731,7 @@ class SceneStore(
         )
         if (cleanup.appearanceChanged) _appearanceRevision.update { it + 1L }
         if (cleanup.lightChanged) lightVersion++
+        bumpMediaRevision()
         bumpStructuralVersion()
         if (affectsSelf) bumpSelfAttachmentRevision()
         version++
@@ -699,7 +767,9 @@ class SceneStore(
         localPreviewAnimations.clear()
         recentAvatarAnimations.clear()
         objectAnimations.clear()
+        advanceAnimationEpoch()
         _appearanceRevision.update { it + 1L }
+        bumpMediaRevision()
         lightVersion++
         bumpStructuralVersion()
         if (hadSelf) bumpSelfAttachmentRevision()
@@ -754,6 +824,9 @@ class SceneStore(
      * can arrive before or after the avatar's `ObjectUpdate`.
      */
     private val avatarStates = ConcurrentHashMap<java.util.UUID, AvatarAppearanceState>()
+
+    // Never reuse a generation after an avatar leaves/re-enters the scene or the map is cleared.
+    private val authoritativeBakeSequence = java.util.concurrent.atomic.AtomicLong()
     private val _appearanceRevision = MutableStateFlow(0L)
 
     /**
@@ -808,46 +881,19 @@ class SceneStore(
                 return@compute prev
             }
             applied = true
-            val nextRev = (prev?.revision ?: 0L) + 1L
-            val prevAuthoritativeTextures = prev?.authoritativeTexturesReceived == true
-            val prevAuthoritativeAppearance = prev?.authoritativeAppearanceReceived == true
-            val keepPrevAuthoritative = !authoritative && prevAuthoritativeTextures
-            val mergedTe = if (keepPrevAuthoritative) {
-                prev.textures
-            } else {
-                AvatarAppearanceResolver.mergeTextureEntries(
-                    previous = prev?.textures,
-                    incoming = parsedTe,
-                    authoritative = authoritative,
-                )
-            }
-            val nextPersistedParams = if (authoritative) {
-                when {
-                    persistedVisualParams != null && persistedVisualParams.isNotEmpty() -> persistedVisualParams.copyOf()
-                    persistedVisualParams == null && visualParams.isNotEmpty() -> visualParams.copyOf()
-                    else -> prev?.persistedVisualParams ?: ByteArray(0)
-                }
-            } else {
-                prev?.persistedVisualParams ?: ByteArray(0)
-            }
-            val hasServerParams = (prev?.serverVisualParamsReceived == true) ||
-                (authoritative && ((persistedVisualParams?.isNotEmpty() == true) || visualParams.isNotEmpty()))
-            val hasAuthTextures = prevAuthoritativeTextures || (authoritative && parsedTe != null)
-            val hasAuthAppearance = prevAuthoritativeAppearance || authoritative
-            val nextCofVersion = if (!authoritative && prevAuthoritativeAppearance) prev.cofVersion else cofVersion
-            (prev ?: AvatarAppearanceState(avatarId)).copy(
-                textures = mergedTe,
-                textureEntryBytes = if (textureEntryBytes.isNotEmpty() && !keepPrevAuthoritative) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
-                visualParams = if (visualParams.isNotEmpty()) visualParams.copyOf() else (prev?.visualParams ?: ByteArray(0)),
-                persistedVisualParams = nextPersistedParams,
+            mergeAvatarAppearanceState(
+                avatarId = avatarId,
+                prev = prev,
+                parsedTe = parsedTe,
+                textureEntryBytes = textureEntryBytes,
+                visualParams = visualParams,
                 appearanceVersion = appearanceVersion,
-                cofVersion = nextCofVersion,
-                hoverHeight = hoverHeight ?: (prev?.hoverHeight ?: Vec3.ZERO),
-                attachments = attachments?.toList() ?: (prev?.attachments ?: emptyList()),
-                revision = nextRev,
-                serverVisualParamsReceived = hasServerParams,
-                authoritativeTexturesReceived = hasAuthTextures,
-                authoritativeAppearanceReceived = hasAuthAppearance,
+                cofVersion = cofVersion,
+                hoverHeight = hoverHeight,
+                authoritative = authoritative,
+                attachments = attachments,
+                persistedVisualParams = persistedVisualParams,
+                authoritativeBakeSequence = authoritativeBakeSequence,
             )
         }
         if (applied) {
@@ -869,14 +915,37 @@ class SceneStore(
      * Commit a newly persisted visual-parameter baseline for [avatarId] after a wearable save or
      * copy without marking textures or server appearance as authoritative, while preserving any
      * separate [previewVisualParams] for remaining unsaved dirty slots in the local 3D preview.
+     *
+     * When [expectedAppearanceVersion] / [expectedCofVersion] are supplied (the appearance
+     * snapshot the caller's parameters were derived from), the commit is dropped atomically if
+     * the stored state has since moved to a different appearance/COF version: an authoritative
+     * `AvatarAppearance` landed while the caller was working from its snapshot, and committing
+     * the stale parameters would roll back the newer clean-slot bytes in both the preview and
+     * the persisted baseline. Local preview applies preserve both versions, so they never trip
+     * this guard.
      */
     fun commitPersistedVisualParams(
         avatarId: java.util.UUID,
         persistedVisualParams: ByteArray,
         previewVisualParams: ByteArray = persistedVisualParams,
-    ) {
-        if (persistedVisualParams.isEmpty() && previewVisualParams.isEmpty()) return
+        expectedAppearanceVersion: Int = Int.MIN_VALUE,
+        expectedCofVersion: Int = Int.MIN_VALUE,
+        expectedAuthoritativeBakeGeneration: Long? = null,
+    ): Boolean {
+        if (persistedVisualParams.isEmpty() && previewVisualParams.isEmpty()) return true
+        var committed = false
         avatarStates.compute(avatarId) { _, prev ->
+            if (expectedAuthoritativeBakeGeneration != null &&
+                (prev?.authoritativeBakeGeneration ?: 0L) != expectedAuthoritativeBakeGeneration
+            ) {
+                return@compute prev
+            }
+            if (expectedAppearanceVersion != Int.MIN_VALUE && prev != null &&
+                (prev.appearanceVersion != expectedAppearanceVersion || prev.cofVersion != expectedCofVersion)
+            ) {
+                return@compute prev
+            }
+            committed = true
             val base = prev ?: AvatarAppearanceState(
                 avatarId = avatarId,
                 appearanceVersion = 1,
@@ -889,9 +958,24 @@ class SceneStore(
                 revision = base.revision + 1L,
             )
         }
+        if (!committed) return false
         _appearanceRevision.update { it + 1L }
         bumpStructuralVersion()
         version++
+        return true
+    }
+
+    /** Serialize a non-suspending publication with authoritative updates for this avatar only. */
+    internal fun withAuthoritativeBakeGeneration(avatarId: java.util.UUID, generation: Long, publish: () -> Unit): Boolean {
+        var accepted = false
+        avatarStates.compute(avatarId) { _, prev ->
+            if ((prev?.authoritativeBakeGeneration ?: 0L) == generation) {
+                publish()
+                accepted = true
+            }
+            prev
+        }
+        return accepted
     }
 
     /**
@@ -1280,6 +1364,7 @@ class SceneStore(
                 mediaVersion = versionString,
             )
         }
+        bumpMediaRevision()
         bumpStructuralVersion()
         val selfId = currentSelfAvatarId()
         if (isSelfAvatarOrDescendant(updated ?: obj, selfId, currentSelfLocalId(selfId))) {
@@ -1380,6 +1465,7 @@ class SceneStore(
         var structuralChanged = false
         var selfAttachmentChanged = false
         var appearanceChanged = false
+        var mediaChanged = false
         var lightChanged = false
         val selfId = currentSelfAvatarId()
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
@@ -1390,22 +1476,31 @@ class SceneStore(
                     val prevSelfLocalId = currentSelfLocalId(selfId)
                     val affectsSelfBefore = !selfAttachmentChanged && isSelfAvatarOrDescendant(prev, selfId, prevSelfLocalId)
                     val animStartNanos = resolveTextureAnimStartNanos(prev, c.obj, now)
-                    val baseIncoming = if (
+                    val preservedAttachItemId = if (
                         c.obj.attachItemId == null &&
                         prev?.attachItemId != null &&
                         prev.parentId == c.obj.parentId
                     ) {
-                        c.obj.copy(
-                            attachItemId = prev.attachItemId,
-                            motionTimestampNanos = now,
-                            textureAnimStartNanos = animStartNanos,
-                        )
+                        prev.attachItemId
                     } else {
-                        c.obj.copy(
-                            motionTimestampNanos = now,
-                            textureAnimStartNanos = animStartNanos,
-                        )
+                        c.obj.attachItemId
                     }
+                    val preservedGroupTitle = if (
+                        c.obj.isAvatar &&
+                        c.obj.avatarGroupTitle == null &&
+                        prev?.avatarGroupTitle != null &&
+                        prev.fullId == c.obj.fullId
+                    ) {
+                        prev.avatarGroupTitle
+                    } else {
+                        c.obj.avatarGroupTitle
+                    }
+                    val baseIncoming = c.obj.copy(
+                        attachItemId = preservedAttachItemId,
+                        avatarGroupTitle = preservedGroupTitle,
+                        motionTimestampNanos = now,
+                        textureAnimStartNanos = animStartNanos,
+                    )
                     val existingAuthState = if (baseIncoming.isAvatar && baseIncoming.fullId != null) {
                         avatarStates[baseIncoming.fullId]?.takeIf { it.authoritativeTexturesReceived }
                     } else {
@@ -1553,6 +1648,7 @@ class SceneStore(
                     overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
+                        mediaChanged = true
                         if (killedAffectsSelf) selfAttachmentChanged = true
                         val cleanup = removeObjectAndDescendants(
                             removed = removed,
@@ -1572,6 +1668,7 @@ class SceneStore(
                         )
                         if (cleanup.structuralChanged) {
                             structuralChanged = true
+                            mediaChanged = true
                             if (killedAffectsSelf) selfAttachmentChanged = true
                         }
                         if (cleanup.appearanceChanged) appearanceChanged = true
@@ -1600,6 +1697,7 @@ class SceneStore(
             }
         }
         if (appearanceChanged) _appearanceRevision.update { it + 1L }
+        if (mediaChanged) bumpMediaRevision()
         if (lightChanged) lightVersion++
         if (structuralChanged) bumpStructuralVersion()
         if (selfAttachmentChanged) bumpSelfAttachmentRevision()
@@ -1688,6 +1786,43 @@ class SceneStore(
         }
     }
 
+    /** Current timestamp from this store's monotonic clock (nanoseconds). */
+    fun currentTimeNanos(): Long = clockNanos()
+
+    /** True when [o] has non-zero local angular velocity eligible for client-side rotation. */
+    fun hasActiveAngularVelocity(o: SimObject): Boolean = hasActiveLocalAngularKinematics(o)
+
+    /**
+     * True when [o] or any ancestor up to and including [root] has active local angular velocity.
+     */
+    fun hasActiveRelativeKinematics(o: SimObject, root: SimObject): Boolean {
+        var cur = o
+        var depth = 0
+        while (true) {
+            if (hasActiveLocalAngularKinematics(cur)) return true
+            if (cur.localId == root.localId) return false
+            cur = objects[cur.parentId] ?: return false
+            if (++depth > 8) return false
+        }
+    }
+
+    /**
+     * True when [o] or any ancestor in its parent chain (up to 8 hops) has active local kinematics
+     * (linear velocity/acceleration or angular velocity) or an unsettled motion-correction error.
+     */
+    fun hasActiveWorldKinematics(o: SimObject): Boolean {
+        var cur = o
+        var depth = 0
+        while (true) {
+            if (hasActiveLocalKinematics(cur) || motionStates[cur.localId]?.hasError == true) {
+                return true
+            }
+            if (cur.parentId == 0L) return false
+            cur = objects[cur.parentId] ?: return false
+            if (++depth > 8) return false
+        }
+    }
+
     private fun hasActiveLocalLinearKinematics(o: SimObject): Boolean = o.parentId == 0L && (
         o.velocity.dot(o.velocity) > KINEMATICS_EPS_SQ ||
             o.acceleration.dot(o.acceleration) > KINEMATICS_EPS_SQ
@@ -1706,22 +1841,25 @@ class SceneStore(
             return o.position to o.rotation
         }
         val ts = st?.timestampNanos ?: o.motionTimestampNanos
-        val rawDt = if (ts > 0L) ((nowNanos - ts) * 1e-9).toFloat().coerceAtLeast(0f) else 0f
-        val dt = rawDt.coerceAtMost(MAX_EXTRAPOLATION_SECONDS)
-        val extrapPos = if (hasLinear && dt > 0f) {
-            o.position + o.velocity * dt + o.acceleration * (0.5f * dt * dt)
+        val rawDtSeconds = if (ts > 0L) ((nowNanos - ts) * 1e-9).coerceAtLeast(0.0) else 0.0
+        val clampedDt = rawDtSeconds.coerceAtMost(MAX_EXTRAPOLATION_SECONDS.toDouble())
+        val linearDt = clampedDt.toFloat()
+        val clampAngular = o.isAvatar || (o.updateFlags and FLAGS_USE_PHYSICS) != 0L || hasLinear
+        val angularDt = if (clampAngular) clampedDt else rawDtSeconds
+        val extrapPos = if (hasLinear && linearDt > 0f) {
+            o.position + o.velocity * linearDt + o.acceleration * (0.5f * linearDt * linearDt)
         } else {
             o.position
         }
-        val extrapRot = if (hasAngular && dt > 0f) {
-            o.rotation.stepAngularVelocity(o.angularVelocity, dt)
+        val extrapRot = if (hasAngular && angularDt > 0.0) {
+            o.rotation.stepAngularVelocity(o.angularVelocity, angularDt)
         } else {
             o.rotation
         }
-        if (st == null || !st.hasError || rawDt >= ERROR_SETTLE_SECONDS) {
+        if (st == null || !st.hasError || rawDtSeconds >= ERROR_SETTLE_SECONDS.toDouble()) {
             return extrapPos to extrapRot
         }
-        val decay = exp((-rawDt / ERROR_DECAY_TAU_SECONDS).toDouble()).toFloat()
+        val decay = exp(-rawDtSeconds / ERROR_DECAY_TAU_SECONDS.toDouble()).toFloat()
         val finalPos = if (st.hasPosError) extrapPos + st.posError * decay else extrapPos
         val finalRot = if (st.hasRotError) {
             (Quat.slerp(Quat.IDENTITY, st.rotError, decay) * extrapRot).normalized()
@@ -1816,6 +1954,53 @@ class SceneStore(
     }
 
     /**
+     * Computes the region-space position and rotation of [o], composing a linkset's parents without
+     * allocating a [Pair], [Vec3], or [Quat], writing `(px, py, pz, rx, ry, rz, rw)` into [out]
+     * starting at [offset]. Returns `true` when the parent chain resolves, or `false` if a parent
+     * is unknown or cyclic.
+     */
+    fun worldTransformInto(o: SimObject, out: FloatArray, offset: Int = 0): Boolean {
+        var px = o.position.x
+        var py = o.position.y
+        var pz = o.position.z
+        var rx = o.rotation.x
+        var ry = o.rotation.y
+        var rz = o.rotation.z
+        var rw = o.rotation.w
+        var cur = o
+        var depth = 0
+        while (cur.parentId != 0L) {
+            val p = objects[cur.parentId] ?: return false
+            val q = p.rotation
+            val tx = 2f * (q.y * pz - q.z * py)
+            val ty = 2f * (q.z * px - q.x * pz)
+            val tz = 2f * (q.x * py - q.y * px)
+            px = p.position.x + px + q.w * tx + (q.y * tz - q.z * ty)
+            py = p.position.y + py + q.w * ty + (q.z * tx - q.x * tz)
+            pz = p.position.z + pz + q.w * tz + (q.x * ty - q.y * tx)
+
+            val nrx = q.w * rx + q.x * rw + q.y * rz - q.z * ry
+            val nry = q.w * ry - q.x * rz + q.y * rw + q.z * rx
+            val nrz = q.w * rz + q.x * ry - q.y * rx + q.z * rw
+            val nrw = q.w * rw - q.x * rx - q.y * ry - q.z * rz
+            rx = nrx
+            ry = nry
+            rz = nrz
+            rw = nrw
+            cur = p
+            if (++depth > 8) return false
+        }
+        out[offset] = px
+        out[offset + 1] = py
+        out[offset + 2] = pz
+        out[offset + 3] = rx
+        out[offset + 4] = ry
+        out[offset + 5] = rz
+        out[offset + 6] = rw
+        return true
+    }
+
+    /**
      * Resolves the non-avatar linkset root for [o]: for worn attachments returns the attachment
      * root (never the avatar), for world objects returns [root] when non-avatar, and returns
      * null for avatars themselves or when the parent chain is broken.
@@ -1900,6 +2085,189 @@ class SceneStore(
             if (++depth > 8) return null
         }
         return pos to rot
+    }
+
+    /**
+     * Evaluates [o]'s local rotation at [nowNanos] by integrating active angular velocity
+     * (clamping to [MAX_EXTRAPOLATION_SECONDS] for avatars, physical objects, or linear-moving
+     * objects, and integrating unclamped in double precision for non-physical `llTargetOmega`
+     * prims).
+     */
+    private fun interpolatedLocalRotation(o: SimObject, nowNanos: Long): Quat {
+        if (!hasActiveLocalAngularKinematics(o)) return o.rotation
+        val ts = motionStates[o.localId]?.timestampNanos ?: o.motionTimestampNanos
+        val rawDtSeconds = if (ts > 0L) ((nowNanos - ts) * 1e-9).coerceAtLeast(0.0) else 0.0
+        if (rawDtSeconds <= 0.0) return o.rotation
+        val clampAngular = o.isAvatar || (o.updateFlags and FLAGS_USE_PHYSICS) != 0L || hasActiveLocalLinearKinematics(o)
+        val angularDt = if (clampAngular) rawDtSeconds.coerceAtMost(MAX_EXTRAPOLATION_SECONDS.toDouble()) else rawDtSeconds
+        return if (angularDt > 0.0) o.rotation.stepAngularVelocity(o.angularVelocity, angularDt) else o.rotation
+    }
+
+    /**
+     * Allocation-free scalar equivalent of [interpolatedLocalRotation], writing
+     * `(rx, ry, rz, rw)` into [out] starting at [offset].
+     */
+    private fun interpolatedLocalRotationInto(
+        o: SimObject,
+        nowNanos: Long,
+        out: FloatArray,
+        offset: Int,
+    ) {
+        var rx = o.rotation.x
+        var ry = o.rotation.y
+        var rz = o.rotation.z
+        var rw = o.rotation.w
+        if (hasActiveLocalAngularKinematics(o)) {
+            val ts = motionStates[o.localId]?.timestampNanos ?: o.motionTimestampNanos
+            val rawDtSeconds = if (ts > 0L) ((nowNanos - ts) * 1e-9).coerceAtLeast(0.0) else 0.0
+            val clampAngular = o.isAvatar || (o.updateFlags and FLAGS_USE_PHYSICS) != 0L || hasActiveLocalLinearKinematics(o)
+            val angularDt = if (clampAngular) rawDtSeconds.coerceAtMost(MAX_EXTRAPOLATION_SECONDS.toDouble()) else rawDtSeconds
+            if (angularDt > 0.0) {
+                val ox = o.angularVelocity.x.toDouble()
+                val oy = o.angularVelocity.y.toDouble()
+                val oz = o.angularVelocity.z.toDouble()
+                val speed = kotlin.math.sqrt(ox * ox + oy * oy + oz * oz)
+                val totalAngle = speed * angularDt
+                if (speed.isFinite() && speed >= 1e-6 && totalAngle.isFinite()) {
+                    val twoPi = 2.0 * kotlin.math.PI
+                    var wrapped = totalAngle % twoPi
+                    if (wrapped < 0.0) wrapped += twoPi
+                    if (wrapped >= 1e-6 && (twoPi - wrapped) >= 1e-6) {
+                        val invSpeed = 1.0 / speed
+                        val half = wrapped * 0.5
+                        val s = kotlin.math.sin(half)
+                        val dx = (ox * invSpeed * s).toFloat()
+                        val dy = (oy * invSpeed * s).toFloat()
+                        val dz = (oz * invSpeed * s).toFloat()
+                        val dw = kotlin.math.cos(half).toFloat()
+                        val nrx = dw * rx + dx * rw + dy * rz - dz * ry
+                        val nry = dw * ry - dx * rz + dy * rw + dz * rx
+                        val nrz = dw * rz + dx * ry - dy * rx + dz * rw
+                        val nrw = dw * rw - dx * rx - dy * ry - dz * rz
+                        rx = nrx
+                        ry = nry
+                        rz = nrz
+                        rw = nrw
+                    }
+                }
+                val len = kotlin.math.sqrt(rx * rx + ry * ry + rz * rz + rw * rw)
+                if (len > 1e-6f) {
+                    val inv = 1f / len
+                    rx *= inv
+                    ry *= inv
+                    rz *= inv
+                    rw *= inv
+                } else {
+                    rx = 0f
+                    ry = 0f
+                    rz = 0f
+                    rw = 1f
+                }
+            }
+        }
+        out[offset] = rx
+        out[offset + 1] = ry
+        out[offset + 2] = rz
+        out[offset + 3] = rw
+    }
+
+    /**
+     * Interpolated equivalent of [relativeTransform] at [nowNanos], composing interpolated local
+     * rotations (including continuous non-physical `angularVelocity`) from [o] up to and including
+     * [root]. Returns null when the parent chain is broken or [o] is not under [root] within 8 hops.
+     */
+    fun interpolatedRelativeTransform(
+        o: SimObject,
+        root: SimObject,
+        nowNanos: Long = clockNanos(),
+    ): Pair<Vec3, Quat>? {
+        var pos = o.position
+        var rot = interpolatedLocalRotation(o, nowNanos)
+        var cur = o
+        var depth = 0
+        while (cur.localId != root.localId) {
+            val p = objects[cur.parentId] ?: return null
+            val pRot = interpolatedLocalRotation(p, nowNanos)
+            pos = p.position + pRot.rotate(pos)
+            rot = (pRot * rot).normalized()
+            cur = p
+            if (++depth > 8) return null
+        }
+        return pos to rot
+    }
+
+    /**
+     * Allocation-free equivalent of [interpolatedRelativeTransform], writing
+     * `(px, py, pz, rx, ry, rz, rw)` into [out] starting at [offset].
+     * Returns `true` when [o] reaches [root] within 8 hops, or `false` without mutating [out]
+     * if the parent chain is broken or cyclic.
+     */
+    fun interpolatedRelativeTransformInto(
+        o: SimObject,
+        root: SimObject,
+        out: FloatArray,
+        offset: Int = 0,
+        nowNanos: Long = clockNanos(),
+    ): Boolean {
+        var check = o
+        var checkDepth = 0
+        while (check.localId != root.localId) {
+            check = objects[check.parentId] ?: return false
+            if (++checkDepth > 8) return false
+        }
+        var px = o.position.x
+        var py = o.position.y
+        var pz = o.position.z
+        interpolatedLocalRotationInto(o, nowNanos, out, offset + 3)
+        var rx = out[offset + 3]
+        var ry = out[offset + 4]
+        var rz = out[offset + 5]
+        var rw = out[offset + 6]
+        var cur = o
+        var depth = 0
+        while (cur.localId != root.localId) {
+            val p = objects[cur.parentId] ?: return false
+            interpolatedLocalRotationInto(p, nowNanos, out, offset + 3)
+            val pqx = out[offset + 3]
+            val pqy = out[offset + 4]
+            val pqz = out[offset + 5]
+            val pqw = out[offset + 6]
+
+            val tx = 2f * (pqy * pz - pqz * py)
+            val ty = 2f * (pqz * px - pqx * pz)
+            val tz = 2f * (pqx * py - pqy * px)
+            px = p.position.x + px + pqw * tx + (pqy * tz - pqz * ty)
+            py = p.position.y + py + pqw * ty + (pqz * tx - pqx * tz)
+            pz = p.position.z + pz + pqw * tz + (pqx * ty - pqy * tx)
+
+            val nrx = pqw * rx + pqx * rw + pqy * rz - pqz * ry
+            val nry = pqw * ry - pqx * rz + pqy * rw + pqz * rx
+            val nrz = pqw * rz + pqx * ry - pqy * rx + pqz * rw
+            val nrw = pqw * rw - pqx * rx - pqy * ry - pqz * rz
+            val len = kotlin.math.sqrt(nrx * nrx + nry * nry + nrz * nrz + nrw * nrw)
+            if (len > 1e-6f) {
+                val inv = 1f / len
+                rx = nrx * inv
+                ry = nry * inv
+                rz = nrz * inv
+                rw = nrw * inv
+            } else {
+                rx = 0f
+                ry = 0f
+                rz = 0f
+                rw = 1f
+            }
+            cur = p
+            if (++depth > 8) return false
+        }
+        out[offset] = px
+        out[offset + 1] = py
+        out[offset + 2] = pz
+        out[offset + 3] = rx
+        out[offset + 4] = ry
+        out[offset + 5] = rz
+        out[offset + 6] = rw
+        return true
     }
 
     /** The root of the linkset an object belongs to (itself if unlinked), or null if the chain is broken. */
@@ -2042,7 +2410,7 @@ class SceneStore(
         }
     }
 
-    private fun onObjectReplaced(prev: SimObject?, next: SimObject) {
+    internal fun onObjectReplaced(prev: SimObject?, next: SimObject) {
         if (prev != null) {
             prev.fullId?.let { oldUuid ->
                 if (next.fullId != oldUuid) fullIdToLocalId.remove(oldUuid, prev.localId)
@@ -2070,7 +2438,7 @@ class SceneStore(
         reindexSingleAndDescendants(next)
     }
 
-    private fun isLightRelevantReplacement(prev: SimObject?, next: SimObject): Boolean {
+    internal fun isLightRelevantReplacement(prev: SimObject?, next: SimObject): Boolean {
         if (prev?.light != next.light) return true
         if (next.light != null) {
             if (prev == null ||
@@ -2390,7 +2758,7 @@ class SceneStore(
         }
     }
 
-    private fun recordMediaAndWaterDirty(prev: SimObject?, next: SimObject) {
+    internal fun recordMediaAndWaterDirty(prev: SimObject?, next: SimObject) {
         if (prev?.fullId != null && prev.fullId != next.fullId) {
             recordKilledFullId(prev.fullId, isAttached = isAttached(prev))
         }
@@ -2431,19 +2799,6 @@ class SceneStore(
         }
     }
 
-    private fun rawSpatialRadius(obj: SimObject): Float {
-        val pad = if (
-            abs(obj.params.shearX) > 1e-4f ||
-            abs(obj.params.shearY) > 1e-4f ||
-            abs(obj.params.radiusOffset) > 1e-4f
-        ) {
-            0.65f
-        } else {
-            0.5f
-        }
-        return pad * obj.scale.length()
-    }
-
     /**
      * Compute the spatial bounding radius for [obj], expanding non-HUD Animesh roots and mesh
      * children to at least [ANIMESH_MIN_SPATIAL_RADIUS] and the maximum extent of the Animesh
@@ -2452,60 +2807,13 @@ class SceneStore(
     fun spatialBoundingRadius(
         obj: SimObject,
         resolvedAnimeshRoot: SimObject? = animeshRoot(obj),
-    ): Float {
-        val isAnimeshAnchored = resolvedAnimeshRoot != null &&
-            (resolvedAnimeshRoot.localId == obj.localId || obj.sculpt?.kind == SculptKind.MESH)
-        if (!isAnimeshAnchored) {
-            return rawSpatialRadius(obj).coerceAtLeast(1f)
-        }
-        var maxRadius = maxOf(
-            ANIMESH_MIN_SPATIAL_RADIUS,
-            rawSpatialRadius(resolvedAnimeshRoot),
-            rawSpatialRadius(obj),
-        )
-        val directChildren = childrenByParent[resolvedAnimeshRoot.localId] ?: return maxRadius
-        var deepFrontier: ArrayList<Long>? = null
-        for (cid in directChildren) {
-            val child = objects[cid] ?: continue
-            val childRadius = rawSpatialRadius(child)
-            if (childRadius > maxRadius) maxRadius = childRadius
-            val grandChildren = childrenByParent[cid]
-            if (grandChildren != null && grandChildren.isNotEmpty()) {
-                val dst = deepFrontier ?: ArrayList<Long>().also { deepFrontier = it }
-                dst.addAll(grandChildren)
-            }
-        }
-        var frontier = deepFrontier
-        var depth = 1
-        while (frontier != null && frontier.isNotEmpty() && depth++ < 8) {
-            var next: ArrayList<Long>? = null
-            for (i in 0 until frontier.size) {
-                val cid = frontier[i]
-                val child = objects[cid] ?: continue
-                val childRadius = rawSpatialRadius(child)
-                if (childRadius > maxRadius) maxRadius = childRadius
-                val grandChildren = childrenByParent[cid]
-                if (grandChildren != null && grandChildren.isNotEmpty()) {
-                    val dst = next ?: ArrayList<Long>().also { next = it }
-                    dst.addAll(grandChildren)
-                }
-            }
-            frontier = next
-        }
-        return maxRadius
-    }
+    ): Float = computeSpatialBoundingRadius(
+        obj = obj,
+        resolvedAnimeshRoot = resolvedAnimeshRoot,
+        minAnimeshRadius = ANIMESH_MIN_SPATIAL_RADIUS,
+    )
 
-    private fun isAttachedOrHasAttachedAncestor(obj: SimObject): Boolean {
-        if (obj.attachmentPoint != 0) return true
-        var cur = obj
-        var depth = 0
-        while (cur.parentId != 0L && depth++ < 8) {
-            val parent = objects[cur.parentId] ?: break
-            if (parent.isAvatar || parent.attachmentPoint != 0) return true
-            cur = parent
-        }
-        return false
-    }
+    private fun isAttachedOrHasAttachedAncestor(obj: SimObject): Boolean = isAttachedOrHasAttachedAncestorHelper(obj)
 
     private fun upsertOrRemoveSpatialEntry(obj: SimObject, resolvedAnimeshRoot: SimObject? = animeshRoot(obj)) {
         if (obj.isAvatar || isAttachedOrHasAttachedAncestor(obj)) {
@@ -2530,26 +2838,7 @@ class SceneStore(
         }
     }
 
-    private fun refreshAnimeshLinksetSpatialEntries(root: SimObject) {
-        if (root.isAvatar || isAttachedOrHasAttachedAncestor(root)) return
-        val rootWt = worldTransform(root) ?: return
-        val radius = spatialBoundingRadius(root, root)
-        worldSpatialIndex.upsert(root.localId, rootWt.first.x, rootWt.first.y, rootWt.first.z, radius)
-        val childIds = childrenByParent[root.localId] ?: return
-        var frontier = childIds.toList()
-        var depth = 0
-        while (frontier.isNotEmpty() && depth++ < 8) {
-            val next = ArrayList<Long>()
-            for (cid in frontier) {
-                val child = objects[cid] ?: continue
-                if (!child.isAvatar && !isAttachedOrHasAttachedAncestor(child) && child.sculpt?.kind == SculptKind.MESH) {
-                    worldSpatialIndex.upsert(child.localId, rootWt.first.x, rootWt.first.y, rootWt.first.z, radius)
-                }
-                childrenByParent[cid]?.let { next.addAll(it) }
-            }
-            frontier = next
-        }
-    }
+    private fun refreshAnimeshLinksetSpatialEntries(root: SimObject) = refreshAnimeshLinksetSpatialEntriesHelper(root, worldSpatialIndex)
 
     private fun updateSpatialSubtree(rootObj: SimObject, movedIdsOut: MutableList<Long>) {
         movedIdsOut += rootObj.localId
@@ -2569,21 +2858,7 @@ class SceneStore(
         }
     }
 
-    private fun hasMeshInLinkset(root: SimObject): Boolean {
-        if (root.sculpt?.kind == SculptKind.MESH) return true
-        var frontier = childrenByParent[root.localId]?.toList().orEmpty()
-        var depth = 0
-        while (frontier.isNotEmpty() && depth++ < 8) {
-            val next = ArrayList<Long>()
-            for (cid in frontier) {
-                val child = objects[cid] ?: continue
-                if (child.sculpt?.kind == SculptKind.MESH) return true
-                childrenByParent[cid]?.let { next.addAll(it) }
-            }
-            frontier = next
-        }
-        return false
-    }
+    private fun hasMeshInLinkset(root: SimObject): Boolean = hasMeshInLinksetHelper(root)
 
     private fun updateSingleSpatialAndAnimesh(obj: SimObject, refreshAnimeshRoot: Boolean = true) {
         if (obj.isAvatar) {
@@ -2650,6 +2925,9 @@ class SceneStore(
         const val MAX_DIRTY_MOTION_IDS = 2_048
         private const val MAX_ATTACHMENT_LIFECYCLE_EVENTS = 512
         const val MAX_EXTRAPOLATION_SECONDS = 0.5f
+
+        /** Bit `0x00000001` in ObjectUpdate `UpdateFlags` (`FLAGS_USE_PHYSICS`). */
+        const val FLAGS_USE_PHYSICS: Long = 0x00000001L
         const val ERROR_DECAY_TAU_SECONDS = 0.10f
         const val ERROR_SETTLE_SECONDS = 0.8f
         const val MAX_SMOOTH_ERROR_METERS = 5.0f

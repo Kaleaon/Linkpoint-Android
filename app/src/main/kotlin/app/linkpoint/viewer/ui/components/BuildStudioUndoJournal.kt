@@ -13,11 +13,13 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
@@ -33,6 +35,7 @@ import app.linkpoint.viewer.ui.BuildFeaturesSnapshot
 import app.linkpoint.viewer.ui.BuildLegacyMaterialSnapshot
 import app.linkpoint.viewer.ui.BuildObjectFlagsSnapshot
 import app.linkpoint.viewer.ui.BuildObjectSnapshot
+import app.linkpoint.viewer.ui.BuildPbrMaterialSnapshot
 import app.linkpoint.viewer.ui.BuildSaleSnapshot
 import app.linkpoint.viewer.ui.BuildTextureSnapshot
 import kotlinx.coroutines.CancellationException
@@ -249,6 +252,7 @@ internal class BuildStudioUndoJournal(
                     )
                 },
                 isAnimesh = s.features.isAnimesh,
+                physicalMaterial = s.features.physicalMaterial,
             ),
             flags = JournalFlagsDto(
                 physics = s.flags.physics,
@@ -264,6 +268,14 @@ internal class BuildStudioUndoJournal(
             legacyMaterial = JournalLegacyMaterialSnapshotDto(
                 faces = s.legacyMaterial.faces.entries.associate { (k, v) ->
                     k.toString() to legacyMaterialToDto(v)
+                },
+            ),
+            pbrMaterial = JournalPbrMaterialSnapshotDto(
+                baseMaterialIds = s.pbrMaterial.baseMaterialIds.entries.associate { (k, v) ->
+                    k.toString() to v.toString()
+                },
+                overridesGltfJson = s.pbrMaterial.overrides.entries.associate { (k, v) ->
+                    k.toString() to v.toGltfJson()
                 },
             ),
             sculpt = s.sculpt?.let { JournalSculptDto(it.assetId.toString(), it.type) },
@@ -329,6 +341,7 @@ internal class BuildStudioUndoJournal(
                     )
                 },
                 isAnimesh = dto.features.isAnimesh,
+                physicalMaterial = dto.features.physicalMaterial,
             ),
             flags = BuildObjectFlagsSnapshot(
                 physics = dto.flags.physics,
@@ -344,6 +357,18 @@ internal class BuildStudioUndoJournal(
             legacyMaterial = BuildLegacyMaterialSnapshot(
                 faces = dto.legacyMaterial.faces.entries.mapNotNull { (k, v) ->
                     k.toIntOrNull()?.let { idx -> idx to dtoToLegacyMaterial(v) }
+                }.toMap(),
+            ),
+            pbrMaterial = BuildPbrMaterialSnapshot(
+                baseMaterialIds = dto.pbrMaterial.baseMaterialIds.entries.mapNotNull { (k, v) ->
+                    val idx = k.toIntOrNull() ?: return@mapNotNull null
+                    val uuid = runCatching { UUID.fromString(v) }.getOrNull() ?: return@mapNotNull null
+                    idx to uuid
+                }.toMap(),
+                overrides = dto.pbrMaterial.overridesGltfJson.entries.mapNotNull { (k, v) ->
+                    val idx = k.toIntOrNull() ?: return@mapNotNull null
+                    val mat = runCatching { GltfMaterial.parseGltf(v) }.getOrNull() ?: return@mapNotNull null
+                    idx to mat
                 }.toMap(),
             ),
             sculpt = dto.sculpt?.let {
@@ -683,6 +708,7 @@ private data class JournalFeaturesSnapshotDto(
     val physicsData: JournalPhysicsDto? = null,
     val reflectionProbe: JournalReflectionProbeDto? = null,
     val isAnimesh: Boolean = false,
+    val physicalMaterial: Int = PhysicalMaterial.WOOD,
 )
 
 @Serializable
@@ -727,6 +753,12 @@ private data class JournalLegacyMaterialSnapshotDto(
 )
 
 @Serializable
+private data class JournalPbrMaterialSnapshotDto(
+    val baseMaterialIds: Map<String, String> = emptyMap(),
+    val overridesGltfJson: Map<String, String> = emptyMap(),
+)
+
+@Serializable
 private data class JournalSculptDto(
     val assetId: String,
     val type: Int,
@@ -744,6 +776,7 @@ private data class JournalBuildObjectSnapshotDto(
     val sale: JournalSaleDto,
     val kind: String,
     val legacyMaterial: JournalLegacyMaterialSnapshotDto = JournalLegacyMaterialSnapshotDto(),
+    val pbrMaterial: JournalPbrMaterialSnapshotDto = JournalPbrMaterialSnapshotDto(),
     val sculpt: JournalSculptDto? = null,
 )
 
@@ -755,6 +788,7 @@ internal class BuildStudioExtendedFields(
     initialFeatures: BuildFeaturesSnapshot,
     initialSnapshot: BuildObjectSnapshot?,
     initialLegacyMaterial: BuildLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot(),
+    initialPbrMaterial: BuildPbrMaterialSnapshot = BuildPbrMaterialSnapshot(),
 ) {
     var historyRevision by mutableIntStateOf(0)
     var physics by mutableStateOf(initialFlags.physics)
@@ -766,6 +800,7 @@ internal class BuildStudioExtendedFields(
     var textureSnapshot by mutableStateOf(initialTexture)
     var featuresSnapshot by mutableStateOf(initialFeatures)
     var legacyMaterialSnapshot by mutableStateOf(initialLegacyMaterial)
+    var pbrMaterialSnapshot by mutableStateOf(initialPbrMaterial)
     var lastAppliedSnapshot by mutableStateOf(initialSnapshot)
 
     fun currentFlags(): BuildObjectFlagsSnapshot = BuildObjectFlagsSnapshot(
@@ -785,6 +820,7 @@ internal class BuildStudioExtendedFields(
         textureSnapshot = snapshot.texture
         featuresSnapshot = snapshot.features
         legacyMaterialSnapshot = snapshot.legacyMaterial
+        pbrMaterialSnapshot = snapshot.pbrMaterial
         lastAppliedSnapshot = snapshot
     }
 
@@ -814,6 +850,7 @@ internal class BuildStudioExtendedFields(
                 ),
                 kind = kind,
                 legacyMaterial = legacyMaterialSnapshot,
+                pbrMaterial = pbrMaterialSnapshot,
                 sculpt = sculpt,
             )
         } ?: return

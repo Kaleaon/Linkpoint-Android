@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -31,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,7 +64,6 @@ class GroupsNoticesDigestComposeRobolectricTest {
     }
 
     private fun configureConnectedSession(session: ViewerSession) {
-        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
         val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
         agentField.isAccessible = true
         agentField.set(session, UUID.randomUUID())
@@ -80,6 +79,7 @@ class GroupsNoticesDigestComposeRobolectricTest {
             endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         circuitField.set(session, activeCircuit)
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
     }
 
     @Test
@@ -90,6 +90,13 @@ class GroupsNoticesDigestComposeRobolectricTest {
         val liveNoticeId = UUID.fromString("50000000-0000-0000-0000-000000000011")
         val archivedGiftId = UUID.fromString("50000000-0000-0000-0000-000000000012")
 
+        // A real login sets the canonical resident/grid before marking the session connected.
+        val residentField = app.host.javaClass.getDeclaredField("activeSessionResidentName")
+        residentField.isAccessible = true
+        residentField.set(app.host, "Digest Tester")
+        val gridField = app.host.javaClass.getDeclaredField("activeSessionGridKey")
+        gridField.isAccessible = true
+        gridField.set(app.host, "agni")
         configureConnectedSession(app.host.session)
         // Mark refresh as already done so LaunchedEffect doesn't kick off a live loop during UI assertion.
         setSessionFlow(
@@ -178,6 +185,11 @@ class GroupsNoticesDigestComposeRobolectricTest {
         assertEquals(0, composeRule.onAllNodesWithTag("groups_digest_row_$liveNoticeId").fetchSemanticsNodes().size)
         val _ = composeRule.onNodeWithTag("groups_digest_row_$archivedGiftId").assertIsDisplayed()
 
+        // Wait for the current account cache binding before invoking a digest action.
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.isDigestSnapshotCurrent(app.host.cachedGroupNoticeDigest.value)
+        }
+
         // Clear attachments filter, expand archived notice, and simulate body arrival.
         val _ = composeRule.onNodeWithTag("groups_digest_attachments_filter_chip").performClick()
         composeRule.waitForIdle()
@@ -224,7 +236,20 @@ class GroupsNoticesDigestComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("notice_accept_attachment_$archivedGiftId").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("notice_decline_attachment_$archivedGiftId").performScrollTo().assertIsDisplayed()
 
-        // Disconnecting resets active sub-views; re-opening Notices while disconnected keeps attachment actions disabled.
+        // A departed/muted group must disappear even if the old live notice and summary remain in memory.
+        setSessionFlow(
+            app.host.session,
+            "_groups",
+            listOf(
+                GroupInfo(id = groupA, name = "Alpha Builders", acceptNotices = true),
+                GroupInfo(id = groupB, name = "Beta Fashion", acceptNotices = false),
+            ),
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithTag("groups_digest_row_$archivedGiftId").fetchSemanticsNodes().size)
+        assertFalse(app.host.isDigestNoticeActionAllowed(groupB, archivedGiftId))
+
+        // Disconnecting resets active sub-views; re-opening Notices must not publish stale rows.
         setSessionFlow(app.host.session, "_state", ConnectionState.DISCONNECTED)
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_GROUPS) != "notices"
@@ -232,9 +257,117 @@ class GroupsNoticesDigestComposeRobolectricTest {
         composeRule.waitForIdle()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "notices")
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("groups_digest_row_$archivedGiftId").performScrollTo().performClick()
+        assertEquals(0, composeRule.onAllNodesWithTag("groups_digest_row_$archivedGiftId").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("groups_digest_row_$liveNoticeId").fetchSemanticsNodes().size)
+        assertFalse(app.host.isDigestNoticeActionAllowed(groupA, liveNoticeId))
+    }
+
+    @Test
+    fun digestBannerSummaryAndRefreshStatusRenderSingularAndPluralCounts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val groupA = UUID.fromString("50000000-0000-0000-0000-000000000101")
+        val groupB = UUID.fromString("50000000-0000-0000-0000-000000000102")
+        val noticeA = UUID.fromString("50000000-0000-0000-0000-000000000111")
+        val noticeB = UUID.fromString("50000000-0000-0000-0000-000000000112")
+
+        configureConnectedSession(app.host.session)
+        setSessionFlow(
+            app.host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupA, name = "Solo Builders", acceptNotices = true)),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_groupNotices",
+            listOf(
+                GroupNotice(
+                    id = noticeA,
+                    groupId = groupA,
+                    groupName = "Solo Builders",
+                    senderName = "Alice Builder",
+                    subject = "Single Notice",
+                    body = "Just one notice.",
+                    timestampMs = 1_700_000_400_000L,
+                    hasAttachment = false,
+                ),
+            ),
+        )
+        setSessionFlow(app.host.session, "_groupNoticeSummaries", emptyMap<UUID, List<GroupNoticeSummary>>())
+        setSessionFlow(
+            app.host.session,
+            "_groupNoticeDigestRefresh",
+            GroupNoticeDigestRefreshState(
+                isRefreshing = true,
+                completedGroups = 1,
+                totalGroups = 1,
+                lastRefreshedAtMs = 1_700_000_500_000L,
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
+
+        composeRule.setContent {
+            GroupsScreen(host = app.host, showSubViewFilterBar = true)
+        }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("notice_accept_attachment_$archivedGiftId").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("notice_decline_attachment_$archivedGiftId").performScrollTo().assertIsNotEnabled()
+
+        // Singular banner summary when there is exactly 1 notice.
+        val _ = composeRule.onNodeWithTag("groups_screen")
+            .performScrollToNode(hasTestTag("groups_notices_digest_banner"))
+        val _ = composeRule.onNodeWithTag("groups_notices_digest_banner")
+            .assertIsDisplayed()
+            .assertTextContains("1 notice · 1 unread · 0 with attachments", substring = true)
+
+        // Plural banner summary when a second notice (with attachment) arrives.
+        setSessionFlow(
+            app.host.session,
+            "_groups",
+            listOf(
+                GroupInfo(id = groupA, name = "Solo Builders", acceptNotices = true),
+                GroupInfo(id = groupB, name = "Beta Fashion", acceptNotices = true),
+            ),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_groupNoticeSummaries",
+            mapOf(
+                groupB to listOf(
+                    GroupNoticeSummary(
+                        groupId = groupB,
+                        noticeId = noticeB,
+                        timestamp = 1_700_000_300L,
+                        fromName = "Bella Stylist",
+                        subject = "Second Notice",
+                        hasAttachment = true,
+                        assetType = 6,
+                    ),
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("groups_notices_digest_banner")
+            .assertTextContains("2 notices · 2 unread · 1 with attachments", substring = true)
+
+        // Open Notices sub-view and verify singular refresh status ("1 of 1 group…").
+        val _ = composeRule.onNodeWithTag("groups_open_notices_digest_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("groups_digest_status")
+            .assertIsDisplayed()
+            .assertTextContains("Refreshing 1 of 1 group…")
+
+        // Verify plural refresh status ("1 of 2 groups…") when refreshing multiple groups.
+        setSessionFlow(
+            app.host.session,
+            "_groupNoticeDigestRefresh",
+            GroupNoticeDigestRefreshState(
+                isRefreshing = true,
+                completedGroups = 1,
+                totalGroups = 2,
+                lastRefreshedAtMs = 1_700_000_500_000L,
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("groups_digest_status")
+            .assertIsDisplayed()
+            .assertTextContains("Refreshing 1 of 2 groups…")
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
@@ -20,9 +21,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -45,7 +43,7 @@ class WorldActionSheetUnpackRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val testScope = liveIoTestScope()
     private var activeCircuit: Circuit? = null
 
     @After
@@ -334,7 +332,7 @@ class WorldActionSheetUnpackRobolectricTest {
             name = "Group Supply Crate",
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
 
         app.host.session.scene.clear()

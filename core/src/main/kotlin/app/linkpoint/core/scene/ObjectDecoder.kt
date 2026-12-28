@@ -60,7 +60,7 @@ object ObjectDecoder {
             val fullId = r.uuid()
             val crc = r.u32()
             val pcode = r.u8()
-            r.u8()
+            val physicalMaterial = r.u8() and PhysicalMaterial.MASK
             val clickAction = r.u8()
             val scale = vec(r.vec3())
             val motion = r.bin1()
@@ -94,6 +94,7 @@ object ObjectDecoder {
                 null
             }
             val attachItemId = parseAttachItemId(nameValueBytes)
+            val avatarGroupTitle = if (pcode == PCode.AVATAR) parseAvatarTitle(nameValueBytes) else null
             val text = r.str1()
             val textColorBytes = r.bytes(4)
             val textColor = if (text.isNotEmpty()) {
@@ -117,7 +118,7 @@ object ObjectDecoder {
             val ex = parseExtra(extra)
             out += ObjectChange.Full(
                 SimObject(
-                    localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, treeSpecies = treeSpecies, clickAction = clickAction, scale = scale,
+                    localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, avatarGroupTitle = avatarGroupTitle, pcode = pcode, treeSpecies = treeSpecies, physicalMaterial = physicalMaterial, clickAction = clickAction, scale = scale,
                     position = m.position ?: Vec3.ZERO, rotation = m.rotation ?: Quat.IDENTITY,
                     velocity = m.velocity, acceleration = m.acceleration, angularVelocity = m.angularVelocity,
                     collisionPlane = m.collisionPlane,
@@ -209,7 +210,7 @@ object ObjectDecoder {
             val pcode = c.u8()
             val state = c.u8()
             val crc = c.u32()
-            c.u8()
+            val physicalMaterial = c.u8() and PhysicalMaterial.MASK
             val clickAction = c.u8() // material, click action
             val scale = Vec3(c.f32(), c.f32(), c.f32())
             val pos = Vec3(c.f32(), c.f32(), c.f32())
@@ -259,6 +260,7 @@ object ObjectDecoder {
             }
             val nameValues = if (flags and 0x100 != 0L) c.cstring() else null
             val attachItemId = nameValues?.let(::parseAttachItemId)
+            val avatarGroupTitle = if (pcode == PCode.AVATAR) nameValues?.let(::parseAvatarTitle) else null
             val pathCurve = c.u8()
             val pathBegin = c.u16()
             val pathEnd = c.u16()
@@ -279,16 +281,34 @@ object ObjectDecoder {
             val ph = c.u16()
             val teLen = c.u32().toInt()
             val te = TextureEntry.parse(d, c.pos, minOf(teLen, d.size - c.pos))
-            if (teLen > 0 && c.pos + teLen <= d.size) c.skip(teLen)
+            var cursorAligned = teLen >= 0 && teLen <= d.size - c.pos
+            if (cursorAligned && teLen > 0) c.skip(teLen)
             var textureAnim: TextureAnimParams? = null
-            if ((flags and 0x40L) != 0L && c.pos + 4 <= d.size) {
-                val taLen = c.u32().toInt()
-                if (taLen >= 16 && c.pos + taLen <= d.size) {
-                    textureAnim = TextureAnimParams.parse(d.copyOfRange(c.pos, c.pos + taLen))
+            if (cursorAligned && (flags and 0x40L) != 0L) {
+                if (c.pos + 4 <= d.size) {
+                    val taLen = c.u32().toInt()
+                    if (taLen >= 0 && taLen <= d.size - c.pos) {
+                        if (taLen >= 16) {
+                            textureAnim = TextureAnimParams.parse(d.copyOfRange(c.pos, c.pos + taLen))
+                        }
+                        c.skip(taLen)
+                    } else {
+                        cursorAligned = false
+                    }
+                } else {
+                    cursorAligned = false
+                }
+            }
+            // FLAGS_HAS_PARTICLES_NEW (0x0400): trailing u32 length-prefixed PSBlock after TextureAnimation.
+            if (cursorAligned && (flags and 0x0400L) != 0L && c.pos + 4 <= d.size) {
+                val psLen = c.u32().toInt()
+                if (psLen > 0 && psLen <= d.size - c.pos) {
+                    ParticleParams.parse(d, c.pos, c.pos + psLen)?.let { particles = it }
+                    c.skip(psLen)
                 }
             }
             return SimObject(
-                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, treeSpecies = treeSpecies, clickAction = clickAction, scale = scale, position = pos, rotation = rot.normalized(),
+                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, avatarGroupTitle = avatarGroupTitle, pcode = pcode, treeSpecies = treeSpecies, physicalMaterial = physicalMaterial, clickAction = clickAction, scale = scale, position = pos, rotation = rot.normalized(),
                 angularVelocity = angVel,
                 params = PrimParams(
                     pathCurve, profileCurve, pathBegin * CUT, (50000 - pathEnd) * CUT,
@@ -358,7 +378,35 @@ object ObjectDecoder {
         return null
     }
 
+    /**
+     * Extract avatar group `Title` from a Second Life `NameValue` payload (lines of the form
+     * `Title STRING RW SV <title>`). Returns null if absent or blank.
+     */
+    internal fun parseAvatarTitle(nameValueBytes: ByteArray): String? {
+        if (nameValueBytes.isEmpty()) return null
+        var len = nameValueBytes.size
+        while (len > 0 && nameValueBytes[len - 1].toInt() == 0) len--
+        if (len == 0) return null
+        return parseAvatarTitle(String(nameValueBytes, 0, len, Charsets.UTF_8))
+    }
+
+    internal fun parseAvatarTitle(nameValues: String): String? {
+        if (nameValues.isEmpty()) return null
+        for (rawLine in nameValues.lineSequence()) {
+            val line = rawLine.trim().trimEnd('\u0000')
+            if (!line.startsWith(NV_TITLE)) continue
+            if (line.length > NV_TITLE.length && !line[NV_TITLE.length].isWhitespace()) continue
+            val parts = line.split(WHITESPACE_REGEX, limit = 5)
+            if (parts.size < 5) continue
+            val title = parts[4].trim().trimEnd('\u0000').trim()
+            if (title.isEmpty()) continue
+            return title
+        }
+        return null
+    }
+
     private const val NV_ATTACH_ITEM_ID = "AttachItemID"
+    private const val NV_TITLE = "Title"
     private val WHITESPACE_REGEX = Regex("""\s+""")
 
     private class Extra(

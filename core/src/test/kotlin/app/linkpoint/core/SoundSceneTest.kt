@@ -1687,4 +1687,129 @@ class SoundSceneTest {
         sounds.tick(here, world)
         assertTrue("non-queued replacement must clear prior queued clips", backend.plays().isEmpty())
     }
+
+    // ---- per-source session gain & session mute overrides --------------------------------------
+
+    @Test fun perSourceGainScalesTargetObjectWithoutAffectingOtherEmitters() {
+        assets.ready += listOf(a, b)
+        emitter(1, 104f, 100f, loop(a, gain = 1f))
+        emitter(2, 104f, 100f, loop(b, gain = 1f))
+        val idA = fullId(1)
+        val idB = fullId(2)
+
+        sounds.tick(here, world)
+        assertEquals(2, sounds.activeChannels)
+        val playA = backend.plays().single { it.soundId == a }
+        val playB = backend.plays().single { it.soundId == b }
+        assertEquals(playA.left, playB.left, 1e-5f)
+
+        backend.clear()
+        sounds.setSourceGain(idA, 0.25f)
+        assertEquals(0.25f, sounds.sourceOverrides.gainFor(idA), 1e-5f)
+        assertEquals(1f, sounds.sourceOverrides.gainFor(idB), 1e-5f)
+        assertTrue(sounds.sourceOverrides.hasOverrides)
+
+        sounds.tick(here, world)
+        val volA = backend.calls.single { it.op == "vol" && it.channel == playA.channel }
+        val volB = backend.calls.single { it.op == "vol" && it.channel == playB.channel }
+        assertEquals(playA.left * 0.25f, volA.left, 1e-4f)
+        assertEquals(playB.left, volB.left, 1e-5f)
+
+        // Loudness ranking puts the full-volume emitter ahead of the ducked emitter.
+        val active = sounds.activeSources
+        assertEquals(2, active.size)
+        assertEquals(idB, active[0].objectId)
+        assertEquals(idA, active[1].objectId)
+        assertTrue(active[0].loudness > active[1].loudness)
+    }
+
+    @Test fun perSourceGainAppliesToUnattachedOneShotKeyedBySoundId() {
+        assets.ready += a
+        val unattachedObj = UUID(0L, 0L)
+        val owner = UUID.fromString("99999999-0000-4000-8000-000000000001")
+        // Unattached one-shots (objectId == NULL_UUID) fall back to soundId as the mixer key.
+        sounds.setSourceGain(a, 0.5f)
+        sounds.onEvent(SoundEvent.Trigger(a, unattachedObj, owner, Vec3(104f, 100f, 30f), 1f))
+        sounds.tick(here, world)
+        val play = backend.plays().single()
+        val expectedFull = SpatialAudio.spatialize(here, Vec3(104f, 100f, 30f), 1f)
+        assertEquals(expectedFull.left * 0.5f, play.left, 1e-4f)
+        assertEquals(expectedFull.right * 0.5f, play.right, 1e-4f)
+
+        // ActiveSoundInfo.sourceKey falls back to soundId when objectId is null or NULL_UUID.
+        val unattachedInfo = ActiveSoundInfo(
+            objectId = null,
+            ownerId = owner,
+            soundId = a,
+            label = "Unattached",
+            distanceMeters = 4f,
+            loudness = 0.5f,
+            looping = false,
+        )
+        assertEquals(a, unattachedInfo.sourceKey)
+        assertEquals(a, unattachedInfo.copy(objectId = unattachedObj).sourceKey)
+    }
+
+    @Test fun sessionMuteSilencesBackendChannelWhileKeepingSourceVisibleInActiveSources() {
+        assets.ready += listOf(a, b)
+        emitter(1, 102f, 100f, loop(a, gain = 1f))
+        emitter(2, 106f, 100f, loop(b, gain = 1f))
+        val idA = fullId(1)
+        val idB = fullId(2)
+
+        sounds.tick(here, world)
+        assertEquals(2, sounds.activeChannels)
+        backend.clear()
+
+        // Toggle session mute on the louder source A.
+        assertTrue(sounds.toggleSessionMute(idA))
+        assertTrue(sounds.sourceOverrides.isMuted(idA))
+        sounds.tick(here, world)
+
+        assertEquals("Only unmuted source B consumes a backend channel", 1, sounds.activeChannels)
+        assertEquals("Source A backend channel must be stopped", 1, backend.stops().size)
+
+        // Both sources remain visible in activeSources so the Live Spatial Mixer can unmute A.
+        val active = sounds.activeSources
+        assertEquals(2, active.size)
+        assertEquals(idB, active[0].objectId)
+        assertTrue(active[0].loudness > 0f)
+        assertEquals(idA, active[1].objectId)
+        assertEquals(0f, active[1].loudness, 1e-6f)
+
+        // Unmuting restores playback on the next tick.
+        backend.clear()
+        assertFalse(sounds.toggleSessionMute(idA))
+        assertFalse(sounds.sourceOverrides.isMuted(idA))
+        sounds.tick(here, world)
+        assertEquals(2, sounds.activeChannels)
+        assertEquals(1, backend.plays().size)
+        assertEquals(a, backend.plays().single().soundId)
+    }
+
+    @Test fun resetSourceOverridesAndStopAllClearPerSourceGainsAndSessionMutes() {
+        assets.ready += a
+        emitter(1, 102f, 100f, loop(a, gain = 1f))
+        val idA = fullId(1)
+
+        sounds.setSourceGain(idA, 0.3f)
+        assertTrue(sounds.toggleSessionMute(idA))
+        assertTrue(sounds.sourceOverrides.hasOverrides)
+
+        sounds.resetSourceOverrides()
+        assertFalse(sounds.sourceOverrides.hasOverrides)
+        assertEquals(1f, sounds.sourceOverrides.gainFor(idA), 1e-5f)
+        assertFalse(sounds.sourceOverrides.isMuted(idA))
+
+        // Dragging gain above 0 clears an active session mute automatically.
+        assertTrue(sounds.toggleSessionMute(idA))
+        sounds.setSourceGain(idA, 0.4f)
+        assertFalse(sounds.sourceOverrides.isMuted(idA))
+        assertEquals(0.4f, sounds.sourceOverrides.gainFor(idA), 1e-5f)
+
+        // stopAll (disconnect / region change) also clears all session overrides.
+        sounds.stopAll()
+        assertFalse(sounds.sourceOverrides.hasOverrides)
+        assertEquals(1f, sounds.sourceOverrides.gainFor(idA), 1e-5f)
+    }
 }

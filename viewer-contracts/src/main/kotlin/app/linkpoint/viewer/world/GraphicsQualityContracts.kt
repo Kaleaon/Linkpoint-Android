@@ -121,6 +121,15 @@ object RenderSettingBounds {
     const val MAX_LOD_FACTOR: Float = 4.0f
     const val DEFAULT_LOD_FACTOR: Float = 1.25f
 
+    const val MIN_AVATAR_PHYSICS_DETAIL: Float = 0.0f
+    const val MAX_AVATAR_PHYSICS_DETAIL: Float = 1.0f
+    const val DEFAULT_AVATAR_PHYSICS_DETAIL: Float = 0.75f
+
+    const val MAX_NON_IMPOSTOR_AVATARS_AUTO: Int = -1
+    const val MAX_NON_IMPOSTOR_AVATARS_UNLIMITED: Int = 0
+    const val MIN_MAX_NON_IMPOSTOR_AVATARS: Int = 1
+    const val MAX_MAX_NON_IMPOSTOR_AVATARS: Int = 65
+
     val TEXTURE_RESOLUTION_TIERS: List<Int> = listOf(128, 256, 512, 1024)
     const val DEFAULT_MAX_TEXTURE_DIMENSION: Int = 512
 
@@ -129,6 +138,18 @@ object RenderSettingBounds {
     fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 
     fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
+
+    fun clampAvatarPhysicsDetail(detail: Float): Float = if (detail.isFinite()) {
+        detail.coerceIn(MIN_AVATAR_PHYSICS_DETAIL, MAX_AVATAR_PHYSICS_DETAIL)
+    } else {
+        DEFAULT_AVATAR_PHYSICS_DETAIL
+    }
+
+    fun clampMaxNonImpostorAvatars(limit: Int): Int = when {
+        limit <= MAX_NON_IMPOSTOR_AVATARS_AUTO -> MAX_NON_IMPOSTOR_AVATARS_AUTO
+        limit == MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> MAX_NON_IMPOSTOR_AVATARS_UNLIMITED
+        else -> limit.coerceIn(MIN_MAX_NON_IMPOSTOR_AVATARS, MAX_MAX_NON_IMPOSTOR_AVATARS)
+    }
 
     fun clampMaxTextureDimension(dimension: Int): Int = when {
         dimension <= 128 -> 128
@@ -168,6 +189,8 @@ data class GraphicsQualitySnapshot(
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
     val pbrMaterialsEnabled: Boolean = true,
+    val avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL,
+    val maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
 ) {
     fun clamped(): GraphicsQualitySnapshot = copy(
         drawDistanceMeters = RenderSettingBounds.clampDrawDistance(drawDistanceMeters),
@@ -179,6 +202,8 @@ data class GraphicsQualitySnapshot(
         vramBudgetMb = vramBudgetMb.coerceIn(64, 1024),
         maxAvatarComplexity = maxAvatarComplexity.coerceIn(20_000, 350_000),
         maxTextureDimension = RenderSettingBounds.clampMaxTextureDimension(maxTextureDimension),
+        avatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail),
+        maxNonImpostorAvatars = RenderSettingBounds.clampMaxNonImpostorAvatars(maxNonImpostorAvatars),
     )
 
     fun approxEquals(other: GraphicsQualitySnapshot): Boolean = abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
@@ -202,7 +227,9 @@ data class GraphicsQualitySnapshot(
         predictiveTexturePreloading == other.predictiveTexturePreloading &&
         auroraGodRaysEnabled == other.auroraGodRaysEnabled &&
         auroraSkyEnabled == other.auroraSkyEnabled &&
-        pbrMaterialsEnabled == other.pbrMaterialsEnabled
+        pbrMaterialsEnabled == other.pbrMaterialsEnabled &&
+        abs(avatarPhysicsDetail - other.avatarPhysicsDetail) < 0.02f &&
+        maxNonImpostorAvatars == other.maxNonImpostorAvatars
 }
 
 /**
@@ -249,6 +276,8 @@ object SavedGraphicsPresetCodec {
         val auroraGodRays: Boolean = true,
         val auroraSky: Boolean = true,
         val pbrMaterials: Boolean = true,
+        val avatarPhysics: Double = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL.toDouble(),
+        val maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
     )
 
     fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
@@ -280,6 +309,8 @@ object SavedGraphicsPresetCodec {
                 auroraGodRays = s.auroraGodRaysEnabled,
                 auroraSky = s.auroraSkyEnabled,
                 pbrMaterials = s.pbrMaterialsEnabled,
+                avatarPhysics = s.avatarPhysicsDetail.toDouble(),
+                maxNonImpostorAvatars = s.maxNonImpostorAvatars,
             )
         }
         return presetCodecJson.encodeToString(ListSerializer(SavedGraphicsPresetDto.serializer()), dtos)
@@ -320,6 +351,8 @@ object SavedGraphicsPresetCodec {
                     auroraGodRaysEnabled = dto.auroraGodRays,
                     auroraSkyEnabled = dto.auroraSky,
                     pbrMaterialsEnabled = dto.pbrMaterials,
+                    avatarPhysicsDetail = dto.avatarPhysics.toFloat(),
+                    maxNonImpostorAvatars = dto.maxNonImpostorAvatars,
                 ).clamped()
                 out += SavedGraphicsPreset(name = name, snapshot = snap)
             }

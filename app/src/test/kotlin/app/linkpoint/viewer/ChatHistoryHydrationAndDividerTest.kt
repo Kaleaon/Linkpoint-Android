@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.Friend
@@ -19,19 +20,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 
 class ChatHistoryHydrationAndDividerTest {
-    private fun resolveAppFile(relativePath: String): File {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-    }
 
     @Test
     fun `ChatLogStore loadRecentByChannel enforces 50-per-channel, 20-thread cap, and account isolation`() {
@@ -250,7 +242,7 @@ class ChatHistoryHydrationAndDividerTest {
 
     @Test
     fun `ViewerHost, BackgroundNotificationManager, ChatScreen, and PresenceAndLogsUi wire hydration and duplicate suppression`() {
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(
             "ViewerHost must hydrate chat history on Dispatchers.IO on CONNECTED",
             viewerHost.contains("chatLogStore.loadRecentByChannel(accountKey)") &&
@@ -261,24 +253,31 @@ class ChatHistoryHydrationAndDividerTest {
             "ViewerHost must clear historical chat on disconnect and clearChatLogs",
             viewerHost.contains("session.clearHistoricalChat()"),
         )
-        listOf("if (e.isHistorical) continue", "if (g.isHistorical) continue").forEach { marker ->
+        // Log/sound collectors iterate via ChatTailScanDelta live-entry helpers,
+        // which break at isHistorical entries (see ChatTailScanDelta.kt).
+        listOf(
+            "entries.forEachNewLiveChatEntry(lastRecordedChatId)",
+            "list.forEachNewLiveGroupChatEntry(prev)",
+        ).forEach { marker ->
             assertTrue(
-                "ViewerHost log and sound collectors must skip isHistorical entries: $marker",
-                viewerHost.contains(marker),
+                "ViewerHost log and sound collectors must skip isHistorical entries via: $marker",
+                marker in viewerHost,
             )
         }
-
-        val bgNotif = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
+        val tailScan = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(
-            "BackgroundNotificationManager must exclude isHistorical entries from notifications",
-            bgNotif.contains("filterNot { it.isHistorical }"),
+            "ChatTailScanDelta must break live scans at isHistorical entries",
+            "candidate.isHistorical || candidate.id <= lastSeenId" in tailScan,
         )
 
-        val chatScreen = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt",
-        ).joinToString("\n") { resolveAppFile(it).readText() }
+        val bgNotif = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+        assertTrue(
+            "BackgroundNotificationManager must exclude isHistorical entries from notifications",
+            "entry.isHistorical" in bgNotif &&
+                "forEachNewLiveChatEntry" in bgNotif,
+        )
+
+        val chatScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "ChatScreen must render PreviousSessionDivider with string resources",
             chatScreen.contains("PreviousSessionDivider(") &&
@@ -286,7 +285,7 @@ class ChatHistoryHydrationAndDividerTest {
                 chatScreen.contains("R.string.chat_previous_session_full_log"),
         )
 
-        val presenceLogs = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt").readText()
+        val presenceLogs = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "ChatLogHistorySheet cards must be clickable with Role.Button and 48dp minimum height",
             presenceLogs.contains("role = Role.Button") &&

@@ -14,8 +14,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -24,16 +22,18 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class LandAndEstateExperiencesTest {
 
-    private fun testScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private fun testScope(): CoroutineScope = liveIoTestScope()
 
     private fun testLogin(port: Int, agentId: UUID, seedCap: String): LoginResult = LoginResult(
         agentId = agentId.toString(),
@@ -505,6 +505,223 @@ class LandAndEstateExperiencesTest {
                 assertTrue(s.refreshRegionExperiences(force = true).isSuccess)
                 assertTrue(s.findExperiencesByName("Arcade").isFailure)
                 assertEquals(0, expRequests.get())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun multiBatchGetExperienceInfoFetchesOverlapAndRespectConcurrencyCap() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = testScope()
+            val eq = ScriptedEventQueue()
+            val batchCount = EXPERIENCE_INFO_FETCH_CONCURRENCY + 1
+            val experienceIds = (1..(batchCount * 20)).map { idx -> UUID(0L, 50_000L + idx) }
+            val inFlight = AtomicInteger(0)
+            val maxInFlight = AtomicInteger(0)
+            val totalBatchRequests = AtomicInteger(0)
+            val overlapLatch = CountDownLatch(EXPERIENCE_INFO_FETCH_CONCURRENCY)
+
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "EventQueueGet" to "https://caps.test/eq",
+                                "GetExperienceInfo" to "https://caps.test/exp-info",
+                                "RegionExperiences" to "https://caps.test/region-exp",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url.startsWith("https://caps.test/eq") -> eq.pollResponse()
+
+                    url == "https://caps.test/region-exp" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("allowed" to experienceIds)).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url.startsWith("https://caps.test/exp-info") -> {
+                        val _ = totalBatchRequests.incrementAndGet()
+                        val current = inFlight.incrementAndGet()
+                        val _ = maxInFlight.accumulateAndGet(current, ::maxOf)
+                        try {
+                            overlapLatch.countDown()
+                            val _ = overlapLatch.await(5, TimeUnit.SECONDS)
+                            val keys = experienceIds
+                                .filter { url.contains(it.toString()) }
+                                .map { id ->
+                                    mapOf(
+                                        "public_id" to id,
+                                        "name" to "Region Exp $id",
+                                        "owner_name" to "Estate Owner",
+                                        "maturity" to 13,
+                                    )
+                                }
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("experience_keys" to keys)).toByteArray(Charsets.UTF_8),
+                            )
+                        } finally {
+                            val _ = inFlight.decrementAndGet()
+                        }
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val s = createTestViewerSession(
+                scope = sc,
+                http = http,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                s.experienceSummaryCache.updateMaxEntries(experienceIds.size + 16)
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
+                s.state.awaitStateValue(what = "connected") { if (it == app.linkpoint.core.model.ConnectionState.CONNECTED) it else null }
+                s.regionExperiences.awaitStateValue(what = "region experience caps") { it.takeIf { st -> st.capabilitiesAvailable } }
+
+                assertTrue(s.refreshRegionExperiences(force = true).isSuccess)
+                assertTrue(
+                    "Expected $EXPERIENCE_INFO_FETCH_CONCURRENCY overlapping GetExperienceInfo batches",
+                    overlapLatch.await(5, TimeUnit.SECONDS),
+                )
+                assertEquals(
+                    "Peak concurrent GetExperienceInfo requests must equal EXPERIENCE_INFO_FETCH_CONCURRENCY",
+                    EXPERIENCE_INFO_FETCH_CONCURRENCY,
+                    maxInFlight.get(),
+                )
+                assertEquals(batchCount, totalBatchRequests.get())
+                val summaries = s.regionExperiences.value.summaries
+                assertEquals(experienceIds.size, summaries.size)
+                for (id in experienceIds) {
+                    assertEquals("Region Exp $id", summaries[id]?.name)
+                }
+                assertTrue(s.experienceFetchInFlight.isEmpty())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun multiBatchGetExperienceInfoPartialFailuresStillCacheHealthyBatches() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = testScope()
+            val eq = ScriptedEventQueue()
+            val batchCount = EXPERIENCE_INFO_FETCH_CONCURRENCY + 1
+            val experienceIds = (1..(batchCount * 20)).map { idx -> UUID(0L, 60_000L + idx) }
+            val httpErrorBatchIds = experienceIds.subList(20, 40).toSet()
+            val exceptionBatchIds = experienceIds.subList(60, 80).toSet()
+            val failedBatchIds = httpErrorBatchIds + exceptionBatchIds
+            val healthyBatchIds = experienceIds.filterNot { it in failedBatchIds }
+
+            val injectFailures = AtomicBoolean(true)
+            val inFlight = AtomicInteger(0)
+            val maxInFlight = AtomicInteger(0)
+            val overlapLatch = CountDownLatch(EXPERIENCE_INFO_FETCH_CONCURRENCY)
+
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "EventQueueGet" to "https://caps.test/eq",
+                                "GetExperienceInfo" to "https://caps.test/exp-info",
+                                "RegionExperiences" to "https://caps.test/region-exp",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url.startsWith("https://caps.test/eq") -> eq.pollResponse()
+
+                    url == "https://caps.test/region-exp" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("allowed" to experienceIds)).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url.startsWith("https://caps.test/exp-info") -> {
+                        val current = inFlight.incrementAndGet()
+                        val _ = maxInFlight.accumulateAndGet(current, ::maxOf)
+                        try {
+                            if (injectFailures.get()) {
+                                overlapLatch.countDown()
+                                val _ = overlapLatch.await(5, TimeUnit.SECONDS)
+                                if (url.contains(experienceIds[20].toString())) {
+                                    return@FakeHttp HttpResponse(503, ByteArray(0))
+                                }
+                                if (url.contains(experienceIds[60].toString())) {
+                                    throw IOException("simulated transient batch failure")
+                                }
+                            }
+                            val keys = experienceIds
+                                .filter { url.contains(it.toString()) }
+                                .map { id ->
+                                    mapOf(
+                                        "public_id" to id,
+                                        "name" to "Healthy Exp $id",
+                                        "owner_name" to "Estate Owner",
+                                        "maturity" to 13,
+                                    )
+                                }
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("experience_keys" to keys)).toByteArray(Charsets.UTF_8),
+                            )
+                        } finally {
+                            val _ = inFlight.decrementAndGet()
+                        }
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val s = createTestViewerSession(
+                scope = sc,
+                http = http,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                s.experienceSummaryCache.updateMaxEntries(experienceIds.size + 16)
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
+                s.state.awaitStateValue(what = "connected") { if (it == app.linkpoint.core.model.ConnectionState.CONNECTED) it else null }
+                s.regionExperiences.awaitStateValue(what = "region experience caps") { it.takeIf { st -> st.capabilitiesAvailable } }
+
+                assertTrue(s.refreshRegionExperiences(force = true).isSuccess)
+                assertTrue(
+                    "Expected $EXPERIENCE_INFO_FETCH_CONCURRENCY overlapping GetExperienceInfo batches",
+                    overlapLatch.await(5, TimeUnit.SECONDS),
+                )
+                assertTrue(
+                    "Peak concurrency ${maxInFlight.get()} must not exceed $EXPERIENCE_INFO_FETCH_CONCURRENCY",
+                    maxInFlight.get() <= EXPERIENCE_INFO_FETCH_CONCURRENCY,
+                )
+
+                val partialSummaries = s.regionExperiences.value.summaries
+                assertEquals(healthyBatchIds.size, partialSummaries.size)
+                for (id in healthyBatchIds) {
+                    assertEquals("Healthy Exp $id", partialSummaries[id]?.name)
+                }
+                for (id in failedBatchIds) {
+                    assertNull("Failed batch ID $id must not be cached", partialSummaries[id])
+                }
+                assertTrue(s.experienceFetchInFlight.isEmpty())
+
+                // Subsequent retry fetches previously failed IDs cleanly now that in-flight set was released.
+                injectFailures.set(false)
+                s.fetchUncachedExperienceSummaries(failedBatchIds)
+                val recoveredSummaries = s.regionExperiences.value.summaries
+                assertEquals(experienceIds.size, recoveredSummaries.size)
+                for (id in failedBatchIds) {
+                    assertEquals("Healthy Exp $id", recoveredSummaries[id]?.name)
+                }
             } finally {
                 s.logout()
                 sc.cancel()
