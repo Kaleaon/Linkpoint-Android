@@ -1344,6 +1344,10 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val screenCatalogFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val layoutPacksFile: RegularFileProperty
 
     @get:InputFile
@@ -1434,6 +1438,11 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
         )
         IconRegistryCodegen.verifyProvenance(
             iconRegistryFile = iconRegistryFile.get().asFile,
+            upstreamDesignRepoDir = upstreamDir,
+            verifyUpstreamRemote = verifyRemote,
+        )
+        ScreenCatalogVerifier.verify(
+            screenCatalogFile = screenCatalogFile.get().asFile,
             upstreamDesignRepoDir = upstreamDir,
             verifyUpstreamRemote = verifyRemote,
         )

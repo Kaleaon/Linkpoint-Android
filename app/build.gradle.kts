@@ -978,6 +978,7 @@ composeCompiler {
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
 val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
 val iconRegistrySnapshot = layout.projectDirectory.file("src/main/design-tokens/icon-registry.v1.json")
+val screenCatalogSnapshot = layout.projectDirectory.file("src/test/resources/screen-catalog.json")
 val generatedLayoutPacksKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
@@ -1024,6 +1025,7 @@ val verifyDesignTokensParity =
             snapshotFile.set(canonicalTokensSnapshot)
             skinContractsFile.set(skinContractsSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
+            screenCatalogFile.set(screenCatalogSnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
             palettesFile.set(generatedPalettesKt)
             iconsFile.set(generatedIconsKt)
@@ -1058,6 +1060,7 @@ if (!isImportBuild) {
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
         iconRegistryFile.set(iconRegistrySnapshot)
+        screenCatalogFile.set(screenCatalogSnapshot)
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }
