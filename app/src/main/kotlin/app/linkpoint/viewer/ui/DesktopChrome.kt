@@ -968,7 +968,7 @@ internal fun DesktopMenuButtonsRow(
                         modifier = Modifier
                             .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
                             .then(
-                                if (isSharpBevel || look.flatOverlayChrome) {
+                                if (look.flatOverlayChrome) {
                                     Modifier
                                 } else {
                                     Modifier.desktopShadow(
