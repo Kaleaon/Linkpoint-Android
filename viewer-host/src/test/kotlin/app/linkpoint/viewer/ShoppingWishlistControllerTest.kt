@@ -289,9 +289,13 @@ class ShoppingWishlistControllerTest {
 
         // bindAccount returns immediately without performing disk I/O on the caller thread.
         wishlistController.bindAccount(accountScope)
+        advanceUntilIdle()
         assertEquals(0, wishlistStore.loadCount.get())
         assertTrue(wishlistController.state.value.items.isEmpty())
 
+        // ensureHydrated loads persisted items asynchronously off the caller thread.
+        wishlistController.ensureHydrated()
+        assertEquals(0, wishlistStore.loadCount.get())
         advanceUntilIdle()
         assertEquals(1, wishlistStore.loadCount.get())
         assertEquals(listOf(seeded.id), wishlistController.state.value.items.map { it.id })
@@ -422,10 +426,12 @@ class ShoppingWishlistControllerTest {
 
             // Start hydrating account A, wait until load(A) is in flight on the background thread.
             controller.bindAccount(accountA)
+            controller.ensureHydrated()
             assertTrue(loadAStarted.await(5, TimeUnit.SECONDS))
 
             // Switch to account B before account A finishes loading, then release account A.
             controller.bindAccount(accountB)
+            controller.ensureHydrated()
             allowLoadAFinish.countDown()
 
             // Wait until load(B) begins, then apply a local mutation on account B before load(B) finishes.

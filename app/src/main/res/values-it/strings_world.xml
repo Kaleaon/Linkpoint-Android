@@ -18,6 +18,7 @@
     <string name="alpha_body_map_disconnected_hint">Connettiti a una griglia per caricare e indossare maschere alpha.</string>
     <string name="alpha_body_map_mirror_lr">Specchia S/D</string>
     <string name="alpha_body_map_no_channels">Nessuna zona nascosta</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Impossibile caricare l\'alpha indossato. Riprova o salva come nuova copia.</string>
     <string name="alpha_body_map_preset_clear_all">Cancella tutto</string>
     <string name="alpha_body_map_preset_hide_arms">Nascondi braccia</string>
     <string name="alpha_body_map_preset_hide_feet">Nascondi piedi</string>
@@ -39,8 +40,10 @@
     <string name="alpha_body_map_saved_status">Salvata e indossata \"%1$s\"</string>
     <string name="alpha_body_map_title">Mappa corporea alpha</string>
     <string name="alpha_body_map_undo_cd">Annulla</string>
+    <string name="alpha_body_map_upload_cached_channels">Già caricati (riutilizzati): %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Canali da caricare: %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Verifica costo caricamento…</string>
+    <string name="alpha_body_map_upload_cost_reused">Costo caricamento: L$0 (tutti i canali già caricati)</string>
     <string name="alpha_body_map_upload_cost_summary">Costo caricamento: L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Caricamento maschere alpha…</string>
     <string name="alpha_body_map_view_back">Retro</string>
@@ -4644,7 +4647,6 @@
     <string name="world_phototools_fog_density">Densità nebbia</string>
     <string name="world_phototools_force_sky_aurora_preview">Forza anteprima aurora celeste</string>
     <string name="world_phototools_fov">Campo visivo (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES attivo · Risoluzione dinamica, Sky IBL e proiettori spot richiedono Filament PBR</string>
     <string name="world_phototools_god_rays">Raggi crepuscolari</string>
     <string name="world_phototools_highlights">Alte luci</string>
     <string name="world_phototools_indoor_shelter_summary">Nasconde le precipitazioni sotto soffitti solidi e sott\'acqua</string>
@@ -4671,7 +4673,8 @@
     <string name="world_phototools_precipitation_intensity">Intensità precipitazioni</string>
     <string name="world_phototools_quality_aa_label">Anti-aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e SSR sono in pausa mentre il Risparmio energetico è attivo.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR è richiesto per le sovrascritture SSAO, TAA/MSAA e SSR.</string>
+    <string name="world_phototools_quality_es2_note">SSAO e SSR richiedono OpenGL ES 3.0+; l\'anti-aliasing richiede Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">Le sostituzioni di anti-aliasing richiedono Filament PBR; SSAO e SSR restano attivi su OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">Sovrascritture qualità istantanea</string>
     <string name="world_phototools_quality_ssao_label">Occlusione ambientale (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Potenzia i riflessi nelle istantanee (richiede Sky IBL dinamico)</string>

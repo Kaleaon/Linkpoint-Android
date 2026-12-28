@@ -6900,6 +6900,16 @@ jobs:
             "rendererGpuTextureUploadDurationMs",
             "rendererTextureDecodeDurationMs",
             "rendererMeshDecodeDurationMs",
+            "rendererHudRenderDurationMs",
+            "rendererHudSyncDurationMs",
+            "rendererProjectedLabelsDurationMs",
+            "rendererSculptDecodeDurationMs",
+            "rendererGpuMediaUploadDurationMs",
+            "rendererEventQueuePollDurationMs",
+            "rendererAssetDecodeMaterialDurationMs",
+            "rendererAssetDecodeSculptMapDurationMs",
+            "rendererAssetDecodeAnimationDurationMs",
+            "rendererAssetDecodeSettingsDurationMs",
         )
         for metric_name in expected_subsystems:
             self.assertIn(metric_name, report_benchmarks.MACROBENCHMARK_SAMPLED_METRICS)
@@ -6915,7 +6925,7 @@ jobs:
                 "runs": [[base, base * 1.05, base * 1.1, base * 1.2, base * 1.3]],
             }
 
-        # Dense PBR emits all 3 core renderer traces + all 5 subsystem traces;
+        # Dense PBR emits all 3 core renderer traces + all subsystem traces;
         # zero-mesh sparse workload emits only the 3 core renderer traces + SceneSync/TextureDecode.
         payload = {
             "benchmarks": [
@@ -6937,6 +6947,16 @@ jobs:
                         "rendererGpuTextureUploadDurationMs": _sampled_dist(1.4),
                         "rendererTextureDecodeDurationMs": _sampled_dist(3.2),
                         "rendererMeshDecodeDurationMs": _sampled_dist(2.1),
+                        "rendererHudRenderDurationMs": _sampled_dist(0.6),
+                        "rendererHudSyncDurationMs": _sampled_dist(0.4),
+                        "rendererProjectedLabelsDurationMs": _sampled_dist(0.5),
+                        "rendererSculptDecodeDurationMs": _sampled_dist(1.7),
+                        "rendererGpuMediaUploadDurationMs": _sampled_dist(0.8),
+                        "rendererEventQueuePollDurationMs": _sampled_dist(0.3),
+                        "rendererAssetDecodeMaterialDurationMs": _sampled_dist(1.2),
+                        "rendererAssetDecodeSculptMapDurationMs": _sampled_dist(1.5),
+                        "rendererAssetDecodeAnimationDurationMs": _sampled_dist(0.7),
+                        "rendererAssetDecodeSettingsDurationMs": _sampled_dist(0.2),
                     },
                 },
                 {
