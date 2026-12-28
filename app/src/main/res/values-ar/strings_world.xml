@@ -3361,7 +3361,7 @@
     <string name="world_eep_editor_confirm_apply">التطبيق</string>
     <string name="world_eep_editor_confirm_cancel">إلغاء</string>
     <string name="world_eep_editor_confirm_parcel_body">هل تريد استبدال بيئة EEP للقطعة \"%1$s\"؟ سيرى المقيمون الآخرون في هذه القطعة هذا التغيير فوراً.</string>
-    <string name="world_eep_editor_confirm_parcel_title">هل تقدم طلبًا إلى (بارسيل)؟</string>
+    <string name="world_eep_editor_confirm_parcel_title">تطبيق على قطعة الأرض؟</string>
     <string name="world_eep_editor_confirm_region_body">أشرف على بيئة EEP لمنطقة \"%1$s\"؟ جميع المقيمين في هذه المنطقة سيرون هذا التغيير على الفور.</string>
     <string name="world_eep_editor_confirm_region_title">تطبيق على المنطقة؟</string>
     <string name="world_eep_editor_default_asset_name">بيئة Linkpoint</string>
@@ -3828,7 +3828,7 @@
     <string name="world_hud_pan_down_cd">\"تحركوا\"</string>
     <string name="world_hud_pan_left_cd">حرّكْ HUD اليسار</string>
     <string name="world_hud_pan_right_cd">حرّكْ HUD إلى اليمين</string>
-    <string name="world_hud_pan_toggle_cd">تهزّم بنوكة (هود)</string>
+    <string name="world_hud_pan_toggle_cd">تبديل عناصر تحريك شاشة HUD</string>
     <string name="world_hud_pan_up_cd">تحرك</string>
     <string name="world_hud_panel_close_cd">إغلاق شاشات HUD المرفقة</string>
     <string name="world_hud_panel_title">شاشات HUD المرفقة</string>
@@ -3845,7 +3845,7 @@
     <string name="world_hud_scale_increase_cd">تكبير مقياس HUD</string>
     <string name="world_hud_scale_reset_cd">إعادة ضبط مقياس وموضع HUD</string>
     <string name="world_hud_show_all">اظهروا</string>
-    <string name="world_hud_shown_badge">(شوين)</string>
+    <string name="world_hud_shown_badge">ظاهر</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d مرفق</string>
     <string name="world_hud_stats_jelly_dolls_suffix">(%1$d مبسّط)</string>
     <plurals name="world_hud_stats_particles">
@@ -4359,7 +4359,7 @@
     <string name="world_map_action_pan_west">المنطقة الغربية</string>
     <string name="world_map_action_recenter">خريطة حديثة</string>
     <string name="world_map_action_zoom_in">زوم</string>
-    <string name="world_map_action_zoom_out">(زوم)</string>
+    <string name="world_map_action_zoom_out">تصغير</string>
     <string name="world_map_back">العودة</string>
     <string name="world_map_beacon_cleared">تم مسح المنارة</string>
     <string name="world_map_beacon_set_at">تم تعيين المنارة عند %1$s (%2$d، %3$d)</string>
@@ -6023,8 +6023,8 @@
     <string name="world_touch_joystick_state_active">التحرك</string>
     <string name="world_touch_joystick_state_neutral">المحايدة</string>
     <string name="world_touch_joystick_state_running">تشغيل</string>
-    <string name="world_touch_joystick_strafe_cd">حشرة فرح الحركة الافتراضية: سحب أو استخدام مفاتيح السهام للمشي، والركض، والإجهاد</string>
-    <string name="world_touch_joystick_turn_cd">حشرة في الحركة الافتراضية: سحب أو استخدام مفاتيح السهام للمشي، والركض، والتحول</string>
+    <string name="world_touch_joystick_strafe_cd">عصا التحكم الافتراضية للحركة: اسحب أو استخدم مفاتيح الأسهم للمشي والركض والحركة الجانبية</string>
+    <string name="world_touch_joystick_turn_cd">عصا التحكم الافتراضية للحركة: اسحب أو استخدم مفاتيح الأسهم للمشي والركض والدوران</string>
     <string name="world_tp_history_clear_recent_cd">مسح سجل الانتقالات الأخيرة</string>
     <string name="world_tp_history_clear_search_cd">مسح بحث الانتقال</string>
     <string name="world_tp_history_close_recent_cd">إغلاق سجل الانتقالات الأخيرة</string>

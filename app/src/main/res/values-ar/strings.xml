@@ -2898,7 +2898,7 @@
     <string name="snapshot_preview_dest_profile_feed_name">موجز ملف Second Life الشخصي</string>
     <string name="snapshot_preview_destination">الوجهة: %1$s</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (عالم SL)  ·  %3$d × %4$d · %5$s</string>
-    <string name="snapshot_preview_encoding_quote">(تدبير (جي بي جي 2000 طلب الاقتباس من الرسوم</string>
+    <string name="snapshot_preview_encoding_quote">جارٍ ترميز JPEG2000 وطلب عرض الرسوم…</string>
     <string name="snapshot_preview_fee_free">الرسوم: مجانية</string>
     <string name="snapshot_preview_fee_paid">تم الدفع: &#x2066;L$%1$d&#x2069;</string>
     <string name="snapshot_preview_fee_pending">الرسوم: تُحسب عند الرفع</string>
@@ -3500,7 +3500,7 @@
     <string name="uri_parcel_inspector_loading">تفاصيل التعبئة…</string>
     <string name="uri_parcel_inspector_no_description">لا وصف.</string>
     <string name="uri_parcel_inspector_title">معلومات القطعة</string>
-    <string name="uri_parcel_inspector_unavailable">لا يمكن تحميل تفاصيل (بارسيل)</string>
+    <string name="uri_parcel_inspector_unavailable">تعذّر تحميل تفاصيل قطعة الأرض.</string>
     <string name="uri_routine_confirm_body">أكّد قبل تشغيل هذا الروتين المُطلق من %1$s:</string>
     <string name="uri_routine_confirm_run">تشغيل الروتين</string>
     <string name="uri_routine_confirm_steps_header">الخطوات (%1$d)</string>
