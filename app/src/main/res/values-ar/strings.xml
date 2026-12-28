@@ -538,6 +538,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">الانتقال إلى المعالم محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">قيود RLVa نشطة: الانتقال الفوري إلى المواقع محظور</string>
     <string name="core_notice_rlva_teleport_lure_restricted">قيود RLVa نشطة: دعوات الانتقال الفوري محظورة</string>
+    <string name="core_notice_rlva_teleport_request_restricted">قيود RLVa نشطة: طلبات الانتقال الفوري محظورة</string>
     <string name="core_notice_rlva_teleport_seated_restricted">قيود RLVa نشطة: لا يمكن الانتقال الفوري أثناء الجلوس</string>
     <string name="core_notice_rlva_touch_distance_exceeded">قيود RLVa نشطة: الكائن أبعد من مسافة اللمس المسموحة (%1$s)</string>
     <string name="core_notice_rlva_touch_restricted">لمس هذا الكائن محظور بقيود RLVa.</string>

@@ -1985,4 +1985,5 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1个%1$d</string>
     <string name="system_dialog_script_owner">拥有者: %1$s</string>
+    <string name="system_dialog_tp_request_rlva_blocked">被生效中的 RLVa @tprequest 限制阻止。</string>
 </resources>
