@@ -562,4 +562,74 @@ class TextureFetcherRuntimeLimitsTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun updateDecodeConcurrencyBoundsGatesWithoutLoweringMaxDimension() = runBlocking {
+        val scope = liveIoTestScope()
+        val j2k32 = solidJ2k(32)
+        val activeHttp = AtomicInteger(0)
+        val peakHttp = AtomicInteger(0)
+        val twoEntered = CountDownLatch(2)
+        val releaseHttp = CompletableDeferred<Unit>()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val cur = activeHttp.incrementAndGet()
+                peakHttp.accumulateAndGet(cur, ::maxOf)
+                try {
+                    twoEntered.countDown()
+                    releaseHttp.await()
+                    return HttpResponse(200, j2k32)
+                } finally {
+                    activeHttp.decrementAndGet()
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        try {
+            val fetcher = TextureFetcher.forMemoryTier(
+                tier = TextureMemoryTier.STANDARD,
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                maxDimension = 512,
+                generateCpuMipChain = false,
+            )
+            assertEquals(512, fetcher.maxDimension)
+
+            fetcher.updateDecodeConcurrency(
+                maxConcurrent = 1,
+                maxAvatarConcurrent = 1,
+                maxPreloadConcurrent = 1,
+                maxHttpConcurrent = 3,
+            )
+            assertEquals("updateDecodeConcurrency must not lower maxDimension", 512, fetcher.maxDimension)
+
+            val ids = List(6) { UUID.randomUUID() }
+            ids.forEach { assertTrue(fetcher.request(it)) }
+            assertTrue("Expected bounded HTTP fetches to enter", twoEntered.await(5, TimeUnit.SECONDS))
+            delay(100L)
+            assertEquals("HTTP concurrency must remain bounded at 3 (down from STANDARD 8)", 3, peakHttp.get())
+
+            val _ = releaseHttp.complete(Unit)
+            scope.awaitIdle(timeoutMs = 5_000L, what = "bounded concurrency completion")
+            ids.forEach { assertNotNull("All queued textures must finish decoding", fetcher.peek(it)) }
+        } finally {
+            val _ = releaseHttp.complete(Unit)
+            scope.cancel()
+        }
+    }
 }

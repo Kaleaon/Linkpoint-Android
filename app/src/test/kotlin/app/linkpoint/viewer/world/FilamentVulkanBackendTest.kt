@@ -1025,6 +1025,71 @@ class FilamentVulkanBackendTest {
     }
 
     @Test
+    fun `software OpenGL ES hardens arena budget and async tuning without affecting hardware GLES or Vulkan`() {
+        val defaultProfile = MemoryBudgetProfile(
+            vramBudgetMb = MemoryBudgetProfile.DEFAULT_VRAM_BUDGET_MB,
+            isLowRamDevice = false,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            maxHeapBytes = 512L * 1024L * 1024L,
+        )
+
+        val swBudget = FilamentEngineConfigFactory.resolveArenaBudget(
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            api = FilamentBackendApi.OPENGL_ES,
+            isSoftwareOpenGlEs = true,
+        )
+        val swAsync = FilamentEngineConfigFactory.resolveAsyncTuning(
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            api = FilamentBackendApi.OPENGL_ES,
+            isSoftwareOpenGlEs = true,
+        )
+        assertEquals(FilamentEngineArenaBudget.CONSTRAINED_WORLD, swBudget)
+        assertEquals(FilamentEngineConfigFactory.SOFTWARE_GLES_ASYNC_TUNING, swAsync)
+        assertEquals(FilamentAsynchronousMode.NONE, swAsync.asynchronousMode)
+        assertEquals(1L, swAsync.jobSystemThreadCount)
+
+        // Hardware OpenGL ES must keep standard budget and async tuning.
+        val hwBudget = FilamentEngineConfigFactory.resolveArenaBudget(
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            api = FilamentBackendApi.OPENGL_ES,
+            isSoftwareOpenGlEs = false,
+        )
+        val hwAsync = FilamentEngineConfigFactory.resolveAsyncTuning(
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            api = FilamentBackendApi.OPENGL_ES,
+            isSoftwareOpenGlEs = false,
+        )
+        assertEquals(FilamentEngineArenaBudget.DEFAULT, hwBudget)
+        assertEquals(FilamentEngineAsyncTuning.STANDARD_WORLD, hwAsync)
+
+        // Vulkan must remain untouched even if isSoftwareOpenGlEs is true.
+        val vkBudget = FilamentEngineConfigFactory.resolveArenaBudget(
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            api = FilamentBackendApi.VULKAN,
+            isSoftwareOpenGlEs = true,
+        )
+        val vkAsync = FilamentEngineConfigFactory.resolveAsyncTuning(
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            api = FilamentBackendApi.VULKAN,
+            isSoftwareOpenGlEs = true,
+        )
+        assertEquals(FilamentEngineArenaBudget.DEFAULT, vkBudget)
+        assertEquals(FilamentEngineAsyncTuning.STANDARD_WORLD, vkAsync)
+    }
+
+    @Test
     fun `isFilamentVulkanNativeCrashTrace detects CommandBufferAgeCounter and other Vulkan panics`() {
         val issue2286Tombstone = """
             SIGABRT

@@ -40,6 +40,21 @@ object FilamentEngineConfigFactory {
     )
 
     /**
+     * Software OpenGL ES async and worker tuning applied exclusively when
+     * `api == FilamentBackendApi.OPENGL_ES && isSoftwareOpenGlEs`.
+     *
+     * Disables Filament's asynchronous resource-creation thread pool and caps the JobSystem
+     * to a single worker thread so SwiftShader/llvmpipe emulators do not spin competing worker
+     * threads or inflate native/ART memory during soak runs. Real GPUs and Vulkan never receive
+     * this override.
+     */
+    val SOFTWARE_GLES_ASYNC_TUNING: FilamentEngineAsyncTuning = FilamentEngineAsyncTuning(
+        asynchronousMode = FilamentAsynchronousMode.NONE,
+        asynchronousFrameBudgetNanos = FilamentEngineAsyncTuning.BUDGET_CONSTRAINED_OR_PLANET_NS,
+        jobSystemThreadCount = FilamentEngineAsyncTuning.JOB_SYSTEM_THREADS_LIGHTWEIGHT_WORKLOAD,
+    )
+
+    /**
      * Returns the Filament `Engine.Builder.feature(name, value)` overrides to apply for [api].
      * Empty for all hardware OpenGL ES GPUs and Vulkan.
      */
@@ -55,34 +70,56 @@ object FilamentEngineConfigFactory {
     /**
      * Resolves the pure-JVM [FilamentEngineArenaBudget] from [deviceTier], [memoryBudgetProfile],
      * and renderer [workload].
+     *
+     * When running on software OpenGL ES (`api == OPENGL_ES && isSoftwareOpenGlEs`), forces the
+     * constrained workload arena budget so SwiftShader does not allocate 80 MiB default native
+     * arenas on emulator targets. Hardware OpenGL ES and Vulkan are unaffected.
      */
     fun resolveArenaBudget(
         deviceTier: DeviceTier,
         memoryBudgetProfile: MemoryBudgetProfile,
         workload: FilamentEngineWorkload,
-    ): FilamentEngineArenaBudget = FilamentEngineArenaBudget.resolve(
-        deviceTier = deviceTier,
-        workload = workload,
-        isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
-        totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
-        maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
-    )
+        api: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+        isSoftwareOpenGlEs: Boolean = false,
+    ): FilamentEngineArenaBudget {
+        val effectiveTier = if (api == FilamentBackendApi.OPENGL_ES && isSoftwareOpenGlEs) {
+            DeviceTier.CONSTRAINED
+        } else {
+            deviceTier
+        }
+        return FilamentEngineArenaBudget.resolve(
+            deviceTier = effectiveTier,
+            workload = workload,
+            isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+        )
+    }
 
     /**
      * Resolves the pure-JVM [FilamentEngineAsyncTuning] from [deviceTier], [memoryBudgetProfile],
      * and renderer [workload].
+     *
+     * When running on software OpenGL ES (`api == OPENGL_ES && isSoftwareOpenGlEs`), returns
+     * [SOFTWARE_GLES_ASYNC_TUNING]. Hardware OpenGL ES and Vulkan are unaffected.
      */
     fun resolveAsyncTuning(
         deviceTier: DeviceTier,
         memoryBudgetProfile: MemoryBudgetProfile,
         workload: FilamentEngineWorkload,
-    ): FilamentEngineAsyncTuning = FilamentEngineAsyncTuning.resolve(
-        deviceTier = deviceTier,
-        workload = workload,
-        isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
-        totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
-        maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
-    )
+        api: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+        isSoftwareOpenGlEs: Boolean = false,
+    ): FilamentEngineAsyncTuning = if (api == FilamentBackendApi.OPENGL_ES && isSoftwareOpenGlEs) {
+        SOFTWARE_GLES_ASYNC_TUNING
+    } else {
+        FilamentEngineAsyncTuning.resolve(
+            deviceTier = deviceTier,
+            workload = workload,
+            isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+        )
+    }
 
     /** Maps Linkpoint's pure-JVM [FilamentAsynchronousMode] to Filament's [Engine.AsynchronousMode]. */
     fun toFilamentAsynchronousMode(mode: FilamentAsynchronousMode): Engine.AsynchronousMode = when (mode) {
@@ -239,11 +276,15 @@ object FilamentEngineConfigFactory {
             deviceTier = deviceTier,
             memoryBudgetProfile = memoryBudgetProfile,
             workload = workload,
+            api = api,
+            isSoftwareOpenGlEs = isSoftwareOpenGlEs,
         )
         val asyncTuning = resolveAsyncTuning(
             deviceTier = deviceTier,
             memoryBudgetProfile = memoryBudgetProfile,
             workload = workload,
+            api = api,
+            isSoftwareOpenGlEs = isSoftwareOpenGlEs,
         )
         val features = resolveEngineFeatures(
             api = api,

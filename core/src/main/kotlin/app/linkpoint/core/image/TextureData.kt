@@ -277,6 +277,31 @@ class TextureFetcher(
     }
 
     /**
+     * Update texture HTTP and J2K decode concurrency ceilings safely across threads without
+     * altering [maxDimension], response-size caps, or evicting cached textures.
+     */
+    fun updateDecodeConcurrency(
+        maxConcurrent: Int,
+        maxAvatarConcurrent: Int = maxConcurrent,
+        maxPreloadConcurrent: Int = 1,
+        maxHttpConcurrent: Int = maxConcurrent + maxPreloadConcurrent,
+    ) {
+        val clampedWorld = maxConcurrent.coerceAtLeast(1)
+        val clampedAvatar = maxAvatarConcurrent.coerceAtLeast(1)
+        val clampedPreload = maxPreloadConcurrent.coerceAtLeast(1)
+        val nextHttpLimit = computeHttpConcurrencyLimit(
+            maxConcurrent = clampedWorld,
+            maxPreloadConcurrent = clampedPreload,
+            maxAvatarConcurrent = clampedAvatar,
+            maxHttpConcurrent = maxHttpConcurrent.coerceAtLeast(1),
+        )
+        httpGate.updateLimit(nextHttpLimit)
+        preloadHttpGate.updateLimit(clampedPreload)
+        worldDecodeGate.updateLimit(clampedWorld)
+        avatarDecodeGate.updateLimit(clampedAvatar)
+    }
+
+    /**
      * Update in-memory decoded texture, mip, and staged raw byte budgets safely across threads,
      * immediately evicting excess oldest LRU entries from `fullCache` and `mipCache` without
      * touching on-disk caches.

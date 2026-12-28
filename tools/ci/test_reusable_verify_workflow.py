@@ -5052,6 +5052,48 @@ fi
         self.assertIn("FAIL_ON_NEW_ARGS+=(--fail-on-new)", report_run)
         self.assertNotIn("EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '0'", report_run)
 
+    def test_setup_android_gmd_defaults_fresh_install_and_nightly_soak_workflows_isolate_backends(
+        self,
+    ) -> None:
+        gmd_action = _load_workflow(
+            REPO_ROOT / ".github" / "actions" / "setup-android-gmd" / "action.yml"
+        )
+        use_cache_input = (gmd_action.get("inputs") or {}).get("use-cache") or {}
+        self.assertEqual(str(use_cache_input.get("default") or ""), "false")
+
+        gmd_steps = gmd_action["runs"]["steps"]
+        restore_step = next(s for s in gmd_steps if s.get("id") == "restore-android-gmd")
+        save_step = next(s for s in gmd_steps if s.get("id") == "save-android-gmd")
+        self.assertIn("inputs.use-cache == 'true'", str(restore_step.get("if") or ""))
+        self.assertIn("inputs.use-cache == 'true'", str(save_step.get("if") or ""))
+
+        for workflow_path, step_id, slice_dir, filament_method, gles_method in (
+            (
+                PSS_SOAK_BASELINE_REFRESH_YML,
+                "pss-soak-tests",
+                "build/reports/pss-soak-slices",
+                "filamentMultiTeleportPssSoakAndTrimReclamation",
+                "glesMultiTeleportPssSoakAndTrimReclamation",
+            ),
+            (
+                THERMAL_STABILITY_BASELINE_REFRESH_YML,
+                "thermal-stability-tests",
+                "build/reports/thermal-stability-slices",
+                "filamentThermalStabilityAndDiagnosticsExport",
+                "glesThermalStabilityAndDiagnosticsExport",
+            ),
+        ):
+            wf = _load_workflow(workflow_path)
+            steps = next(iter(wf["jobs"].values()))["steps"]
+            test_step = next(s for s in steps if isinstance(s, dict) and s.get("id") == step_id)
+            run_script = str(test_step.get("run") or "")
+            self.assertIn(":app:pixel6Api34AtdSetup", run_script)
+            self.assertIn("wipe_and_reinstall_gmd", run_script)
+            self.assertIn(filament_method, run_script)
+            self.assertIn(gles_method, run_script)
+            self.assertIn(slice_dir, run_script)
+            self.assertIn("preserve_slice_outputs", run_script)
+
 
 if __name__ == "__main__":
     unittest.main()

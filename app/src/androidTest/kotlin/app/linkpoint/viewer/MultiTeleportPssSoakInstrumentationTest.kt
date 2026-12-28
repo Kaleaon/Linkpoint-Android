@@ -18,8 +18,10 @@ import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.benchmark.CanonicalWorkloadTier
 import app.linkpoint.core.benchmark.CanonicalWorkloads
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.Vec3
@@ -1145,39 +1147,77 @@ class MultiTeleportPssSoakInstrumentationTest {
         }
         val expectedMeshIds = expectedRegion?.meshAssetIds?.map { it.toString() }
         val expectedTexIds = expectedRegion?.primTextureIds?.map { it.toString() }
-        val deadline = System.currentTimeMillis() + timeoutMs
-        var fixtureFramed = localGrid == null || expectedRegion == null
-        while (System.currentTimeMillis() < deadline) {
-            val currentRegion = host.session.region.value
-            val sceneSize = host.session.scene.snapshot().size
-            if (!fixtureFramed && expectedRegion != null &&
-                currentRegion?.name.equals(expectedRegionName, ignoreCase = true) &&
-                sceneSize >= minSceneSize
-            ) {
-                frameFixtureRegion()
-                fixtureFramed = true
+        val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
+        val pollIntervalMs = if (isSoftwareEmulator) 200L else 100L
+        val appDeviceTier = if (isSoftwareEmulator) {
+            ApplicationProvider.getApplicationContext<LinkpointApp>().deviceTier
+        } else {
+            null
+        }
+        val baseTextureTier = appDeviceTier?.let { TextureMemoryTier.fromDeviceTier(it) }
+        val baseAssetTier = appDeviceTier?.let { AssetStreamingTier.fromDeviceTier(it) }
+        if (isSoftwareEmulator) {
+            // Bound concurrent J2K texture and mesh decode allocations during region settle on
+            // software emulators so ART heap does not hit 0% free while SwiftShader compiles.
+            host.textures.updateDecodeConcurrency(
+                maxConcurrent = 1,
+                maxAvatarConcurrent = 1,
+                maxPreloadConcurrent = 1,
+                maxHttpConcurrent = 3,
+            )
+            host.meshes.updateTierLimits(AssetStreamingTier.CONSTRAINED)
+        }
+        try {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            var fixtureFramed = localGrid == null || expectedRegion == null
+            while (System.currentTimeMillis() < deadline) {
+                val currentRegion = host.session.region.value
+                val sceneSize = host.session.scene.snapshot().size
+                if (!fixtureFramed && expectedRegion != null &&
+                    currentRegion?.name.equals(expectedRegionName, ignoreCase = true) &&
+                    sceneSize >= minSceneSize
+                ) {
+                    frameFixtureRegion()
+                    fixtureFramed = true
+                }
+                val residency = snapshotResidency()
+                val assetsReady = if (localGrid != null && expectedMeshIds != null && expectedTexIds != null) {
+                    localGrid.meshRequests.size >= expectedMeshIds.size &&
+                        localGrid.textureRequests.size >= expectedTexIds.size &&
+                        run {
+                            val requestedMeshes = localGrid.meshRequests.toHashSet()
+                            val requestedTextures = localGrid.textureRequests.toHashSet()
+                            expectedMeshIds.all { it in requestedMeshes } &&
+                                expectedTexIds.all { it in requestedTextures }
+                        }
+                } else {
+                    true
+                }
+                if (currentRegion != null &&
+                    currentRegion.name.equals(expectedRegionName, ignoreCase = true) &&
+                    sceneSize >= minSceneSize &&
+                    fixtureFramed &&
+                    (residency.gpuTextureBytes > 0L || residency.drawnCount > 0) &&
+                    assetsReady
+                ) {
+                    // Allow a brief settle window for remaining texture/mesh uploads to complete.
+                    Thread.sleep(350L)
+                    return
+                }
+                Thread.sleep(pollIntervalMs)
             }
-            val residency = snapshotResidency()
-            val assetsReady = if (localGrid != null && expectedMeshIds != null && expectedTexIds != null) {
-                val requestedMeshes = localGrid.meshRequests.toHashSet()
-                val requestedTextures = localGrid.textureRequests.toHashSet()
-                expectedMeshIds.all { it in requestedMeshes } &&
-                    expectedTexIds.all { it in requestedTextures }
-            } else {
-                true
+        } finally {
+            if (baseTextureTier != null) {
+                host.textures.updateDecodeConcurrency(
+                    maxConcurrent = baseTextureTier.maxConcurrent,
+                    maxAvatarConcurrent = baseTextureTier.maxAvatarConcurrent,
+                    maxPreloadConcurrent = baseTextureTier.maxPreloadConcurrent,
+                    maxHttpConcurrent = baseTextureTier.maxHttpConcurrent,
+                )
             }
-            if (currentRegion != null &&
-                currentRegion.name.equals(expectedRegionName, ignoreCase = true) &&
-                sceneSize >= minSceneSize &&
-                fixtureFramed &&
-                (residency.gpuTextureBytes > 0L || residency.drawnCount > 0) &&
-                assetsReady
-            ) {
-                // Allow a brief settle window for remaining texture/mesh uploads to complete.
-                Thread.sleep(350L)
-                return
+            if (baseAssetTier != null) {
+                host.meshes.updateTierLimits(baseAssetTier)
             }
-            Thread.sleep(100L)
         }
         val actual = host.session.region.value?.name ?: "<none>"
         val sceneSize = host.session.scene.snapshot().size
