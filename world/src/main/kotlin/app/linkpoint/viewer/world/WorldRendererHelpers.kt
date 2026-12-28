@@ -439,6 +439,7 @@ internal fun resolveStaticGeometryKey(
     meshLod: String?,
     heightmap: Heightmap? = null,
 ): SharedGeometryKey? {
+    if (o.isAvatar) return SharedGeometryKey.AvatarJellyDollSilhouette
     val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
     if (PCode.isFoliage(o.pcode)) {
         val detailTier = MeshLod.detailFromName(meshLod) ?: 3
@@ -479,12 +480,16 @@ fun computeWorldObjectSignature(
     pbrOverridesHash: Int = 0,
     animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
     foliageTerrainKey: Long = 0L,
+    isJellyDolled: Boolean = false,
 ): Int {
     // System avatars keep a stable entity signature across appearance changes; baked textures
     // and BoM hiding update in-place inside refreshTextures without reallocating vertex buffers.
+    // JellyDoll state IS included so transitioning between full-detail and silhouette triggers
+    // clean renderable replacement.
     if (o.isAvatar) {
         val gpuFlag = if (gpuSkinningEnabled) 1 else 0
-        return 0x41564154 xor gpuFlag
+        val jellyFlag = if (isJellyDolled) 2 else 0
+        return 0x41564154 xor gpuFlag xor jellyFlag
     }
     var h = o.params.hashCode()
     h = h * 31 + o.pcode

@@ -6,9 +6,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -114,7 +112,7 @@ class IncrementalLandmarkIndexTest {
 
     @Test
     fun landmarkFlowEmissionsNeverHoldInventoryLock() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val favId = UUID.randomUUID()
         val lmId = UUID.randomUUID()
@@ -471,7 +469,7 @@ class IncrementalLandmarkIndexTest {
         assertFalse(direct.isItemByIdInitialized())
 
         // Direct _inventory.value assignment in tests still updates derived flows synchronously without holding inventoryLock.
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
 
         @Suppress("UNCHECKED_CAST")
@@ -595,7 +593,7 @@ class IncrementalLandmarkIndexTest {
 
     @Test
     fun movingFolderIntoAndOutOfTrashRefreshesDerivedAllLandmarksWhenIndexUnchanged() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val favId = UUID.randomUUID()
         val lmId = UUID.randomUUID()
