@@ -1053,11 +1053,23 @@ internal fun AoNotecardImportStatus(
 }
 
 @Composable
+private fun resolveExternalAoFallbackLabel(kind: app.linkpoint.core.tools.ExternalAoConflictKind?): String = when (kind) {
+    app.linkpoint.core.tools.ExternalAoConflictKind.BODY_ATTACHMENT ->
+        stringResource(R.string.world_ao_body_attachment_fallback)
+
+    app.linkpoint.core.tools.ExternalAoConflictKind.SERVER_OVERRIDE ->
+        stringResource(R.string.world_ao_server_override_fallback)
+
+    app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null ->
+        stringResource(R.string.world_ao_hud_fallback)
+}
+
+@Composable
 private fun resolveAoLiveSubtitle(
     runtime: app.linkpoint.core.tools.AoRuntimeState,
     activeSet: app.linkpoint.core.tools.AoSet,
 ): String {
-    val hudAoFallback = stringResource(R.string.world_ao_hud_fallback)
+    val externalAoFallback = resolveExternalAoFallbackLabel(runtime.externalAoConflictKind)
     val activePlayingName = runtime.playingName
     return when {
         !runtime.enabled -> {
@@ -1071,7 +1083,7 @@ private fun resolveAoLiveSubtitle(
         }
 
         runtime.yieldedToHudAo -> {
-            val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: hudAoFallback
+            val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: externalAoFallback
             stringResource(R.string.world_ao_subtitle_yielded, src)
         }
 
@@ -1079,10 +1091,15 @@ private fun resolveAoLiveSubtitle(
 
         runtime.yieldedToFurnitureSit -> resolveFurnitureYieldSubtitle(runtime.furnitureSitSourceName)
 
-        runtime.hudAoConflictDetected && activePlayingName != null -> {
-            val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: hudAoFallback
+        runtime.externalAoConflictDetected && activePlayingName != null -> {
+            val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: externalAoFallback
+            val conflictRes = when (runtime.externalAoConflictKind) {
+                app.linkpoint.core.tools.ExternalAoConflictKind.BODY_ATTACHMENT -> R.string.world_ao_subtitle_body_ao_conflict
+                app.linkpoint.core.tools.ExternalAoConflictKind.SERVER_OVERRIDE -> R.string.world_ao_subtitle_server_ao_conflict
+                app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null -> R.string.world_ao_subtitle_hud_conflict
+            }
             stringResource(
-                R.string.world_ao_subtitle_hud_conflict,
+                conflictRes,
                 stringResource(runtime.detectedSlot.shortLabelRes()),
                 activePlayingName,
                 src,

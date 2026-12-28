@@ -351,4 +351,103 @@ class BuildStudioRlvaEditGateTest {
             }
         }
     }
+
+    @Test
+    fun `copyTaskInventoryToFolder enforces edit editobj showinv and edit exemption`() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-copy-task-gate-test"),
+                )
+                session.connect(login)
+                val pillar = session.scene.awaitObject(2L)
+                val pillarId = pillar.fullId!!
+                val validFolderId = session.receivedItemsOrObjectsFolderId()
+                val controllerId = UUID(0xBBBB_009AL, 1L)
+
+                session.setRlvaEnabled(true)
+
+                // 1. Global @edit=n blocks copyTaskInventoryToFolder with RlvaEditRestricted and zero MoveTaskInventory packets.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=n")
+                val packetsBeforeEditBlock = grid.packetsReceived.size
+                val noticesBeforeEditBlock = notices.value.size
+                session.copyTaskInventoryToFolder(pillar.localId, validFolderId, UUID.randomUUID())
+                yield()
+                assertTrue(
+                    "@edit=n must block MoveTaskInventory packets",
+                    grid.packetsReceived.drop(packetsBeforeEditBlock).none { it == Msg.MoveTaskInventory },
+                )
+                assertTrue(
+                    "@edit=n must emit RlvaEditRestricted notice",
+                    notices.value.drop(noticesBeforeEditBlock)
+                        .filterIsInstance<ViewerNotice.Error>()
+                        .any { it.typedReason == SessionNoticeReason.RlvaEditRestricted },
+                )
+
+                // 2. @edit:<uuid>=add exemption permits copyTaskInventoryToFolder.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit:$pillarId=add")
+                val packetsBeforeExempt = grid.packetsReceived.size
+                session.copyTaskInventoryToFolder(pillar.localId, validFolderId, UUID.randomUUID())
+                val exemptPackets = grid.awaitState(what = "MoveTaskInventory after @edit:<uuid>=add") {
+                    grid.packetsReceived.drop(packetsBeforeExempt)
+                        .filter { it == Msg.MoveTaskInventory }
+                        .takeIf { it.isNotEmpty() }
+                }
+                assertTrue("Exempted object copy must transmit MoveTaskInventory", exemptPackets.isNotEmpty())
+
+                // 3. Per-object @editobj:<uuid>=n blocks copyTaskInventoryToFolder even when global @edit=n is cleared.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=y,editobj:$pillarId=n")
+                val packetsBeforeEditObj = grid.packetsReceived.size
+                val noticesBeforeEditObj = notices.value.size
+                session.copyTaskInventoryToFolder(pillar.localId, validFolderId, UUID.randomUUID())
+                yield()
+                assertTrue(
+                    "@editobj:<uuid>=n must block MoveTaskInventory packets",
+                    grid.packetsReceived.drop(packetsBeforeEditObj).none { it == Msg.MoveTaskInventory },
+                )
+                assertTrue(
+                    "@editobj:<uuid>=n must emit RlvaEditRestricted notice",
+                    notices.value.drop(noticesBeforeEditObj)
+                        .filterIsInstance<ViewerNotice.Error>()
+                        .any { it.typedReason == SessionNoticeReason.RlvaEditRestricted },
+                )
+
+                // 4. @showinv=n blocks copyTaskInventoryToFolder with RlvaInventoryRestricted and zero MoveTaskInventory packets.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear,showinv=n")
+                val packetsBeforeShowInv = grid.packetsReceived.size
+                val noticesBeforeShowInv = notices.value.size
+                session.copyTaskInventoryToFolder(pillar.localId, validFolderId, UUID.randomUUID())
+                yield()
+                assertTrue(
+                    "@showinv=n must block MoveTaskInventory packets",
+                    grid.packetsReceived.drop(packetsBeforeShowInv).none { it == Msg.MoveTaskInventory },
+                )
+                assertTrue(
+                    "@showinv=n must emit RlvaInventoryRestricted notice",
+                    notices.value.drop(noticesBeforeShowInv)
+                        .filterIsInstance<ViewerNotice.Error>()
+                        .any { it.typedReason == SessionNoticeReason.RlvaInventoryRestricted },
+                )
+
+                // 5. Disabling RLVa restores unrestricted copyTaskInventoryToFolder.
+                session.setRlvaEnabled(false)
+                val packetsBeforeDisable = grid.packetsReceived.size
+                session.copyTaskInventoryToFolder(pillar.localId, validFolderId, UUID.randomUUID())
+                val packetsAfterDisable = grid.awaitState(what = "MoveTaskInventory after disabling RLVa") {
+                    grid.packetsReceived.drop(packetsBeforeDisable)
+                        .filter { it == Msg.MoveTaskInventory }
+                        .takeIf { it.isNotEmpty() }
+                }
+                assertTrue(packetsAfterDisable.isNotEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

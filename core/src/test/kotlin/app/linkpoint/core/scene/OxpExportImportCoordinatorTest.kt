@@ -84,6 +84,45 @@ class OxpExportImportCoordinatorTest {
     }
 
     @Test
+    fun `import and preflight block with RlvaEditRestricted when edit is locked despite rez allowed`() = runTest {
+        val archive = OxpArchive(
+            name = "EditLockedBuild",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", position = Vec3(10f, 20f, 30f)),
+            ),
+            assets = emptyMap(),
+        )
+        val session = FakeOxpImportSession(selfId = creatorId)
+        session.rlvaAllowsEdit = false
+        val coordinator = OxpImportCoordinator(session, rezObjectTimeoutMs = 500L)
+
+        val directPreflight = evaluateOxpImportPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = session.parcel.value,
+            selfId = creatorId,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = false,
+            archive = archive,
+        )
+        assertFalse(directPreflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in directPreflight.blockers)
+        assertFalse(StudioPlanPreflightBlocker.RlvaRezRestricted in directPreflight.blockers)
+
+        val preflight = coordinator.evaluatePreflight(archive)
+        assertFalse(preflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in preflight.blockers)
+
+        val outcome = coordinator.importArchive(archive, uploadBundledAssets = true)
+        assertTrue("Expected Blocked, got $outcome", outcome is OxpImportOutcome.Blocked)
+        val blocked = outcome as OxpImportOutcome.Blocked
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in blocked.preflight.blockers)
+        assertTrue(session.uploadOrder.isEmpty())
+        assertTrue(session.rezFlags.isEmpty())
+    }
+
+    @Test
     fun `export excludes restricted textures and third-party scripts while archiving permitted linkset`() = runTest {
         val scene = SceneStore()
         val rootFullId = UUID.randomUUID()
@@ -5387,6 +5426,7 @@ class OxpExportImportCoordinatorTest {
         override val activeGroupId = MutableStateFlow<UUID?>(null)
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez: Boolean = true
+        override var rlvaAllowsEdit: Boolean = true
         override val scene = SceneStore()
         override val inventory = MutableStateFlow(initialInventory)
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())

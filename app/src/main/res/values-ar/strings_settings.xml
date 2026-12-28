@@ -96,8 +96,8 @@
     <string name="bom_layer_cat_body_parts">أجزاء الجسم</string>
     <string name="bom_layer_cat_bom">طبقات BoM</string>
     <string name="bom_layer_cat_clothing">الملابس</string>
-    <string name="bom_layer_channel_baked_texture">الخامة المخبوزة: %1$s…</string>
-    <string name="bom_layer_channel_baked_texture_pending">الخامة المخبوزة: قيد الانتظار / بديل كلاسيكي</string>
+    <string name="bom_layer_channel_baked_texture">الخامة المعالجة: %1$s…</string>
+    <string name="bom_layer_channel_baked_texture_pending">الخامة المعالجة: قيد الانتظار / بديل كلاسيكي</string>
     <string name="bom_layer_channel_composite_none">التكديس المركّب: لا يوجد</string>
     <string name="bom_layer_channel_composite_stack">المركّب (الجلد ← الأعلى): %1$s</string>
     <string name="bom_layer_channel_mesh_active">شبكة BoM نشطة (الكلاسيكي مخفي)</string>
@@ -130,7 +130,7 @@
     <string name="bom_layer_error_clear_slot">تعذر مسح %1$s</string>
     <string name="bom_layer_error_detach">تعذر فصل %1$s</string>
     <string name="bom_layer_error_equip">تعذر ارتداء %1$s</string>
-    <string name="bom_layer_error_rebake_unavailable">إعادة الخبز غير متاحة</string>
+    <string name="bom_layer_error_rebake_unavailable">إعادة المعالجة غير متاحة</string>
     <string name="bom_layer_error_refresh_cof">تعذر تحديث مجلد الزي الحالي.</string>
     <string name="bom_layer_error_remove">لا يمكن إزالة %1$s</string>
     <string name="bom_layer_error_reorder">تعذر إعادة ترتيب الطبقة</string>
@@ -144,7 +144,7 @@
     <string name="bom_layer_order_base">#1 أساس</string>
     <string name="bom_layer_order_single">مفردة</string>
     <string name="bom_layer_order_top">%1$s أعلى</string>
-    <string name="bom_layer_rebake_bom">إعادة خبز BoM</string>
+    <string name="bom_layer_rebake_bom">إعادة معالجة BoM</string>
     <string name="bom_layer_refresh_cd">تحديث الطبقات وحالة BoM</string>
     <string name="bom_layer_slot_category_bakes">%1$s · القنوات: %2$s</string>
     <string name="bom_layer_slot_required_body_part">جزء جسم أساسي مطلوب</string>
@@ -612,7 +612,7 @@
     <string name="region_debug_console_unavailable_disconnected">اتصل بمحاكي لاستخدام وحدة تحكم تصحيح المنطقة.</string>
     <string name="region_debug_console_unavailable_permissions">يلزم الحصول على أذونات مدير العقار أو مالك المنطقة لتشغيل أوامر وحدة تحكم المحاكي.</string>
     <string name="region_debug_console_unknown_region">—</string>
-    <string name="render_engine_filament_subtitle">مواد مثبتة جسدياً من طراز PBR، السماء IBL، ظلال شمس مكبّتة، وزهرة</string>
+    <string name="render_engine_filament_subtitle">مواد PBR القائمة على الفيزياء وإضاءة السماء IBL وظلال الشمس المتدرجة والتوهج</string>
     <string name="render_engine_gles_subtitle">محرك السحب من القائمة مصمم على طراز Lumiya</string>
     <string name="settings_abandon_land_confirm">التخلي عن الأرض</string>
     <string name="settings_abandon_land_message">هل تريد التخلي نهائياً عن \"%1$s\" (%2$s م²)؟ ستعود الملكية فوراً إلى الحاكم ليندن أو مالك العقار. لا يمكن التراجع عن هذا الإجراء.</string>
@@ -792,9 +792,9 @@
     <string name="settings_background_exact_alarm_restricted">مقيّد — قد يؤخر Android تنبيهات إبقاء الاتصال في الخلفية كل 25 ثانية أثناء وضع السكون ويفصل الجلسات الخاملة. انقر للسماح بالتنبيهات والتذكيرات.</string>
     <string name="settings_background_exact_alarm_title">التنبيهات والتذكيرات</string>
     <string name="settings_background_exact_alarm_unavailable">تعذر فتح إعدادات التنبيهات والتذكيرات تلقائيًا. افتح إعدادات Android وانتقل إلى التطبيقات واختر Linkpoint واسمح بالتنبيهات والتذكيرات.</string>
-    <string name="settings_background_keep_wifi_on_summary_off">\"أخرج\" \"دع (أندرويد) ينام \"واي فاي\" عندما ينقذ البطارية</string>
+    <string name="settings_background_keep_wifi_on_summary_off">متوقف — يتيح لنظام Android إيقاف Wi-Fi مؤقتاً عند الخمول لتوفير البطارية</string>
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
-    <string name="settings_background_keep_wifi_on_title">أبقوا (واي فاي أواكي) بينما يتواصلون</string>
+    <string name="settings_background_keep_wifi_on_title">إبقاء Wi-Fi نشطًا أثناء الاتصال</string>
     <string name="settings_brand_header_title">إعدادات Linkpoint</string>
     <string name="settings_cache_bg_gltf_cached"> · %1$d من glTF في الذاكرة المؤقتة</string>
     <plurals name="settings_cache_bg_panel_subtitle_active">
@@ -935,7 +935,7 @@
     <string name="settings_cache_settings_clear_current_grid_body">يحذف هذا الأصوات المخزنة مؤقتًا وأجزاء البث والأنسجة والمجسمات وأصول glTF PBR والرسوم المتحركة والتنزيلات وصور اللقطات المصغرة لشبكة %1$s (%2$s). ستبقى إدخالات سجل السفر ودبابيس صور خريطة العالم والشبكات الأخرى محفوظة.</string>
     <string name="settings_cache_settings_clear_current_grid_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
     <string name="settings_cache_settings_clear_grid_confirm">مسح الشبكة</string>
-    <string name="settings_cache_settings_clear_saved_passwords">كلمات السر المُنقذة؟</string>
+    <string name="settings_cache_settings_clear_saved_passwords">مسح كلمات المرور المحفوظة؟</string>
     <string name="settings_cache_settings_free_space">المساحة الحرة: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">الحد الإجمالي الأقصى: %1$s</string>
     <string name="settings_cache_settings_minimum_free_disk_space_headroom">الحد الأدنى للمساحة الحرة على القرص: %1$s</string>
@@ -1956,7 +1956,7 @@
     <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">إعادة تعيين جودة الرسومات إلى الإعداد الموصى به %1$s</string>
     <string name="settings_graphics_settings_save">حفظ</string>
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">وفر صور الرسوم البيانية العرفية (مثل النوادي، والبيع، والتصوير) للتبديل في صنبور واحد.</string>
-    <string name="settings_graphics_settings_save_graphics_preset">انقذوا مسرحية الرسم البياني</string>
+    <string name="settings_graphics_settings_save_graphics_preset">حفظ إعدادات الرسومات المسبقة</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">احفظ إعداداتك الحالية لمسافة الرؤية ومستوى التفاصيل والظلال والتوهج والسماء وذاكرة الفيديو وARC كإعداد مسبق قابل لإعادة الاستخدام.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">التبديل بين محرك Filament PBR ومحرك OpenGL ES 3.0 المستوحى من Lumiya في Linkpoint (مع الرجوع التلقائي إلى ES 2.0).</string>
     <string name="settings_graphics_shadow_option_none">لا شيء</string>
@@ -1978,12 +1978,12 @@
     <string name="settings_graphics_sky_aurora_summary_constrained">معطّل على الأجهزة المحدودة أثناء إيقاف المؤثرات اللاحقة الاختيارية</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
     <string name="settings_graphics_ssao_summary">يضاف اتصال ناعم في الزوايا والعقيدات (نصف ريال على مستوى منخفض/ميد، وكاملة على مستوى عال)</string>
-    <string name="settings_graphics_ssao_summary_battery_saver">مدفوعاً بينما (باتري سفير) نشط لحماية الإطار المتسارع</string>
+    <string name="settings_graphics_ssao_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssao_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
-    <string name="settings_graphics_ssao_summary_gles">ويتطلب الاختناق المحيطي للفضاء (Filament PBR)</string>
+    <string name="settings_graphics_ssao_summary_gles">يتطلب الإطباق المحيطي لمساحة الشاشة محرك Filament PBR</string>
     <string name="settings_graphics_ssao_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية للحفاظ على حرارة آمنة للجهاز</string>
     <string name="settings_graphics_ssao_title">الإطباق المحيطي (SSAO)</string>
-    <string name="settings_graphics_ssr_summary_battery_saver">مدفوعاً بينما (باتري سفير) نشط لحماية الإطار المتسارع</string>
+    <string name="settings_graphics_ssr_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssr_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
     <string name="settings_graphics_ssr_summary_gles">إنعكاسات الفضاء الافتراضية تتطلب محرك Filament PBR</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">فعّل إضاءة السماء الجوية / الديناميكية أعلاه لتنشيط SSR</string>
@@ -2175,7 +2175,7 @@
     <string name="settings_lovense_pulse_error">خطأ نبضة الاختبار: %1$s</string>
     <string name="settings_lovense_resume_action">استئناف الإخراج اللمسي</string>
     <string name="settings_lovense_revoke">إلغاء الإذن</string>
-    <string name="settings_lovense_save_endpoint">إنقاذ نقطة النهاية</string>
+    <string name="settings_lovense_save_endpoint">حفظ نقطة النهاية</string>
     <string name="settings_lovense_sending_pulse">جارٍ إرسال نبضة اختبار…</string>
     <string name="settings_lovense_sheet_disabled_body">تكامل Lovense Standard API معطّل افتراضيًا. فعّله في الإعدادات ← لمسيات Lovense لتمرير الأوامر البرمجية إلى Lovense Remote أو Lovense Connect.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
@@ -2525,9 +2525,9 @@
     <string name="settings_outfit_bom_dialogs_rename_outfit">إعادة تسمية الزي</string>
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">حفظ وارتداء</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">توفير المخارج الحالية</string>
-    <string name="settings_outfit_bom_dialogs_save_outfit">أنقذوا الطيف</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_desc">يُنشئ شباكاً جديداً قابلاً للتعديل في أجزاء الجسم، ويرتديه، ويطلب مخبزاً لـ\"سيرفر-سايد\"</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_title">انقذوا من جديد</string>
+    <string name="settings_outfit_bom_dialogs_save_outfit">حفظ الزي</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">يُنشئ قطعة شكل جديدة قابلة للتعديل في أجزاء الجسم، ويرتديها، ويطلب معالجة المظهر من جهة الخادم.</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_title">حفظ كشكل جديد</string>
     <string name="settings_outfit_bom_dialogs_shape_name">الاسم الشاحب</string>
     <string name="settings_outfit_bom_dialogs_take_off">ارحلوا</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">المزمار المزروعة على ميش</string>
@@ -2575,7 +2575,7 @@
     <string name="settings_outfits_appearance_loading_wearable">التحمل قابل للارتداء</string>
     <string name="settings_outfits_appearance_no_inventory_textures">لم يتم تحميل أي خامات في المخزون بعد. افتح مجلد الخامات أو الصق معرّف UUID للخامة أدناه.</string>
     <string name="settings_outfits_appearance_no_inventory_textures_title">لم يتم تحميل أي خامات</string>
-    <string name="settings_outfits_appearance_no_modify_hint">بند عدم تعديل - استخدام نظام \" انقذوا \" كنسخة</string>
+    <string name="settings_outfits_appearance_no_modify_hint">عنصر غير قابل للتعديل — استخدم حفظ كنسخة</string>
     <string name="settings_outfits_appearance_outfits">الأزياء</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">ارتداد البطن</string>
     <string name="settings_outfits_appearance_physics_cat_breast_bounce">ارتداد الصدر</string>
@@ -2586,6 +2586,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">تمت إعادة تعيين أشرطة الفيزياء إلى الافتراضي</string>
     <string name="settings_outfits_appearance_physics_reset_undo">تمت إعادة تعيين أشرطة الفيزياء إلى الافتراضي</string>
     <string name="settings_outfits_appearance_physics_search_empty">لا توجد أشرطة فيزياء تطابق \"%1$s\".</string>
+    <string name="settings_outfits_appearance_physics_search_label">البحث في منزلقات الفيزياء</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="zero">البحث في %1$d شريط تمرير للفيزياء…</item>
         <item quantity="one">البحث في شريط تمرير واحد للفيزياء (%1$d)…</item>
@@ -2618,12 +2619,12 @@
     <string name="settings_outfits_appearance_revert">يُعاد</string>
     <string name="settings_outfits_appearance_reverted_shape">أعيدت إلى شكل ما قبل التحرير</string>
     <string name="settings_outfits_appearance_save">حفظ</string>
-    <string name="settings_outfits_appearance_save_as_copy">انقذوا كل شيء</string>
-    <string name="settings_outfits_appearance_save_as_new_shape">انقذوا من جديد</string>
+    <string name="settings_outfits_appearance_save_as_copy">حفظ كنسخة</string>
+    <string name="settings_outfits_appearance_save_as_new_shape">حفظ كشكل جديد</string>
     <string name="settings_outfits_appearance_save_copy_dialog_title">حفظ %1$s كنسخة</string>
-    <string name="settings_outfits_appearance_saved">منقذة</string>
-    <string name="settings_outfits_appearance_saving_wearable">إنقاذ قابل للزراعة…</string>
-    <string name="settings_outfits_appearance_shape_baking">طلب خبز الشبكة…</string>
+    <string name="settings_outfits_appearance_saved">تم الحفظ</string>
+    <string name="settings_outfits_appearance_saving_wearable">جارٍ حفظ القطعة القابلة للارتداء…</string>
+    <string name="settings_outfits_appearance_shape_baking">جارٍ طلب معالجة الشبكة…</string>
     <string name="settings_outfits_appearance_shape_category_arms">الذراعان</string>
     <string name="settings_outfits_appearance_shape_category_body">الجسم</string>
     <string name="settings_outfits_appearance_shape_category_chin">الذقن</string>
@@ -2635,12 +2636,13 @@
     <string name="settings_outfits_appearance_shape_category_mouth">الفم</string>
     <string name="settings_outfits_appearance_shape_category_nose">الأنف</string>
     <string name="settings_outfits_appearance_shape_category_torso">الجذع</string>
-    <string name="settings_outfits_appearance_shape_disconnected">تم فصله من الشبكة، عاود الاتصال لإنقاذ وتزامن شكلك.</string>
+    <string name="settings_outfits_appearance_shape_disconnected">تم قطع الاتصال بالشبكة. أعد الاتصال لحفظ شكلك ومزامنته.</string>
     <string name="settings_outfits_appearance_shape_matches_heading">النتائج المطابقة (%1$d)</string>
     <string name="settings_outfits_appearance_shape_save_failed">تعذر حفظ شكل الجسم.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">البحث الواضح</string>
     <string name="settings_outfits_appearance_shape_search_empty">لا توجد منزلقات شكل تطابق \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">لا توجد أشرطة تمرير مطابقة</string>
+    <string name="settings_outfits_appearance_shape_search_label">البحث في منزلقات الشكل</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="zero">البحث في %1$d شريط تمرير للشكل…</item>
         <item quantity="one">البحث في شريط تمرير واحد للشكل (%1$d)…</item>
@@ -2649,7 +2651,7 @@
         <item quantity="many">البحث في %1$d شريط تمرير للشكل…</item>
         <item quantity="other">البحث في %1$d شريط تمرير للشكل…</item>
     </plurals>
-    <string name="settings_outfits_appearance_shape_uploading">تحميل (شاب) القابل للارتداء وطلب خبز الشبكة</string>
+    <string name="settings_outfits_appearance_shape_uploading">جارٍ رفع قطعة الشكل القابلة للارتداء وطلب معالجة الشبكة…</string>
     <string name="settings_outfits_appearance_showing_current_edits">عرض تعديلات الشكل الحالية</string>
     <string name="settings_outfits_appearance_showing_female_sliders">تظهر الشرائح النسائية</string>
     <string name="settings_outfits_appearance_showing_male_sliders">تظهر الشرائح الذكورية</string>
@@ -2676,7 +2678,7 @@
     <string name="settings_outfits_appearance_undo_unavailable_state">لا توجد تعديلات للتراجع عنها</string>
     <string name="settings_outfits_appearance_unsaved_changes">التغييرات غير المنسَّقة</string>
     <string name="settings_outfits_appearance_wearable_copy_name">%1$s (نسخة)</string>
-    <string name="settings_outfits_appearance_wearable_load_failed">لا يمكن أن يُحمّل من السائل المُرتدي من الشبكة، فالإنقاذ مُعاق لحماية مُمتلكاتك.</string>
+    <string name="settings_outfits_appearance_wearable_load_failed">تعذّر تحميل القطعة المرتداة من الشبكة. تم تعطيل الحفظ لحماية أصولك.</string>
     <string name="settings_outfits_appearance_wearable_name_label">اسم مستعار جديد</string>
     <string name="settings_outfits_appearance_worn">المُرتدى</string>
     <string name="settings_outfits_appearance_xml_export">تصدير XML</string>
@@ -3127,6 +3129,7 @@
     <string name="settings_search_keywords_navigation_layout">التنقل علامات التبويب الشريط إعادة ترتيب تبديل إخفاء تخطيط إعداد مسبق مضغوط جانبي</string>
     <string name="settings_search_keywords_notifications">الإشعارات التنبيهات الرسائل المجموعة الصوت الفقاعات الرادار القنوات</string>
     <string name="settings_search_keywords_security">الأمان البصمة القياسات الحيوية الدفع فتح القفل الحساب الخصوصية مسح السجل ملفات تعريف الارتباط المحادثات</string>
+    <string name="settings_search_label">البحث في الإعدادات</string>
     <string name="settings_search_placeholder">ابحث في الإعدادات (مثل التصنيف، الإشعارات، RLVa)</string>
     <string name="settings_search_reset_action">إعادة تعيين البحث</string>
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>
@@ -3170,7 +3173,7 @@
     <string name="settings_sell_land_update_sale">تحديث البيع</string>
     <string name="settings_sell_land_uuid_invalid">أدخل معرّف UUID صالحاً للمقيم.</string>
     <string name="settings_settings_theme_style_graphics_badge">الرسوميات: %1$s</string>
-    <string name="settings_settings_theme_style_linkpoint_is_an_open_source">(Linkpoint) مشاهد من أطراف ثالثة منفتحة المصدر، وهي ليست صادرة عن شركة ليندن لاب أو تابعة لها أو مصدقة من قبل شركة Second Life علامة تجارية في مختبر ليندن.</string>
+    <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint هو عارض مفتوح المصدر من طرف ثالث. وهو غير مُطوَّر من قِبل Linden Lab أو تابع لها أو معتمد منها. Second Life علامة تجارية مسجّلة لشركة Linden Lab.</string>
     <plurals name="settings_settings_theme_style_preset_count_badge">
         <item quantity="zero">%1$d إعداد مسبق</item>
         <item quantity="one">إعداد مسبق واحد (%1$d)</item>

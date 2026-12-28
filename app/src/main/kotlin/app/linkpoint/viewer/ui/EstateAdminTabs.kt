@@ -182,6 +182,7 @@ fun EstateAdminTabs(
     var pendingObjectReturn by remember { mutableStateOf<PendingObjectReturn?>(null) }
     var showEstateMessageDialog by remember { mutableStateOf(false) }
     var showTelehubDialog by remember { mutableStateOf(false) }
+    var showCombatSettingsDialog by remember { mutableStateOf(false) }
     var showRegionDebugConsoleSheet by remember { mutableStateOf(false) }
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val activeSimConsoleCap = remember(capabilities) { resolveActiveSimConsoleCapability(capabilities) }
@@ -618,6 +619,17 @@ fun EstateAdminTabs(
                         ) {
                             Text(stringResource(R.string.settings_estate_admin_region_manage_telehub))
                         }
+                        ThemedButton(
+                            onClick = { showCombatSettingsDialog = true },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            enabled = isConnected,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("estate_region_combat_settings_btn"),
+                        ) {
+                            Text(stringResource(R.string.combat_settings_dialog_title))
+                        }
                     }
                 }
             }
@@ -977,6 +989,16 @@ fun EstateAdminTabs(
             canManageEstate = canManageEstate,
             disconnectedMsg = disconnectedMsg,
             onDismiss = { showTelehubDialog = false },
+            onStatus = onStatus,
+        )
+    }
+
+    if (showCombatSettingsDialog) {
+        CombatSettingsDialog(
+            host = host,
+            isConnected = isConnected,
+            canManageEstate = canManageEstate,
+            onDismiss = { showCombatSettingsDialog = false },
             onStatus = onStatus,
         )
     }

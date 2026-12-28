@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.duplicateObjects
+import app.linkpoint.core.duplicateObjectsOnRay
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.BulkContentPermissionsProgress
 import app.linkpoint.core.model.BulkContentPermissionsResult
@@ -137,14 +139,57 @@ class LiveSessionBuildBackend(
     override fun duplicateObject(
         localId: Long,
         onError: (String) -> Unit,
+    ): Boolean = duplicateObjects(listOf(localId), onError)
+
+    override fun duplicateObjects(
+        localIds: List<Long>,
+        onError: (String) -> Unit,
     ): Boolean {
+        val distinct = localIds.distinct().take(255)
+        if (distinct.isEmpty()) return false
         var duplicated = false
         val executed = runConnectedSessionAction(
             session = session,
             disconnectedMessage = disconnectedMessage,
             onDisconnected = onError,
         ) {
-            duplicated = session.duplicateObject(localId)
+            duplicated = session.duplicateObjects(distinct)
+        }
+        return executed && duplicated
+    }
+
+    override fun duplicateObjectsOnRay(
+        localIds: List<Long>,
+        rayStart: Vec3,
+        rayEnd: Vec3,
+        rayTargetId: UUID?,
+        surfaceNormal: Vec3?,
+        bypassRaycast: Boolean,
+        rayEndIsIntersection: Boolean,
+        copyCenters: Boolean,
+        copyRotates: Boolean,
+        dupFlags: Long,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val distinct = localIds.distinct().take(255)
+        if (distinct.isEmpty()) return false
+        var duplicated = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            duplicated = session.duplicateObjectsOnRay(
+                localIds = distinct,
+                rayStart = rayStart,
+                rayEnd = rayEnd,
+                rayTargetId = rayTargetId ?: UUID(0, 0),
+                bypassRaycast = bypassRaycast,
+                rayEndIsIntersection = rayEndIsIntersection,
+                copyCenters = copyCenters,
+                copyRotates = copyRotates,
+                dupFlags = dupFlags,
+            )
         }
         return executed && duplicated
     }

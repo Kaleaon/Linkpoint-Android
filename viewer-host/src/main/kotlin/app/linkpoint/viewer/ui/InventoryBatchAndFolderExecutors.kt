@@ -854,6 +854,7 @@ internal fun InventoryActionLogic.filterSavedOutfitsImpl(
     dominantColorsByFolderId: Map<UUID, List<Int>> = emptyMap(),
     targetColorArgb: Int? = null,
     maxColorDeltaE: Double = app.linkpoint.viewer.data.OutfitColorPalette.DEFAULT_MAX_DELTA_E,
+    relativePathsByFolderId: Map<UUID, String> = emptyMap(),
 ): List<InventoryFolder> {
     val needle = query.trim()
     if (needle.isEmpty() && selectedTag == null && targetColorArgb == null) return folders
@@ -862,9 +863,14 @@ internal fun InventoryActionLogic.filterSavedOutfitsImpl(
         if (selectedTag != null && tags.none { it.matchesTag(selectedTag) }) {
             return@filter false
         }
+        val relativePath = relativePathsByFolderId[folder.id]
         if (needle.isEmpty()) {
             true
-        } else if (folder.name.contains(needle, ignoreCase = true) || tags.any { it.matchesQuery(needle) }) {
+        } else if (
+            folder.name.contains(needle, ignoreCase = true) ||
+            (relativePath != null && relativePath.contains(needle, ignoreCase = true)) ||
+            tags.any { it.matchesQuery(needle) }
+        ) {
             true
         } else {
             val children = state.items[folder.id].orEmpty()

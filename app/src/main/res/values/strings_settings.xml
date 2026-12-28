@@ -782,6 +782,8 @@
     <string name="settings_cache_cached_grids_title">Cached Grids</string>
     <string name="settings_cache_chart_active_grid_external_label">Active Grid Data</string>
     <string name="settings_cache_chart_inactive_grids_label">Other Grids</string>
+    <string name="settings_cache_clear_and_relog_now">Clear &amp; Relog Now</string>
+    <string name="settings_cache_clear_only">Clear Only</string>
     <string name="settings_cache_confirm_clear_bucket_message">Deletes all cached files in %1$s. Assets will be re-downloaded as needed.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Clear %1$s Cache?</string>
     <string name="settings_cache_confirm_switch_root_action">Switch &amp; Wipe</string>
@@ -802,14 +804,21 @@
     <string name="settings_cache_limit_input_gb">Cache limit (GB, max 100)</string>
     <string name="settings_cache_limit_input_mb">Cache limit (MB, max 102400)</string>
     <string name="settings_cache_limit_range_hint">Range: 256 MB (0.25 GB) – 100 GB (102,400 MB)</string>
+    <string name="settings_cache_live_session_warning">You are currently connected. Clearing cache while signed in leaves active scene objects and inventory in memory until you relog.</string>
     <string name="settings_cache_max_total_limit_label">Maximum total cache limit</string>
     <string name="settings_cache_no_passwords_saved">No passwords saved on this device. You can opt in per account on the login screen.</string>
     <string name="settings_cache_operation_already_external">Cache is already using external storage.</string>
     <string name="settings_cache_operation_already_internal">Cache is already using internal storage.</string>
     <string name="settings_cache_operation_clear_all_failed">Could not clear all grid caches.</string>
+    <string name="settings_cache_operation_clear_all_relog_running">Clearing all grid caches and relogging…</string>
+    <string name="settings_cache_operation_clear_all_relog_success">Cleared all grid caches. Reconnecting…</string>
     <string name="settings_cache_operation_clear_all_running">Clearing all grid caches…</string>
     <string name="settings_cache_operation_clear_all_success">Cleared all grid caches.</string>
     <string name="settings_cache_operation_clear_failed">Could not clear %1$s cache.</string>
+    <string name="settings_cache_operation_clear_relog_running">Clearing %1$s cache and relogging…</string>
+    <string name="settings_cache_operation_clear_relog_sign_in_required">Cache cleared. Sign in on the login screen to reconnect.</string>
+    <string name="settings_cache_operation_clear_relog_success">Cleared %1$s cache. Reconnecting…</string>
+    <string name="settings_cache_operation_clear_relog_timeout">Cache cleared after logout timed out. Sign in on the login screen to reconnect.</string>
     <string name="settings_cache_operation_clear_running">Clearing %1$s cache…</string>
     <string name="settings_cache_operation_clear_skipped">Skipped %1$s cache clear (active grid changed).</string>
     <string name="settings_cache_operation_clear_success">Cleared %1$s cache.</string>
@@ -2354,6 +2363,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Reset physics sliders to defaults</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Physics sliders reset to defaults</string>
     <string name="settings_outfits_appearance_physics_search_empty">No physics sliders match “%1$s”.</string>
+    <string name="settings_outfits_appearance_physics_search_label">Search physics sliders</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">Search %1$d physics slider…</item>
         <item quantity="other">Search %1$d physics sliders…</item>
@@ -2401,6 +2411,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Clear search</string>
     <string name="settings_outfits_appearance_shape_search_empty">No shape sliders match \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">No matching sliders</string>
+    <string name="settings_outfits_appearance_shape_search_label">Search shape sliders</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Search %1$d shape slider…</item>
         <item quantity="other">Search %1$d shape sliders…</item>
@@ -2856,6 +2867,7 @@
     <string name="settings_search_keywords_navigation_layout">navigation nav tabs bar reorder swap hide layout preset compact rail</string>
     <string name="settings_search_keywords_notifications">notifications alerts im group voice bubbles sound radar channels</string>
     <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account privacy clear history cookies transcripts</string>
+    <string name="settings_search_label">Search settings</string>
     <string name="settings_search_placeholder">Search settings (e.g. Maturity, Notifications, RLVa)</string>
     <string name="settings_search_reset_action">Reset search</string>
     <string name="settings_security_biometric_account_summary_off">Off — saved accounts auto-fill and switch without biometric confirmation</string>

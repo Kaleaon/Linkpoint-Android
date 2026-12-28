@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -43,9 +44,13 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
@@ -88,6 +93,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.delay
@@ -311,7 +318,11 @@ fun TextureConsoleSheet(
                 border = resolveTextureConsoleControlBorder(look = look, borderColor = borderColor),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = freezeCd }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = freezeCd
+                        role = Role.Button
+                        toggleableState = ToggleableState(isFrozen)
+                    }
                     .testTag("texture_console_freeze_button"),
             ) {
                 Row(
@@ -360,6 +371,7 @@ fun TextureConsoleSheet(
                 ThemedTextField(
                     value = uuidQuery,
                     onValueChange = { uuidQuery = it },
+                    accessibilityLabel = stringResource(R.string.texture_console_search_placeholder),
                     placeholder = {
                         Text(
                             text = stringResource(R.string.texture_console_search_placeholder),
@@ -418,7 +430,12 @@ fun TextureConsoleSheet(
                         ),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = sortMenuCd }
+                            .linkpointExpandableSemantics(
+                                expanded = sortMenuExpanded,
+                                role = Role.Button,
+                                mergeDescendants = true,
+                            )
+                            .semantics { contentDescription = sortMenuCd }
                             .testTag("texture_console_sort_button"),
                     ) {
                         Row(
@@ -448,13 +465,20 @@ fun TextureConsoleSheet(
                     ) {
                         for (option in TextureConsoleSortOrder.entries) {
                             val optionLabel = sortOrderLabel(option)
+                            val isSelected = option == sortOrder
                             ThemedDropdownMenuItem(
                                 text = {
                                     Text(
                                         text = optionLabel,
-                                        fontWeight = if (option == sortOrder) FontWeight.SemiBold else FontWeight.Normal,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                     )
                                 },
+                                trailingIcon = if (isSelected) {
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
+                                } else {
+                                    null
+                                },
+                                selected = isSelected,
                                 onClick = {
                                     sortOrder = option
                                     sortMenuExpanded = false
@@ -496,6 +520,7 @@ fun TextureConsoleSheet(
                 contentPadding = PaddingValues(vertical = 2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .selectableGroup()
                     .testTag("texture_console_filter_row"),
             ) {
                 items(TextureConsoleFilter.entries, key = { it.name }) { filter ->
@@ -503,6 +528,17 @@ fun TextureConsoleSheet(
                     ThemedChip(
                         selected = selected,
                         onClick = { activeFilter = filter },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = LinkpointIcons.Status.Confirm,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         label = {
                             Text(
                                 text = filterLabel(filter),
@@ -533,6 +569,7 @@ fun TextureConsoleSheet(
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
                     .padding(top = 6.dp)
+                    .linkpointPoliteStatus()
                     .testTag("texture_console_truncated_notice"),
             )
         }
@@ -544,6 +581,7 @@ fun TextureConsoleSheet(
                     .fillMaxWidth()
                     .heightIn(min = 140.dp)
                     .padding(vertical = 24.dp)
+                    .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("texture_console_empty_state"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -716,6 +754,14 @@ internal fun textureConsoleStateBadgeTone(state: TextureConsoleStreamState): Sta
     TextureConsoleStreamState.FAILED -> StatusBadgeTone.ERROR
 }
 
+internal fun shouldStackTextureConsoleRowHeader(
+    availableWidth: Dp,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return (availableWidth != Dp.Unspecified && availableWidth < 360.dp) || safeScale >= 1.5f
+}
+
 @Composable
 private fun TextureConsoleRowCard(
     entry: TextureConsoleEntry,
@@ -748,45 +794,87 @@ private fun TextureConsoleRowCard(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact two-line diagnostic row spacing
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), // guardrail-allow-literal-spacing: compact UUID-to-badge gap
-                ) {
-                    Text(
-                        text = entry.shortUuid,
-                        style = MaterialTheme.typography.titleSmall.withTelemetryTabularMono(),
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("texture_console_row_uuid_${entry.id}"),
-                    )
-                    ThemedStatusBadge(
-                        label = badgeLabel,
-                        tone = badgeTone,
-                        surface = cs.surfaceContainer,
-                        modifier = Modifier.testTag("texture_console_row_state_${entry.id}"),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = formatTextureConsoleBytes(entry.residentGpuBytes),
-                    style = MaterialTheme.typography.titleSmall
-                        .withTelemetryTabularMono()
-                        .copy(fontWeight = FontWeight.SemiBold),
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("texture_console_row_vram_${entry.id}"),
+            val densityTokens = look.densityTokens
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackHeader = shouldStackTextureConsoleRowHeader(
+                    availableWidth = maxWidth,
+                    effectiveFontScale = currentEffectiveFontScale(),
                 )
+                if (stackHeader) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                        ) {
+                            Text(
+                                text = entry.shortUuid,
+                                style = MaterialTheme.typography.titleSmall.withTelemetryTabularMono(),
+                                color = cs.onSurface,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("texture_console_row_uuid_${entry.id}"),
+                            )
+                            ThemedStatusBadge(
+                                label = badgeLabel,
+                                tone = badgeTone,
+                                surface = cs.surfaceContainer,
+                                modifier = Modifier.testTag("texture_console_row_state_${entry.id}"),
+                            )
+                        }
+                        Text(
+                            text = formatTextureConsoleBytes(entry.residentGpuBytes),
+                            style = MaterialTheme.typography.titleSmall
+                                .withTelemetryTabularMono()
+                                .copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurface,
+                            modifier = Modifier.testTag("texture_console_row_vram_${entry.id}"),
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), // guardrail-allow-literal-spacing: compact UUID-to-badge gap
+                        ) {
+                            Text(
+                                text = entry.shortUuid,
+                                style = MaterialTheme.typography.titleSmall.withTelemetryTabularMono(),
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("texture_console_row_uuid_${entry.id}"),
+                            )
+                            ThemedStatusBadge(
+                                label = badgeLabel,
+                                tone = badgeTone,
+                                surface = cs.surfaceContainer,
+                                modifier = Modifier.testTag("texture_console_row_state_${entry.id}"),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = formatTextureConsoleBytes(entry.residentGpuBytes),
+                            style = MaterialTheme.typography.titleSmall
+                                .withTelemetryTabularMono()
+                                .copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("texture_console_row_vram_${entry.id}"),
+                        )
+                    }
+                }
             }
 
-            val densityTokens = look.densityTokens
             ThemedSelectionActionBar(
                 summary = {
                     Text(
@@ -799,13 +887,21 @@ private fun TextureConsoleRowCard(
                     )
                 },
                 actions = {
-                    val copyCd = stringResource(R.string.texture_console_action_copy_cd, entry.shortUuid)
+                    val copyCd = stringResource(
+                        if (isCopied) {
+                            R.string.texture_console_action_copied_cd
+                        } else {
+                            R.string.texture_console_action_copy_cd
+                        },
+                        entry.shortUuid,
+                    )
                     val evictCd = stringResource(R.string.texture_console_action_evict_cd, entry.shortUuid)
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.buttonShape)
                             .audioClickable(role = Role.Button, onClick = onCopyUuid)
+                            .then(if (isCopied) Modifier.linkpointPoliteStatus() else Modifier)
                             .semantics(mergeDescendants = true) { contentDescription = copyCd }
                             .testTag("texture_console_copy_${entry.id}"),
                         contentAlignment = Alignment.Center,

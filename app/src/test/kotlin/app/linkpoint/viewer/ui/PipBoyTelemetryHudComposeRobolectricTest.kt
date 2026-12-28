@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -32,10 +33,13 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyFpsGaugeSegments
+import app.linkpoint.viewer.ui.components.resolvePipBoyTelemetryCardBorderColor
 import app.linkpoint.viewer.ui.components.resolvePipBoyTelemetrySegments
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
@@ -157,6 +161,227 @@ class PipBoyTelemetryHudComposeRobolectricTest {
             composeRule.waitForIdle()
         }
         assertEquals(pipBoyPaletteKeys.toSet(), checkedPalettes)
+    }
+
+    @Test
+    fun pipBoyTranslucentCardTintsMeetContrastAcrossAllFivePalettesInStandardAndHighContrast() {
+        val pipBoyPalettes = pipBoyPaletteKeys.map { key ->
+            Palettes.ALL.first { it.key == key }
+        }
+        assertEquals(5, pipBoyPalettes.size)
+
+        var activePaletteIndex by mutableIntStateOf(0)
+        var activeHighContrast by mutableStateOf(false)
+        val checkedCombos = mutableSetOf<Pair<String, Boolean>>()
+
+        composeRule.setContent {
+            val palette = pipBoyPalettes[activePaletteIndex]
+            val highContrast = activeHighContrast
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = highContrast,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val look = LocalLinkpointLook.current
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                val backingSurfaces = listOf(
+                    look.viewportOverlaySurface.copy(alpha = 1f),
+                    cs.surfaceContainerLow.copy(alpha = 1f),
+                )
+
+                for (backingSurface in backingSurfaces) {
+                    val statusTints = listOf(
+                        "warning_badge" to AccessibleControlsDefaults.resolveStatusBadgeColors(
+                            tone = StatusBadgeTone.WARNING,
+                            surface = backingSurface,
+                            surfaceVariant = cs.surfaceVariant,
+                            onSurface = cs.onSurface,
+                            onSurfaceVariant = cs.onSurfaceVariant,
+                            primary = cs.primary,
+                            error = cs.error,
+                            ok = lp.ok,
+                            warn = lp.warn,
+                            outlineVariant = cs.outlineVariant,
+                            blendFraction = 0.14f,
+                            highContrast = highContrast,
+                        ),
+                        "error_badge" to AccessibleControlsDefaults.resolveStatusBadgeColors(
+                            tone = StatusBadgeTone.ERROR,
+                            surface = backingSurface,
+                            surfaceVariant = cs.surfaceVariant,
+                            onSurface = cs.onSurface,
+                            onSurfaceVariant = cs.onSurfaceVariant,
+                            primary = cs.primary,
+                            error = cs.error,
+                            ok = lp.ok,
+                            warn = lp.warn,
+                            outlineVariant = cs.outlineVariant,
+                            blendFraction = 0.14f,
+                            highContrast = highContrast,
+                        ),
+                        "warning_tile" to AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                            parentSurface = backingSurface,
+                            tintSource = lp.warn,
+                            blendFraction = 0.14f,
+                            highContrast = highContrast,
+                        ),
+                        "error_tile" to AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                            parentSurface = backingSurface,
+                            tintSource = cs.error,
+                            blendFraction = 0.14f,
+                            highContrast = highContrast,
+                        ),
+                    )
+
+                    for ((label, tinted) in statusTints) {
+                        val compositedFill = ColorContrast.compositeOver(tinted.containerColor, backingSurface)
+                        val explicitBorder = resolvePipBoyTelemetryCardBorderColor(
+                            colorScheme = cs,
+                            containerColor = tinted.containerColor,
+                            backdropColor = backingSurface,
+                            accentColor = tinted.iconTint,
+                            borderColor = tinted.borderColor,
+                            highContrast = highContrast,
+                        )
+                        val implicitBorder = resolvePipBoyTelemetryCardBorderColor(
+                            colorScheme = cs,
+                            containerColor = tinted.containerColor,
+                            backdropColor = backingSurface,
+                            accentColor = tinted.iconTint,
+                            borderColor = null,
+                            highContrast = highContrast,
+                        )
+                        for ((kind, resolvedBorder) in listOf(
+                            "explicit" to explicitBorder,
+                            "implicit" to implicitBorder,
+                        )) {
+                            val ratioFill = ColorContrast.contrastRatio(resolvedBorder, compositedFill)
+                            val ratioBackdrop = ColorContrast.contrastRatio(resolvedBorder, backingSurface)
+                            assertTrue(
+                                "${palette.key} hc=$highContrast $label $kind border vs composited fill $ratioFill < $chromeFloor",
+                                ratioFill >= chromeFloor,
+                            )
+                            assertTrue(
+                                "${palette.key} hc=$highContrast $label $kind border vs backdrop $ratioBackdrop < $chromeFloor",
+                                ratioBackdrop >= chromeFloor,
+                            )
+                        }
+                    }
+                }
+
+                // Translucent surfaceBackground passed directly to pipBoyTelemetryColors composites over cs.surface
+                val opaqueSurface = cs.surface.copy(alpha = 1f)
+                for (tintSource in listOf(lp.warn, cs.error)) {
+                    val translucentBg = tintSource.copy(alpha = 0.14f)
+                    val compositedSurface = ColorContrast.compositeOver(translucentBg, opaqueSurface)
+                    val telemetry = pipBoyTelemetryColors(
+                        colorScheme = cs,
+                        accentColor = tintSource,
+                        surfaceBackground = translucentBg,
+                        highContrast = highContrast,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast pipBoyTelemetryColors border < $chromeFloor",
+                        ColorContrast.contrastRatio(telemetry.border, compositedSurface) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast pipBoyTelemetryColors filled < $chromeFloor",
+                        ColorContrast.contrastRatio(telemetry.segmentFilled, compositedSurface) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast pipBoyTelemetryColors empty < $chromeFloor",
+                        ColorContrast.compositedContrastRatio(telemetry.segmentEmpty, compositedSurface) >= chromeFloor,
+                    )
+                }
+
+                // Edge cases: transparent/zero-alpha containerColor resolves to backingSurface;
+                // Unspecified/Transparent backdropColor falls back to cs.surface.copy(alpha = 1f).
+                val transparentFillBorder = resolvePipBoyTelemetryCardBorderColor(
+                    colorScheme = cs,
+                    containerColor = Color.Transparent,
+                    backdropColor = cs.surfaceContainerLow,
+                    accentColor = cs.primary,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    pipBoyTelemetryColors(
+                        colorScheme = cs,
+                        accentColor = cs.primary,
+                        surfaceBackground = cs.surfaceContainerLow,
+                        highContrast = highContrast,
+                    ).border,
+                    transparentFillBorder,
+                )
+
+                val zeroAlphaFillBorder = resolvePipBoyTelemetryCardBorderColor(
+                    colorScheme = cs,
+                    containerColor = cs.error.copy(alpha = 0f),
+                    backdropColor = cs.surfaceContainerLow,
+                    accentColor = cs.error,
+                    highContrast = highContrast,
+                )
+                assertTrue(
+                    "${palette.key} hc=$highContrast zero-alpha fill border < $chromeFloor",
+                    ColorContrast.contrastRatio(zeroAlphaFillBorder, cs.surfaceContainerLow.copy(alpha = 1f)) >= chromeFloor,
+                )
+
+                for (fallbackBackdrop in listOf(Color.Unspecified, Color.Transparent)) {
+                    val translucentWarn = lp.warn.copy(alpha = 0.14f)
+                    val expectedComposited = ColorContrast.compositeOver(translucentWarn, opaqueSurface)
+                    val fallbackBorder = resolvePipBoyTelemetryCardBorderColor(
+                        colorScheme = cs,
+                        containerColor = translucentWarn,
+                        backdropColor = fallbackBackdrop,
+                        accentColor = lp.warn,
+                        borderColor = lp.warn,
+                        highContrast = highContrast,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast fallback backdrop border vs fill < $chromeFloor",
+                        ColorContrast.contrastRatio(fallbackBorder, expectedComposited) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast fallback backdrop border vs surface < $chromeFloor",
+                        ColorContrast.contrastRatio(fallbackBorder, opaqueSurface) >= chromeFloor,
+                    )
+                }
+
+                // Opaque containerColor without explicit borderColor keeps identical border to pipBoyTelemetryColors
+                val opaqueBorder = resolvePipBoyTelemetryCardBorderColor(
+                    colorScheme = cs,
+                    containerColor = cs.surfaceContainerLow,
+                    backdropColor = look.cardContrastSurface,
+                    accentColor = cs.primary,
+                    borderColor = null,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    pipBoyTelemetryColors(
+                        colorScheme = cs,
+                        accentColor = cs.primary,
+                        surfaceBackground = cs.surfaceContainerLow,
+                        highContrast = highContrast,
+                    ).border,
+                    opaqueBorder,
+                )
+
+                checkedCombos += (palette.key to highContrast)
+            }
+        }
+
+        for (highContrast in listOf(false, true)) {
+            for (index in pipBoyPalettes.indices) {
+                composeRule.runOnUiThread {
+                    activeHighContrast = highContrast
+                    activePaletteIndex = index
+                }
+                composeRule.waitForIdle()
+            }
+        }
+        val expectedCombos = pipBoyPaletteKeys.flatMap { key -> listOf(key to false, key to true) }.toSet()
+        assertEquals(expectedCombos, checkedCombos)
     }
 
     @Test

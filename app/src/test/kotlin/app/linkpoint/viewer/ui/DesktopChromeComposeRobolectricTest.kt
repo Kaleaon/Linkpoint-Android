@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1681,6 +1682,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopShellBreakpoint_gatesDesktopWorkspaceShellTo1440dpFlatAndPreservesWideRailBelow1440dp() {
         var viewportWidth by mutableStateOf(720.dp)
         var viewportHeight by mutableStateOf(900.dp)
@@ -1690,23 +1692,23 @@ class DesktopChromeComposeRobolectricTest {
                 palette = Palettes.ALL.first(),
                 layout = LayoutPacks.DEFAULT,
             ) {
-                val windowClass = classifyLinkpointWindowClass(
-                    widthDp = viewportWidth.value,
-                    heightDp = viewportHeight.value,
-                    posture = WindowPostureState.FLAT,
-                    desktopFloatersEnabled = true,
-                )
-                val splitMode = resolveSplitCockpitMode(
-                    windowClass = windowClass,
-                    desktopFloatersEnabled = true,
-                )
-                val desktopEnabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS
-                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                BoxWithConstraints(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    val windowClass = classifyLinkpointWindowClass(
+                        widthDp = maxWidth.value,
+                        heightDp = maxHeight.value,
+                        posture = WindowPostureState.FLAT,
+                        desktopFloatersEnabled = true,
+                    )
+                    val splitMode = resolveSplitCockpitMode(
+                        windowClass = windowClass,
+                        desktopFloatersEnabled = true,
+                    )
+                    val desktopEnabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     LinkpointNavChromeShell(
                         navChrome = NavChrome.BOTTOM_DOCK,
                         state = makeDesktopState(
                             isWide = windowClass.useWideRail,
-                            isCompactHeight = viewportHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+                            isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT,
                             desktopChrome = DesktopChromeState(enabled = desktopEnabled, clockText = "14:25"),
                             splitMode = splitMode,
                         ),
@@ -1744,8 +1746,14 @@ class DesktopChromeComposeRobolectricTest {
             viewportHeight = 520.dp
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val compactMenuBarBounds = composeRule.onNodeWithTag("desktop_menu_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val compactTaskbarBounds = composeRule.onNodeWithTag("desktop_taskbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(1440f, compactMenuBarBounds.width.value, 1f)
+        assertEquals(1440f, compactTaskbarBounds.width.value, 1f)
 
         // At 1440dp flat with height >= 480dp, DesktopWorkspaceShell mounts.
         composeRule.runOnIdle {
@@ -1753,11 +1761,18 @@ class DesktopChromeComposeRobolectricTest {
             viewportHeight = 900.dp
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val fullMenuBarBounds = composeRule.onNodeWithTag("desktop_menu_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fullTaskbarBounds = composeRule.onNodeWithTag("desktop_taskbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(1440f, fullMenuBarBounds.width.value, 1f)
+        assertEquals(1440f, fullTaskbarBounds.width.value, 1f)
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun compactHeightDesktopWindowBand_keepsDesktopBarsAndSuppressesRailsAcrossAllDesktopShells() {
         var activeShell by mutableStateOf(NavChrome.BOTTOM_DOCK)
 
@@ -1767,24 +1782,24 @@ class DesktopChromeComposeRobolectricTest {
                 NavChrome.WIN95_CLASSIC -> Palettes.byKey("win95_classic") to LayoutPacks.WIN95
                 else -> Palettes.ALL.first() to LayoutPacks.DEFAULT
             }
-            val windowClass = classifyLinkpointWindowClass(
-                widthDp = 1440f,
-                heightDp = 520f,
-                posture = WindowPostureState.FLAT,
-                desktopFloatersEnabled = true,
-            )
-            val splitMode = resolveSplitCockpitMode(
-                windowClass = windowClass,
-                desktopFloatersEnabled = true,
-            )
-            assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
             LinkpointTheme(palette = palette, layout = layout) {
-                Box(Modifier.size(width = 1440.dp, height = 520.dp)) {
+                BoxWithConstraints(Modifier.size(width = 1440.dp, height = 520.dp)) {
+                    val windowClass = classifyLinkpointWindowClass(
+                        widthDp = maxWidth.value,
+                        heightDp = maxHeight.value,
+                        posture = WindowPostureState.FLAT,
+                        desktopFloatersEnabled = true,
+                    )
+                    val splitMode = resolveSplitCockpitMode(
+                        windowClass = windowClass,
+                        desktopFloatersEnabled = true,
+                    )
+                    assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
                     LinkpointNavChromeShell(
                         navChrome = activeShell,
                         state = makeDesktopState(
                             isWide = windowClass.useWideRail,
-                            isCompactHeight = 520.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+                            isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT,
                             desktopChrome = DesktopChromeState(
                                 enabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
                                 clockText = "14:25",
@@ -1820,6 +1835,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopTaskbar_reservesVisibleFloaterPillsWidthAcross720dpTo1440dpAt1x15x2xFontScales() {
         val openIds = setOf("chat", "inventory", "friends", "radar", "map", "search")
         val floaters = defaultDesktopFloaters().map { floater ->
@@ -1871,6 +1887,12 @@ class DesktopChromeComposeRobolectricTest {
                     val camBounds = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
                     val dockBtnBounds = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
 
+                    assertEquals(
+                        "Taskbar width must match viewport width $width for ${pack.key} at ${scale}x",
+                        width.value,
+                        taskbarBounds.width.value,
+                        1f,
+                    )
                     assertTrue(
                         "Floater pills strip must never starve for ${pack.key} at $width / ${scale}x (was ${pillsBounds.width})",
                         pillsBounds.width >= 100.dp,
@@ -6416,6 +6438,122 @@ class DesktopChromeComposeRobolectricTest {
             "Desktop dropdown menu must zero surface shadowElevation when desktopShadow is attached, got $ancestorShadowElevations",
             ancestorShadowElevations.none { it > 0f },
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuBar_sharpBevelDropdownsAttachHardOffsetDesktopShadowAndSuppressWhenFlat() {
+        var activePack by mutableStateOf(LayoutPacks.WIN95)
+        var flatOverlayChrome by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                val baseLook = LocalLinkpointLook.current
+                val effectiveLook = if (flatOverlayChrome) {
+                    baseLook.copy(flatOverlayChrome = true)
+                } else {
+                    baseLook
+                }
+                CompositionLocalProvider(LocalLinkpointLook provides effectiveLook) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeDesktopState(),
+                        ) {
+                            Text("3D World Viewport")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            val expectedChrome = LookResolver.resolveDesktopMenuBarChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(pack),
+                flatOverlayChrome = false,
+                isChamfer = pack.look.card == CardStyle.CHAMFER,
+            )
+            assertTrue(
+                "${pack.key} dropdownShadow must be enabled with 2.dp hard-offset and 0.dp blur",
+                expectedChrome.dropdownShadow.enabled &&
+                    expectedChrome.dropdownShadow.offsetX == 2.dp &&
+                    expectedChrome.dropdownShadow.offsetY == 2.dp &&
+                    expectedChrome.dropdownShadow.blurRadius == 0.dp &&
+                    expectedChrome.dropdownShadow.color.alpha > 0f,
+            )
+            assertEquals(
+                "${pack.key} LookResolver dropdownShadowElevation must remain 0.dp for sharp-bevel",
+                0.dp,
+                expectedChrome.dropdownShadowElevation,
+            )
+            val flatChrome = LookResolver.resolveDesktopMenuBarChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(pack),
+                flatOverlayChrome = true,
+                isChamfer = pack.look.card == CardStyle.CHAMFER,
+            )
+            assertEquals(
+                "${pack.key} dropdownShadow must resolve to NONE when flatOverlayChrome is true",
+                DesktopShadowSpec.NONE,
+                flatChrome.dropdownShadow,
+            )
+
+            composeRule.runOnIdle {
+                activePack = pack
+                flatOverlayChrome = false
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+            composeRule.waitForIdle()
+            val normalItemNode = composeRule.onNodeWithTag("desktop_menu_item_file_upload")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            val normalAncestors = generateSequence(normalItemNode.layoutInfo) { it.parentInfo }.toList()
+            val normalShadowElevations = normalAncestors
+                .flatMap { layoutInfo -> extractModifierShadowElevations(layoutInfo.getModifierInfo().map { it.modifier }) }
+            assertTrue(
+                "${pack.key} dropdown menu must keep Material shadowElevation at 0.dp, got $normalShadowElevations",
+                normalShadowElevations.none { it > 0f },
+            )
+            val normalDrawWithCacheCount = normalAncestors
+                .flatMap { layoutInfo -> layoutInfo.getModifierInfo().map { it.modifier } }
+                .count { it.javaClass.name.contains("DrawWithCache") }
+
+            composeRule.runOnIdle { flatOverlayChrome = true }
+            composeRule.waitForIdle()
+            val flatItemNode = composeRule.onNodeWithTag("desktop_menu_item_file_upload")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            val flatAncestors = generateSequence(flatItemNode.layoutInfo) { it.parentInfo }.toList()
+            val flatShadowElevations = flatAncestors
+                .flatMap { layoutInfo -> extractModifierShadowElevations(layoutInfo.getModifierInfo().map { it.modifier }) }
+            assertTrue(
+                "${pack.key} flat dropdown menu must keep Material shadowElevation at 0.dp, got $flatShadowElevations",
+                flatShadowElevations.none { it > 0f },
+            )
+            val flatDrawWithCacheCount = flatAncestors
+                .flatMap { layoutInfo -> layoutInfo.getModifierInfo().map { it.modifier } }
+                .count { it.javaClass.name.contains("DrawWithCache") }
+
+            assertEquals(
+                "${pack.key} dropdown menu must attach Modifier.desktopShadow (DrawWithCache) unless flatOverlayChrome is true",
+                flatDrawWithCacheCount + 1,
+                normalDrawWithCacheCount,
+            )
+
+            // Close dropdown before switching to the next layout pack
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_file_upload").performKeyInput {
+                pressKey(Key.Escape)
+            }
+            composeRule.waitForIdle()
+        }
     }
 
     @Test

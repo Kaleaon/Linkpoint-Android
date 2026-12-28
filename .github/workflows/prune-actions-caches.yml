@@ -6,7 +6,7 @@ name: Prune Actions Caches
 
 on:
   schedule:
-    - cron: '15 * * * *'
+    - cron: '15 */6 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
