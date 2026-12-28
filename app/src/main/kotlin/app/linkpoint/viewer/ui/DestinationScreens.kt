@@ -27,8 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1133,7 +1131,7 @@ private fun TransactionsHeroCard(
                     ),
                     AdaptiveCardButtonAction(
                         label = stringResource(R.string.transactions_buy_linden),
-                        icon = Icons.Filled.ShoppingCart,
+                        icon = LinkpointIcons.Inventory.ShoppingCart,
                         onClick = onBuyLinden,
                         contentPadding = compactButtonPadding,
                         variant = ThemedButtonVariant.OUTLINED,
