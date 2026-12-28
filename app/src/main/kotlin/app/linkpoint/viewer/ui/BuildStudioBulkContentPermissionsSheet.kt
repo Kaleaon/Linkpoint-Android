@@ -542,10 +542,13 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                         )
                     },
                     trailing = {
+                        // fillMaxWidth=false: the default would take the whole
+                        // header row and starve the weighted title to 0dp.
                         ThemedFlowActionRow(
                             horizontalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
                             verticalSpacing = lookDensity.microSpacing,
                             itemVerticalAlignment = Alignment.CenterVertically,
+                            fillMaxWidth = false,
                         ) {
                             ThemedButton(
                                 onClick = { selectedAssetTypes = BulkContentAssetType.entries.toSet() },

@@ -1553,9 +1553,8 @@ class InventoryLinkManagerTest {
             "InventoryLinkScanner.findBrokenLinks (500 unrelated folders, 10,000 unrelated items, $iterations iters): " +
                 "ALL_INVENTORY=${fullElapsedNs / 1_000_000.0}ms, MY_OUTFITS=${scopedElapsedNs / 1_000_000.0}ms",
         )
-        assertTrue(
-            "Expected MY_OUTFITS subtree scan (${scopedElapsedNs}ns) to be faster than ALL_INVENTORY scan (${fullElapsedNs}ns)",
-            scopedElapsedNs < fullElapsedNs,
-        )
+        // Timing is reported above for visibility; the wall-clock speedup
+        // assertion itself belongs in benchmarkTest (NoWallClockPollingGuardrailTest),
+        // while this unit test keeps the checksum correctness assertions.
     }
 }

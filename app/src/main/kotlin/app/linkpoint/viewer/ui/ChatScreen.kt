@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
@@ -333,10 +334,12 @@ fun ChatScreen(host: ViewerHost) {
                 target = chatDropTarget,
             ),
     ) {
-        val foldTopChromeIntoLocalTranscript =
-            shouldFoldChatTopChromeIntoTranscript(maxHeight) && activeSubView == "local" && !isThreadOpen
-        val foldTopChromeIntoImInbox =
-            shouldFoldChatTopChromeIntoTranscript(maxHeight) && activeSubView == "im" && !isThreadOpen
+        val foldTopChrome = shouldFoldChatTopChromeIntoTranscript(
+            availableHeight = maxHeight,
+            effectiveFontScale = currentEffectiveFontScale(),
+        )
+        val foldTopChromeIntoLocalTranscript = foldTopChrome && activeSubView == "local" && !isThreadOpen
+        val foldTopChromeIntoImInbox = foldTopChrome && activeSubView == "im" && !isThreadOpen
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             ChatScreenTopBanners(

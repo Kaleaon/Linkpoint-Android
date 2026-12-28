@@ -3653,7 +3653,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("github.event.label.name != 'duplicate-pr'", ci_group)
         self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
         self.assertIn(
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
             ci_text,
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
@@ -5133,6 +5133,13 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
                     flags["app_instrumentation"],
                     f"Expected {main_sample_path} to set app_instrumentation=True; got {flags}",
                 )
+
+    def test_viewer_theme_palettes_path_triggers_benchmarks(self) -> None:
+        flags = detector.classify_changed_files(
+            ["viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/Palettes.kt"]
+        )
+        self.assertTrue(flags["benchmarks"], f"Expected benchmarks=True for viewer-theme Palettes.kt; got {flags}")
+        self.assertTrue(flags["app"], f"Expected app=True for viewer-theme Palettes.kt; got {flags}")
 
 
 if __name__ == "__main__":

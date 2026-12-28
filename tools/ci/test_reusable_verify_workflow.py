@@ -969,7 +969,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(
             " ".join(str(ci_concurrency.get("group") or "").split()),
             (
-                "${{ (github.event_name == 'pull_request' && "
+                "${{ github.event_name == 'workflow_dispatch' && "
+                "format('ci-dispatch-{0}', github.run_id) || "
+                "(github.event_name == 'pull_request' && "
                 "(github.event.action == 'labeled' || github.event.action == 'unlabeled') && "
                 "github.event.label.name != 'duplicate-pr') && format('ci-noop-{0}', github.run_id) || "
                 "format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
@@ -977,7 +979,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         self.assertEqual(
             ci_concurrency.get("cancel-in-progress"),
-            "${{ github.event_name == 'pull_request' }}",
+            "${{ github.event_name != 'workflow_dispatch' }}",
         )
         self.assertNotIn(
             "prune-superseded-caches",
@@ -4526,8 +4528,39 @@ fi
 
 
     def test_config_cache_restore_steps_have_reachable_non_pr_writers_and_publish_signing_has_none(self) -> None:
-        violations = _find_unwritable_config_cache_restores(self._jobs)
+        workflows_dir = REPO_ROOT / ".github" / "workflows"
+        all_workflow_jobs: dict[str, dict] = {}
+        for wf_path in sorted(workflows_dir.glob("*.yml")):
+            wf = _load_workflow(wf_path)
+            for job_id, job in sorted((wf.get("jobs") or {}).items()):
+                if isinstance(job, dict):
+                    all_workflow_jobs[f"{wf_path.name}:{job_id}"] = job
+
+        self.assertIn("emulator-smoke-apk.yml:build", all_workflow_jobs)
+        violations = _find_unwritable_config_cache_restores(all_workflow_jobs)
         self.assertEqual(violations, [], "\n".join(violations))
+
+        # Regression check: verify the cross-workflow contract catches unwritable restores in non-verify workflows.
+        mutated_non_verify = copy.deepcopy(all_workflow_jobs)
+        mutated_non_verify["emulator-smoke-apk.yml:build"]["steps"].append(
+            {
+                "name": "Restore Gradle configuration cache (emulator-smoke-apk, read-only)",
+                "id": "restore-config-cache",
+                "uses": "./.github/actions/setup-gradle-config-cache",
+                "with": {
+                    "scope": "emulator-smoke-apk",
+                    "key-version": "v4",
+                    "key-suffix": "${{ github.run_id }}-${{ github.run_attempt }}",
+                    "task-signature": ":app:assembleDebug -Plinkpoint.enableSpotless=false -Plinkpoint.debugAbis=x86_64",
+                    "path": ".gradle/configuration-cache\nbuild-logic/build\n~/.gradle/caches/*/dependencies-accessors\n",
+                },
+            }
+        )
+        non_verify_errors = _find_unwritable_config_cache_restores(mutated_non_verify)
+        self.assertTrue(
+            any("emulator-smoke-apk.yml:build" in err for err in non_verify_errors),
+            f"Expected contract check to flag unwritable non-verify restore, got {non_verify_errors}",
+        )
 
         # Regression checks: verify the contract catches unwritable PR-only restores and PR-branched scopes.
         mutated_pr_only = copy.deepcopy(self._jobs)
@@ -4881,12 +4914,13 @@ fi
             "import-build-compile must still run when unrelated fast-wave jobs are skipped",
         )
 
-        # 4. ci.yml cancel-in-progress cancels only superseded PR runs.
+        # 4. ci.yml cancel-in-progress cancels superseded PR/main/merge-group
+        # runs; only manual workflow_dispatch finishes (CI trim, Dec 27, 2026).
         ci_wf = _load_workflow(CI_YML)
         ci_cancel_expr = str((ci_wf.get("concurrency") or {}).get("cancel-in-progress") or "")
         self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="pull_request", ref="refs/pull/42/merge"))
-        self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
-        self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
+        self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
+        self.assertTrue(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="workflow_dispatch", ref="refs/heads/main"))
 
     def test_app_build_guards_arm64_instrumentation_and_benchmark_task_graphs_dry_run(

@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.removeSavedLookPreset
 import app.linkpoint.viewer.upsertSavedLookPreset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -254,5 +255,26 @@ class PrefsPhototoolsPersistenceTest {
         assertEquals(1, afterDelete.size)
         assertEquals("id-2", afterDelete.single().id)
         assertEquals("Second", afterDelete.single().name)
+    }
+
+    @Test
+    fun snapshotHudAndUiTogglesDefaultFalseAndSurviveColdRestart() {
+        val sp = PhototoolsInMemoryPrefs()
+        val firstRun = Prefs(sp)
+        assertFalse(firstRun.showHudInSnapshot)
+        assertFalse(firstRun.showUiInSnapshot)
+
+        firstRun.showHudInSnapshot = true
+        firstRun.showUiInSnapshot = true
+
+        val restarted = Prefs(sp)
+        assertTrue(restarted.showHudInSnapshot)
+        assertTrue(restarted.showUiInSnapshot)
+
+        restarted.showHudInSnapshot = false
+        restarted.showUiInSnapshot = false
+        val restartedAgain = Prefs(sp)
+        assertFalse(restartedAgain.showHudInSnapshot)
+        assertFalse(restartedAgain.showUiInSnapshot)
     }
 }
