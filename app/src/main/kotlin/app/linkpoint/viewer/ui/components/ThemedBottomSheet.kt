@@ -161,9 +161,11 @@ val LocalAdaptiveSheetSpec = compositionLocalOf {
 
 /**
  * Pure breakpoint resolver mapping [windowWidthDp], [archetype], [windowHeightDp], optional
- * [safePaneWidthDp], and optional reading [lookMeasure] to an [AdaptiveSheetSpec].
+ * [safePaneWidthDp], optional [safePaneHeightDp], and optional reading [lookMeasure] to an
+ * [AdaptiveSheetSpec].
  *
- * Compact-height viewports (`< 480.dp`, such as phones in landscape) stay in single-column
+ * Compact-height viewports (`< 480.dp`, such as phones in landscape or tabletop foldable panes
+ * where [safePaneHeightDp] is below `480.dp`) stay in single-column
  * [AdaptiveSheetPresentation.BOTTOM_SHEET] mode. For [AdaptiveSheetArchetype.CONTENT_READER],
  * tablet and desktop widths are clamped to [lookMeasure] via [effectiveResponsiveMaxWidth] so
  * editorial packs like Press honor their reading measure (520dp). When [safePaneWidthDp] is
@@ -176,9 +178,15 @@ fun resolveAdaptiveSheetSpec(
     archetype: AdaptiveSheetArchetype,
     windowHeightDp: Dp = COMPACT_HEIGHT_MIN_DP.dp,
     safePaneWidthDp: Dp = Dp.Unspecified,
+    safePaneHeightDp: Dp = Dp.Unspecified,
     lookMeasure: Dp? = null,
 ): AdaptiveSheetSpec {
-    if (windowHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
+    val effectiveHeightDp = if (safePaneHeightDp != Dp.Unspecified && safePaneHeightDp > 0.dp) {
+        safePaneHeightDp
+    } else {
+        windowHeightDp
+    }
+    if (effectiveHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
         return AdaptiveSheetSpec(
             presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
             maxWidth = Dp.Unspecified,
@@ -867,6 +875,7 @@ private fun ThemedBottomSheetImpl(
         archetype = archetype,
         windowHeightDp = windowHeightDp,
         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+        safePaneHeightDp = if (safePane.isConstrained) safePane.paneHeightDp else Dp.Unspecified,
         lookMeasure = resolvedLook.measure,
     )
     val adaptiveSheetShape = adaptiveSheetShapeFor(
