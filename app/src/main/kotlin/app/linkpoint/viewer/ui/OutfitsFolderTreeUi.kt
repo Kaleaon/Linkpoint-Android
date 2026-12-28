@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,12 +27,14 @@ import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import java.util.UUID
 
 /**
@@ -112,10 +112,10 @@ internal fun OutfitsBreadcrumbBar(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
+                    .testTag("${testTagPrefix}_breadcrumb_strip"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
             ) {
@@ -123,6 +123,7 @@ internal fun OutfitsBreadcrumbBar(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .linkpointBringIntoViewOnFocus()
                         .audioClickable(role = Role.Button, onClick = onNavigateRoot)
                         .padding(horizontal = densityTokens.microSpacing)
                         .testTag("${testTagPrefix}_breadcrumb_root"),
@@ -160,6 +161,7 @@ internal fun OutfitsBreadcrumbBar(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .linkpointBringIntoViewOnFocus()
                                 .audioClickable(role = Role.Button) { onNavigateToCategory(node.folder.id) }
                                 .padding(horizontal = densityTokens.microSpacing)
                                 .testTag("${testTagPrefix}_breadcrumb_segment_${node.folder.id}"),
@@ -195,10 +197,9 @@ internal fun OutfitsCategoryQuickChipsRow(
 ) {
     if (topLevelCategories.isEmpty()) return
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    Row(
+    LinkpointHorizontalScrollStrip(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .testTag("${testTagPrefix}_category_chips_row"),
         horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,

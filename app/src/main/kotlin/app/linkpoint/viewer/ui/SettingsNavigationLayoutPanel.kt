@@ -2,12 +2,12 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -285,30 +285,16 @@ internal fun NavigationLayoutEditorContent(
                     useRailLabel = useRailLabel,
                     useMonospaceShortLabelThreshold = useMonospaceShortLabelThreshold,
                 )
-                val previewRowModifier = if (isScrollable) {
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(density.cardPadding)
-                        .testTag("settings_nav_layout_compact_preview_row")
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding)
-                        .testTag("settings_nav_layout_compact_preview_row")
-                }
+                val previewRowModifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.cardPadding)
+                    .testTag("settings_nav_layout_compact_preview_row")
 
                 CompositionLocalProvider(
                     LocalCompactNavBarAvailableWidth provides availableWidthDp,
                     LocalCompactNavBarScrollable provides isScrollable,
                 ) {
-                    Row(
-                        modifier = previewRowModifier,
-                        horizontalArrangement = Arrangement.spacedBy(
-                            if (isScrollable) density.listSpacing else density.microSpacing,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    val previewContent: @Composable RowScope.() -> Unit = {
                         for (destination in previewDestinations) {
                             val key = NavigationLayoutSettings.normalizeKey(destination.name)
                             val label = stringResource(
@@ -362,6 +348,21 @@ internal fun NavigationLayoutEditorContent(
                                 )
                             }
                         }
+                    }
+                    if (isScrollable) {
+                        LinkpointHorizontalScrollStrip(
+                            modifier = previewRowModifier,
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = previewContent,
+                        )
+                    } else {
+                        Row(
+                            modifier = previewRowModifier,
+                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = previewContent,
+                        )
                     }
                 }
             }
