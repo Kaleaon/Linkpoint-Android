@@ -144,6 +144,16 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
+    private fun resolveUiDirs(): List<File> {
+        val appUiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
+        val viewerThemeUiDir = listOf(
+            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
+        return listOf(appUiDir, viewerThemeUiDir)
+    }
+
     private fun readAppSource(relPath: String): String {
         val appDir = resolveAppDir()
         val file = File(appDir, relPath)
@@ -954,6 +964,7 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinProgressControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinMacAquaProgressIndicators.kt",
         )
         val src = skinControlFiles.joinToString("\n") { readAppSource(it) }
         assertFalse("SkinNativeControls must not import Material 3 Switch", src.contains("import androidx.compose.material3.Switch"))
@@ -970,7 +981,7 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun screenFilesHaveZeroRawMaterial3ControlImportsOrCallSites() {
-        val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
+        val uiDirs = resolveUiDirs()
         val forbiddenWidgets = listOf(
             "Button",
             "FilledTonalButton",
@@ -1008,32 +1019,34 @@ class LookTokenAndControlContractTest {
 
         val matchedWrapperFiles = mutableSetOf<String>()
         val violations = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .forEach { file ->
-                val rel = file.relativeTo(uiDir).path
-                val isAllowedWrapper = rel in allowedComponentWrapperFiles
-                val src = file.readText()
-                importPattern.findAll(src).forEach { match ->
-                    if (isAllowedWrapper) {
-                        matchedWrapperFiles += rel
-                    } else {
-                        violations += "$rel: forbidden M3 import '${match.groupValues[1]}'"
+        for (uiDir in uiDirs) {
+            uiDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    val rel = file.relativeTo(uiDir).path
+                    val isAllowedWrapper = rel in allowedComponentWrapperFiles
+                    val src = file.readText()
+                    importPattern.findAll(src).forEach { match ->
+                        if (isAllowedWrapper) {
+                            matchedWrapperFiles += rel
+                        } else {
+                            violations += "$rel: forbidden M3 import '${match.groupValues[1]}'"
+                        }
+                    }
+                    // Strip single-line comments before checking call sites
+                    val codeOnly = src.lines().joinToString("\n") { line ->
+                        val idx = line.indexOf("//")
+                        if (idx >= 0) line.substring(0, idx) else line
+                    }
+                    callPattern.findAll(codeOnly).forEach { match ->
+                        if (isAllowedWrapper) {
+                            matchedWrapperFiles += rel
+                        } else {
+                            violations += "$rel: forbidden raw M3 call '${match.groupValues[1]}('"
+                        }
                     }
                 }
-                // Strip single-line comments before checking call sites
-                val codeOnly = src.lines().joinToString("\n") { line ->
-                    val idx = line.indexOf("//")
-                    if (idx >= 0) line.substring(0, idx) else line
-                }
-                callPattern.findAll(codeOnly).forEach { match ->
-                    if (isAllowedWrapper) {
-                        matchedWrapperFiles += rel
-                    } else {
-                        violations += "$rel: forbidden raw M3 call '${match.groupValues[1]}('"
-                    }
-                }
-            }
+        }
 
         for (allowedRel in allowedComponentWrapperFiles) {
             if (allowedRel !in matchedWrapperFiles) {
@@ -1075,21 +1088,23 @@ class LookTokenAndControlContractTest {
             syntheticViolations.size,
         )
 
-        val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
+        val uiDirs = resolveUiDirs()
         val allowedWrapperFile = "components${File.separator}ThemedSurfacesAndCards.kt"
         var allowedWrapperHitCount = 0
         val violations = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .forEach { file ->
-                val rel = file.relativeTo(uiDir).path
-                val fileViolations = findRawInteractiveSurfaceViolations(rel, file.readText())
-                if (rel == allowedWrapperFile) {
-                    allowedWrapperHitCount += fileViolations.size
-                } else {
-                    violations += fileViolations
+        for (uiDir in uiDirs) {
+            uiDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    val rel = file.relativeTo(uiDir).path
+                    val fileViolations = findRawInteractiveSurfaceViolations(rel, file.readText())
+                    if (rel == allowedWrapperFile) {
+                        allowedWrapperHitCount += fileViolations.size
+                    } else {
+                        violations += fileViolations
+                    }
                 }
-            }
+        }
 
         if (allowedWrapperHitCount == 0) {
             violations += "$allowedWrapperFile: stale allowedWrapperFile entry " +
@@ -1321,9 +1336,12 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun allTenSemanticResolvedLookTokensHaveVerifiedUiConsumers() {
-        val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
-        val allUiSource = uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
+        val allUiSource = resolveUiDirs()
+            .flatMap { uiDir ->
+                uiDir.walkTopDown()
+                    .filter { it.isFile && it.extension == "kt" }
+                    .toList()
+            }
             .joinToString("\n") { it.readText() }
 
         val requiredTokens = listOf(
