@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
@@ -9,17 +10,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class AttachmentUiControlsTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app/$relPath"))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not find $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun resolveWornAttachmentLabelReturnsRealPointNameOrFallsBackToAttachment() {
@@ -131,18 +125,18 @@ class AttachmentUiControlsTest {
 
     @Test
     fun uiScreensWireResolvedLabelsAddWearAndWorldAttachDetachActions() {
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt")
-        val outfitDialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
-        val infoSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt") + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt")
-        val pickerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("viewer-host", "app.linkpoint.viewer.ui")
+        val outfitDialogsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui") + loadPackage("app", "app.linkpoint.viewer.ui") + loadPackage("app", "app.linkpoint.viewer.ui")
+        val pickerSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(outfitsSrc.contains("resolveWornAttachmentLabel("))
         assertTrue(outfitsSrc.contains("host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()"))
         assertTrue(
             outfitsSrc.contains(
-                "remember(\n            wornAttachments,\n            searchQuery,\n            attachmentFallbackLabel,\n            selfAttachmentRevision,\n            meObj,\n            sortWornByArc,\n            selfComplexity,\n        )",
+                "remember(\n            wornAttachments,\n            searchQuery,\n            attachmentFallbackLabel,\n            selfAttachmentRevision,\n            meObj,\n            sortWornByArc,\n            selfComplexity,\n            activeLocaleTags,\n        )",
             ),
         )
         assertTrue(outfitsSrc.contains("resolveTrackedPointId = host.session::resolveAttachmentPointId"))

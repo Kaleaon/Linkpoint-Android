@@ -195,27 +195,28 @@ internal fun BuildStudioObjectNameDescSection(
     onNameChange: (String) -> Unit,
     onDescChange: (String) -> Unit,
     onStatus: (String, Boolean) -> Unit,
+    onMetadataSaved: (String, String) -> Unit = { _, _ -> },
 ) {
     val resources = LocalContext.current.resources
-    val focusModifier = host?.let { Modifier.worldTextInputFocus(it.worldInput) } ?: Modifier
     ThemedTextField(
         value = name,
         onValueChange = { onNameChange(it.take(63)) },
         label = { Text(stringResource(R.string.world_build_studio_name)) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().then(focusModifier),
+        modifier = Modifier.fillMaxWidth().then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
     )
     ThemedTextField(
         value = desc,
         onValueChange = { onDescChange(it.take(127)) },
         label = { Text(stringResource(R.string.world_build_studio_description)) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().then(focusModifier),
+        modifier = Modifier.fillMaxWidth().then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
     )
     ThemedButton(
         enabled = isConnected,
         onClick = {
             if (backend.renameObject(selectedObject.localId, name, desc, onError = { onStatus(it, true) })) {
+                onMetadataSaved(name, desc)
                 onStatus(resources.getString(R.string.world_build_studio_status_saved_object_info), false)
             }
         },

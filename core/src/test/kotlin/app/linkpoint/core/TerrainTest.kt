@@ -13,6 +13,9 @@ import app.linkpoint.core.terrain.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -252,6 +255,32 @@ class TerrainTest {
         val uncachedSmall = TerrainComposition.compose(smallHeights, smallSize, paramsOriginY)
         for (i in 0 until smallSize * smallSize) {
             assertEquals("size mismatch at $i", uncachedSmall[i].toRawBits(), outSmall[i].toRawBits())
+        }
+    }
+
+    @Test fun trimMemoryAndClearNoiseCacheDropTableAndRecomputeIdenticalComposition() {
+        val size = 32
+        val heights = FloatArray(size * size) { idx -> 12f + (idx % size) * 0.5f + (idx / size) * 0.25f }
+        val params = TerrainComposition.Params(
+            startHeights = floatArrayOf(10f, 12f, 11f, 13f),
+            heightRanges = floatArrayOf(30f, 35f, 32f, 36f),
+            originX = 512.0,
+            originY = 768.0,
+        )
+
+        TerrainComposition.clearNoiseCache()
+        assertFalse(TerrainComposition.hasCachedNoiseTable)
+
+        val baseline = TerrainComposition.compose(heights, size, params)
+        assertTrue(TerrainComposition.hasCachedNoiseTable)
+
+        TerrainComposition.trimMemory()
+        assertFalse("trimMemory must release cached noise table", TerrainComposition.hasCachedNoiseTable)
+
+        val recomputed = TerrainComposition.compose(heights, size, params)
+        assertTrue("compose must repopulate cached noise table", TerrainComposition.hasCachedNoiseTable)
+        for (i in baseline.indices) {
+            assertEquals("recomputed composition mismatch at $i", baseline[i].toRawBits(), recomputed[i].toRawBits())
         }
     }
 
@@ -624,6 +653,35 @@ class TerrainTest {
                 }
             }
             assertEquals(rect.sampleCount, packedIdx)
+        }
+    }
+
+    @Test
+    fun inFlightOldRegionNoiseCannotOverwriteCurrentCacheAfterTrim() {
+        TerrainComposition.clearNoiseCache()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val old =
+                executor.submit<DoubleArray> {
+                    TerrainComposition.noiseOffsetsFor(32, 0.0, 0.0) { size, x, y ->
+                        started.countDown()
+                        check(release.await(5, TimeUnit.SECONDS))
+                        TerrainComposition.computeNoiseOffsets(size, x, y)
+                    }
+                }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            TerrainComposition.clearNoiseCache()
+            assertFalse(TerrainComposition.hasCachedNoiseTable)
+            val newRegion = TerrainComposition.noiseOffsetsFor(32, 256.0, 256.0)
+            release.countDown()
+            assertArrayEquals(TerrainComposition.computeNoiseOffsets(32, 0.0, 0.0), old.get(5, TimeUnit.SECONDS), 0.0)
+            assertSame(newRegion, TerrainComposition.noiseOffsetsFor(32, 256.0, 256.0))
+        } finally {
+            release.countDown()
+            val _ = executor.shutdownNow()
+            TerrainComposition.clearNoiseCache()
         }
     }
 }

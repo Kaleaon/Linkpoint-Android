@@ -214,7 +214,7 @@ class AlertEventClassifierTest {
             ),
         )
         assertNotNull(received)
-        assertEquals(UiSoundEffect.PAYMENT, received?.soundEffect)
+        assertEquals(UiSoundEffect.MONEY_INCREASE, received?.soundEffect)
         assertEquals(payerId, received?.senderId)
         assertTrue(received!!.respectDoNotDisturb)
 
@@ -231,7 +231,7 @@ class AlertEventClassifierTest {
             ),
         )
         assertNotNull(confirmed)
-        assertEquals(UiSoundEffect.PAYMENT, confirmed?.soundEffect)
+        assertEquals(UiSoundEffect.MONEY_DECREASE, confirmed?.soundEffect)
         assertNull(confirmed?.senderId)
         assertFalse(confirmed!!.respectDoNotDisturb)
         assertFalse(confirmed.bypassSystemDnd)

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.locale
 
+import app.linkpoint.core.util.LocaleCollation
 import java.util.Locale
 
 /**
@@ -14,7 +15,35 @@ data class AppLanguage(
     val nativeName: String,
     val searchKeywords: List<String>,
     val isRtl: Boolean = false,
-)
+) {
+    /**
+     * Resolves the language name in [displayLocale] using [Locale.forLanguageTag], falling back
+     * to [nativeName] if the runtime locale data lacks a localized entry for [tag].
+     */
+    fun localizedDisplayName(displayLocale: Locale = Locale.getDefault()): String {
+        val locale = Locale.forLanguageTag(tag)
+        val resolved = locale.getDisplayLanguage(displayLocale).trim()
+        if (
+            resolved.isEmpty() ||
+            resolved.equals(tag, ignoreCase = true) ||
+            resolved.equals(locale.language, ignoreCase = true)
+        ) {
+            return nativeName
+        }
+        return resolved.replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(displayLocale) else ch.toString()
+        }
+    }
+
+    /**
+     * Returns the localized language name in [displayLocale] for use as a picker subtitle, or
+     * `null` when it matches [nativeName] case-insensitively so rows do not repeat identical text.
+     */
+    fun localizedSubtitle(displayLocale: Locale = Locale.getDefault()): String? {
+        val localized = localizedDisplayName(displayLocale)
+        return localized.takeUnless { it.equals(nativeName, ignoreCase = true) }
+    }
+}
 
 /**
  * Canonical catalog and pure JVM-testable lookup/filter helpers for Linkpoint's in-app
@@ -141,6 +170,19 @@ object AppLanguages {
     ): String = resolveActive(selectedTag, systemLocale).shortCode
 
     /**
+     * Maps the active viewer language selection (or [systemLocale] when [selectedTag] is empty)
+     * to the standard lowercase two-letter language code expected by Second Life's
+     * `UpdateAgentLanguage` capability (for example `pt-BR` -> `pt`, `zh-CN` -> `zh`).
+     */
+    fun toSecondLifeLanguageCode(
+        selectedTag: String,
+        systemLocale: Locale = Locale.getDefault(),
+    ): String = resolveActive(selectedTag, systemLocale)
+        .tag
+        .substringBefore('-')
+        .lowercase(Locale.ROOT)
+
+    /**
      * Returns the native-script name of the system default locale (e.g. `English`, `Español`).
      * Falls back to `systemLocale.getDisplayLanguage(systemLocale)` if the device is set to a
      * locale outside [ALL].
@@ -168,27 +210,37 @@ object AppLanguages {
     fun toLocale(tag: String): Locale = Locale.forLanguageTag(tag)
 
     /**
-     * Filters the picker rows for [query].
+     * Filters and collates the picker rows for [query] in [displayLocale].
      *
-     * Returns a pair of `(includeSystemDefault, matchingLanguages)`.
+     * Returns a pair of `(includeSystemDefault, matchingLanguages)` with `matchingLanguages`
+     * sorted using [LocaleCollation.stringComparator] for [displayLocale] and [AppLanguage.tag]
+     * as a deterministic tie-breaker.
      */
     fun filter(
         query: String,
         systemDefaultLabel: String,
         systemLocale: Locale = Locale.getDefault(),
+        displayLocale: Locale = Locale.getDefault(),
     ): Pair<Boolean, List<AppLanguage>> {
         val q = query.trim()
-        if (q.isEmpty()) return true to ALL
+        val collator = LocaleCollation.stringComparator(displayLocale)
+        val comparator = Comparator<AppLanguage> { a, b ->
+            val cmp = collator.compare(a.localizedDisplayName(displayLocale), b.localizedDisplayName(displayLocale))
+            if (cmp != 0) cmp else a.tag.compareTo(b.tag)
+        }
+        if (q.isEmpty()) return true to ALL.sortedWith(comparator)
         val systemNative = systemDefaultNativeName(systemLocale)
         val systemMatch = systemDefaultLabel.contains(q, ignoreCase = true) ||
             systemNative.contains(q, ignoreCase = true) ||
             "system default".contains(q, ignoreCase = true)
+        val normalizedQuery = q.lowercase(displayLocale)
         val matched = ALL.filter { lang ->
             lang.nativeName.contains(q, ignoreCase = true) ||
+                lang.localizedDisplayName(displayLocale).lowercase(displayLocale).contains(normalizedQuery) ||
                 lang.shortCode.contains(q, ignoreCase = true) ||
                 lang.tag.contains(q, ignoreCase = true) ||
                 lang.searchKeywords.any { it.contains(q, ignoreCase = true) }
-        }
+        }.sortedWith(comparator)
         return systemMatch to matched
     }
 

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.os.Handler
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.viewer.MemoryBudgetProfile
 import java.lang.ref.WeakReference
 import java.util.Collections
@@ -250,6 +251,21 @@ class RenderThreadTrimDispatcher(
 }
 
 /**
+ * Opt-in GPU cache invalidation contract for Second Life renderers registered with
+ * [ActiveRenderEngineRegistry] so [app.linkpoint.viewer.ViewerHost] cache clears and grid
+ * switches flush uploaded textures and geometry across primary and secondary renderers
+ * without coupling non-SL [RenderMemoryTrimmable] surfaces (such as Linkpoint Worlds
+ * `PlanetRenderSurface`) to SL asset caches.
+ */
+interface GpuCacheInvalidatable {
+    fun invalidateGpuCaches(
+        flushTextures: Boolean = true,
+        flushGeometry: Boolean = true,
+        flushMedia: Boolean = false,
+    )
+}
+
+/**
  * Lightweight memory-trim contract implemented by both Second Life [WorldRenderEngine]
  * backends and Linkpoint Worlds [PlanetRenderSurface] renderers so [app.linkpoint.viewer.ViewerHost]
  * can forward Android `onTrimMemory` / `onLowMemory` signals without coupling Worlds to SL.
@@ -276,7 +292,7 @@ class PendingDeviceTierSignal {
         pending.set(tier)
     }
 
-    /** Deferred EGL retries must not overwrite a newer tier request. */
+    /** Requeue a deferred transition only when a newer request has not already arrived. */
     fun requestIfAbsent(tier: DeviceTier): Boolean = pending.compareAndSet(null, tier)
 
     /** Atomically consumes and clears the pending tier update, or returns `null` if none is pending. */
@@ -369,6 +385,44 @@ internal class PendingGpuCacheFlushSignal {
 }
 
 /**
+ * Selects the [MemoryTrimTier] used to proactively trim parked host renderers before an
+ * overlapping secondary engine (such as `ArSpatialInspectorRenderer`) allocates its own native
+ * Filament `Engine`.
+ *
+ * Constrained devices (either [DeviceTier.CONSTRAINED] or memory signals matching
+ * [FilamentEngineArenaBudget.isConstrainedMemory]) trim aggressively; standard and high-end
+ * devices use [MemoryTrimTier.NORMAL].
+ */
+fun resolveOverlayEngineTrimTier(
+    deviceTier: DeviceTier,
+    isLowRamDevice: Boolean = false,
+    totalDeviceRamBytes: Long = 0L,
+    maxHeapBytes: Long = 0L,
+): MemoryTrimTier {
+    val constrained = deviceTier == DeviceTier.CONSTRAINED ||
+        FilamentEngineArenaBudget.isConstrainedMemory(
+            isLowRamDevice = isLowRamDevice,
+            totalDeviceRamBytes = totalDeviceRamBytes,
+            maxHeapBytes = maxHeapBytes,
+        )
+    return if (constrained) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL
+}
+
+/**
+ * Convenience overload of [resolveOverlayEngineTrimTier] that reads physical RAM, low-RAM flag,
+ * and heap ceiling from [memoryBudgetProfile].
+ */
+fun resolveOverlayEngineTrimTier(
+    deviceTier: DeviceTier,
+    memoryBudgetProfile: MemoryBudgetProfile,
+): MemoryTrimTier = resolveOverlayEngineTrimTier(
+    deviceTier = deviceTier,
+    isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
+    totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+    maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+)
+
+/**
  * Weak, thread-safe, insertion-ordered registry for all live [RenderMemoryTrimmable] renderers so
  * [app.linkpoint.viewer.ViewerHost] can broadcast `trimMemory`, live [DeviceTier] updates, GPU
  * cache invalidations, and GPU texture evictions across overlapping world and overlay renderers
@@ -379,13 +433,32 @@ class ActiveRenderEngineRegistry {
     private val lock = Any()
     private val entries = ArrayList<WeakReference<RenderMemoryTrimmable>>()
 
-    fun register(engine: RenderMemoryTrimmable) {
-        synchronized(lock) {
-            val _ = entries.removeAll { ref ->
-                val held = ref.get()
-                held == null || held === engine
+    fun register(
+        engine: RenderMemoryTrimmable,
+        trimPriorEnginesTier: MemoryTrimTier? = MemoryTrimTier.NORMAL,
+    ) {
+        val priorEngines = synchronized(lock) {
+            val existing = if (trimPriorEnginesTier != null) {
+                ArrayList<RenderMemoryTrimmable>(entries.size)
+            } else {
+                null
+            }
+            val iterator = entries.iterator()
+            while (iterator.hasNext()) {
+                val held = iterator.next().get()
+                if (held == null || held === engine) {
+                    iterator.remove()
+                } else {
+                    val _ = existing?.add(held)
+                }
             }
             val _ = entries.add(WeakReference(engine))
+            existing ?: emptyList()
+        }
+        if (trimPriorEnginesTier != null && priorEngines.isNotEmpty()) {
+            for (prior in priorEngines) {
+                prior.trimMemory(trimPriorEnginesTier)
+            }
         }
     }
 
@@ -428,8 +501,18 @@ class ActiveRenderEngineRegistry {
 
     fun dispatchTrimMemory(aggressive: Boolean): Boolean = dispatchTrimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
 
-    fun dispatchTrimMemory(tier: MemoryTrimTier): Boolean {
-        val engines = liveEnginesSnapshot()
+    fun dispatchTrimMemory(tier: MemoryTrimTier): Boolean = dispatchTrimMemoryExcept(tier = tier, exclude = null)
+
+    /**
+     * Dispatches [RenderMemoryTrimmable.trimMemory] with [tier] to all currently registered live
+     * renderers except [exclude] (when non-null). Used for proactive pre-launch trim handoff
+     * before an overlapping overlay engine constructs its own native Filament `Engine`.
+     */
+    fun dispatchTrimMemoryExcept(
+        tier: MemoryTrimTier,
+        exclude: RenderMemoryTrimmable? = null,
+    ): Boolean {
+        val engines = liveEnginesSnapshot().filter { it !== exclude }
         if (engines.isEmpty()) return false
         for (engine in engines) {
             engine.trimMemory(tier)
@@ -443,7 +526,7 @@ class ActiveRenderEngineRegistry {
         flushMedia: Boolean = false,
     ): Boolean {
         if (!flushTextures && !flushGeometry && !flushMedia) return false
-        val engines = liveWorldEnginesSnapshot()
+        val engines = liveEnginesSnapshot().filterIsInstance<GpuCacheInvalidatable>()
         if (engines.isEmpty()) return false
         for (engine in engines) {
             engine.invalidateGpuCaches(
@@ -488,6 +571,25 @@ class ActiveRenderEngineRegistry {
         if (engines.isEmpty()) return false
         for (engine in engines) {
             engine.evictLocalTextures()
+        }
+        return true
+    }
+
+    fun dispatchEvictMeshes(ids: Collection<java.util.UUID>): Boolean {
+        if (ids.isEmpty()) return false
+        val engines = liveWorldEnginesSnapshot()
+        if (engines.isEmpty()) return false
+        for (engine in engines) {
+            engine.evictMeshes(ids)
+        }
+        return true
+    }
+
+    fun dispatchEvictLocalMeshes(): Boolean {
+        val engines = liveWorldEnginesSnapshot()
+        if (engines.isEmpty()) return false
+        for (engine in engines) {
+            engine.evictLocalMeshes()
         }
         return true
     }
@@ -693,6 +795,60 @@ class BoundedGpuGeometryCache<K, F>(
             }
         }
         return destroyed
+    }
+
+    /** Collect all faces currently resident in [lru] and [pendingRetirement] into [out]. */
+    fun collectAllFaces(out: MutableSet<F>) {
+        for (entry in lru.values) {
+            out.addAll(entry.faces)
+        }
+        out.addAll(pendingRetirement)
+    }
+
+    /**
+     * Evict every cached entry whose faces match [predicate] into [pendingRetirement] and invoke
+     * [onEvictKey]. Callers must invoke [sweepPending] on the owning render/GL thread to destroy
+     * detached faces.
+     */
+    fun evictMatchingFaces(predicate: (List<F>) -> Boolean): Int {
+        if (lru.isEmpty()) return 0
+        var evicted = 0
+        val it = lru.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            if (predicate(entry.value.faces)) {
+                totalEstimatedBytes = (totalEstimatedBytes - entry.value.estimatedBytes).coerceAtLeast(0L)
+                pendingRetirement.addAll(entry.value.faces)
+                val evictedKey = entry.key
+                it.remove()
+                onEvictKey?.invoke(evictedKey)
+                evicted++
+            }
+        }
+        return evicted
+    }
+
+    /**
+     * Evict every cached entry whose key matches [predicate] into [pendingRetirement] and invoke
+     * [onEvictKey]. Callers must invoke [sweepPending] on the owning render/GL thread to destroy
+     * detached faces.
+     */
+    fun evictMatching(predicate: (K) -> Boolean): Int {
+        if (lru.isEmpty()) return 0
+        var evicted = 0
+        val it = lru.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            if (predicate(entry.key)) {
+                totalEstimatedBytes = (totalEstimatedBytes - entry.value.estimatedBytes).coerceAtLeast(0L)
+                pendingRetirement.addAll(entry.value.faces)
+                val evictedKey = entry.key
+                it.remove()
+                onEvictKey?.invoke(evictedKey)
+                evicted++
+            }
+        }
+        return evicted
     }
 
     /**

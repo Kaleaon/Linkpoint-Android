@@ -89,7 +89,7 @@ data class InterruptedRenderAttempt(
 ) {
     /** True when the interrupted startup attempt was targeting Filament's native Vulkan backend. */
     val usedVulkan: Boolean
-        get() = resolvedApi == FilamentBackendApi.VULKAN || apiPreference == FilamentGraphicsApi.VULKAN
+        get() = resolvedApi?.let { it == FilamentBackendApi.VULKAN } ?: (apiPreference == FilamentGraphicsApi.VULKAN)
 }
 
 /**
@@ -728,6 +728,7 @@ object RenderBackendProbe {
         "commandbufferagecounter",
         "vulkancommands",
         "vulkanswapchain",
+        "createvksurfacekhr",
         "vkqueuesubmit",
         "vkwaitforfences",
         "filamentvulkan",
@@ -800,7 +801,8 @@ object RenderBackendProbe {
         if (FILAMENT_VULKAN_NATIVE_CRASH_TOKENS.any { token -> haystack.contains(token) }) {
             return true
         }
-        return haystack.contains("libfilament-jni.so") && haystack.contains("libvulkan")
+        return haystack.contains("libfilament-jni.so") &&
+            (haystack.contains("libvulkan") || haystack.contains("vkcreateandroidsurfacekhr"))
     }
 
     /**

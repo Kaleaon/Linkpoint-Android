@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * Coordinates Filament `SwapChain` creation, bounded-flush teardown, and deferred reclamation
  * so `SurfaceHolder.Callback.surfaceDestroyed` never blocks the Android main thread past the
@@ -30,6 +32,7 @@ class SwapChainLifecycleCoordinator<T : Any>(
     private val surfaceDestroyFlushTimeoutNanos: Long = DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
     private val probeFlushTimeoutNanos: Long = DEFAULT_PROBE_FLUSH_TIMEOUT_NS,
     private val retryDelayMs: Long = DEFAULT_RETRY_DELAY_MS,
+    private val onCreateFailure: (Throwable) -> Unit = {},
 ) {
     var windowSwapChain: T? = null
         private set
@@ -57,6 +60,9 @@ class SwapChainLifecycleCoordinator<T : Any>(
 
     val hasPendingExternalCreate: Boolean
         get() = pendingExternalCreate != null
+
+    /** A resize may update dimensions for an active or genuinely queued external target. */
+    internal fun canAcceptExternalViewport(surfaceValid: Boolean, width: Int, height: Int): Boolean = surfaceValid && width > 0 && height > 0 && (externalSwapChain != null || hasPendingExternalCreate)
 
     val hasAnySwapChain: Boolean
         get() = windowSwapChain != null ||
@@ -96,14 +102,14 @@ class SwapChainLifecycleCoordinator<T : Any>(
                 return null
             }
             pendingWindowCreate = null
-            return createWindowSwapChain()?.also { windowSwapChain = it }
+            return invokeCreateSafely(createWindowSwapChain)?.also { windowSwapChain = it }
         }
         if (pendingWindowCreate != null || hasPendingDestroy) {
             pendingWindowCreate = createWindowSwapChain
             val _ = drainPending(probeFlushTimeoutNanos)
             return windowSwapChain
         }
-        return createWindowSwapChain()?.also { windowSwapChain = it }
+        return invokeCreateSafely(createWindowSwapChain)?.also { windowSwapChain = it }
     }
 
     /**
@@ -146,14 +152,14 @@ class SwapChainLifecycleCoordinator<T : Any>(
                 return null
             }
             pendingExternalCreate = null
-            return createExternalSwapChain()?.also { externalSwapChain = it }
+            return invokeCreateSafely(createExternalSwapChain)?.also { externalSwapChain = it }
         }
         if (pendingExternalCreate != null || hasPendingDestroy) {
             pendingExternalCreate = createExternalSwapChain
             val _ = drainPending(probeFlushTimeoutNanos)
             return externalSwapChain
         }
-        return createExternalSwapChain()?.also { externalSwapChain = it }
+        return invokeCreateSafely(createExternalSwapChain)?.also { externalSwapChain = it }
     }
 
     /**
@@ -283,16 +289,25 @@ class SwapChainLifecycleCoordinator<T : Any>(
         if (windowCreate != null) {
             pendingWindowCreate = null
             if (windowSwapChain == null) {
-                windowSwapChain = windowCreate()
+                windowSwapChain = invokeCreateSafely(windowCreate)
             }
         }
         val externalCreate = pendingExternalCreate
         if (externalCreate != null) {
             pendingExternalCreate = null
             if (externalSwapChain == null) {
-                externalSwapChain = externalCreate()
+                externalSwapChain = invokeCreateSafely(externalCreate)
             }
         }
+    }
+
+    private fun invokeCreateSafely(create: () -> T?): T? = try {
+        create()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        onCreateFailure(t)
+        null
     }
 
     private fun retireSwapChain(sc: T, flushTimeoutNanos: Long): Boolean {
@@ -582,4 +597,27 @@ fun runBoundedCloseAction(
         onTimeout()
     }
     return completed
+}
+
+/**
+ * Guards native Filament `Engine.createSwapChain(surface)` creation on the Android main thread.
+ *
+ * Returns `null` when the renderer is already destroyed, the target `Surface` is no longer valid,
+ * or native SwapChain creation throws — invoking [onFailure] instead of crashing the UI thread.
+ */
+internal inline fun <T : Any> createSwapChainGuarded(
+    isDestroyed: Boolean,
+    isSurfaceValid: Boolean,
+    create: () -> T,
+    onFailure: (Throwable) -> Unit,
+): T? {
+    if (isDestroyed || !isSurfaceValid) return null
+    return try {
+        create()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        onFailure(t)
+        null
+    }
 }

@@ -42,6 +42,8 @@ data class SoundRadarBlip(
     val captionText: String? = null,
     val captionTimestampMs: Long = 0L,
     val captionIsLive: Boolean = false,
+    val mixerSourceKey: UUID? = null,
+    val looping: Boolean = false,
 )
 
 /**
@@ -80,6 +82,7 @@ internal class SoundRadarTracker(
         speakerCaptions: Map<UUID, SoundRadarVoiceCaption> = emptyMap(),
         allowSpeakerNames: Boolean = true,
         allowVoiceCaptions: Boolean = true,
+        formatFallbackSpeakerLabel: (UUID) -> String = { "Avatar ${it.toString().take(8)}" },
     ): List<SoundRadarBlip> {
         if (!enabled) {
             tracked.clear()
@@ -108,6 +111,8 @@ internal class SoundRadarTracker(
                 intensity = intensity,
                 label = info.label,
                 sourceId = info.objectId ?: info.ownerId,
+                mixerSourceKey = info.sourceKey,
+                looping = info.looping,
             )
             val decay = if (info.looping) loopDecayMs else oneShotDecayMs
             tracked[key] = TrackedEntry(
@@ -129,6 +134,7 @@ internal class SoundRadarTracker(
             speakerCaptions = speakerCaptions,
             allowSpeakerNames = allowSpeakerNames,
             allowVoiceCaptions = allowVoiceCaptions,
+            formatFallbackSpeakerLabel = formatFallbackSpeakerLabel,
         )
         for (blip in voiceBlips) {
             tracked[blip.id] = TrackedEntry(
@@ -198,6 +204,7 @@ internal class SoundRadarTracker(
             speakerCaptions: Map<UUID, SoundRadarVoiceCaption> = emptyMap(),
             allowSpeakerNames: Boolean = true,
             allowVoiceCaptions: Boolean = true,
+            formatFallbackSpeakerLabel: (UUID) -> String = { "Avatar ${it.toString().take(8)}" },
         ): List<SoundRadarBlip> {
             val effectiveCaptions = if (allowVoiceCaptions) speakerCaptions else emptyMap()
             if (participants.isEmpty() && effectiveCaptions.isEmpty()) return emptyList()
@@ -232,7 +239,7 @@ internal class SoundRadarTracker(
                     resolveSpeakerName(agentId)?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
                         ?: caption?.speakerName?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
                         ?: avatarObj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: "Avatar ${agentId.toString().take(8)}"
+                        ?: formatFallbackSpeakerLabel(agentId)
                 } else {
                     ""
                 }
