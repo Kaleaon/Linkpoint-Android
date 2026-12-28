@@ -114,6 +114,7 @@ internal fun BuildStudioPbrSection(
     val capabilityUnavailableMsg = stringResource(R.string.world_build_studio_pbr_capability_unavailable)
     val pickMaterialTitle = stringResource(R.string.world_build_studio_picker_title_material)
     val pickTextureTitle = stringResource(R.string.world_build_studio_picker_title_texture)
+    val blankMaterialLabel = stringResource(R.string.world_build_studio_pbr_blank_material)
     val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
     val inspectionFaceIdx =
         remember(faceIdx, liveObject.materialIds, faceCount) {
@@ -444,12 +445,17 @@ internal fun BuildStudioPbrSection(
             }
 
             val resolvedBaseName =
-                remember(assetDisplayNames, baseMatUuidStr, pickedBaseMatName) {
+                remember(assetDisplayNames, baseMatUuidStr, pickedBaseMatName, blankMaterialLabel) {
+                    val parsedBaseId = BuildStudioTextureLogic.parseRequiredUuid(baseMatUuidStr)
                     pickedBaseMatName
-                        ?: BuildStudioTextureLogic.resolveAssetDisplayName(
-                            assetDisplayNames,
-                            BuildStudioTextureLogic.parseRequiredUuid(baseMatUuidStr),
-                        )
+                        ?: if (parsedBaseId == BLANK_MATERIAL_ASSET_ID) {
+                            blankMaterialLabel
+                        } else {
+                            BuildStudioTextureLogic.resolveAssetDisplayName(
+                                assetDisplayNames,
+                                parsedBaseId,
+                            )
+                        }
                 }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -496,7 +502,7 @@ internal fun BuildStudioPbrSection(
                     }
                 }
                 ThemedButton(
-                    enabled = isConnected && !pbrCommitInFlight,
+                    enabled = isConnected && backend.supportsServerInventory && !pbrCommitInFlight,
                     variant = ThemedButtonVariant.OUTLINED,
                     onClick = {
                         onOpenAssetPicker(InventoryActionLogic.ASSET_MATERIAL, pickMaterialTitle) { assetId, itemName ->
@@ -611,6 +617,25 @@ internal fun BuildStudioPbrSection(
                         .testTag("build_pbr_clear_override"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_pbr_clear_override))
+                }
+            }
+
+            if (!backend.supportsServerInventory) {
+                ThemedButton(
+                    enabled = isConnected && !pbrCommitInFlight,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = {
+                        baseMatUuidStr = BLANK_MATERIAL_ASSET_ID.toString()
+                        pickedBaseMatName = blankMaterialLabel
+                        baseMatUuidError = null
+                        applyBaseMaterial(BLANK_MATERIAL_ASSET_ID)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_pbr_apply_blank_material"),
+                ) {
+                    Text(blankMaterialLabel)
                 }
             }
         }

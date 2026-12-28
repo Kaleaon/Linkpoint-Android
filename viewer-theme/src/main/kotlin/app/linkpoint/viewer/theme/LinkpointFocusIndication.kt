@@ -119,7 +119,7 @@ private fun CornerRadius.shrinkBy(insetPx: Float): CornerRadius = CornerRadius(
  * or `toggleable()`.
  *
  * When [focusRingStyle] is [FocusRingStyle.DOTTED], adds [extraInset] to the inset distance (e.g.
- * to clear Retro OS `2.dp` 3D bevel borders) and paints the primary ring with a dotted
+ * to clear Retro OS `4.dp` double-bevel 3D borders) and paints the primary ring with a dotted
  * [PathEffect.dashPathEffect] while keeping the contrasting halo stroke solid.
  */
 fun DrawScope.drawInsetFocusRing(
