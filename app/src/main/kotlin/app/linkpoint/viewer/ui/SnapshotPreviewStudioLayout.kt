@@ -73,6 +73,7 @@ internal fun SnapshotPreviewStudioLayout(
                 controlsContent()
             }
         },
+        layoutKey = twoColumn,
     ) { movablePreview, movableControls ->
         if (twoColumn) {
             Column(
