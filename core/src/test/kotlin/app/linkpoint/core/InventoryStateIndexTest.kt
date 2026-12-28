@@ -821,4 +821,184 @@ class InventoryStateIndexTest {
         assertEquals(item2, lazyNext.findItem(item2.id))
         assertNull(lazyNext.findItem(item3.id))
     }
+
+    @Test
+    fun `asset lookup index stays lazy, updates incrementally across deltas, handles collisions, and preserves equality`() {
+        val rootId = UUID(0, 1)
+        val folderA = UUID(0, 2)
+        val folderB = UUID(0, 3)
+        val folderC = UUID(0, 4)
+
+        val sharedAssetId = UUID(2, 10)
+        val soundAssetId = UUID(2, 20)
+        val updatedAssetId = UUID(2, 30)
+
+        val blankTexture = InventoryItem(UUID(1, 1), folderA, "   ", assetType = 0, invType = 0, description = "", assetId = sharedAssetId)
+        val namedTexture = InventoryItem(UUID(1, 2), folderB, "Wood Planks", assetType = 0, invType = 0, description = "", assetId = sharedAssetId)
+        val soundSameAsset = InventoryItem(UUID(1, 3), folderB, "Wood Knock", assetType = 1, invType = 1, description = "", assetId = sharedAssetId)
+        val chimeSound = InventoryItem(UUID(1, 4), folderA, "Bell Chime", assetType = 1, invType = 1, description = "", assetId = soundAssetId)
+        val nullAssetItem = InventoryItem(UUID(1, 5), folderA, "No Asset", assetType = 0, invType = 0, description = "", assetId = null)
+
+        val initial = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderA to InventoryFolder(folderA, rootId, "Folder A", -1, 1),
+                folderB to InventoryFolder(folderB, rootId, "Folder B", -1, 1),
+                folderC to InventoryFolder(folderC, rootId, "Folder C", -1, 1),
+            ),
+            items = mapOf(folderA to listOf(blankTexture, chimeSound, nullAssetItem)),
+            loaded = setOf(rootId, folderA),
+        )
+
+        // Uninitialized asset index stays lazy across delta copies.
+        val lazyDelta = initial.copyWithFolderItemsDelta(
+            items = initial.items + (folderB to listOf(namedTexture, soundSameAsset)),
+            loaded = initial.loaded + folderB,
+            updatedFolders = mapOf(folderB to listOf(namedTexture, soundSameAsset)),
+        )
+        assertFalse(initial.isAssetIndexInitialized())
+        assertFalse(lazyDelta.isAssetIndexInitialized())
+
+        // First asset lookup initializes the index and resolves assetType + non-blank filtering accurately.
+        assertEquals("Wood Planks", lazyDelta.findItemNameByAssetId(sharedAssetId, assetType = 0, requireNonBlankName = true))
+        assertEquals("Wood Knock", lazyDelta.findItemNameByAssetId(sharedAssetId, assetType = 1, requireNonBlankName = true))
+        assertEquals("Bell Chime", lazyDelta.findItemNameByAssetId(soundAssetId, assetType = 1, requireNonBlankName = true))
+        assertNull(lazyDelta.findItemNameByAssetId(soundAssetId, assetType = 0, requireNonBlankName = true))
+        assertEquals(blankTexture, lazyDelta.findItemByAssetId(sharedAssetId, assetType = 0, requireNonBlankName = false))
+        assertTrue(lazyDelta.isAssetIndexInitialized())
+
+        // Equality and hashCode remain identical to an untouched equal snapshot.
+        val untouchedEqual = InventoryState(
+            rootId = rootId,
+            folders = lazyDelta.folders,
+            items = lazyDelta.items,
+            loaded = lazyDelta.loaded,
+        )
+        assertFalse(untouchedEqual.isAssetIndexInitialized())
+        assertEquals(lazyDelta, untouchedEqual)
+        assertEquals(lazyDelta.hashCode(), untouchedEqual.hashCode())
+
+        // Unchanged items reference carries the exact same asset index instance forward.
+        val baseAssetIndex = lazyDelta.assetIndexIfInitialized()
+        assertNotNull(baseAssetIndex)
+        val metadataOnly = lazyDelta.copyWithFolderItemsDelta(loaded = lazyDelta.loaded + folderC)
+        assertTrue(metadataOnly.assetIndexIfInitialized() === baseAssetIndex)
+
+        // copyWithSingleFolderItems updates a single folder incrementally (rename + assetId change).
+        val renamedChime = chimeSound.copy(name = "Crystal Chime", assetId = updatedAssetId)
+        val afterSingle = lazyDelta.copyWithSingleFolderItems(
+            folderId = folderA,
+            folderItems = listOf(renamedChime),
+        )
+        assertTrue(afterSingle.isAssetIndexInitialized())
+        assertNull(afterSingle.findItemNameByAssetId(soundAssetId, assetType = 1))
+        assertEquals("Crystal Chime", afterSingle.findItemNameByAssetId(updatedAssetId, assetType = 1))
+        // Colliding items in folderB remain intact after blankTexture in folderA was removed.
+        assertEquals("Wood Planks", afterSingle.findItemNameByAssetId(sharedAssetId, assetType = 0))
+        assertEquals("Wood Knock", afterSingle.findItemNameByAssetId(sharedAssetId, assetType = 1))
+
+        // Removing folderB clears the remaining items for sharedAssetId.
+        val afterRemoveB = afterSingle.copyWithFolderItemsDelta(
+            items = afterSingle.items - folderB,
+            removedFolderIds = listOf(folderB),
+        )
+        assertNull(afterRemoveB.findItemNameByAssetId(sharedAssetId))
+        assertEquals("Crystal Chime", afterRemoveB.findItemNameByAssetId(updatedAssetId, assetType = 1))
+
+        // Original snapshot remains immutable.
+        assertEquals("Wood Planks", lazyDelta.findItemNameByAssetId(sharedAssetId, assetType = 0))
+        assertEquals("Bell Chime", lazyDelta.findItemNameByAssetId(soundAssetId, assetType = 1))
+        assertNull(lazyDelta.findItemNameByAssetId(updatedAssetId))
+
+        // Direct copy() invalidates precomputed index and builds fresh index matching incremental state.
+        val freshCopy = afterRemoveB.copy()
+        assertFalse(freshCopy.isAssetIndexInitialized())
+        assertEquals(afterRemoveB, freshCopy)
+        assertEquals(afterRemoveB.hashCode(), freshCopy.hashCode())
+        assertNull(freshCopy.findItemNameByAssetId(sharedAssetId))
+        assertEquals("Crystal Chime", freshCopy.findItemNameByAssetId(updatedAssetId, assetType = 1))
+    }
+
+    @Test
+    fun `asset lookup index compacts across overlay threshold and scales O(1) to 50000 items`() {
+        val rootId = UUID(0, 1)
+        val folders = LinkedHashMap<UUID, InventoryFolder>(2_600)
+        val items = LinkedHashMap<UUID, List<InventoryItem>>(2_600)
+        folders[rootId] = InventoryFolder(rootId, null, "My Inventory", 8, 1)
+
+        val totalItems = 50_000
+        val folderCount = 2_500
+        val perFolder = totalItems / folderCount
+        val targetAssetIds = ArrayList<UUID>(100)
+        var seq = 0L
+        for (f in 0 until folderCount) {
+            val fid = UUID(60, f.toLong())
+            folders[fid] = InventoryFolder(fid, rootId, "Folder_$f", -1, 1)
+            val list = ArrayList<InventoryItem>(perFolder)
+            for (k in 0 until perFolder) {
+                val assetId = UUID(61, seq)
+                if (seq % 500L == 0L) {
+                    val _ = targetAssetIds.add(assetId)
+                }
+                val _ = list.add(
+                    InventoryItem(
+                        id = UUID(62, seq),
+                        parentId = fid,
+                        name = "Asset_$seq",
+                        assetType = if (seq % 2L == 0L) 0 else 1,
+                        invType = 0,
+                        description = "",
+                        assetId = assetId,
+                    ),
+                )
+                seq++
+            }
+            items[fid] = list
+        }
+
+        val largeState = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys,
+        )
+        assertFalse(largeState.isAssetIndexInitialized())
+
+        // Warm once, then perform 5,000 indexed lookups (hits and misses) on 50,000 items.
+        assertEquals("Asset_0", largeState.findItemNameByAssetId(targetAssetIds.first(), assetType = 0))
+        assertTrue(largeState.isAssetIndexInitialized())
+
+        val missingAssetId = UUID(99, 99)
+        val startNs = System.nanoTime()
+        repeat(5_000) { i ->
+            val assetId = targetAssetIds[i % targetAssetIds.size]
+            assertNotNull(largeState.findItemNameByAssetId(assetId))
+            assertNull(largeState.findItemNameByAssetId(missingAssetId))
+        }
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+        assertTrue("10,000 indexed asset lookups across 50,000 items should be fast (took ${elapsedMs}ms)", elapsedMs < 2_000L)
+
+        // Verify incremental delta compaction past COMPACT_THRESHOLD (2,048 entries).
+        var rolling = largeState
+        val extraFolderId = UUID(70, 1)
+        val extraItems = (0 until 2_100).map { idx ->
+            InventoryItem(
+                id = UUID(71, idx.toLong()),
+                parentId = extraFolderId,
+                name = "Compacted_$idx",
+                assetType = 1,
+                invType = 1,
+                description = "",
+                assetId = UUID(72, idx.toLong()),
+            )
+        }
+        rolling = rolling.copyWithSingleFolderItems(
+            folderId = extraFolderId,
+            folderItems = extraItems,
+        )
+        assertEquals("Compacted_0", rolling.findItemNameByAssetId(UUID(72, 0), assetType = 1))
+        assertEquals("Compacted_2099", rolling.findItemNameByAssetId(UUID(72, 2_099), assetType = 1))
+        assertEquals("Asset_0", rolling.findItemNameByAssetId(targetAssetIds.first(), assetType = 0))
+    }
 }

@@ -712,6 +712,279 @@ internal class InventoryItemIndex private constructor(
 }
 
 /**
+ * Immutable asset-ID lookup index carried across [InventoryState] snapshots once initialized.
+ *
+ * Uses a [base] map plus a bounded [overlay] of added/updated/removed asset buckets so crawl waves
+ * updating a handful of folders avoid copying an O(I) map on every emission while preserving
+ * snapshot immutability, multi-item asset-ID collisions, and O(1) asset-ID lookups.
+ */
+internal class InventoryAssetIndex private constructor(
+    private val base: Map<UUID, Any>,
+    private val overlay: Map<UUID, Any?>,
+) {
+    private class ItemBucket(val items: List<InventoryItem>)
+
+    fun findItem(
+        assetId: UUID,
+        assetType: Int? = null,
+        requireNonBlankName: Boolean = false,
+    ): InventoryItem? {
+        val entry = if (overlay.isNotEmpty() && assetId in overlay) {
+            overlay[assetId]
+        } else {
+            base[assetId]
+        } ?: return null
+
+        return when (entry) {
+            is InventoryItem -> if (matches(entry, assetType, requireNonBlankName)) entry else null
+
+            is ItemBucket -> {
+                val items = entry.items
+                for (i in items.indices) {
+                    val item = items[i]
+                    if (matches(item, assetType, requireNonBlankName)) return item
+                }
+                null
+            }
+
+            else -> null
+        }
+    }
+
+    fun findItemName(
+        assetId: UUID,
+        assetType: Int? = null,
+        requireNonBlankName: Boolean = true,
+    ): String? = findItem(
+        assetId = assetId,
+        assetType = assetType,
+        requireNonBlankName = requireNonBlankName,
+    )?.name
+
+    fun applyFolderDelta(
+        prevItems: Map<UUID, List<InventoryItem>>,
+        removedFolderIds: Collection<UUID> = emptyList(),
+        updatedFolders: Map<UUID, List<InventoryItem>> = emptyMap(),
+    ): InventoryAssetIndex {
+        if (removedFolderIds.isEmpty() && updatedFolders.isEmpty()) return this
+
+        var deltaEstimate = 0
+        var anyChange = false
+        for (fid in removedFolderIds) {
+            val oldList = prevItems[fid]
+            if (!oldList.isNullOrEmpty()) {
+                deltaEstimate += oldList.size
+                anyChange = true
+            }
+        }
+        for ((fid, newList) in updatedFolders) {
+            val oldList = prevItems[fid]
+            if (!oldList.isNullOrEmpty()) {
+                deltaEstimate += oldList.size
+                anyChange = true
+            }
+            if (newList.isNotEmpty()) {
+                deltaEstimate += newList.size
+                anyChange = true
+            }
+        }
+        if (!anyChange) return this
+
+        val nextOverlay = HashMap<UUID, Any?>(overlay.size + deltaEstimate + 4)
+        nextOverlay.putAll(overlay)
+
+        fun currentEntry(assetId: UUID): Any? = if (assetId in nextOverlay) {
+            nextOverlay[assetId]
+        } else {
+            base[assetId]
+        }
+
+        fun removeItem(oldItem: InventoryItem) {
+            val assetId = oldItem.assetId ?: return
+            val cur = currentEntry(assetId) ?: return
+            val next: Any? = when (cur) {
+                is InventoryItem -> if (cur.id == oldItem.id) null else cur
+
+                is ItemBucket -> {
+                    val list = cur.items
+                    var idx = -1
+                    for (i in list.indices) {
+                        if (list[i].id == oldItem.id) {
+                            idx = i
+                            break
+                        }
+                    }
+                    when {
+                        idx < 0 -> cur
+
+                        list.size == 2 -> list[1 - idx]
+
+                        else -> {
+                            val remaining = ArrayList<InventoryItem>(list.size - 1)
+                            for (i in list.indices) {
+                                if (i != idx) {
+                                    val _ = remaining.add(list[i])
+                                }
+                            }
+                            ItemBucket(remaining)
+                        }
+                    }
+                }
+
+                else -> null
+            }
+            if (next === cur) return
+            if (next == null) {
+                if (assetId in base) {
+                    nextOverlay[assetId] = null
+                } else {
+                    val _ = nextOverlay.remove(assetId)
+                }
+            } else {
+                nextOverlay[assetId] = next
+            }
+        }
+
+        fun addItem(item: InventoryItem) {
+            val assetId = item.assetId ?: return
+            val cur = currentEntry(assetId)
+            val next: Any = when (cur) {
+                null -> item
+
+                is InventoryItem -> {
+                    if (cur.id == item.id) {
+                        item
+                    } else {
+                        ItemBucket(listOf(cur, item))
+                    }
+                }
+
+                is ItemBucket -> {
+                    val list = cur.items
+                    val updated = ArrayList<InventoryItem>(list.size + 1)
+                    var replaced = false
+                    for (i in list.indices) {
+                        val existing = list[i]
+                        if (existing.id == item.id) {
+                            val _ = updated.add(item)
+                            replaced = true
+                        } else {
+                            val _ = updated.add(existing)
+                        }
+                    }
+                    if (!replaced) {
+                        val _ = updated.add(item)
+                    }
+                    ItemBucket(updated)
+                }
+
+                else -> item
+            }
+            nextOverlay[assetId] = next
+        }
+
+        for (fid in removedFolderIds) {
+            val oldList = prevItems[fid] ?: continue
+            for (oldItem in oldList) {
+                removeItem(oldItem)
+            }
+        }
+        for (fid in updatedFolders.keys) {
+            val oldList = prevItems[fid] ?: continue
+            for (oldItem in oldList) {
+                removeItem(oldItem)
+            }
+        }
+        for (newList in updatedFolders.values) {
+            for (item in newList) {
+                addItem(item)
+            }
+        }
+
+        if (nextOverlay.size >= COMPACT_THRESHOLD) {
+            val compacted = HashMap<UUID, Any>(base.size + nextOverlay.size)
+            compacted.putAll(base)
+            for ((assetId, entry) in nextOverlay) {
+                if (entry == null) {
+                    val _ = compacted.remove(assetId)
+                } else {
+                    compacted[assetId] = entry
+                }
+            }
+            return if (compacted.isEmpty()) EMPTY else InventoryAssetIndex(base = compacted, overlay = emptyMap())
+        }
+        if (base.isEmpty() && nextOverlay.isEmpty()) return EMPTY
+        return InventoryAssetIndex(base = base, overlay = nextOverlay)
+    }
+
+    fun applySingleFolderDelta(
+        prevItems: Map<UUID, List<InventoryItem>>,
+        folderId: UUID,
+        folderItems: List<InventoryItem>,
+    ): InventoryAssetIndex = applyFolderDelta(
+        prevItems = prevItems,
+        updatedFolders = mapOf(folderId to folderItems),
+    )
+
+    private fun matches(
+        item: InventoryItem,
+        assetType: Int?,
+        requireNonBlankName: Boolean,
+    ): Boolean {
+        if (assetType != null && item.assetType != assetType) return false
+        if (requireNonBlankName && item.name.isBlank()) return false
+        return true
+    }
+
+    companion object {
+        private const val COMPACT_THRESHOLD = 2_048
+
+        val EMPTY: InventoryAssetIndex = InventoryAssetIndex(
+            base = emptyMap(),
+            overlay = emptyMap(),
+        )
+
+        fun fromItems(items: Map<UUID, List<InventoryItem>>): InventoryAssetIndex {
+            if (items.isEmpty()) return EMPTY
+            var total = 0
+            for (list in items.values) {
+                total += list.size
+            }
+            if (total == 0) return EMPTY
+            val index = HashMap<UUID, Any>((total * 4) / 3 + 1)
+            val mutableBuckets = HashMap<UUID, ArrayList<InventoryItem>>()
+            for (list in items.values) {
+                for (item in list) {
+                    val assetId = item.assetId ?: continue
+                    val existing = index[assetId]
+                    when (existing) {
+                        null -> index[assetId] = item
+
+                        is InventoryItem -> {
+                            if (existing.id != item.id) {
+                                val bucket = ArrayList<InventoryItem>(2)
+                                val _ = bucket.add(existing)
+                                val _ = bucket.add(item)
+                                mutableBuckets[assetId] = bucket
+                                index[assetId] = ItemBucket(bucket)
+                            }
+                        }
+
+                        is ItemBucket -> {
+                            val bucket = mutableBuckets[assetId]
+                            if (bucket != null && bucket.none { it.id == item.id }) {
+                                val _ = bucket.add(item)
+                            }
+                        }
+                    }
+                }
+            }
+            return if (index.isEmpty()) EMPTY else InventoryAssetIndex(base = index, overlay = emptyMap())
+        }
+    }
+}
+
+/**
  * Immutable folder-tree index carried across [InventoryState] snapshots and updated incrementally
  * on crawl wave commits so UI folder projections, Library/Trash classification, system folder
  * lookups, and unloaded folder metadata avoid O(F) rescans.

@@ -37,6 +37,25 @@ data class InventoryState(
     }
 
     @Volatile
+    private var precomputedAssetIndex: InventoryAssetIndex? = null
+
+    private val assetIndexLazy: Lazy<InventoryAssetIndex> = lazy(LazyThreadSafetyMode.PUBLICATION) {
+        precomputedAssetIndex ?: InventoryAssetIndex.fromItems(items)
+    }
+
+    private val assetIndex: InventoryAssetIndex
+        get() = precomputedAssetIndex ?: assetIndexLazy.value
+
+    fun isAssetIndexInitialized(): Boolean = precomputedAssetIndex != null || assetIndexLazy.isInitialized()
+
+    internal fun assetIndexIfInitialized(): InventoryAssetIndex? = precomputedAssetIndex
+        ?: if (assetIndexLazy.isInitialized()) assetIndexLazy.value else null
+
+    internal fun withAssetIndex(index: InventoryAssetIndex): InventoryState = apply {
+        precomputedAssetIndex = index
+    }
+
+    @Volatile
     private var precomputedFolderIndex: InventoryFolderIndex? = null
 
     private val folderIndexLazy: Lazy<InventoryFolderIndex> = lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -128,6 +147,18 @@ data class InventoryState(
                 updatedFolders = updatedFolders,
             )
         }
+        val prevAssetIndex = assetIndexIfInitialized()
+        val nextAssetIndex = when {
+            prevAssetIndex == null -> null
+
+            items === this.items -> prevAssetIndex
+
+            else -> prevAssetIndex.applyFolderDelta(
+                prevItems = this.items,
+                removedFolderIds = removedFolderIds,
+                updatedFolders = updatedFolders,
+            )
+        }
         val prevFolderIndex = folderIndexIfInitialized()
         val nextFolderIndex = when {
             prevFolderIndex == null -> null
@@ -163,6 +194,9 @@ data class InventoryState(
             if (nextItemIndex != null) {
                 val _ = withItemIndex(nextItemIndex)
             }
+            if (nextAssetIndex != null) {
+                val _ = withAssetIndex(nextAssetIndex)
+            }
             if (nextFolderIndex != null) {
                 val _ = withFolderIndex(nextFolderIndex)
             }
@@ -179,6 +213,12 @@ data class InventoryState(
         val nextLandmarkIndex = landmarkIndex.applySingleFolderDelta(folderId, folderItems)
         val prevItemIndex = itemIndexIfInitialized()
         val nextItemIndex = prevItemIndex?.applySingleFolderDelta(
+            prevItems = this.items,
+            folderId = folderId,
+            folderItems = folderItems,
+        )
+        val prevAssetIndex = assetIndexIfInitialized()
+        val nextAssetIndex = prevAssetIndex?.applySingleFolderDelta(
             prevItems = this.items,
             folderId = folderId,
             folderItems = folderItems,
@@ -204,6 +244,9 @@ data class InventoryState(
         ).withLandmarkIndex(nextLandmarkIndex).apply {
             if (nextItemIndex != null) {
                 val _ = withItemIndex(nextItemIndex)
+            }
+            if (nextAssetIndex != null) {
+                val _ = withAssetIndex(nextAssetIndex)
             }
             if (nextFolderIndex != null) {
                 val _ = withFolderIndex(nextFolderIndex)
@@ -491,6 +534,42 @@ data class InventoryState(
 
     /** Find an item anywhere in the currently loaded folders by its [itemId]. */
     fun findItem(itemId: UUID): InventoryItem? = if (items.isEmpty()) null else itemIndex.find(itemId)
+
+    /**
+     * Find a loaded item matching [assetId], optionally filtered by [assetType] and/or non-blank
+     * item names, using the lazy incremental asset-ID index.
+     */
+    fun findItemByAssetId(
+        assetId: UUID,
+        assetType: Int? = null,
+        requireNonBlankName: Boolean = false,
+    ): InventoryItem? = if (items.isEmpty()) {
+        null
+    } else {
+        assetIndex.findItem(
+            assetId = assetId,
+            assetType = assetType,
+            requireNonBlankName = requireNonBlankName,
+        )
+    }
+
+    /**
+     * Resolve a loaded item's display name by [assetId], optionally filtered by [assetType] and
+     * skipping blank names by default, using the lazy incremental asset-ID index.
+     */
+    fun findItemNameByAssetId(
+        assetId: UUID,
+        assetType: Int? = null,
+        requireNonBlankName: Boolean = true,
+    ): String? = if (items.isEmpty()) {
+        null
+    } else {
+        assetIndex.findItemName(
+            assetId = assetId,
+            assetType = assetType,
+            requireNonBlankName = requireNonBlankName,
+        )
+    }
 
     /**
      * Find a tracked landmark (`assetType == 3`) or link (`assetType == 24`) item by its [itemId]

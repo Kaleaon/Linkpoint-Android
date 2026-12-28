@@ -626,12 +626,10 @@ internal fun ParcelTextureSelectorRow(
     val validTextureId = textureId?.takeUnless { it == Messages.NULL_UUID }
     val inventoryName = remember(inventory.items, validTextureId) {
         validTextureId?.let { id ->
-            inventory.items.values
-                .asSequence()
-                .flatten()
-                .firstOrNull { it.assetId == id }
-                ?.name
-                ?.takeIf { it.isNotBlank() }
+            inventory.findItemNameByAssetId(
+                assetId = id,
+                requireNonBlankName = true,
+            )
         }
     }
     val displayTitle = inventoryName
