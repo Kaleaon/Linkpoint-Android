@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 
 internal val LCARS_RAIL_MERGED_BADGE_HEIGHT: Dp = 20.dp
+internal val LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING: Dp = 2.dp
 internal val LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING: Dp = 2.dp
 
 internal data class LcarsWorldChromePolicy(
@@ -119,10 +120,34 @@ internal fun resolveLcarsEffectiveNavBarWidth(
     viewportWidth
 }
 
-internal fun resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) {
-    LCARS_RAIL_MERGED_BADGE_HEIGHT + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
-} else {
-    0.dp
+/**
+ * Computes the vertical chrome budget reserved for the merged LCARS start-rail header
+ * (`LcarsCodeBadge` stacked above the `48.dp` [ShellCompactRailHeaderSection] trigger).
+ *
+ * Scales the badge height from [labelSmallLineHeightSp] * [effectiveFontScale] plus vertical
+ * padding (`badgeVerticalPadding * 2`), floored at [LCARS_RAIL_MERGED_BADGE_HEIGHT] (`20.dp`),
+ * preserving `72.dp` at `1.0x` font scale and standard `16.sp` `labelSmall` text while expanding
+ * accurately at `1.5x` (`80.dp`), `2.0x` (`88.dp`), and Large Type (`89.dp`–`100.dp`).
+ */
+internal fun resolveLcarsRailBaseHeaderHeight(
+    mergeHeaderIntoRail: Boolean,
+    effectiveFontScale: Float = 1f,
+    labelSmallLineHeightSp: Float = LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP,
+    badgeVerticalPadding: Dp = LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING,
+): Dp {
+    if (!mergeHeaderIntoRail) return 0.dp
+    val safeFontScale = effectiveFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val safeLabelLineHeight = labelSmallLineHeightSp.takeIf { it.isFinite() && it > 0f }
+        ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
+    val safeBadgeVerticalPadding = badgeVerticalPadding
+        .takeIf { it.value.isFinite() }
+        ?.coerceAtLeast(0.dp)
+        ?: 0.dp
+    val scaledBadgeHeight = maxOf(
+        LCARS_RAIL_MERGED_BADGE_HEIGHT,
+        (safeLabelLineHeight * safeFontScale).dp + (safeBadgeVerticalPadding * 2),
+    )
+    return scaledBadgeHeight + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
 }
 
 internal const val LCARS_RAIL_TWO_ROW_MIN_HEIGHT_DP = 44f

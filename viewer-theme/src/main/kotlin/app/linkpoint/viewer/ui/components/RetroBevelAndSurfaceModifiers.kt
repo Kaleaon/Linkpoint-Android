@@ -737,24 +737,25 @@ fun resolveCyberpunkCornerCuts(
         return ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f)
     }
     val maxCut = minOf(widthPx, heightPx) * 0.20f
+    val effectiveRadii = cornerRadii ?: SurfaceCornerRadii.cyberpunkChamfer(cutSize)
     return ResolvedCyberpunkCornerCuts(
         topLeftPx = resolveCyberpunkCornerCutPx(
-            cutDp = cornerRadii?.topLeft(layoutDirection) ?: cutSize,
+            cutDp = effectiveRadii.topLeft(layoutDirection),
             maxCutPx = maxCut,
             density = density,
         ),
         topRightPx = resolveCyberpunkCornerCutPx(
-            cutDp = cornerRadii?.topRight(layoutDirection) ?: cutSize,
+            cutDp = effectiveRadii.topRight(layoutDirection),
             maxCutPx = maxCut,
             density = density,
         ),
         bottomLeftPx = resolveCyberpunkCornerCutPx(
-            cutDp = cornerRadii?.bottomLeft(layoutDirection) ?: cutSize,
+            cutDp = effectiveRadii.bottomLeft(layoutDirection),
             maxCutPx = maxCut,
             density = density,
         ),
         bottomRightPx = resolveCyberpunkCornerCutPx(
-            cutDp = cornerRadii?.bottomRight(layoutDirection) ?: cutSize,
+            cutDp = effectiveRadii.bottomRight(layoutDirection),
             maxCutPx = maxCut,
             density = density,
         ),
@@ -765,8 +766,10 @@ fun resolveCyberpunkCornerCuts(
  * Draws Cyberpunk chamfered corner neon accent ticks around a panel, sheet, or dialog.
  * Top-left and top-right ticks use [topColor] (defaulting to [color]) so windows with a distinct
  * titlebar surface can maintain independent contrast across top and bottom zones.
- * When [cornerRadii] is supplied, each corner resolves its cut size with [LayoutDirection]
- * awareness and skips flat (`<= 0.dp`) corners.
+ * When [cornerRadii] is omitted, defaults to the canonical two-corner Cyberpunk chamfer
+ * (`topEnd` and `bottomStart` cut at [cutSize], `topStart` and `bottomEnd` flat `0.dp`).
+ * Each corner resolves its cut size with [LayoutDirection] awareness and skips flat (`<= 0.dp`)
+ * corners.
  */
 fun Modifier.cyberpunkCornerTicks(
     color: Color,
@@ -781,27 +784,18 @@ fun Modifier.cyberpunkCornerTicks(
     val h = size.height
     if (w <= 0f || h <= 0f) return@drawWithContent
     val minDim = minOf(w, h)
-    val maxCut = minDim * 0.20f
-    val topLeftCut = resolveCyberpunkCornerCutPx(
-        cutDp = cornerRadii?.topLeft(layoutDirection) ?: cutSize,
-        maxCutPx = maxCut,
+    val cuts = resolveCyberpunkCornerCuts(
+        cutSize = cutSize,
+        cornerRadii = cornerRadii,
+        layoutDirection = layoutDirection,
+        widthPx = w,
+        heightPx = h,
         density = this,
     )
-    val topRightCut = resolveCyberpunkCornerCutPx(
-        cutDp = cornerRadii?.topRight(layoutDirection) ?: cutSize,
-        maxCutPx = maxCut,
-        density = this,
-    )
-    val bottomLeftCut = resolveCyberpunkCornerCutPx(
-        cutDp = cornerRadii?.bottomLeft(layoutDirection) ?: cutSize,
-        maxCutPx = maxCut,
-        density = this,
-    )
-    val bottomRightCut = resolveCyberpunkCornerCutPx(
-        cutDp = cornerRadii?.bottomRight(layoutDirection) ?: cutSize,
-        maxCutPx = maxCut,
-        density = this,
-    )
+    val topLeftCut = cuts.topLeftPx
+    val topRightCut = cuts.topRightPx
+    val bottomLeftCut = cuts.bottomLeftPx
+    val bottomRightCut = cuts.bottomRightPx
     if (topLeftCut <= 0f && topRightCut <= 0f && bottomLeftCut <= 0f && bottomRightCut <= 0f) {
         return@drawWithContent
     }

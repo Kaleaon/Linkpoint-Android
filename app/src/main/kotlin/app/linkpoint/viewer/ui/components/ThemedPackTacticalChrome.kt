@@ -371,7 +371,7 @@ fun CyberpunkTelemetryHeaderRule(
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
-    val highContrast = LocalLinkpointLook.current.highContrast
+    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
     val tactical = cyberpunkTacticalColors(
         colorScheme = cs,
         accentColor = accentColor,
@@ -1149,9 +1149,78 @@ internal fun resolvePipBoyTelemetryCardBorderColor(
 }
 
 /**
+ * WCAG 2.2 AA contrast-verified border and corner-tick color pair for Cyberpunk
+ * [ThemedTelemetryCard] containers.
+ */
+@Immutable
+internal data class CyberpunkTelemetryCardColors(
+    val border: Color,
+    val tick: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 contrast-verified Cyberpunk border and corner-tick colors (`>= 3.0:1`
+ * standard, `>= 4.5:1` High Contrast) for [ThemedTelemetryCard], compositing translucent
+ * [containerColor] fills over the opaque backing surface and clamping both colors against
+ * the composited container surface and backing surface.
+ */
+internal fun resolveCyberpunkTelemetryCardColors(
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    backdropColor: Color = colorScheme.surface,
+    accentColor: Color = colorScheme.primary,
+    borderColor: Color? = null,
+    highContrast: Boolean,
+): CyberpunkTelemetryCardColors {
+    val fallbackSurface = colorScheme.surface.copy(alpha = 1f)
+    val backingSurface = when {
+        backdropColor == Color.Unspecified ||
+            backdropColor == Color.Transparent ||
+            backdropColor.alpha <= 0f -> fallbackSurface
+
+        backdropColor.alpha < 1f -> ColorContrast.compositeOver(backdropColor, fallbackSurface)
+
+        else -> backdropColor.copy(alpha = 1f)
+    }
+    val effectiveBg = when {
+        containerColor == Color.Unspecified ||
+            containerColor == Color.Transparent ||
+            containerColor.alpha <= 0f -> backingSurface
+
+        containerColor.alpha < 1f -> ColorContrast.compositeOver(containerColor, backingSurface)
+
+        else -> containerColor.copy(alpha = 1f)
+    }
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val tactical = cyberpunkTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = effectiveBg,
+        highContrast = highContrast,
+    )
+    val resolvedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = borderColor ?: tactical.border,
+        bg1 = effectiveBg,
+        bg2 = backingSurface,
+        minRatio = chromeFloor,
+    )
+    val resolvedTick = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = borderColor ?: tactical.tick,
+        bg1 = effectiveBg,
+        bg2 = backingSurface,
+        minRatio = chromeFloor,
+    )
+    return CyberpunkTelemetryCardColors(
+        border = resolvedBorder,
+        tick = resolvedTick,
+    )
+}
+
+/**
  * Shared telemetry card container that resolves [LocalLinkpointLook] shapes (`cardShape` or
- * `badgeShape`), applies [LocalLinkpointLayout.current.borderWidth], and adds CRT phosphor
- * corner-bracket framing when `pack.navChrome == NavChrome.PIP_BOY`.
+ * `badgeShape`), applies [LocalLinkpointLayout.current.borderWidth], adds CRT phosphor
+ * corner-bracket framing when `pack.navChrome == NavChrome.PIP_BOY`, and adds contrast-verified
+ * wireframe border and corner ticks when `pack.navChrome == NavChrome.CYBERPUNK`.
  */
 @Composable
 fun ThemedTelemetryCard(
@@ -1169,6 +1238,8 @@ fun ThemedTelemetryCard(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
+    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val highContrast = rememberHighContrastEnabled()
     val shape = if (useBadgeShape) look.badgeShape else look.cardShape
     val resolvedBorderWidth = pack.borderWidth.coerceAtLeast(1.dp)
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
@@ -1186,11 +1257,29 @@ fun ThemedTelemetryCard(
         null
     }
 
+    val cyberpunkCardColors = if (isCyberpunk) {
+        resolveCyberpunkTelemetryCardColors(
+            colorScheme = cs,
+            containerColor = containerColor,
+            backdropColor = backdropColor,
+            accentColor = accentColor,
+            borderColor = borderColor,
+            highContrast = highContrast || look.highContrast,
+        )
+    } else {
+        null
+    }
+
     val resolvedBorder = when {
-        !showBorder && !isPipBoy -> null
+        !showBorder && !isPipBoy && !isCyberpunk -> null
 
         pipBoyBorderColor != null -> look.borderStroke(
             color = pipBoyBorderColor,
+            width = resolvedBorderWidth,
+        )
+
+        cyberpunkCardColors != null -> look.borderStroke(
+            color = cyberpunkCardColors.border,
             width = resolvedBorderWidth,
         )
 
@@ -1200,14 +1289,21 @@ fun ThemedTelemetryCard(
         )
     }
 
-    val surfaceModifier = if (pipBoyBorderColor != null) {
-        modifier.pipBoyCornerBrackets(
+    val surfaceModifier = when {
+        pipBoyBorderColor != null -> modifier.pipBoyCornerBrackets(
             color = pipBoyBorderColor,
             armLength = 6.dp,
             strokeWidth = resolvedBorderWidth,
         )
-    } else {
-        modifier
+
+        cyberpunkCardColors != null -> modifier.cyberpunkCornerTicks(
+            color = cyberpunkCardColors.tick,
+            cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
+            armLength = 6.dp,
+            strokeWidth = resolvedBorderWidth,
+        )
+
+        else -> modifier
     }
 
     ThemedSurface(
