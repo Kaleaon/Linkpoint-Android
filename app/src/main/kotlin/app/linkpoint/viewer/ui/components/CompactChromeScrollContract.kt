@@ -35,7 +35,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.LocalWindowLayoutClass
 import app.linkpoint.viewer.ui.WindowLayoutClass
-import app.linkpoint.viewer.ui.rememberWindowHeightDp
+import app.linkpoint.viewer.ui.currentLinkpointWindowClass
 
 /**
  * Minimum visible body viewport height required before [ThemedToolPanel] unpins its header and
@@ -123,95 +123,120 @@ internal fun Modifier.viewportBoundedHeightIn(
 }
 
 /**
- * Default fraction of compact window height (`< COMPACT_HEIGHT_MIN_DP`) allocated to
- * aspect-ratio canvases (such as the 1:1 parcel grid and 16:9 shared media player) so controls
- * above and below remain reachable on landscape phones.
- */
-internal const val COMPACT_HEIGHT_CANVAS_DEFAULT_FRACTION: Float = 0.55f
-
-/**
- * Default minimum height floor for compact-height aspect-ratio canvases so extremely short
- * viewports keep a usable preview surface without exceeding the available window height.
- */
-internal val COMPACT_HEIGHT_CANVAS_DEFAULT_MIN_DP: Dp = 140.dp
-
-/**
- * Computes the maximum height cap for an aspect-ratio canvas on compact-height viewports
- * (`windowHeight < COMPACT_HEIGHT_MIN_DP.dp`, such as phones in landscape).
+ * Resolved maximum width and height for a viewport-bounded aspect-ratio canvas.
  *
- * Returns [Dp.Unspecified] when [windowHeight] is unspecified, non-finite, non-positive, or at
- * least [COMPACT_HEIGHT_MIN_DP] so portrait phones and tablets keep their uncapped proportions.
- * On compact-height viewports, computes `windowHeight * compactHeightFraction` clamped to at
- * least [minCompactHeight] while never exceeding [windowHeight].
+ * When [maxHeight] and [maxWidth] are [Dp.Unspecified], the canvas stays uncapped so portrait
+ * phone and tablet layouts keep their full-width or multi-column proportions.
+ */
+internal data class ViewportBoundedCanvasBounds(
+    val maxWidth: Dp,
+    val maxHeight: Dp,
+) {
+    val isBounded: Boolean
+        get() = maxHeight.isSpecified && maxWidth.isSpecified
+}
+
+/**
+ * Computes the maximum height for an aspect-ratio canvas (such as a 1:1 parcel grid or 16:9
+ * media canvas) on compact-height viewports (`windowHeightDp < compactHeightThreshold`).
+ *
+ * Returns [Dp.Unspecified] when [windowHeightDp] is unspecified, infinite, or at least
+ * [compactHeightThreshold] (`COMPACT_HEIGHT_MIN_DP.dp`), leaving portrait phones and tablets
+ * uncapped. On compact-height landscape viewports, scales [windowHeightDp] by
+ * [compactHeightFraction], clamps to at least [minHeight], and never exceeds [windowHeightDp].
  */
 internal fun resolveViewportBoundedCanvasMaxHeight(
-    windowHeight: Dp,
-    compactHeightFraction: Float = COMPACT_HEIGHT_CANVAS_DEFAULT_FRACTION,
-    minCompactHeight: Dp = COMPACT_HEIGHT_CANVAS_DEFAULT_MIN_DP,
+    windowHeightDp: Dp,
+    compactHeightFraction: Float,
+    minHeight: Dp = 140.dp,
+    compactHeightThreshold: Dp = COMPACT_HEIGHT_MIN_DP.dp,
 ): Dp {
-    if (!windowHeight.isSpecified || windowHeight == Dp.Infinity || windowHeight <= 0.dp) {
+    if (!windowHeightDp.isSpecified || windowHeightDp == Dp.Infinity) {
         return Dp.Unspecified
     }
-    if (windowHeight >= COMPACT_HEIGHT_MIN_DP.dp) {
+    val safeWindowHeight = windowHeightDp.coerceAtLeast(0.dp)
+    if (safeWindowHeight >= compactHeightThreshold.coerceAtLeast(0.dp)) {
         return Dp.Unspecified
     }
     val safeFraction = if (compactHeightFraction.isFinite()) {
         compactHeightFraction.coerceIn(0f, 1f)
     } else {
-        COMPACT_HEIGHT_CANVAS_DEFAULT_FRACTION
+        0f
     }
-    val safeMin = if (minCompactHeight.isSpecified) {
-        minCompactHeight.coerceAtLeast(0.dp)
+    val safeMinHeight = if (minHeight.isSpecified) {
+        minHeight.coerceAtLeast(0.dp).coerceAtMost(safeWindowHeight)
     } else {
         0.dp
     }
-    val proportional = windowHeight * safeFraction
-    return proportional.coerceAtLeast(safeMin).coerceAtMost(windowHeight)
+    val scaledHeight = (safeWindowHeight.value * safeFraction).dp
+    return scaledHeight.coerceAtLeast(safeMinHeight).coerceAtMost(safeWindowHeight)
 }
 
 /**
- * Applies [fillMaxWidth] (`[widthFraction]`) and [aspectRatio] (`[ratio]`) while capping the
- * canvas height on compact-height viewports (`< COMPACT_HEIGHT_MIN_DP`) via
- * [resolveViewportBoundedCanvasMaxHeight].
- *
- * When a compact-height cap is active, the matching maximum width (`maxHeight * ratio`) is applied
- * via [widthIn] before [fillMaxWidth] and [aspectRatio] so exact 1:1 or 16:9 geometry is preserved
- * instead of cropping or distorting the canvas. On portrait phones and tablets, this delegates
- * directly to `fillMaxWidth(widthFraction).aspectRatio(ratio)`.
+ * Resolves paired `(maxWidth, maxHeight)` bounds for an aspect-ratio canvas so applying
+ * `aspectRatio(aspectRatio)` scales both dimensions proportionally without cropping.
+ */
+internal fun resolveViewportBoundedCanvasBounds(
+    windowHeightDp: Dp,
+    aspectRatio: Float,
+    compactHeightFraction: Float,
+    minHeight: Dp = 140.dp,
+    compactHeightThreshold: Dp = COMPACT_HEIGHT_MIN_DP.dp,
+): ViewportBoundedCanvasBounds {
+    val safeAspectRatio = if (aspectRatio.isFinite() && aspectRatio > 0f) aspectRatio else 1f
+    val maxHeight = resolveViewportBoundedCanvasMaxHeight(
+        windowHeightDp = windowHeightDp,
+        compactHeightFraction = compactHeightFraction,
+        minHeight = minHeight,
+        compactHeightThreshold = compactHeightThreshold,
+    )
+    if (!maxHeight.isSpecified) {
+        return ViewportBoundedCanvasBounds(
+            maxWidth = Dp.Unspecified,
+            maxHeight = Dp.Unspecified,
+        )
+    }
+    return ViewportBoundedCanvasBounds(
+        maxWidth = (maxHeight.value * safeAspectRatio).dp,
+        maxHeight = maxHeight,
+    )
+}
+
+/**
+ * Sizes an aspect-ratio canvas (`1:1`, `16:9`, etc.) so it stays full-width (or [widthFraction]
+ * in multi-column layouts) on portrait phones and tablets, while capping height to a compact
+ * fraction of the window height on compact-height landscape viewports (`< COMPACT_HEIGHT_MIN_DP`)
+ * and deriving the matching maximum width from `maxHeight * ratio`.
  */
 @Composable
 internal fun Modifier.viewportBoundedAspectRatio(
     ratio: Float,
+    compactHeightFraction: Float,
+    minHeight: Dp = 140.dp,
     widthFraction: Float = 1f,
-    compactHeightFraction: Float = COMPACT_HEIGHT_CANVAS_DEFAULT_FRACTION,
-    minCompactHeight: Dp = COMPACT_HEIGHT_CANVAS_DEFAULT_MIN_DP,
-    matchHeightConstraintsFirst: Boolean = false,
 ): Modifier {
-    val safeRatio = if (ratio.isFinite() && ratio > 0f) ratio else 1f
-    val safeWidthFraction = if (widthFraction.isFinite()) widthFraction.coerceIn(0f, 1f) else 1f
-    val layoutClass = LocalWindowLayoutClass.current
-    val liveWindowHeight = rememberWindowHeightDp()
-    val effectiveWindowHeight = when {
-        layoutClass != WindowLayoutClass.DEFAULT -> layoutClass.heightDp.dp
-        liveWindowHeight > 0.dp -> liveWindowHeight
-        else -> layoutClass.heightDp.dp
+    val ambientLayout = LocalWindowLayoutClass.current
+    val effectiveWindowHeightDp = if (ambientLayout != WindowLayoutClass.DEFAULT) {
+        ambientLayout.heightDp.dp
+    } else {
+        currentLinkpointWindowClass().heightDp.dp
     }
-    val maxCanvasHeight = resolveViewportBoundedCanvasMaxHeight(
-        windowHeight = effectiveWindowHeight,
+    val bounds = resolveViewportBoundedCanvasBounds(
+        windowHeightDp = effectiveWindowHeightDp,
+        aspectRatio = ratio,
         compactHeightFraction = compactHeightFraction,
-        minCompactHeight = minCompactHeight,
+        minHeight = minHeight,
     )
-    return if (maxCanvasHeight.isSpecified) {
-        val maxCanvasWidth = maxCanvasHeight * safeRatio
+    return if (bounds.isBounded) {
         this
-            .widthIn(max = maxCanvasWidth)
-            .heightIn(max = maxCanvasHeight)
-            .fillMaxWidth(safeWidthFraction)
-            .aspectRatio(safeRatio, matchHeightConstraintsFirst = matchHeightConstraintsFirst)
+            .widthIn(max = bounds.maxWidth)
+            .fillMaxWidth(widthFraction)
+            .heightIn(max = bounds.maxHeight)
+            .aspectRatio(ratio)
     } else {
         this
-            .fillMaxWidth(safeWidthFraction)
-            .aspectRatio(safeRatio, matchHeightConstraintsFirst = matchHeightConstraintsFirst)
+            .fillMaxWidth(widthFraction)
+            .aspectRatio(ratio)
     }
 }
 

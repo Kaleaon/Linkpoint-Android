@@ -185,7 +185,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
         ) {
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -217,7 +217,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
             )
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -435,7 +435,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
         ) {
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(

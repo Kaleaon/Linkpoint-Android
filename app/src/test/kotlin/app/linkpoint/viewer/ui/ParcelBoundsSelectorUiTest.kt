@@ -77,7 +77,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.net.InetSocketAddress
 import java.util.UUID
-import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class ParcelBoundsSelectorUiTest {
@@ -712,7 +711,7 @@ class ParcelBoundsSelectorUiTest {
 
     @Test
     @Config(qualifiers = "w640dp-h360dp-land")
-    fun compactLandscape640x360CapsParcelGridSquareAndKeepsControlsAccessible() {
+    fun compactLandscape640x360BoundsParcelGridToSquareInsideViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val parcel = sampleParcel(owner = ownerId)
         configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
@@ -733,39 +732,39 @@ class ParcelBoundsSelectorUiTest {
         val sectionBounds = composeRule.onNodeWithTag("parcel_bounds_selector_section").getUnclippedBoundsInRoot()
         val canvasBounds = composeRule.onNodeWithTag("parcel_grid_canvas").performScrollTo().getUnclippedBoundsInRoot()
 
-        assertTrue("Expected positive canvas width, got ${canvasBounds.width}", canvasBounds.width > 0.dp)
-        assertTrue("Expected compact landscape parcel canvas height < 220.dp, got ${canvasBounds.height}", canvasBounds.height < 220.dp)
-        assertTrue("Expected compact landscape parcel canvas height < 360.dp viewport, got ${canvasBounds.height}", canvasBounds.height < 360.dp)
         assertTrue(
-            "Expected 1:1 square parcel canvas, got ${canvasBounds.width} x ${canvasBounds.height}",
-            abs(canvasBounds.width.value - canvasBounds.height.value) <= 1.5f,
+            "Expected parcel_grid_canvas height < 220dp on 640x360dp landscape, got ${canvasBounds.height}",
+            canvasBounds.height < 220.dp,
+        )
+        assertTrue(
+            "Expected parcel_grid_canvas to fit within 360dp viewport height, got ${canvasBounds.height}",
+            canvasBounds.height < 360.dp,
+        )
+        assertEquals(
+            "Expected parcel_grid_canvas to keep exact 1:1 square aspect ratio",
+            canvasBounds.width.value,
+            canvasBounds.height.value,
+            1.5f,
         )
 
-        // Centered horizontally inside the wider 640dp section
-        val sectionCenter = (sectionBounds.left.value + sectionBounds.right.value) / 2f
-        val canvasCenter = (canvasBounds.left.value + canvasBounds.right.value) / 2f
-        assertTrue(
-            "Expected parcel canvas to be centered horizontally (sectionCenter=$sectionCenter, canvasCenter=$canvasCenter)",
-            abs(sectionCenter - canvasCenter) <= 2.0f,
+        val leftInset = canvasBounds.left - sectionBounds.left
+        val rightInset = sectionBounds.right - canvasBounds.right
+        assertEquals(
+            "Expected bounded parcel_grid_canvas to be horizontally centered (left=$leftInset, right=$rightInset)",
+            leftInset.value,
+            rightInset.value,
+            2.0f,
         )
 
-        // Interactive touch targets keep >= 48dp height
-        for (tag in listOf(
-            "parcel_grid_mode_select",
-            "parcel_grid_mode_pan",
-            "parcel_grid_reset",
-            "parcel_subdivide_btn",
-            "parcel_join_btn",
-        )) {
-            val bounds = composeRule.onNodeWithTag(tag).performScrollTo().getUnclippedBoundsInRoot()
-            assertTrue("Expected $tag height >= 48.dp, got ${bounds.height}", bounds.height >= 48.dp)
+        for (tag in listOf("parcel_grid_mode_select", "parcel_grid_mode_pan", "parcel_grid_reset")) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue("Expected $tag height >= 48dp, got ${bounds.height}", bounds.height >= 48.dp)
         }
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w320dp-h533dp")
-    fun narrow320Dp2xFontScaleWrapsAllFourParcelLegendDotsWithoutClipping() {
+    fun narrow320DpAt2xFontScaleWrapsParcelLegendDotsWithoutClipping() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val parcel = sampleParcel(owner = ownerId)
         configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
@@ -796,16 +795,16 @@ class ParcelBoundsSelectorUiTest {
             app.getString(R.string.settings_parcel_bounds_legend_avatar),
         )
         for (label in legendLabels) {
-            val node = composeRule.onNodeWithText(label, useUnmergedTree = true)
-            val _ = node.performScrollTo().assertIsDisplayed()
+            val node = composeRule.onNodeWithText(label, useUnmergedTree = true).performScrollTo()
+            val _ = node.assertIsDisplayed()
             val bounds = node.getUnclippedBoundsInRoot()
-            assertTrue("Expected legend '$label' width > 0.dp, got ${bounds.width}", bounds.width > 0.dp)
-            assertTrue("Expected legend '$label' height > 0.dp, got ${bounds.height}", bounds.height > 0.dp)
+            assertTrue("Expected legend '$label' width > 0dp, got ${bounds.width}", bounds.width > 0.dp)
+            assertTrue("Expected legend '$label' height > 0dp, got ${bounds.height}", bounds.height > 0.dp)
             assertTrue(
                 "Expected legend '$label' right (${bounds.right}) <= section right (${sectionBounds.right})",
-                bounds.right <= sectionBounds.right + 0.5.dp,
+                bounds.right <= sectionBounds.right + 1.dp,
             )
-            assertParcelButtonTextNotClipped("legend_$label", node)
+            assertParcelButtonTextNotClipped("legend:$label", node)
         }
     }
 

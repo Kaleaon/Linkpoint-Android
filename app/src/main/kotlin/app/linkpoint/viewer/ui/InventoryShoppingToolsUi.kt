@@ -9,9 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -1493,9 +1491,7 @@ fun NotecardEditorDialog(
                 if (attachments.isNotEmpty()) {
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 160.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         attachments.forEachIndexed { index, embedded ->
@@ -1836,6 +1832,24 @@ fun InventoryUnpackStatusBanner(
                     )
                 }
                 if (doneState != null && doneState.destFolderId != null) {
+                    lastTriageResult?.takeIf { it.failedCount > 0 }?.let { result ->
+                        Text(
+                            text = if (result.folderMoveFailed) {
+                                stringResource(R.string.core_notice_inv_move_folder_failed)
+                            } else {
+                                stringResource(R.string.world_action_error_request_failed)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = content,
+                        )
+                        if (result.folderMoveFailed && result.failedCount > 1) {
+                            Text(
+                                text = stringResource(R.string.world_action_error_request_failed),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = content,
+                            )
+                        }
+                    }
                     val triageCommand = lastTriageResult?.recordedUndoCommand
                     val canUndoTriage = triageCommand != null && undoState.peekUndo === triageCommand
                     val canOpenTriage = lastTriageResult == null ||

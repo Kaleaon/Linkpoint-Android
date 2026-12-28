@@ -90,6 +90,8 @@ import kotlin.math.roundToInt
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
 
 private const val PARCEL_GRID_ZOOM_STEP = 0.5f
+internal const val PARCEL_GRID_COMPACT_HEIGHT_FRACTION = 0.55f
+internal val PARCEL_GRID_COMPACT_MIN_HEIGHT = 140.dp
 
 internal fun parcelCanvasPointToRegionMeters(
     point: Offset,
@@ -497,7 +499,11 @@ internal fun ParcelBoundsSelectorSection(
             borderColor = cs.outlineVariant,
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .viewportBoundedAspectRatio(ratio = 1f)
+                .viewportBoundedAspectRatio(
+                    ratio = 1f,
+                    compactHeightFraction = PARCEL_GRID_COMPACT_HEIGHT_FRACTION,
+                    minHeight = PARCEL_GRID_COMPACT_MIN_HEIGHT,
+                )
                 .clip(MaterialTheme.shapes.medium),
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -775,12 +781,11 @@ internal fun ParcelBoundsSelectorSection(
         }
 
         // Compact legend row
-        val legendDensityTokens = LocalLinkpointLook.current.densityTokens
         ThemedFlowActionRow(
-            horizontalSpacing = legendDensityTokens.sectionSpacing,
-            verticalSpacing = legendDensityTokens.listSpacing,
-            itemVerticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.testTag("parcel_bounds_legend_row"),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ParcelLegendDot(color = cs.primary, label = stringResource(R.string.settings_parcel_bounds_legend_self))
             ParcelLegendDot(color = cs.tertiary, label = stringResource(R.string.settings_parcel_bounds_legend_group))

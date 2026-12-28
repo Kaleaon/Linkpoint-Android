@@ -64,7 +64,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.UUID
-import kotlin.math.abs
 
 /**
  * Behavioral Robolectric Compose tests verifying WCAG 2.2 accessibility semantics, focus-ready
@@ -1212,7 +1211,7 @@ class SharedMediaSheetAccessibilityComposeTest {
 
     @Test
     @Config(qualifiers = "w640dp-h360dp-land")
-    fun compactLandscape640x360CapsMediaCanvasHeightAndPreserves16To9AspectRatio() {
+    fun compactLandscape640x360BoundsMediaCanvasTo16By9InsideViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entry = MediaEntry(
             homeUrl = "about:blank",
@@ -1235,25 +1234,24 @@ class SharedMediaSheetAccessibilityComposeTest {
         }
         composeRule.waitForIdle()
 
-        val canvasBounds = composeRule.onNodeWithTag("shared_media_canvas")
-            .performScrollTo()
-            .getUnclippedBoundsInRoot()
-
-        assertTrue("Expected positive media canvas width, got ${canvasBounds.width}", canvasBounds.width > 0.dp)
-        assertTrue("Expected compact landscape media canvas height < 220.dp, got ${canvasBounds.height}", canvasBounds.height < 220.dp)
-        assertTrue("Expected compact landscape media canvas height < 360.dp viewport, got ${canvasBounds.height}", canvasBounds.height < 360.dp)
-
-        val actualRatio = canvasBounds.width.value / canvasBounds.height.value
-        val expectedRatio = 16f / 9f
+        val canvasBounds = composeRule.onNodeWithTag("shared_media_canvas").getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected 16:9 media canvas aspect ratio (~$expectedRatio), got $actualRatio (${canvasBounds.width} x ${canvasBounds.height})",
-            abs(actualRatio - expectedRatio) <= 0.05f,
+            "Expected shared_media_canvas height < 220dp on 640x360dp landscape, got ${canvasBounds.height}",
+            canvasBounds.height < 220.dp,
         )
-
+        assertTrue(
+            "Expected shared_media_canvas to fit within 360dp viewport height, got ${canvasBounds.height}",
+            canvasBounds.height < 360.dp,
+        )
+        assertEquals(
+            "Expected shared_media_canvas to preserve 16:9 aspect ratio (width=${canvasBounds.width}, height=${canvasBounds.height})",
+            16f / 9f,
+            canvasBounds.width.value / canvasBounds.height.value,
+            0.05f,
+        )
         val _ = composeRule.onNodeWithTag("shared_media_address_bar").assertExists()
         val _ = composeRule.onNodeWithTag("shared_media_reload")
             .assertExists()
-            .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
     }
 }

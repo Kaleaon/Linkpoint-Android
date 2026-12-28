@@ -793,6 +793,9 @@ internal fun resolveSharedMediaVideoOverlayColors(
     timestampColor = extra.onOverlayScrim,
 )
 
+internal const val SHARED_MEDIA_COMPACT_HEIGHT_FRACTION = 0.50f
+internal val SHARED_MEDIA_COMPACT_MIN_HEIGHT = 140.dp
+
 /** Fraction of the sheet width the 16:9 shared-media canvas uses. */
 internal fun sharedMediaCanvasWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
 
@@ -1299,6 +1302,8 @@ fun SharedMediaSheet(
                 .align(Alignment.CenterHorizontally)
                 .viewportBoundedAspectRatio(
                     ratio = 16f / 9f,
+                    compactHeightFraction = SHARED_MEDIA_COMPACT_HEIGHT_FRACTION,
+                    minHeight = SHARED_MEDIA_COMPACT_MIN_HEIGHT,
                     widthFraction = sharedMediaCanvasWidthFraction(adaptiveSpec.twoColumn),
                 )
                 .clip(MaterialTheme.shapes.medium)
