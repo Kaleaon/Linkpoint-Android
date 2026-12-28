@@ -28,7 +28,6 @@ import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
@@ -163,7 +162,7 @@ class CapabilityAssetCacheTest {
             HttpResponse(200, "mesh-bytes".toByteArray(Charsets.UTF_8))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -178,8 +177,8 @@ class CapabilityAssetCacheTest {
                 maxConcurrent = 4,
             ) { bytes -> bytes.toString(Charsets.UTF_8) }
 
-            val caller1 = async(Dispatchers.IO) { cache.request(id)!! }
-            val caller2 = async(Dispatchers.IO) { cache.request(id)!! }
+            val caller1 = async(liveIoTestDispatcher()) { cache.request(id)!! }
+            val caller2 = async(liveIoTestDispatcher()) { cache.request(id)!! }
 
             val d1 = caller1.await()
             val d2 = caller2.await()
@@ -358,7 +357,7 @@ class CapabilityAssetCacheTest {
                 HttpResponse(503, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = AnimFetcher(http, scope, { "https://sim.example/ViewerAsset?cap=1" })
 
@@ -423,7 +422,7 @@ class CapabilityAssetCacheTest {
         assertTrue("estimateAnimBytes must be positive", singleAnimBytes > 0L)
 
         val http = RecordingHttp { HttpResponse(200, encoded) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // Budget holds two animations, so loading a third evicts the least-recently-used entry.
             val fetcher = AnimFetcher(
@@ -474,7 +473,7 @@ class CapabilityAssetCacheTest {
                 HttpResponse(500, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = AnimFetcher(http, scope, { "https://sim.example/ViewerAsset" })
             assertNotNull(fetcher.request(goodId)!!.await().getOrThrow())
@@ -519,6 +518,43 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
+    fun textureFetcherRefusesNullAndBoMSentinelIdsWithoutFetching() = runBlocking {
+        val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" })
+            // The null UUID and Bakes on Mesh sentinels name no texture asset.
+            // Blank/invisible/default-avatar stay fetchable real textures, so
+            // they are deliberately absent here (covered by the sculpt,
+            // material, anim, settings, and sound sentinel tests instead).
+            val sentinels = listOf(
+                FaceAppearance.NULL_ID,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (id in sentinels) {
+                assertFalse("sentinel $id must not start a download", fetcher.request(id))
+                assertFalse(fetcher.requestForDistance(id, targetMaxDimension = 256))
+                assertFalse(fetcher.requestAvatarProgressive(id))
+                assertFalse(fetcher.requestMip(id))
+                assertFalse(fetcher.observeFullAsync(id, onReady = {}))
+                assertFalse(fetcher.observeMipAsync(id, onReady = {}))
+                assertNull("sentinel $id must not peek a texture", fetcher.peek(id))
+                assertNull(fetcher.peekMip(id))
+                assertNull(fetcher.peekBest(id))
+                assertFalse(fetcher.hasAny(id))
+                assertNull("sentinel $id must not record a failure", fetcher.failure(id))
+                assertNull(fetcher.requestedTargetDimension(id))
+                assertNull(fetcher.awaitTexture(id))
+            }
+            assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
+            assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun sculptFetcherDownscales128PxMapTo64PxUsingSharedJ2kDiscardHelper() = runBlocking {
         val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
         assertEquals(128 to 128, J2kHeader.size(checker128))
@@ -529,7 +565,7 @@ class CapabilityAssetCacheTest {
 
         val sculptId = UUID.randomUUID()
         val http = RecordingHttp { HttpResponse(200, checker128) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = SculptFetcher(http, scope, { "https://sim.example/GetTexture" })
             assertTrue(fetcher.request(sculptId))
@@ -616,7 +652,7 @@ class CapabilityAssetCacheTest {
             val body = payloads.entries.first { (id, _) -> id.toString() in req.url }.value
             HttpResponse(200, body)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = SculptFetcher(http, scope, { "https://sim.example/GetTexture" }, maxDimension = 64)
             for (id in payloads.keys) {
@@ -664,7 +700,7 @@ class CapabilityAssetCacheTest {
             val index = ids.indexOfFirst { it.toString() in req.url }
             HttpResponse(200, if (index % 2 == 0) mapDwt0 else mapDwt1)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // Four 64x64 RGB maps occupy 4 * 12,288 = 49,152 bytes (< 64 KiB).
             // Without post-decode downsampling, a single 1024x1024 RGB map takes 3 MiB and evicts everything else.
@@ -705,7 +741,7 @@ class CapabilityAssetCacheTest {
                 HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" })
             assertTrue(fetcher.request(goodId))
@@ -732,7 +768,7 @@ class CapabilityAssetCacheTest {
         val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
         val texId = UUID.randomUUID()
         val http = RecordingHttp { HttpResponse(200, checker128) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" })
             assertTrue(fetcher.requestAvatarProgressive(texId))
@@ -764,7 +800,7 @@ class CapabilityAssetCacheTest {
             }
             HttpResponse(200, payload)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -1166,7 +1202,7 @@ class CapabilityAssetCacheTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -1221,7 +1257,7 @@ class CapabilityAssetCacheTest {
     @Test
     fun warmDiskCacheHitsCompleteWithoutWaitingForOccupiedNetworkPermits() = runBlocking {
         val tempDir = Files.createTempDirectory("cap-cache-warm-no-permit").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val disk = DiskByteCache(tempDir, 1024L * 1024L)
             val normalColdId = UUID.randomUUID()
@@ -1304,7 +1340,7 @@ class CapabilityAssetCacheTest {
         val ioDispatcher = Executors.newFixedThreadPool(2) { r ->
             Thread(r, "permit-put-io-${ioSeq.incrementAndGet()}").apply { isDaemon = true }
         }.asCoroutineDispatcher()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val disk = DiskByteCache(tempDir, 1024L * 1024L)
             val firstId = UUID.randomUUID()
@@ -1410,7 +1446,7 @@ class CapabilityAssetCacheTest {
     @Test
     fun diskMissWithNullCapabilityFailsWithoutWaitingForNetworkPermit() = runBlocking {
         val tempDir = Files.createTempDirectory("cap-cache-nullcap-no-permit").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val disk = DiskByteCache(tempDir, 1024L * 1024L)
             val coldId = UUID.randomUUID()
@@ -1454,7 +1490,7 @@ class CapabilityAssetCacheTest {
 
     @Test
     fun peekAndPeekMipDoNotInflateRamHitsWhileRequestCacheHitsDo() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // 1. CapabilityAssetCache
             val capId = UUID.randomUUID()
@@ -1500,7 +1536,7 @@ class CapabilityAssetCacheTest {
 
             // 3. SculptFetcher.telemetrySnapshot()
             val sculptId = UUID.randomUUID()
-            val sculptScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sculptScope = liveIoTestScope()
             try {
                 val sculptFetcher = SculptFetcher(
                     http = texHttp,
@@ -1529,7 +1565,7 @@ class CapabilityAssetCacheTest {
         val traceSections = CopyOnWriteArrayList<String>()
         val prevBegin = app.linkpoint.core.diagnostics.DiagnosticsTrace.beginSection
         val prevEnd = app.linkpoint.core.diagnostics.DiagnosticsTrace.endSection
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             app.linkpoint.core.diagnostics.DiagnosticsTrace.beginSection = { name -> traceSections += "begin:$name" }
             app.linkpoint.core.diagnostics.DiagnosticsTrace.endSection = { traceSections += "end" }
@@ -1578,7 +1614,7 @@ class CapabilityAssetCacheTest {
             val _ = attempts.incrementAndGet()
             responses.removeFirst().invoke()
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -1755,7 +1791,7 @@ class CapabilityAssetCacheTest {
                 HttpResponse(200, "dedup-ok".toByteArray(Charsets.UTF_8))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -1789,8 +1825,8 @@ class CapabilityAssetCacheTest {
             shouldFail.set(false)
             val _ = nowMs.addAndGet(30_000L)
             capBarrier.set(CountDownLatch(2))
-            val c1 = async(Dispatchers.IO) { cache.request(id)!! }
-            val c2 = async(Dispatchers.IO) { cache.request(id)!! }
+            val c1 = async(liveIoTestDispatcher()) { cache.request(id)!! }
+            val c2 = async(liveIoTestDispatcher()) { cache.request(id)!! }
             val d1 = c1.await()
             val d2 = c2.await()
             assertSame("concurrent callers after cooldown must share one retry Deferred", d1, d2)
@@ -2255,7 +2291,7 @@ class CapabilityAssetCacheTest {
         assertEquals(250_000L, decayed.httpBytesIn)
         assertEquals(0f, decayed.httpInKbps, 1e-4f)
 
-        // Raw RAM/disk hits stay separate from decoded ramHits/diskHits and do not affect overallCacheHitRate.
+        // Raw RAM/disk hits stay separate from decoded ramHits/diskHits and count toward overallCacheHitRate.
         counters.recordMiss()
         counters.recordRawRamHit()
         counters.recordRawDiskHit()
@@ -2265,7 +2301,9 @@ class CapabilityAssetCacheTest {
         assertEquals(0L, rawSnap.diskHits)
         assertEquals(1L, rawSnap.rawRamHits)
         assertEquals(1L, rawSnap.rawDiskHits)
-        assertEquals(0f, rawSnap.overallCacheHitRate!!, 1e-4f)
+        assertEquals(2L, counters.totalCacheHits)
+        assertEquals(2f / 3f, counters.overallCacheHitRate!!, 1e-4f)
+        assertEquals(2f / 3f, rawSnap.overallCacheHitRate!!, 1e-4f)
 
         // reset() clears all HTTP bandwidth and raw cache hit counters.
         counters.reset()
@@ -2333,8 +2371,8 @@ class CapabilityAssetCacheTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             // 1) In-memory raw promotion path (diskCache = null):
-            //    partial-target fetch (64px) populates rawMemLru; promoting to full resolution (128px) misses
-            //    decoded fullCache (misses=2) and hits rawMemLru (rawRamHits=1) without inflating ramHits/diskHits or issuing a second HTTP fetch.
+            //    partial-target fetch (64px) populates rawMemLru; promoting to full resolution (128px) hits
+            //    rawMemLru (rawRamHits=1) without incrementing misses, inflating ramHits/diskHits, or issuing a second HTTP fetch.
             val memFetcher = TextureFetcher(
                 http = http,
                 scope = scope,
@@ -2358,16 +2396,18 @@ class CapabilityAssetCacheTest {
                 .awaitObserved(memFetcher, memTexId, "raw-ram-promotion")
             assertEquals("Raw RAM hit must not issue a second HTTP request", 1, httpCalls.get())
             val rawRamSnap = memFetcher.telemetrySnapshot()
-            assertEquals(2L, rawRamSnap.misses)
+            assertEquals(1L, rawRamSnap.misses)
             assertEquals(0L, rawRamSnap.ramHits)
             assertEquals(0L, rawRamSnap.diskHits)
             assertEquals(1L, rawRamSnap.rawRamHits)
             assertEquals(0L, rawRamSnap.rawDiskHits)
-            assertEquals(0f, rawRamSnap.overallCacheHitRate!!, 1e-4f)
+            assertEquals(1L, memFetcher.cacheHitCount)
+            assertEquals(0.5f, memFetcher.cacheHitRate!!, 1e-4f)
+            assertEquals(0.5f, rawRamSnap.overallCacheHitRate!!, 1e-4f)
 
             // 2) Disk raw byte cache path (shared DiskByteCache):
-            //    first fetcher populates disk; second fetcher misses decoded cache (misses=1)
-            //    and hits rawDiskHits=1 without inflating ramHits/diskHits or issuing HTTP.
+            //    first fetcher populates disk; second fetcher hits rawDiskHits=1 without incrementing misses,
+            //    inflating ramHits/diskHits, or issuing HTTP.
             val disk = DiskByteCache(tempDir, 4L * 1024L * 1024L)
             val diskSeedFetcher = TextureFetcher(
                 http = http,
@@ -2391,12 +2431,14 @@ class CapabilityAssetCacheTest {
                 .awaitObserved(warmDiskFetcher, diskTexId, "raw-disk-redecode")
             assertEquals("Raw disk hit must not issue an HTTP request", 2, httpCalls.get())
             val rawDiskSnap = warmDiskFetcher.telemetrySnapshot()
-            assertEquals(1L, rawDiskSnap.misses)
+            assertEquals(0L, rawDiskSnap.misses)
             assertEquals(0L, rawDiskSnap.ramHits)
             assertEquals(0L, rawDiskSnap.diskHits)
             assertEquals(0L, rawDiskSnap.rawRamHits)
             assertEquals(1L, rawDiskSnap.rawDiskHits)
-            assertEquals(0f, rawDiskSnap.overallCacheHitRate!!, 1e-4f)
+            assertEquals(1L, warmDiskFetcher.cacheHitCount)
+            assertEquals(1f, warmDiskFetcher.cacheHitRate!!, 1e-4f)
+            assertEquals(1f, rawDiskSnap.overallCacheHitRate!!, 1e-4f)
         } finally {
             scope.cancel()
             tempDir.deleteRecursively()

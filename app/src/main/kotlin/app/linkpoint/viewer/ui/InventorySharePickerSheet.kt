@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +46,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1238,16 +1236,74 @@ internal fun InventoryPickerBrowserContent(
         }
 
         if (guardMessage != null) {
-            LinkpointInlineStatusBanner(
-                feedback = AsyncActionFeedback.Error(guardMessage),
-                testTag = "${testTagPrefix}_guard_banner",
+            // Mirror c1178 / iOS guard adoption (470b2024):
+            // share guard migrates to ThemedInline banner --
+            // error assertive, no bottom/trailing action,
+            // explicit bodySmall (footnote analog),
+            // guard_banner testTag kept.
+            ThemedInlineStatusBanner(
+                message = guardMessage,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag(
+                    "${testTagPrefix}_guard_banner",
+                ),
             )
         } else {
-            LinkpointInlineStatusBanner(
-                feedback = inlineFeedback,
-                onDismiss = onDismissInlineFeedback,
-                testTag = "${testTagPrefix}_feedback_banner",
-            )
+            // Mirror c1176 / iOS s2110: share feedback migrates
+            // to ThemedInline banner -- dynamic error assertive /
+            // success neutral polite (status never positive), no
+            // bottom action, explicit bodySmall (footnote
+            // analog), feedback_banner testTag kept. Dismiss
+            // stays a trailing 48dp text button; Idle renders
+            // nothing and Running keeps the legacy loading arm.
+            val dismissFeedbackAction: @Composable () -> Unit = {
+                ThemedButton(
+                    onClick = onDismissInlineFeedback,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = 48.dp,
+                        minHeight = 48.dp,
+                    ),
+                ) {
+                    Text(stringResource(R.string.social_info_dismiss))
+                }
+            }
+            when (val feedback = inlineFeedback) {
+                is AsyncActionFeedback.Idle -> Unit
+
+                is AsyncActionFeedback.Running ->
+                    LinkpointInlineStatusBanner(
+                        feedback = feedback,
+                        onDismiss = onDismissInlineFeedback,
+                        testTag = "${testTagPrefix}_feedback_banner",
+                    )
+
+                is AsyncActionFeedback.Error ->
+                    ThemedInlineStatusBanner(
+                        message = feedback.message,
+                        tone = StatusBadgeTone.ERROR,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Assertive,
+                        modifier = Modifier.testTag(
+                            "${testTagPrefix}_feedback_banner",
+                        ),
+                        trailingAction = dismissFeedbackAction,
+                    )
+
+                is AsyncActionFeedback.Success ->
+                    ThemedInlineStatusBanner(
+                        message = feedback.message,
+                        tone = StatusBadgeTone.NEUTRAL,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag(
+                            "${testTagPrefix}_feedback_banner",
+                        ),
+                        trailingAction = dismissFeedbackAction,
+                    )
+            }
         }
 
         ThemedTextField(
@@ -1269,7 +1325,7 @@ internal fun InventoryPickerBrowserContent(
                             .testTag("${testTagPrefix}_search_clear"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
                         )
                     }
@@ -1346,14 +1402,38 @@ internal fun InventoryPickerBrowserContent(
 
         val activeFolderLoadError = folderLoadError?.takeIf { !visible.isGlobalSearch && !loadingFolder }
         if (activeFolderLoadError != null) {
-            LinkpointInlineStatusBanner(
-                feedback = AsyncActionFeedback.Error(activeFolderLoadError),
-                onRetry = if (isConnected) {
-                    { refreshNonce++ }
+            // Mirror c1180: share folder-load error migrates
+            // from legacy LinkpointInlineStatusBanner to
+            // ThemedInline banner (guard c1178 / feedback
+            // c1176 arms already migrated) -- error assertive,
+            // explicit bodySmall, folder_error_banner testTag
+            // kept. Retry stays a trailing 48dp text button,
+            // shown only when connected (legacy onRetry
+            // semantics, action_retry label).
+            ThemedInlineStatusBanner(
+                message = activeFolderLoadError,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag(
+                    "${testTagPrefix}_folder_error_banner",
+                ),
+                trailingAction = if (isConnected) {
+                    {
+                        ThemedButton(
+                            onClick = { refreshNonce++ },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = 48.dp,
+                                minHeight = 48.dp,
+                            ),
+                        ) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                    }
                 } else {
                     null
                 },
-                testTag = "${testTagPrefix}_folder_error_banner",
             )
         }
 
@@ -1377,10 +1457,15 @@ internal fun InventoryPickerBrowserContent(
                 )
             }
         } else if (visible.folders.isNotEmpty() || visible.items.isNotEmpty()) {
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .adaptiveSheetListHeight(
+                        columnScope = this,
+                        phoneMaxHeight = if (unifiedScroll) 240.dp else 360.dp,
+                        useWeightOnBottomSheet = true,
+                    )
                     .testTag("${testTagPrefix}_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
@@ -1445,6 +1530,7 @@ internal fun InventoryPickerBrowserContent(
                                 }
                             }
                             if (folderAction != null) {
+                                val stateTokens = rememberThemedControlStateTokens()
                                 ThemedIconButton(
                                     enabled = folderAction.enabled,
                                     onClick = folderAction.onClick,
@@ -1458,7 +1544,7 @@ internal fun InventoryPickerBrowserContent(
                                         tint = if (folderAction.canTrigger) {
                                             cs.primary
                                         } else {
-                                            cs.onSurfaceVariant.copy(alpha = 0.45f)
+                                            stateTokens.iconButtonDisabledContentColor
                                         },
                                     )
                                 }
@@ -1555,7 +1641,7 @@ internal fun InventoryPickerBrowserContent(
                                         tint = if (itemAction.canTrigger) {
                                             cs.primary
                                         } else {
-                                            cs.onSurfaceVariant.copy(alpha = 0.45f)
+                                            stateTokens.iconButtonDisabledContentColor
                                         },
                                     )
                                 }
@@ -1571,7 +1657,7 @@ internal fun InventoryPickerBrowserContent(
 internal fun sharePickerIconForAssetType(assetType: Int): ImageVector = when (assetType) {
     InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
     InventoryActionLogic.ASSET_MATERIAL -> LinkpointIcons.Layout.Layers
-    InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+    InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
     InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
     else -> LinkpointIcons.Inventory.Object
 }

@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.net.Http
@@ -10,6 +11,7 @@ import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.triggerTransientDisconnectForTesting
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -713,7 +715,10 @@ class StudioLocalAssetStoreTest {
         try {
             val reclaimFuture = executor.submit {
                 try {
-                    startLatch.await()
+                    assertTrue(
+                        "Timed out waiting for startLatch",
+                        startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     var sweeps = 0
                     while (!stopSweeps.get() && sweeps < maxReclaimSweeps) {
                         reclaimPermits.acquire()
@@ -732,7 +737,10 @@ class StudioLocalAssetStoreTest {
             }
             val reloadFuture = executor.submit {
                 try {
-                    startLatch.await()
+                    assertTrue(
+                        "Timed out waiting for startLatch",
+                        startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     while (!stopSweeps.get()) {
                         store.loadFromDisk()
                     }
@@ -742,7 +750,10 @@ class StudioLocalAssetStoreTest {
             }
             val registerFuture = executor.submit {
                 try {
-                    startLatch.await()
+                    assertTrue(
+                        "Timed out waiting for startLatch",
+                        startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     var permitsReleased = 0
                     repeat(25) { idx ->
                         val (entry, _) = store.register(
@@ -921,5 +932,383 @@ class StudioLocalAssetStoreTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun `read touches persist LRU order across restarts and flush dirty timestamps on switchProject`() {
+        val projectDir = tempFolder.newFolder("restart_lru_persistence")
+        val otherProjectDir = tempFolder.newFolder("restart_lru_other")
+        var nowMs = 1_000L
+        val store1 = StudioLocalAssetStore(
+            projectDir = projectDir,
+            maxEntries = 8,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 3,
+            maxDiskBytes = 10L * 1024L * 1024L,
+            clockMs = { nowMs },
+        )
+
+        val (first, _) = store1.register("First", 16, 16, patternedRgba(16, 16), false)
+        nowMs = 2_000L
+        val (second, _) = store1.register("Second", 16, 16, patternedRgba(16, 16), false)
+        nowMs = 3_000L
+        val (third, _) = store1.register("Third", 16, 16, patternedRgba(16, 16), false)
+
+        // First read touch via resolveTextureData flushes immediately to manifest.json.
+        nowMs = 4_000L
+        assertNotNull(store1.resolveTextureData(first.id))
+        val manifestAfterFirstTouch = store1.manifestFile.readText()
+        assertTrue(manifestAfterFirstTouch.contains("\"lastAccessedAtMs\":4000"))
+
+        // Read touch within the throttle window updates RAM only without rewriting manifest.json yet.
+        nowMs = 4_500L
+        assertNotNull(store1.readPngBytes(second.id))
+        val manifestWhileThrottled = store1.manifestFile.readText()
+        assertFalse(manifestWhileThrottled.contains("\"lastAccessedAtMs\":4500"))
+
+        // Once the flush interval elapses, a subsequent read touch flushes the updated timestamp.
+        nowMs = 4_000L + StudioLocalAssetStore.ACCESS_MANIFEST_FLUSH_INTERVAL_MS
+        assertNotNull(store1.get(second.id))
+        val manifestAfterInterval = store1.manifestFile.readText()
+        assertTrue(manifestAfterInterval.contains("\"lastAccessedAtMs\":$nowMs"))
+
+        // Touch Third within the throttle window, then switchProject forces a flush before leaving projectDir.
+        nowMs += 500L
+        val thirdTouchedAt = nowMs
+        assertNotNull(store1.readPngBytes(third.id))
+        assertFalse(store1.manifestFile.readText().contains("\"lastAccessedAtMs\":$thirdTouchedAt"))
+        store1.switchProject(otherProjectDir, loadImmediately = false)
+        val manifestFile = File(File(projectDir, StudioLocalAssetStore.ASSETS_SUBDIR), StudioLocalAssetStore.MANIFEST_FILE_NAME)
+        assertTrue(manifestFile.readText().contains("\"lastAccessedAtMs\":$thirdTouchedAt"))
+
+        // Simulate restart: First (4000) is now oldest, followed by Second (9000) and Third (9500).
+        nowMs = 20_000L
+        val restarted = StudioLocalAssetStore(
+            projectDir = projectDir,
+            maxEntries = 8,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 3,
+            maxDiskBytes = 10L * 1024L * 1024L,
+            clockMs = { nowMs },
+        )
+        val (fourth, evicted) = restarted.register("Fourth", 16, 16, patternedRgba(16, 16), false)
+        assertTrue("Restarted store must evict First (oldest persisted access time)", evicted.contains(first.id))
+        assertFalse(restarted.contains(first.id))
+        assertFalse(restarted.pngFileFor(first.id).exists())
+        assertTrue(restarted.contains(second.id))
+        assertTrue(restarted.contains(third.id))
+        assertTrue(restarted.contains(fourth.id))
+
+        // Missing or oversized PNG reads must not dirty or rewrite manifest.json.
+        val _ = restarted.trimMemory(aggressive = true)
+        assertTrue(restarted.pngFileFor(second.id).delete())
+        val manifestBeforeFailedRead = restarted.manifestFile.readText()
+        nowMs = 40_000L
+        assertNull(restarted.readPngBytes(second.id))
+        assertNull(restarted.resolveTextureData(second.id))
+        assertEquals(manifestBeforeFailedRead, restarted.manifestFile.readText())
+    }
+
+    @Test
+    fun `cold reclaimBytes enforces disk quotas even when tmp cleanup satisfies bytesToFree`() {
+        val projectDir = tempFolder.newFolder("cold_reclaim_disk_quota")
+        var nowMs = 1_000L
+        val writerStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+            clockMs = {
+                nowMs += 100L
+                nowMs
+            },
+        )
+        val (oldest, _) = writerStore.register("Oldest", 16, 16, patternedRgba(16, 16), false)
+        val (middle, _) = writerStore.register("Middle", 16, 16, patternedRgba(16, 16), false)
+        val (newest, _) = writerStore.register("Newest", 16, 16, patternedRgba(16, 16), false)
+
+        val tmpFile = File(writerStore.assetsDir, "pending.tmp").apply { writeBytes(ByteArray(512) { 0x0A }) }
+        val orphanPng = File(writerStore.assetsDir, "orphan.png").apply { writeBytes(ByteArray(512) { 0x0B }) }
+
+        val evictedCallbacks = ArrayList<List<UUID>>()
+        lateinit var coldStore: StudioLocalAssetStore
+        coldStore = StudioLocalAssetStore(
+            projectDir = projectDir,
+            maxEntries = 8,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 2,
+            maxDiskBytes = 10L * 1024L * 1024L,
+            autoLoad = false,
+            onDiskEvicted = { evictedIds ->
+                for (id in evictedIds) {
+                    assertFalse("Quota-evicted ID must already be removed before callback", coldStore.contains(id))
+                }
+                val _ = coldStore.totalBytesOnDisk()
+                val _ = evictedCallbacks.add(evictedIds)
+            },
+        )
+        assertFalse(coldStore.isLoaded)
+
+        // Request 200 bytes: the 512-byte .tmp file alone satisfies bytesToFree in Step 1,
+        // yet the cold load must still enforce maxDiskEntries = 2 and evict Oldest.
+        val oldestBytes = coldStore.pngFileFor(oldest.id).length()
+        assertTrue(oldestBytes > 0L)
+        val result = coldStore.reclaimBytes(200L)
+        assertEquals(2, result.filesRemoved)
+        assertEquals(512L + oldestBytes, result.bytesFreed)
+        assertTrue(coldStore.isLoaded)
+        assertFalse("Step 1 must reclaim .tmp file", tmpFile.exists())
+        assertTrue("reconcileOrphans = false must preserve orphan .png when Step 1 already satisfied bytesToFree", orphanPng.isFile)
+        assertEquals(2, coldStore.size)
+        assertFalse("Oldest entry must be evicted by disk quota during cold reclaimBytes", coldStore.contains(oldest.id))
+        assertFalse("Oldest PNG must be deleted from disk", coldStore.pngFileFor(oldest.id).exists())
+        assertTrue(coldStore.contains(middle.id))
+        assertTrue(coldStore.contains(newest.id))
+        assertEquals(listOf(listOf(oldest.id)), evictedCallbacks)
+
+        // Confirm manifest.json was rewritten to drop Oldest.
+        val reloaded = StudioLocalAssetStore.forDeviceTier(projectDir, DeviceTier.STANDARD)
+        assertEquals(2, reloaded.size)
+        assertFalse(reloaded.contains(oldest.id))
+        assertTrue(reloaded.contains(middle.id))
+        assertTrue(reloaded.contains(newest.id))
+    }
+
+    @Test
+    fun `cold quota eviction counts towards requested bytes and preserves other valid PNGs`() {
+        val projectDir = tempFolder.newFolder("cold_reclaim_counts_quota")
+        var nowMs = 1_000L
+        val writer = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+            clockMs = { nowMs++ },
+        )
+        val oldest = writer.register("Oldest", 16, 16, patternedRgba(16, 16), false).first
+        val middle = writer.register("Middle", 16, 16, patternedRgba(16, 16), false).first
+        val newest = writer.register("Newest", 16, 16, patternedRgba(16, 16), false).first
+        val bytes = writer.pngFileFor(oldest.id).length()
+        assertTrue(bytes > 0L)
+        val cold = StudioLocalAssetStore(
+            projectDir = projectDir,
+            maxEntries = 8,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 2,
+            maxDiskBytes = 10L * 1024L * 1024L,
+            autoLoad = false,
+        )
+
+        val result = cold.reclaimBytes(bytes)
+        assertEquals(1, result.filesRemoved)
+        assertEquals(bytes, result.bytesFreed)
+        assertFalse(cold.contains(oldest.id))
+        assertTrue(cold.contains(middle.id))
+        assertTrue(cold.contains(newest.id))
+        assertTrue(cold.pngFileFor(middle.id).isFile)
+        assertTrue(cold.pngFileFor(newest.id).isFile)
+    }
+
+    @Test
+    fun `concurrent loadFromDisk and updateBudget tier downgrade always enforces downgraded disk quota`() {
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            repeat(20) { iteration ->
+                val projectDir = tempFolder.newFolder("concurrent_load_budget_$iteration")
+                var nowMs = 1_000L
+                val seedStore = StudioLocalAssetStore.forDeviceTier(
+                    projectDir = projectDir,
+                    deviceTier = DeviceTier.STANDARD,
+                    clockMs = {
+                        nowMs += 100L
+                        nowMs
+                    },
+                )
+                val seededIds = (0 until 5).map { idx ->
+                    seedStore.register("Seed $idx", 16, 16, patternedRgba(16, 16), false).first.id
+                }
+
+                val evictedCallbacks = CopyOnWriteArrayList<UUID>()
+                lateinit var racingStore: StudioLocalAssetStore
+                racingStore = StudioLocalAssetStore(
+                    projectDir = projectDir,
+                    maxEntries = 8,
+                    maxTotalBytes = 4L * 1024L * 1024L,
+                    maxDimension = 512,
+                    maxDiskEntries = 10,
+                    maxDiskBytes = 10L * 1024L * 1024L,
+                    autoLoad = false,
+                    onDiskEvicted = { evictedIds ->
+                        // Re-enter store methods to confirm notifyDiskEvicted runs outside loadLock/diskLock/lock.
+                        for (id in evictedIds) {
+                            assertFalse(racingStore.contains(id))
+                        }
+                        val _ = racingStore.totalBytesOnDisk()
+                        val _ = evictedCallbacks.addAll(evictedIds)
+                    },
+                )
+
+                val ready = CountDownLatch(2)
+                val go = CountDownLatch(1)
+                val workerError = AtomicReference<Throwable?>(null)
+
+                val loadFuture = executor.submit {
+                    try {
+                        ready.countDown()
+                        assertTrue(
+                            "Timed out waiting for go latch",
+                            go.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
+                        racingStore.loadFromDisk()
+                    } catch (t: Throwable) {
+                        val _ = workerError.compareAndSet(null, t)
+                    }
+                }
+                val budgetFuture = executor.submit {
+                    try {
+                        ready.countDown()
+                        assertTrue(
+                            "Timed out waiting for go latch",
+                            go.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
+                        val _ = racingStore.updateBudget(
+                            maxDimension = 256,
+                            maxEntries = 4,
+                            maxTotalBytes = 2L * 1024L * 1024L,
+                            maxDiskEntries = 2,
+                            maxDiskBytes = 10L * 1024L * 1024L,
+                        )
+                    } catch (t: Throwable) {
+                        val _ = workerError.compareAndSet(null, t)
+                    }
+                }
+
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
+                go.countDown()
+                val _ = loadFuture.get(15, TimeUnit.SECONDS)
+                val _ = budgetFuture.get(15, TimeUnit.SECONDS)
+                assertNull("Unexpected worker exception on iteration $iteration: ${workerError.get()}", workerError.get())
+
+                assertTrue(racingStore.isLoaded)
+                assertEquals("Downgraded maxDiskEntries = 2 must be enforced on iteration $iteration", 2, racingStore.size)
+                val expectedEvicted = seededIds.take(3).toSet()
+                val expectedRetained = seededIds.drop(3).toSet()
+                assertEquals(expectedEvicted, evictedCallbacks.toSet())
+                for (id in expectedEvicted) {
+                    assertFalse(racingStore.contains(id))
+                    assertFalse(racingStore.pngFileFor(id).exists())
+                }
+                for (id in expectedRetained) {
+                    assertTrue(racingStore.contains(id))
+                    assertTrue(racingStore.pngFileFor(id).isFile)
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `computes and persists isFullyTransparent across register, manifest reload, legacy manifests, and lazy hydration`() {
+        val projectDir = tempFolder.newFolder("fully_transparent_project")
+        val store1 = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        val (clearEntry, _) = store1.register(
+            displayName = "Clear Alpha",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = patternedRgba(16, 16, alpha = 0),
+            hasAlpha = true,
+        )
+        assertTrue(clearEntry.textureData.hasAlpha)
+        assertTrue(clearEntry.textureData.isFullyTransparent)
+
+        val partialRgba = patternedRgba(16, 16, alpha = 0)
+        partialRgba[3] = 128.toByte()
+        val (partialEntry, _) = store1.register(
+            displayName = "Partial Alpha",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = partialRgba,
+            hasAlpha = true,
+        )
+        assertTrue(partialEntry.textureData.hasAlpha)
+        assertFalse(partialEntry.textureData.isFullyTransparent)
+
+        val (opaqueEntry, _) = store1.register(
+            displayName = "Opaque",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = patternedRgba(16, 16, alpha = 255),
+            hasAlpha = false,
+        )
+        assertFalse(opaqueEntry.textureData.hasAlpha)
+        assertFalse(opaqueEntry.textureData.isFullyTransparent)
+
+        val (noAlphaFlagEntry, _) = store1.register(
+            displayName = "No Alpha Flag",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = patternedRgba(16, 16, alpha = 0),
+            hasAlpha = false,
+        )
+        assertFalse(noAlphaFlagEntry.textureData.isFullyTransparent)
+
+        // Reload in a fresh store and verify metadata-only TextureData preserves isFullyTransparent before hydration.
+        val store2 = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(store2.isHydrated(clearEntry.id))
+        assertTrue(store2.get(clearEntry.id)!!.textureData.isFullyTransparent)
+        assertFalse(store2.get(partialEntry.id)!!.textureData.isFullyTransparent)
+        assertFalse(store2.get(opaqueEntry.id)!!.textureData.isFullyTransparent)
+        assertFalse(store2.get(noAlphaFlagEntry.id)!!.textureData.isFullyTransparent)
+
+        // Hydrate from disk PNGs and verify isFullyTransparent matches pixel alpha.
+        assertTrue(store2.resolveTextureData(clearEntry.id)!!.isFullyTransparent)
+        assertFalse(store2.resolveTextureData(partialEntry.id)!!.isFullyTransparent)
+        assertFalse(store2.resolveTextureData(opaqueEntry.id)!!.isFullyTransparent)
+        // Note: MinimalRgbaPngCodec decodes PNGs with alpha=0 pixels as decoded.hasAlpha=true,
+        // so clearEntry remains true while opaque/partial remain false.
+
+        // Legacy manifest compatibility: strip isFullyTransparent from manifest.json and reload.
+        val rawManifest = store2.manifestFile.readText(Charsets.UTF_8)
+        assertTrue("Manifest must persist isFullyTransparent=true", rawManifest.contains("\"isFullyTransparent\":true"))
+        val legacyManifest = rawManifest.replace(",\"isFullyTransparent\":true", "")
+        store2.manifestFile.writeText(legacyManifest, Charsets.UTF_8)
+
+        val legacyStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(
+            "Older manifest without isFullyTransparent must default to false before hydration",
+            legacyStore.get(clearEntry.id)!!.textureData.isFullyTransparent,
+        )
+        val hydratedLegacy = legacyStore.resolveTextureData(clearEntry.id)
+        assertNotNull(hydratedLegacy)
+        assertTrue(
+            "Lazy hydration must compute isFullyTransparent=true from decoded PNG bytes",
+            hydratedLegacy!!.isFullyTransparent,
+        )
+        // After evicting RAM cache, metadata retains the backfilled isFullyTransparent flag.
+        val _ = legacyStore.trimMemory(aggressive = true)
+        assertFalse(legacyStore.isHydrated(clearEntry.id))
+        assertTrue(legacyStore.get(clearEntry.id)!!.textureData.isFullyTransparent)
+
+        // importBundledPng computes isFullyTransparent from decoded PNG bytes.
+        val bundledPng = store1.readPngBytes(clearEntry.id)!!
+        val importDir = tempFolder.newFolder("import_transparent_project")
+        val importStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = importDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val imported = importStore.importBundledPng(clearEntry.id, "Imported Clear Alpha", bundledPng)
+        assertNotNull(imported)
+        assertTrue(imported!!.textureData.isFullyTransparent)
     }
 }

@@ -6,15 +6,25 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
@@ -49,6 +60,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
@@ -62,6 +74,9 @@ class MeshUploadStudioComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     private val sampleColladaBytes: ByteArray =
         """
@@ -213,15 +228,7 @@ class MeshUploadStudioComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("mesh_studio_summary_strip").assertIsDisplayed()
 
         // Capture screenshot of the LOD tab + pinned fee tray for visual verification
-        val captureResult = runCatching {
-            val bitmap = composeRule.onNodeWithTag("studio_capture_root").captureToImage().asAndroidBitmap()
-            FileOutputStream(File("/tmp/mesh_upload_studio_lod.png")).use { out ->
-                val _ = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-        }
-        captureResult.exceptionOrNull()?.let { err ->
-            System.err.println("Screenshot capture skipped: ${err::class.simpleName}: ${err.message}")
-        }
+        captureRootScreenshot("studio_capture_root", "mesh_upload_studio_lod.png")
 
         // Decrease Medium LOD triangle limit -> invalidates quote and re-encodes
         val _ = composeRule.onNodeWithTag("mesh_lod_dec_medium").performClick()
@@ -295,7 +302,7 @@ class MeshUploadStudioComposeRobolectricTest {
     }
 
     @Test
-    fun assetUploadScreenConstrainedImageEncodesAt256PxAndTrimsSingleAssetOnAggressiveTrim() {
+    fun assetUploadScreenConstrainedImageRetainsEncodedAssetAcrossMemoryTrims() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val sp = app.getSharedPreferences("asset_upload_constrained_trim_test", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
@@ -332,20 +339,305 @@ class MeshUploadStudioComposeRobolectricTest {
             }
             val _ = composeRule.onNodeWithText("256×256", substring = true).performScrollTo().assertIsDisplayed()
 
-            // Normal trim preserves staged asset without showing aggressive-eviction notice
-            val trimmedNotice = app.getString(R.string.commerce_upload_notice_memory_trimmed)
-            host.trimMemory(MemoryTrimTier.NORMAL)
-            composeRule.waitForIdle()
-            composeRule.onNodeWithText(trimmedNotice).assertDoesNotExist()
-
-            // Aggressive trim clears idle single-asset buffers and shows localized memory-trimmed notice
-            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithText(trimmedNotice).fetchSemanticsNodes().isNotEmpty()
+            // Both trim levels must leave the staged single asset and preview intact.
+            for (tier in listOf(MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE)) {
+                host.trimMemory(tier)
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("upload_status_notice")
+                    .performScrollTo()
+                    .assertTextContains("256×256", substring = true)
+                    .assertIsDisplayed()
             }
-            val _ = composeRule.onNodeWithText(trimmedNotice).performScrollTo().assertIsDisplayed()
         } finally {
             val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun meshStudioExposesDropdownRadioHeadingAndLiveRegionSemantics() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val expandedState = context.getString(R.string.a11y_state_expanded)
+        val collapsedState = context.getString(R.string.a11y_state_collapsed)
+        var mesh by mutableStateOf(
+            AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+                daeBytes = sampleColladaBytes,
+                fileName = "cottage_doorway.dae",
+                options = ColladaToGltfOptions(),
+            ),
+        )
+        var colladaOpts by mutableStateOf(ColladaToGltfOptions())
+        var uploadOpts by mutableStateOf(MeshUploadOptions())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("dark")) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    MeshUploadStudioCard(
+                        isCollada = true,
+                        rawByteSize = sampleColladaBytes.size,
+                        stage = MeshConversionStage.GLTF_READY,
+                        colladaOptions = colladaOpts,
+                        meshInspection = mesh,
+                        meshUploadOptions = uploadOpts,
+                        onColladaOptionsChanged = { colladaOpts = it },
+                        onMeshUploadOptionsChanged = { next ->
+                            uploadOpts = next
+                            mesh = AssetUploadLogic.reencodePreparedMesh(mesh, next)
+                        },
+                        onPickCustomLodFile = {},
+                        onPickCustomPhysicsFile = {},
+                        onRunConversion = {},
+                        onExportGlb = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // LOD tab: dropdown role, combined contentDescription, and collapsed -> expanded state transition
+        val mediumDropdownNode = composeRule.onNodeWithTag("mesh_lod_source_medium").fetchSemanticsNode()
+        assertEquals(Role.DropdownList, mediumDropdownNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(collapsedState, mediumDropdownNode.config.getOrNull(SemanticsProperties.StateDescription))
+        val mediumDesc = mediumDropdownNode.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
+        assertTrue("Expected tier label in dropdown description, got: $mediumDesc", mediumDesc.contains("Medium"))
+        assertTrue("Expected active mode in dropdown description, got: $mediumDesc", mediumDesc.contains("Auto-generate"))
+
+        val _ = composeRule.onNodeWithTag("mesh_lod_source_medium").performClick()
+        composeRule.waitForIdle()
+        val expandedMediumNode = composeRule.onNodeWithTag("mesh_lod_source_medium").fetchSemanticsNode()
+        assertEquals(expandedState, expandedMediumNode.config.getOrNull(SemanticsProperties.StateDescription))
+
+        val _ = composeRule.onNodeWithTag("mesh_lod_mode_medium_use_lod_above").performClick()
+        composeRule.waitForIdle()
+        val updatedMediumNode = composeRule.onNodeWithTag("mesh_lod_source_medium").fetchSemanticsNode()
+        assertEquals(collapsedState, updatedMediumNode.config.getOrNull(SemanticsProperties.StateDescription))
+        val updatedMediumDesc = updatedMediumNode.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
+        assertTrue("Expected updated selection in dropdown description, got: $updatedMediumDesc", updatedMediumDesc.contains("Use LOD above"))
+
+        // LOD tab: section headings and polite live regions
+        val lodHeadings = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).fetchSemanticsNodes()
+        assertTrue("Expected at least 4 LOD tier headings, got ${lodHeadings.size}", lodHeadings.size >= 4)
+
+        val highTrisNode = composeRule.onNodeWithTag("mesh_lod_tris_high").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, highTrisNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        val lowTrisNode = composeRule.onNodeWithTag("mesh_lod_tris_low").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, lowTrisNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        val summaryStripNode = composeRule.onNodeWithTag("mesh_studio_summary_strip").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, summaryStripNode.config.getOrNull(SemanticsProperties.LiveRegion))
+
+        // Physics tab: dropdown role/state, selectableGroup + RadioButton chips, headings, polite telemetry
+        val _ = composeRule.onNodeWithTag("mesh_studio_tab_physics").performClick()
+        composeRule.waitForIdle()
+
+        val physicsDropdownNode = composeRule.onNodeWithTag("mesh_physics_source_dropdown").fetchSemanticsNode()
+        assertEquals(Role.DropdownList, physicsDropdownNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(collapsedState, physicsDropdownNode.config.getOrNull(SemanticsProperties.StateDescription))
+        val physicsDesc = physicsDropdownNode.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
+        assertTrue("Expected Physics Source label in description, got: $physicsDesc", physicsDesc.contains("Physics Source"))
+
+        val _ = composeRule.onNodeWithTag("mesh_physics_source_dropdown").performClick()
+        composeRule.waitForIdle()
+        val expandedPhysicsDropdown = composeRule.onNodeWithTag("mesh_physics_source_dropdown").fetchSemanticsNode()
+        assertEquals(expandedState, expandedPhysicsDropdown.config.getOrNull(SemanticsProperties.StateDescription))
+
+        val _ = composeRule.onNodeWithTag("mesh_physics_source_low").performClick()
+        composeRule.waitForIdle()
+        val collapsedPhysicsDropdown = composeRule.onNodeWithTag("mesh_physics_source_dropdown").fetchSemanticsNode()
+        assertEquals(collapsedState, collapsedPhysicsDropdown.config.getOrNull(SemanticsProperties.StateDescription))
+
+        for (tag in listOf(
+            "mesh_physics_mode_triangle",
+            "mesh_physics_mode_convex",
+            "mesh_physics_decomp_single",
+            "mesh_physics_decomp_bbox",
+            "mesh_physics_decomp_multi",
+        )) {
+            val chipNode = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            assertEquals("Expected Role.RadioButton on $tag", Role.RadioButton, chipNode.config.getOrNull(SemanticsProperties.Role))
+            assertTrue("Expected SelectableGroup ancestor for $tag", hasSelectableGroupAncestor(chipNode))
+        }
+
+        val physicsHeadings = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).fetchSemanticsNodes()
+        assertTrue("Expected at least 3 headings on Physics tab, got ${physicsHeadings.size}", physicsHeadings.size >= 3)
+
+        val telemetryNode = composeRule.onNodeWithTag("mesh_physics_telemetry_row").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, telemetryNode.config.getOrNull(SemanticsProperties.LiveRegion))
+
+        // Options tab: section heading and polite live region on scale stepper readout
+        val _ = composeRule.onNodeWithTag("mesh_studio_tab_options").performClick()
+        composeRule.waitForIdle()
+
+        val optionsHeadings = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).fetchSemanticsNodes()
+        assertTrue("Expected at least 1 heading on Options tab, got ${optionsHeadings.size}", optionsHeadings.isNotEmpty())
+
+        val scaleValueNode = composeRule.onNodeWithTag("mesh_opt_scale_value").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, scaleValueNode.config.getOrNull(SemanticsProperties.LiveRegion))
+    }
+
+    @Test
+    fun meshStudioReflowsWithoutClippingAt200PercentFontScaleOn320dpViewport() {
+        var mesh by mutableStateOf(
+            AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+                daeBytes = sampleColladaBytes,
+                fileName = "cottage_doorway.dae",
+                options = ColladaToGltfOptions(),
+            ),
+        )
+        var colladaOpts by mutableStateOf(ColladaToGltfOptions())
+        var uploadOpts by mutableStateOf(MeshUploadOptions())
+        var densityPxPerDp = 1f
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            densityPxPerDp = baseDensity.density
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("dark")) {
+                    Column(
+                        modifier = Modifier
+                            .width(320.dp)
+                            .padding(8.dp)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("studio_reflow_root"),
+                    ) {
+                        MeshUploadStudioCard(
+                            isCollada = true,
+                            rawByteSize = sampleColladaBytes.size,
+                            stage = MeshConversionStage.GLTF_READY,
+                            colladaOptions = colladaOpts,
+                            meshInspection = mesh,
+                            meshUploadOptions = uploadOpts,
+                            onColladaOptionsChanged = { colladaOpts = it },
+                            onMeshUploadOptionsChanged = { next ->
+                                uploadOpts = next
+                                mesh = AssetUploadLogic.reencodePreparedMesh(mesh, next)
+                            },
+                            onPickCustomLodFile = {},
+                            onPickCustomPhysicsFile = {},
+                            onRunConversion = {},
+                            onExportGlb = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val minTouchPx = 48f * densityPxPerDp - 0.5f
+        val rootBounds = composeRule.onNodeWithTag("studio_reflow_root").fetchSemanticsNode().boundsInRoot
+
+        // Verify LOD tab reflow, unclipped bounds, and >= 48.dp non-overlapping stepper targets
+        val lodDecNode = composeRule.onNodeWithTag("mesh_lod_dec_medium").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        val lodTrisNode = composeRule.onNodeWithTag("mesh_lod_tris_medium").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        val lodIncNode = composeRule.onNodeWithTag("mesh_lod_inc_medium").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        val lodDropdownNode = composeRule.onNodeWithTag("mesh_lod_source_medium").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+
+        assertTrue("LOD decrease button height below 48dp", lodDecNode.boundsInRoot.height >= minTouchPx)
+        assertTrue("LOD decrease button width below 48dp", lodDecNode.boundsInRoot.width >= minTouchPx)
+        assertTrue("LOD increase button height below 48dp", lodIncNode.boundsInRoot.height >= minTouchPx)
+        assertTrue("LOD increase button width below 48dp", lodIncNode.boundsInRoot.width >= minTouchPx)
+        assertTrue("LOD stepper buttons overlap readout", lodDecNode.boundsInRoot.right <= lodTrisNode.boundsInRoot.left + 1f)
+        assertTrue("LOD readout overlaps increase button", lodTrisNode.boundsInRoot.right <= lodIncNode.boundsInRoot.left + 1f)
+        assertTrue("LOD stepper overflows 320dp viewport", lodIncNode.boundsInRoot.right <= rootBounds.right + 1f)
+        assertTrue("LOD dropdown overflows 320dp viewport", lodDropdownNode.boundsInRoot.right <= rootBounds.right + 1f)
+
+        val summaryNode = composeRule.onNodeWithTag("mesh_studio_summary_strip").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        assertTrue("Summary strip overflows 320dp viewport", summaryNode.boundsInRoot.right <= rootBounds.right + 1f)
+        captureRootScreenshot("studio_reflow_root", "mesh_upload_studio_lod_200pct.png")
+
+        // Verify Physics tab reflow and unclipped telemetry
+        val _ = composeRule.onNodeWithTag("mesh_studio_tab_physics").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val physDropdown = composeRule.onNodeWithTag("mesh_physics_source_dropdown").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        val physTelemetry = composeRule.onNodeWithTag("mesh_physics_telemetry_row").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        assertTrue("Physics dropdown overflows 320dp viewport", physDropdown.boundsInRoot.right <= rootBounds.right + 1f)
+        assertTrue("Physics telemetry overflows 320dp viewport", physTelemetry.boundsInRoot.right <= rootBounds.right + 1f)
+        captureRootScreenshot("studio_reflow_root", "mesh_upload_studio_physics_200pct.png")
+
+        // Verify Options tab scale stepper reflow and >= 48.dp touch targets
+        val _ = composeRule.onNodeWithTag("mesh_studio_tab_options").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val scaleDecNode = composeRule.onNodeWithTag("mesh_opt_scale_dec").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        val scaleValNode = composeRule.onNodeWithTag("mesh_opt_scale_value").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        val scaleIncNode = composeRule.onNodeWithTag("mesh_opt_scale_inc").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        assertTrue("Scale decrease button height below 48dp", scaleDecNode.boundsInRoot.height >= minTouchPx)
+        assertTrue("Scale increase button height below 48dp", scaleIncNode.boundsInRoot.height >= minTouchPx)
+        assertTrue("Scale stepper buttons overlap readout", scaleDecNode.boundsInRoot.right <= scaleValNode.boundsInRoot.left + 1f)
+        assertTrue("Scale readout overlaps increase button", scaleValNode.boundsInRoot.right <= scaleIncNode.boundsInRoot.left + 1f)
+        assertTrue("Scale stepper overflows 320dp viewport", scaleIncNode.boundsInRoot.right <= rootBounds.right + 1f)
+        captureRootScreenshot("studio_reflow_root", "mesh_upload_studio_options_200pct.png")
+    }
+
+    @Test
+    fun transcodeEmbeddedTextureToJ2cConvertsPngAndJpegAndRejectsCorruptBytes() {
+        val srcBitmap = Bitmap.createBitmap(12, 10, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 10) {
+            for (x in 0 until 12) {
+                srcBitmap.setPixel(x, y, android.graphics.Color.argb(255, (x * 20) and 0xFF, (y * 25) and 0xFF, 128))
+            }
+        }
+        val pngBytes = java.io.ByteArrayOutputStream().use { out ->
+            val _ = srcBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        }
+        val jpegBytes = java.io.ByteArrayOutputStream().use { out ->
+            val _ = srcBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            out.toByteArray()
+        }
+        srcBitmap.recycle()
+
+        val j2cFromPng = transcodeEmbeddedTextureToJ2c(pngBytes, index = 0)
+        assertTrue("PNG must transcode to JPEG2000 SOC header", app.linkpoint.core.scene.MeshUploadEncoder.isJpeg2000Codestream(j2cFromPng))
+        val decodedPng = app.linkpoint.core.image.J2kDecoder.decode(j2cFromPng)
+        assertTrue("Encoded width must be power of two <= 1024", decodedPng.width in 4..1024 && (decodedPng.width and (decodedPng.width - 1)) == 0)
+        assertTrue("Encoded height must be power of two <= 1024", decodedPng.height in 4..1024 && (decodedPng.height and (decodedPng.height - 1)) == 0)
+
+        val j2cFromJpeg = transcodeEmbeddedTextureToJ2c(jpegBytes, index = 1)
+        assertTrue("JPEG must transcode to JPEG2000 SOC header", app.linkpoint.core.scene.MeshUploadEncoder.isJpeg2000Codestream(j2cFromJpeg))
+        val decodedJpeg = app.linkpoint.core.image.J2kDecoder.decode(j2cFromJpeg)
+        assertTrue("Encoded width must be power of two <= 1024", decodedJpeg.width in 4..1024 && (decodedJpeg.width and (decodedJpeg.width - 1)) == 0)
+        assertTrue("Encoded height must be power of two <= 1024", decodedJpeg.height in 4..1024 && (decodedJpeg.height and (decodedJpeg.height - 1)) == 0)
+
+        // Already-valid .j2c passes through without re-encoding
+        val passthrough = transcodeEmbeddedTextureToJ2c(j2cFromPng, index = 2)
+        assertTrue("Already-valid .j2c must pass through untouched", passthrough === j2cFromPng)
+
+        // Corrupt image bytes fail cleanly with descriptive IllegalArgumentException
+        val corruptError = org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            val _ = transcodeEmbeddedTextureToJ2c(byteArrayOf(0x01, 0x02, 0x03, 0x04), index = 0)
+        }
+        assertTrue(
+            "Corrupt texture error must be descriptive: ${corruptError.message}",
+            corruptError.message.orEmpty().contains("embedded texture", ignoreCase = true),
+        )
+    }
+
+    private fun hasSelectableGroupAncestor(node: SemanticsNode): Boolean {
+        var current = node.parent
+        while (current != null) {
+            if (SemanticsProperties.SelectableGroup in current.config) {
+                return true
+            }
+            current = current.parent
+        }
+        return false
+    }
+
+    private fun captureRootScreenshot(tag: String, fileName: String) {
+        val outputFile = tempFolder.newFile(fileName)
+        val result = runCatching {
+            val bitmap = composeRule.onNodeWithTag(tag).captureToImage().asAndroidBitmap()
+            FileOutputStream(outputFile).use { out ->
+                val _ = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        }
+        result.exceptionOrNull()?.let { err ->
+            System.err.println("Screenshot capture skipped for ${outputFile.absolutePath}: ${err::class.simpleName}: ${err.message}")
         }
     }
 }

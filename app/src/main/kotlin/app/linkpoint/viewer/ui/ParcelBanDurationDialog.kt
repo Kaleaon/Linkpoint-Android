@@ -13,10 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +43,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -393,7 +390,7 @@ internal fun ParcelEditDetailsCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Icon(
-                        imageVector = if (showEditDetails) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        imageVector = if (showEditDetails) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                         contentDescription = null,
                     )
                 }
@@ -555,7 +552,7 @@ internal fun ParcelSharedMediaCard(
                         .testTag("parcel_open_shared_media"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        imageVector = LinkpointIcons.Action.OpenExternal,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -896,24 +893,16 @@ internal fun ParcelFlagsSummaryCard(
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
             )
-            for (pair in items.chunked(2)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    for (flag in pair) {
-                        ParcelFlagStatusTile(
-                            label = stringResource(flag.labelRes),
-                            enabled = flag.enabled,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag(flag.tag),
-                        )
-                    }
-                    if (pair.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
+            AdaptiveTileGrid(
+                items = items,
+                minColumnWidth = 160.dp,
+                maxColumns = 4,
+            ) { flag, itemModifier ->
+                ParcelFlagStatusTile(
+                    label = stringResource(flag.labelRes),
+                    enabled = flag.enabled,
+                    modifier = itemModifier.testTag(flag.tag),
+                )
             }
         }
     }

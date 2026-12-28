@@ -25,13 +25,13 @@ internal class WorldRendererDiagnosticsDelegate(
             if (destroyed) {
                 return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
             }
-            val geometryBytes = totalTrackedGeometryBytes()
+            val gpuMem = computeGpuMemoryBreakdown(
+                out = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown(),
+                includeShadowAndPassBuffers = false,
+            )
             return app.linkpoint.viewer.RendererMemoryResidency(
-                gpuTextureBytes =
-                gpuTextures.textureBytesUsed +
-                    splitSpecularGpuBytes() +
-                    terrain.estimatedGpuTextureBytes,
-                gpuGeometryBytes = geometryBytes,
+                gpuTextureBytes = gpuMem.textureBytes,
+                gpuGeometryBytes = gpuMem.geometryBytes,
                 pendingTrim = pendingTrim.isPending,
                 drawnCount = drawn.size,
             )
@@ -89,6 +89,10 @@ internal class WorldRendererDiagnosticsDelegate(
             val tier = pendingTrim.consumeTier() ?: return
             val aggressive = tier.isAggressive
             destroyCategoryBeaconResources()
+            physicsOverlayRenderer.clearGpuResources(engine, scene)
+            if (!renderDebugFilter.showWireframe) {
+                evictWireframeIndexBuffers()
+            }
             destroyParticleBatches()
             weatherRenderer.destroy()
             val _ = trimArCorePassthroughResources(
@@ -97,7 +101,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 hasSceneLayer = arCoreSceneLayer != null,
                 deactivateActiveSession = ::teardownArCorePassthroughResources,
                 destroySceneLayer = {
-                    arCoreSceneLayer?.destroy()
+                    val _ = arCoreSceneLayer?.destroy()
                     arCoreSceneLayer = null
                 },
             )
@@ -105,6 +109,9 @@ internal class WorldRendererDiagnosticsDelegate(
             gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
             if (splitSpecularGpuCacheLazy.isInitialized()) {
                 splitSpecularGpuCache.trimMemory(aggressive)
+            }
+            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                splitTransmissionThicknessGpuCache.trimMemory(aggressive)
             }
             terrain.trimMemory(tier)
             materials.trimCaches(aggressive)
@@ -161,6 +168,7 @@ internal class WorldRendererDiagnosticsDelegate(
                         projectorShadowAvatarMoved = false
                         projectorShadowPass.releaseTargets()
                     },
+                    unbindAndReleaseProjectorGoboAtlas = { unbindAndReleaseProjectorGoboAtlas() },
                     unbindAndReleaseRefraction = ::releaseRefractionTargets,
                     unbindAndReleaseSceneDepth = ::releaseSceneDepthTarget,
                     unbindPlanarMirror = {
@@ -226,19 +234,13 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun refreshGpuMemoryStatsAfterTrim() {
+    internal fun refreshGpuMemoryStatsAfterTrim() {
         with(host) {
-            val textureBytes =
-                gpuTextures.textureBytesUsed +
-                    gpuTextures.mediaTextureBytesUsed +
-                    splitSpecularGpuBytes() +
-                    terrain.estimatedGpuTextureBytes
-            val geometryBytes = totalTrackedGeometryBytes()
-            val shadowBufferBytes = estimateShadowAndPassBufferBytes()
+            val gpuMem = computeGpuMemoryBreakdown()
             frameTelemetry.recordGpuMemory(
-                textureBytes = textureBytes,
-                geometryBytes = geometryBytes,
-                shadowBufferBytes = shadowBufferBytes,
+                textureBytes = gpuMem.textureBytes,
+                geometryBytes = gpuMem.geometryBytes,
+                shadowBufferBytes = gpuMem.passBufferBytes,
             )
             val snap = frameTelemetry.snapshot(System.nanoTime())
             stats = stats.copy(
@@ -404,6 +406,12 @@ internal class WorldRendererDiagnosticsDelegate(
                     newMaxBytes = budget.gpuSplitSpecularCacheBytes,
                 )
             }
+            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                splitTransmissionThicknessGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitTransmissionThicknessCacheEntries,
+                    newMaxBytes = budget.gpuSplitTransmissionThicknessCacheBytes,
+                )
+            }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             materials.resizeCaches(
                 maxUnlit = minOf(budget.maxUnlitMaterials, tierPolicy.maxUnlitMaterialInstances),
@@ -430,6 +438,11 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
+    private val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
+    private val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val pendingMeshEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
+    private val pendingLocalMeshEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun evictTextures(ids: Collection<UUID>) {
         with(host) {
             if (destroyed || ids.isEmpty()) return
@@ -446,6 +459,22 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
+    fun evictMeshes(ids: Collection<UUID>) {
+        with(host) {
+            if (destroyed || ids.isEmpty()) return
+            for (id in ids) {
+                val _ = pendingMeshEvictions.add(id)
+            }
+        }
+    }
+
+    fun evictLocalMeshes() {
+        with(host) {
+            if (destroyed) return
+            pendingLocalMeshEviction.set(true)
+        }
+    }
+
     fun drainPendingGpuCacheFlush() {
         with(host) {
             if (pendingLocalTextureEviction.getAndSet(false)) {
@@ -455,6 +484,55 @@ internal class WorldRendererDiagnosticsDelegate(
                 val id = pendingTextureEvictions.poll() ?: break
                 val _ = gpuTextures.evictTexture(id)
             }
+            val evictAllLocalMeshes = pendingLocalMeshEviction.getAndSet(false)
+            val evictedMeshIds = if (pendingMeshEvictions.isEmpty()) {
+                emptySet()
+            } else {
+                HashSet<UUID>().apply {
+                    while (true) {
+                        val id = pendingMeshEvictions.poll() ?: break
+                        val _ = add(id)
+                    }
+                }
+            }
+            if (evictAllLocalMeshes || evictedMeshIds.isNotEmpty()) {
+                val evictedStrings = if (evictedMeshIds.isEmpty()) {
+                    emptySet()
+                } else {
+                    evictedMeshIds.mapTo(HashSet(evictedMeshIds.size)) { it.toString() }
+                }
+                fun matchesEvictedMesh(assetId: UUID): Boolean = (evictAllLocalMeshes && LocalMeshRegistry.isLocalMeshId(assetId)) || assetId in evictedMeshIds
+                fun matchesEvictedMeshString(assetIdStr: String?): Boolean {
+                    if (assetIdStr == null) return false
+                    if (assetIdStr in evictedStrings) return true
+                    if (!evictAllLocalMeshes) return false
+                    val parsed = runCatching { UUID.fromString(assetIdStr) }.getOrNull() ?: return false
+                    return LocalMeshRegistry.isLocalMeshId(parsed)
+                }
+                geometryWorker.invalidate()
+                preparedStaticCandidateCache.clear()
+                var anyDrawnRemoved = false
+                val it = drawn.entries.iterator()
+                while (it.hasNext()) {
+                    val d = it.next().value
+                    if (matchesEvictedMeshString(d.meshAssetId)) {
+                        destroyDrawn(d)
+                        it.remove()
+                        ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
+                        readyAttachmentsVersion++
+                        anyDrawnRemoved = true
+                    }
+                }
+                val evictedStatic = meshCache.evictMatching { matchesEvictedMesh(it.assetId) }
+                val evictedRigged = riggedMeshCache.evictMatching { matchesEvictedMesh(it.assetId) }
+                if (anyDrawnRemoved || evictedStatic > 0 || evictedRigged > 0) {
+                    val activeFaces = collectActiveGpuFaces()
+                    val _ = meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+                    val _ = riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
+                    reclaimUnusedRetiredMaterials()
+                    forceSync = true
+                }
+            }
             val request = pendingGpuCacheFlush.consume() ?: return
             if (request.flushTextures) {
                 preparedStaticCandidateCache.clear()
@@ -462,6 +540,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 gpuTextures.flushCachedTextures()
                 if (splitSpecularGpuCacheLazy.isInitialized()) {
                     splitSpecularGpuCache.clear()
+                }
+                if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                    splitTransmissionThicknessGpuCache.clear()
                 }
                 terrain.resetPbrCaches()
                 terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
@@ -515,6 +596,9 @@ internal class WorldRendererDiagnosticsDelegate(
             if (splitSpecularGpuCacheLazy.isInitialized()) {
                 splitSpecularGpuCache.clear()
             }
+            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                splitTransmissionThicknessGpuCache.clear()
+            }
             val activeFaces = collectActiveGpuFaces()
             val activeMorphBuffers = collectActiveMorphTargetBuffers()
             primCache.trim(aggressive = true, activeFaces = activeFaces)
@@ -532,7 +616,7 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun collectActiveGpuFaces(): Set<GpuFace> {
+    internal fun collectActiveGpuFaces(): Set<GpuFace> {
         with(host) {
             val active: MutableSet<GpuFace> = Collections.newSetFromMap(IdentityHashMap())
             for (d in drawn.values) {
@@ -548,7 +632,7 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun collectActiveMorphTargetBuffers(): Set<MorphTargetBuffer> {
+    internal fun collectActiveMorphTargetBuffers(): Set<MorphTargetBuffer> {
         with(host) {
             val active: MutableSet<MorphTargetBuffer> = Collections.newSetFromMap(IdentityHashMap())
             for (d in drawn.values) {
@@ -576,6 +660,8 @@ internal class WorldRendererDiagnosticsDelegate(
                 for (id in d.appliedClearcoatNormal) if (id != null) active += id
                 for (id in d.appliedSheen) if (id != null) active += id
                 for (id in d.appliedAnisotropy) if (id != null) active += id
+                for (id in d.appliedTransmission) if (id != null) active += id
+                for (id in d.appliedThickness) if (id != null) active += id
             }
             staticInstancePool.collectActiveTextures(active)
             hudRenderer.collectActiveTextures(active)
@@ -848,8 +934,7 @@ internal class WorldRendererDiagnosticsDelegate(
 
     fun buildDiagnosticRayTargetsOnMainThread(pose: CameraPose, fov: Float): List<SharedPendingRayTarget> {
         with(host) {
-            val me = session.selfId
-            val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar }?.localId }
+            val selfLocalId = resolveLiveSelfAvatar(session.scene, session.selfId)?.localId
             return SharedSceneDiagnostics.buildDiagnosticRayTargets(
                 session = session,
                 drawn = toDiagnosticDrawnMap(),
@@ -878,8 +963,7 @@ internal class WorldRendererDiagnosticsDelegate(
         includeAllRegionObjects: Boolean,
     ): SceneDiagnosticsSnapshot {
         with(host) {
-            val me = session.selfId
-            val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar }?.localId }
+            val selfLocalId = resolveLiveSelfAvatar(session.scene, session.selfId)?.localId
             val activeToneMapper = appliedCinematicGrade?.toneMapper ?: CinematicLook.resolveForSky(cinematicLook, latestEnvSample.sky).toneMapper
             val postPlan = appliedPostProcessPlan ?: FilamentRenderPolicy.resolvePostProcess(
                 glowOn = glowOn,

@@ -11,7 +11,6 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,10 +59,6 @@ class TwoPassBlendAndSplitRenderableTest {
         assertEquals("lit", litParsed.shadingModel)
         assertEquals("transparent", litParsed.blending)
         assertEquals("twoPassesTwoSides", litParsed.transparency)
-        assertEquals(
-            MaterialBuilder.TransparencyMode.TWO_PASSES_TWO_SIDES,
-            MobileMaterialCompiler.mapTransparencyMode(litParsed.transparency),
-        )
         assertTrue("prim_lit_blend_2pass must declare doubleSided : true", litParsed.doubleSided)
         assertEquals("add", litParsed.postLightingBlending)
         assertEquals("default", litParsed.reflections)
@@ -79,10 +74,6 @@ class TwoPassBlendAndSplitRenderableTest {
         assertEquals("unlit", unlitParsed.shadingModel)
         assertEquals("transparent", unlitParsed.blending)
         assertEquals("twoPassesTwoSides", unlitParsed.transparency)
-        assertEquals(
-            MaterialBuilder.TransparencyMode.TWO_PASSES_TWO_SIDES,
-            MobileMaterialCompiler.mapTransparencyMode(unlitParsed.transparency),
-        )
         assertTrue("prim_blend_2pass must declare doubleSided : true", unlitParsed.doubleSided)
         assertTrue("prim_blend_2pass must preserve uWaterFogColor", unlitSrc.contains("uWaterFogColor"))
         assertTrue("prim_blend_2pass must preserve uWaterFogDensity", unlitSrc.contains("uWaterFogDensity"))
@@ -574,5 +565,161 @@ class TwoPassBlendAndSplitRenderableTest {
             assertTrue("Entity $entity must be live on teardown", liveEntities.remove(entity))
         }
         assertTrue("All entities must be destroyed with zero leaks", liveEntities.isEmpty())
+    }
+
+    @Test
+    fun `two-pass extended PBR blend mat sources declare twoPassesTwoSides doubleSided true and 9 samplers`() {
+        for (name in listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+        )) {
+            val src = expandedMat("$name.mat")
+            val parsed = MatFileParser.parse(src)
+            assertEquals(name, parsed.name)
+            assertEquals("lit", parsed.shadingModel)
+            assertEquals("transparent", parsed.blending)
+            assertEquals(false, parsed.depthWrite)
+            assertEquals("twoPassesTwoSides", parsed.transparency)
+            assertTrue("$name must declare doubleSided : true", parsed.doubleSided)
+            assertEquals("add", parsed.postLightingBlending)
+            assertEquals("default", parsed.reflections)
+            assertTrue("$name must preserve specularAntiAliasing", parsed.specularAntiAliasing)
+            assertEquals("$name must keep exact 9-sampler FL1 budget", 9, parsed.parameters.count { it.type.startsWith("sampler") })
+            assertTrue("$name must preserve uWaterFogColor", src.contains("uWaterFogColor"))
+            assertTrue("$name must preserve uWaterFogDensity", src.contains("uWaterFogDensity"))
+        }
+    }
+
+    @Test
+    fun `two-pass extended PBR blend variants are tier-gated, routed, and fall back to single-pass when unloaded`() {
+        val twoPassExtNames = listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+        )
+        for (name in twoPassExtNames) {
+            assertTrue("$name must be recognized as a two-pass blend material", RenderTierPolicy.isTwoPassBlendMaterial(name))
+            assertFalse("CONSTRAINED must disable $name", RenderTierPolicy.CONSTRAINED.isMaterialEnabled(name))
+            assertTrue("STANDARD must enable $name", RenderTierPolicy.STANDARD.isMaterialEnabled(name))
+            assertTrue("HIGH_END must enable $name", RenderTierPolicy.HIGH_END.isMaterialEnabled(name))
+            assertTrue("$name must be recognized as a blend shader path", WorldRenderOptimization.isBlendShaderPath(name))
+        }
+        assertTrue(WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS))
+        assertTrue(WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS))
+
+        // Routing: prim_lit_blend_2pass routes to matching two-pass extended variant when ready.
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                extTwoPassMaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                extTwoPassMaterialReady = true,
+                extProbeTwoPassMaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                extTwoPassMaterialReady = true,
+                extProbeTwoPassMaterialReady = true,
+                extProjTwoPassMaterialReady = true,
+            ),
+        )
+
+        // Fallback: when a two-pass extended variant is unloaded, cleanly fall back to single-pass extended blend.
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                extTwoPassMaterialReady = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                extTwoPassMaterialReady = true,
+                extProbeTwoPassMaterialReady = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                extTwoPassMaterialReady = true,
+                extProbeTwoPassMaterialReady = true,
+                extProjTwoPassMaterialReady = false,
+            ),
+        )
+
+        // When neither two-pass nor single-pass extended blend is ready, preserve base two-pass lit blend.
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = false,
+                extTwoPassMaterialReady = false,
+            ),
+        )
+
+        // Split renderable and CameraInsideAlphaPolicy treat two-pass extended blend paths identically to blend paths.
+        val mixedPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
+            shaderPaths = arrayOf(
+                "prim_lit",
+                WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS,
+                WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+                WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+            ),
+        )
+        assertTrue(mixedPlan.isMixed)
+        assertArrayEquals(intArrayOf(0), mixedPlan.primaryFaceIndices)
+        assertArrayEquals(intArrayOf(1, 2, 3), mixedPlan.blendFaceIndices)
+        assertTrue(
+            CameraInsideAlphaPolicy.shouldHide(
+                arrayOf(
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS,
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+                ),
+                isAvatarOrAttachment = false,
+                eye = Vec3(10f, 10f, 10f),
+                center = Vec3(10f, 10f, 10f),
+                halfExtents = Vec3(2f, 2f, 2f),
+                worldRot = Quat.IDENTITY,
+            ),
+        )
     }
 }

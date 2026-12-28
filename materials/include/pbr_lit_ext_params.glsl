@@ -1,4 +1,8 @@
         { type : float4, name : uColor },
+//!ifdef PBR_LIT_INSTANCED_TINT
+        { type : float,  name : uUseInstanceColors, default : 0.0 },
+        { type : float4[64], name : uInstanceColors },
+//!endif
         { type : float,  name : uRoughness },
         { type : float,  name : uMetallic },
         { type : float3, name : uEmissive },
@@ -68,14 +72,77 @@
         { type : float,  name : uKhrSheenRotation },
         // Sampler 8/9: KHR_materials_sheen map
         { type : sampler2d, name : uSheenMap },
-        // KHR_materials_anisotropy (scalar + linear RG direction / B strength map)
+        // KHR_materials_anisotropy (scalar + optional linear RG direction / B strength map)
         { type : float,  name : uAnisotropy },
         { type : float3, name : uAnisotropyDirection },
+//!ifndef PBR_LIT_EXT_LOCAL_PROBE
+//!ifndef PBR_LIT_EXT_PROJECTOR
         { type : float,  name : uUseAnisotropyMap },
         { type : float4, name : uKhrAnisotropyXform },
         { type : float,  name : uKhrAnisotropyRotation },
         // Sampler 9/9: KHR_materials_anisotropy map (stays within Filament FL1 9-sampler cap)
         { type : sampler2d, name : uAnisotropyMap },
+//!endif
+//!endif
+//!ifdef PBR_LIT_EXT_LOCAL_PROBE
+        // Oriented box reflection probe parallax (replaces uAnisotropyMap to stay within 9 FL1 samplers):
+        { type : float,  name : uLocalProbeWeight },
+        { type : float3, name : uLocalProbeCenter },
+        { type : float3, name : uLocalProbeAxisX },
+        { type : float3, name : uLocalProbeAxisY },
+        { type : float3, name : uLocalProbeAxisZ },
+        { type : float3, name : uLocalProbeHalfExtents },
+        { type : float4, name : uLocalProbeParams },
+        // Sampler 9/9: local box-probe cubemap (stays within Filament FL1 9-sampler cap)
+        { type : samplerCubemap, name : uLocalProbeMap },
+        // 2-band diffuse spherical harmonics irradiance (L00, L1-1, L10, L11)
+        { type : float3, name : uIblDiffuseSh0 },
+        { type : float3, name : uIblDiffuseSh1 },
+        { type : float3, name : uIblDiffuseSh2 },
+        { type : float3, name : uIblDiffuseSh3 },
+//!endif
+        // Spot-light projectors (up to 2 slots; prim_lit_ext_proj* binds the 2-slot gobo
+        // atlas on sampler 9/9 uProjMap in place of uAnisotropyMap, while prim_lit_ext*
+        // and prim_lit_ext_probe* evaluate untextured cones with zero added samplers).
+        { type : float,  name : uUseProjector, default : 0.0 },
+        { type : float3, name : uProjOrigin },
+        { type : float3, name : uProjAxis },
+        { type : float3, name : uProjRight },
+        { type : float3, name : uProjUp },
+        { type : float,  name : uProjTanHalfFov },
+        { type : float,  name : uProjAspect },
+        { type : float,  name : uProjNear },
+        { type : float,  name : uProjRange },
+        { type : float,  name : uProjFocus },
+        { type : float,  name : uProjAmbiance },
+        { type : float,  name : uProjLod },
+        { type : float3, name : uProjColor },
+        { type : float,  name : uProjFalloff },
+        { type : float,  name : uProjSize },
+        { type : float3, name : uProjCenter },
+        { type : float,  name : uProjShadow, default : 1.0 },
+//!ifdef PBR_LIT_EXT_PROJECTOR
+        // Sampler 9/9: 2-slot projector gobo atlas (replaces uAnisotropyMap to stay within 9 FL1 samplers)
+        { type : sampler2d, name : uProjMap },
+        { type : float4, name : uProjUvRect0 },
+        { type : float4, name : uProjUvRect1 },
+//!endif
+        { type : float,  name : uUseProjector1, default : 0.0 },
+        { type : float3, name : uProjOrigin1 },
+        { type : float3, name : uProjAxis1 },
+        { type : float3, name : uProjRight1 },
+        { type : float3, name : uProjUp1 },
+        { type : float,  name : uProjTanHalfFov1 },
+        { type : float,  name : uProjAspect1 },
+        { type : float,  name : uProjNear1 },
+        { type : float,  name : uProjRange1 },
+        { type : float,  name : uProjFocus1 },
+        { type : float,  name : uProjAmbiance1 },
+        { type : float,  name : uProjLod1 },
+        { type : float3, name : uProjColor1 },
+        { type : float,  name : uProjFalloff1 },
+        { type : float,  name : uProjSize1 },
+        { type : float3, name : uProjCenter1 },
         // Analytic amblit term (zero extra samplers)
         { type : float,  name : uAmblitGrey },
         { type : float3, name : uAmblitLightDir },

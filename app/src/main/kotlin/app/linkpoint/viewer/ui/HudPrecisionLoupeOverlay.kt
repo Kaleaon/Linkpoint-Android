@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -46,9 +47,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -263,31 +268,71 @@ internal fun HudPrecisionLoupeOverlay(
             safeInsetBottomPx = safeInsetBottomPx,
         )
 
+        val lp = LocalLinkpoint.current
+        val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
         val fingerRingRadiusPx = with(density) { 14.dp.toPx() }
-        val fingerRingStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
+        val fingerRingStrokeWidthPx = with(density) { 2.dp.toPx() }
+        val fingerRingHaloPadPx = with(density) { 2.dp.toPx() }
+        val fingerRingStroke = remember(fingerRingStrokeWidthPx) { Stroke(width = fingerRingStrokeWidthPx) }
         val fingerRingFillColor = cs.primary.copy(alpha = 0.16f)
         val fingerRingStrokeColor = cs.primary.copy(alpha = 0.78f)
+        val fingerRingHaloColor = ColorContrast.bestOnColor(
+            container = cs.primary,
+            preferred = lp.reticleHalo,
+            alternate = cs.surface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
         val fingerCenter = Offset(reticleX, reticleY)
+        val scratchOctagonPath = remember { Path() }
 
         // Subtle touch-point ring at the raw full-bleed finger coordinate on the viewport.
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                color = fingerRingFillColor,
-                radius = fingerRingRadiusPx,
-                center = fingerCenter,
-            )
-            drawCircle(
-                color = fingerRingStrokeColor,
-                radius = fingerRingRadiusPx,
-                center = fingerCenter,
-                style = fingerRingStroke,
-            )
+            if (isCyberpunk) {
+                populateCyberpunkOctagonPath(
+                    center = fingerCenter,
+                    radius = fingerRingRadiusPx,
+                    target = scratchOctagonPath,
+                )
+                drawPath(
+                    path = scratchOctagonPath,
+                    color = fingerRingFillColor,
+                )
+                drawCyberpunkOctagonWireframe(
+                    center = fingerCenter,
+                    radius = fingerRingRadiusPx,
+                    strokeColor = cs.primary,
+                    haloColor = fingerRingHaloColor,
+                    strokeWidthPx = fingerRingStrokeWidthPx,
+                    haloPadPx = fingerRingHaloPadPx,
+                    cap = StrokeCap.Square,
+                )
+            } else {
+                drawCircle(
+                    color = fingerRingFillColor,
+                    radius = fingerRingRadiusPx,
+                    center = fingerCenter,
+                )
+                drawCircle(
+                    color = fingerRingStrokeColor,
+                    radius = fingerRingRadiusPx,
+                    center = fingerCenter,
+                    style = fingerRingStroke,
+                )
+            }
         }
 
-        val clipOval = remember(loupeDiameterPx) {
+        val clipPath = remember(loupeDiameterPx, isCyberpunk) {
             val radius = loupeDiameterPx * 0.5f
             Path().apply {
-                addOval(Rect(center = Offset(radius, radius), radius = radius))
+                if (isCyberpunk) {
+                    populateCyberpunkOctagonPath(
+                        center = Offset(radius, radius),
+                        radius = radius,
+                        target = this,
+                    )
+                } else {
+                    addOval(Rect(center = Offset(radius, radius), radius = radius))
+                }
             }
         }
         val lensCenter = Offset(loupeRadiusPx, loupeRadiusPx)
@@ -301,20 +346,34 @@ internal fun HudPrecisionLoupeOverlay(
             lensWidthPx = loupeDiameterPx,
             lensHeightPx = loupeDiameterPx,
         )
-        val lensBgColor = cs.hudOverlaySurface(look, baseColor = cs.surfaceContainerLowest)
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val lensBgColor = cs.hudOverlaySurface(
+            look = look,
+            baseColor = cs.surfaceContainerLowest,
+            glassEnabled = glassEnabled,
+        )
         val crosshairStrokePx = with(density) { 1.dp.toPx() }
         val crosshairColor = cs.primary.copy(alpha = 0.78f)
         val reticleFillColor = cs.primary.copy(alpha = 0.22f)
         val reticleStrokeColor = cs.primary
         val reticleRadiusPx = with(density) { 6.dp.toPx() }
-        val reticleStroke = remember(density) { Stroke(width = with(density) { 1.5.dp.toPx() }) }
+        val reticleStrokeWidthPx = with(density) { 1.5.dp.toPx() }
+        val reticleStroke = remember(reticleStrokeWidthPx) { Stroke(width = reticleStrokeWidthPx) }
         val outerRingColor = cs.hudOverlayBorderColor(
             look = look,
             baseColor = cs.primary,
             surfaceBackground = lensBgColor,
+            glassEnabled = glassEnabled,
+        )
+        val outerRingHaloColor = ColorContrast.bestOnColor(
+            container = outerRingColor,
+            preferred = lp.reticleHalo,
+            alternate = cs.surface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
         )
         val outerRingRadiusPx = (loupeRadiusPx - with(density) { 1.dp.toPx() }).coerceAtLeast(0f)
-        val outerRingStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
+        val outerRingStrokeWidthPx = with(density) { 2.dp.toPx() }
+        val outerRingStroke = remember(outerRingStrokeWidthPx) { Stroke(width = outerRingStrokeWidthPx) }
 
         // Circular 4x Loupe + attached translucent pill below it.
         Column(
@@ -334,12 +393,19 @@ internal fun HudPrecisionLoupeOverlay(
                     .testTag("world_hud_loupe_circle"),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawCircle(
-                        color = lensBgColor,
-                        radius = loupeRadiusPx,
-                        center = lensCenter,
-                    )
-                    clipPath(clipOval) {
+                    if (isCyberpunk) {
+                        drawPath(
+                            path = clipPath,
+                            color = lensBgColor,
+                        )
+                    } else {
+                        drawCircle(
+                            color = lensBgColor,
+                            radius = loupeRadiusPx,
+                            center = lensCenter,
+                        )
+                    }
+                    clipPath(clipPath) {
                         if (imageBitmap != null) {
                             drawImage(
                                 image = imageBitmap,
@@ -350,7 +416,7 @@ internal fun HudPrecisionLoupeOverlay(
                             )
                         }
 
-                        // Projected crosshair reticle clipped to the circular lens path.
+                        // Projected crosshair reticle clipped to the lens path.
                         val crosshair = projection.crosshairOffset
                         drawLine(
                             color = crosshairColor,
@@ -364,31 +430,64 @@ internal fun HudPrecisionLoupeOverlay(
                             end = Offset(crosshair.x, size.height),
                             strokeWidth = crosshairStrokePx,
                         )
-                        drawCircle(
-                            color = reticleFillColor,
-                            radius = reticleRadiusPx,
-                            center = crosshair,
-                        )
-                        drawCircle(
-                            color = reticleStrokeColor,
-                            radius = reticleRadiusPx,
-                            center = crosshair,
-                            style = reticleStroke,
-                        )
+                        if (isCyberpunk) {
+                            populateCyberpunkOctagonPath(
+                                center = crosshair,
+                                radius = reticleRadiusPx,
+                                target = scratchOctagonPath,
+                            )
+                            drawPath(
+                                path = scratchOctagonPath,
+                                color = reticleFillColor,
+                            )
+                            drawCyberpunkOctagonWireframe(
+                                center = crosshair,
+                                radius = reticleRadiusPx,
+                                strokeColor = reticleStrokeColor,
+                                haloColor = fingerRingHaloColor,
+                                strokeWidthPx = reticleStrokeWidthPx,
+                                haloPadPx = crosshairStrokePx * 1.5f,
+                                cap = StrokeCap.Square,
+                            )
+                        } else {
+                            drawCircle(
+                                color = reticleFillColor,
+                                radius = reticleRadiusPx,
+                                center = crosshair,
+                            )
+                            drawCircle(
+                                color = reticleStrokeColor,
+                                radius = reticleRadiusPx,
+                                center = crosshair,
+                                style = reticleStroke,
+                            )
+                        }
                     }
 
-                    // Outer primary ring.
-                    drawCircle(
-                        color = outerRingColor,
-                        radius = outerRingRadiusPx,
-                        center = lensCenter,
-                        style = outerRingStroke,
-                    )
+                    // Outer primary ring / octagonal wireframe frame.
+                    if (isCyberpunk) {
+                        drawCyberpunkOctagonWireframe(
+                            center = lensCenter,
+                            radius = outerRingRadiusPx,
+                            strokeColor = outerRingColor,
+                            haloColor = outerRingHaloColor,
+                            strokeWidthPx = outerRingStrokeWidthPx,
+                            haloPadPx = fingerRingHaloPadPx,
+                            cap = StrokeCap.Square,
+                        )
+                    } else {
+                        drawCircle(
+                            color = outerRingColor,
+                            radius = outerRingRadiusPx,
+                            center = lensCenter,
+                            style = outerRingStroke,
+                        )
+                    }
                 }
 
                 // 4x magnification badge anchored near top of lens.
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     containerColor = cs.hudOverlaySurface(look),
                     shape = look.badgeShape,
                     borderColor = cs.hudOverlayBorderColor(look),
@@ -409,7 +508,7 @@ internal fun HudPrecisionLoupeOverlay(
             // Slim translucent pill attached directly below the circular loupe.
             val densityTokens = look.densityTokens
             ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 containerColor = cs.hudOverlaySurface(look),
                 shape = look.chipShape,
                 borderColor = cs.hudOverlayBorderColor(look),
@@ -464,7 +563,7 @@ internal fun HudTapMacroNameDialog(
     confirmLabel: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
-    textFieldModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     var draftName by remember(initialLabel) { mutableStateOf(initialLabel) }
     val canConfirm = draftName.trim().isNotEmpty()
@@ -489,7 +588,7 @@ internal fun HudTapMacroNameDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(textFieldModifier)
+                        .then(modifier)
                         .testTag("world_hud_macro_name_input"),
                 )
             }

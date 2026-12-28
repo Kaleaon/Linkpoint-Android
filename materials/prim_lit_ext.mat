@@ -3,19 +3,23 @@
 // and KHR_materials_anisotropy texture maps within the 9-sampler FL1 ceiling).
 // Omits spot-light projectors, local box-probe parallax, and standalone occlusion map
 // (uses packed ORM occlusion from uMetallicRoughnessMap.r) to stay at 9 samplers.
+//!define PBR_PROJECTOR_NO_GOBO_MAP
+//!define PBR_PROJECTOR_NO_SHADOW_MAP
 material {
     name : prim_lit_ext,
     shadingModel : lit,
     reflections : screenspace,
     blending : opaque,
+    instanced : true,
     doubleSided : false,
     postLightingBlending : transparent,
     specularAntiAliasing : true,
     specularAmbientOcclusion : bentNormals,
     multiBounceAmbientOcclusion : true,
-    variantFilter : [ stereo ],
+    variantFilter : [ stereo, fog ],
     parameters : [
 //!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
 //!include pbr_lit_ext_params.glsl
     ],
     requires : [ uv0, tangents ]
@@ -24,6 +28,7 @@ material {
 fragment {
 //!include pbr_lit_helpers.glsl
 //!include pbr_water_fog_helpers.glsl
+//!include pbr_projector_helper.glsl
 
     void material(inout MaterialInputs material) {
 //!include pbr_lit_ext_base_sample.glsl
@@ -38,7 +43,8 @@ fragment {
         vec3 fragPos = getWorldPosition();
         float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
-            material.postLightingColor = vec4(postAdd * exposure, 0.0);
+//!include pbr_aerial_fog.glsl
+            material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);
         } else {
 //!include pbr_water_fog.glsl
             material.postLightingColor = vec4(
