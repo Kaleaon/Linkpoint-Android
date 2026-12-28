@@ -112,23 +112,28 @@ private fun SkinRadioIndicatorContent(
 
         RadioControlStyle.LCARS_PILL -> {
             val pillShape = resolved.radioShape
+            val lcarsRadioColors = resolveLcarsRadioColors(
+                look = resolved,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                selected = selected,
+                enabled = enabled,
+            )
             Box(
                 modifier = modifier
-                    .alpha(disabledAlpha)
                     .size(width = 24.dp, height = 14.dp)
                     .clip(pillShape)
-                    .background(if (selected) cs.primary else cs.surfaceContainerHigh)
-                    .border(resolved.controlBorderWidth, cs.primary, pillShape)
+                    .background(lcarsRadioColors.ringFill)
+                    .border(resolved.controlBorderWidth, lcarsRadioColors.border, pillShape)
                     .testTag("skin_radio_lcars"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    val indicatorFg = ColorContrast.bestOnColor(cs.primary, cs.onPrimary, cs.onSurface, resolved.textFloor)
                     Box(
                         modifier = Modifier
                             .size(width = 10.dp, height = 6.dp)
                             .clip(resolved.controlThumbShape)
-                            .background(indicatorFg)
+                            .background(lcarsRadioColors.indicatorFill)
                             .testTag("skin_radio_lcars_indicator"),
                     )
                 }
