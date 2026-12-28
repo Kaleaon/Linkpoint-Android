@@ -9,9 +9,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadBulkQueue.kt 2239
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt 2319
 app/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt 2470
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt 2685
-app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt 2678
 app/src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt 2404
-app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt 2629
 app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 2995
 app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 2612
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 2981
@@ -24,7 +22,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 2079
 app/src/main/kotlin/app/linkpoint/viewer/ui/NonWorldDetailInspectors.kt 2063
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 2957
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 3185
-app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 2594
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 2212
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 3281
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 3076

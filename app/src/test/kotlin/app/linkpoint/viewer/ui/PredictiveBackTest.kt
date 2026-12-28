@@ -148,7 +148,7 @@ class PredictiveBackTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatMessagesSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt",
         )

@@ -48,6 +48,8 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 class SystemDialogAndCsubTest {
 
+    private fun readUiSymbol(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+
     private class FakeDownloadsMediaStoreProvider : ContentProvider() {
         val insertedUris = mutableListOf<Uri>()
         val insertedValues = mutableListOf<ContentValues>()
@@ -881,11 +883,16 @@ class SystemDialogAndCsubTest {
         assertTrue("NotificationCenterUi must detect region restart alerts", notif.contains("RegionRestartAlertDetector.isRegionRestartAlert("))
         assertTrue("NotificationCenterUi must wire TELEPORT HOME", notif.contains("host.session.teleportHome()"))
 
-        val chat = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt")
+        val chat = listOf("ChatScreen", "LocalChat", "Messages")
+            .joinToString("\n", transform = ::readUiSymbol)
         assertFalse("ChatScreen must rely on shell-hosted ThemedSegmentedSubViewBar", chat.contains("ThemedSegmentedSubViewBar("))
 
-        val outfits = readAppSource("app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" +
-            readAppSource("app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
+        val outfits = listOf(
+            "OutfitsAppearanceScreen",
+            "OutfitsSavedSubView",
+            "OutfitsWornSubView",
+            "AppearanceEditorTab",
+        ).joinToString("\n", transform = ::readUiSymbol)
         assertFalse("OutfitsAppearanceScreen must rely on shell-hosted ThemedSegmentedSubViewBar", outfits.contains("ThemedSegmentedSubViewBar("))
 
         val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt")
@@ -903,9 +910,7 @@ class SystemDialogAndCsubTest {
         assertTrue("RadarScreen must render RadarElevationBadge", people.contains("RadarElevationBadge("))
         assertTrue("RadarScreen must wire SCREEN_RADAR", people.contains("ScreenSubViewRegistry.SCREEN_RADAR"))
 
-        val map = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MapScreen") +
-            "\n" +
-            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MiniMapView")
+        val map = readUiSymbol("MapScreen") + "\n" + readUiSymbol("MiniMapView")
         assertTrue("MapScreen must wire SCREEN_MAP", map.contains("ScreenSubViewRegistry.SCREEN_MAP"))
         assertTrue("MapScreen must render mini view", map.contains("map_mini_view"))
         assertTrue("MapScreen must render world view", map.contains("map_world_view"))
@@ -1732,7 +1737,7 @@ class SystemDialogAndCsubTest {
             // Single-list filters
             "OfflineInventoryTab.kt",
             // Frozen legacy call sites tracked for future migration
-            "ChatScreen.kt",
+            "ChatMessagesSection.kt",
             "EepEditorDialog.kt",
             "GroupChatPanels.kt",
             "LoginAuthAndLayoutHelpers.kt",

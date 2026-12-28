@@ -1,0 +1,1023 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.localizedShortLabel
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.themedBorder
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * 9. Pip-Boy: authentic wrist-console CRT shell with notched top category tabs,
+ * monospace bracketed headers, bottom segmented telemetry bar, and optional CRT scanline overlay.
+ */
+@Composable
+internal fun PipBoyConsoleShell(
+    state: ShellChromeState,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current
+    val pipBoyContrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+            highContrast = highContrast,
+        )
+    }
+    val crtEnabled = LocalCrtEffectsEnabled.current
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = state.look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
+    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val isCompactWorldMode = isPipBoyCompactWorldMode(
+        useStartRail = compactPolicy.useStartRail,
+        selectedDestination = state.selectedDestination,
+    )
+    val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
+    val formattedBalance = formatPipBoyBalanceValue(state.balance)
+    val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
+    var worldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
+    var floatingTelemetryHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val effectiveFontScale = currentEffectiveFontScale()
+    val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+    val railVerticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp)
+    val safeVerticalInsets = with(density) {
+        val insets = safeAreaChromeInsets()
+        (insets.getTop(this) + insets.getBottom(this)).toDp()
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.background)
+            .testTag("shell_pipboy_root"),
+    ) {
+        val railAvailableHeight = if (maxHeight.isFinite) {
+            (maxHeight - safeVerticalInsets - railVerticalPadding * 2).coerceAtLeast(0.dp)
+        } else {
+            Dp.Unspecified
+        }
+        val dockTelemetryInRail = compactPolicy.useStartRail && (
+            compactPolicy.mergeHeaderIntoRail ||
+                collapseHeaderToSingleLine ||
+                shouldDockPipBoyTelemetryInRail(
+                    useStartRail = compactPolicy.useStartRail,
+                    availableRailHeight = railAvailableHeight,
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                    dividerThickness = chromeRuleWidth,
+                    fontScale = effectiveFontScale,
+                    itemCount = state.navLayout.wideItems.size,
+                )
+            )
+        Row(Modifier.fillMaxSize()) {
+            if (compactPolicy.useStartRail) {
+                val railBudget = resolvePipBoyRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                    dockTelemetryInRail = dockTelemetryInRail,
+                    dividerThickness = chromeRuleWidth,
+                    fontScale = effectiveFontScale,
+                )
+                ScrollableShellRail(
+                    baseWidth = resolvePackRailBaseWidth(packGeometry),
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .background(cs.surface)
+                        .shadow(chromeElevation, RectangleShape)
+                        .testTag("shell_pipboy_rail"),
+                    contentPadding = PaddingValues(
+                        vertical = railVerticalPadding,
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
+                    ),
+                    baseGap = railBaseGap,
+                    itemCount = state.navLayout.wideItems.size,
+                    baseItemHeight = 48.dp,
+                    baseHeaderHeight = railBudget.baseHeaderHeight,
+                    minHeaderHeight = railBudget.minHeaderHeight,
+                    extraFixedHeight = railBudget.extraFixedHeight,
+                    overflowFadeColor = cs.surface,
+                ) {
+                    val isCompressed = fitMetrics.compressionPass > 0
+                    if (compactPolicy.mergeHeaderIntoRail) {
+                        ShellCompactRailHeaderSection(state = state)
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
+                    }
+                    Text(
+                        text = stringResource(R.string.shell_design_pack_pip_os),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.primary,
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
+                    )
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
+                    val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                    state.navLayout.wideItems.forEach { dest ->
+                        val active = state.isDestinationActive(dest)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .railItemModifier(selected = active, destination = dest)
+                                .clip(navShape)
+                                .background(if (active) activeTabColors.container else Color.Transparent)
+                                .themedBorder(
+                                    color = if (active) cs.primary else cs.outlineVariant,
+                                    width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp),
+                                    shape = navShape,
+                                )
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = navShape,
+                                    onClick = { state.onSelectDestination(dest) },
+                                )
+                                .shellChatDropTarget(state, dest, navShape)
+                                .padding(
+                                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                    vertical = if (isCompressed) {
+                                        LocalLinkpointDensity.current.microSpacing
+                                    } else {
+                                        LocalLinkpointDensity.current.compactSpacing
+                                    },
+                                )
+                                .testTag("nav_tab_${dest.testTagKey}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ShellVerticalRailItemContent(
+                                destination = dest,
+                                badgeCount = state.badgeCount(dest),
+                                active = active,
+                                isCompressed = isCompressed,
+                                iconTint = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                iconSize = if (isCompressed) 16.dp else 18.dp,
+                                labelText = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                                labelColor = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                labelFontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                labelModifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("nav_tab_label_${dest.testTagKey}"),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    if (dockTelemetryInRail) {
+                        ThemedHorizontalDivider(
+                            thickness = chromeRuleWidth,
+                            color = pipBoyContrastTokens.sectionDivider,
+                        )
+                        PipBoyRailTelemetryBlock(
+                            session = state.host.session,
+                            balanceValue = formattedBalance,
+                            crtStateLabel = crtStateLabel,
+                            borderWidth = chromeRuleWidth,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shell_pipboy_rail_telemetry"),
+                        )
+                    }
+                }
+                ThemedVerticalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
+            }
+
+            ShellScaffoldFrame(
+                state = state,
+                modifier = Modifier.weight(1f),
+                containerColor = cs.background,
+                hideBottomBarOnWide = compactPolicy.useStartRail,
+                topBar = {
+                    ShellTopBarFrame(
+                        host = state.host,
+                        modifier = Modifier.background(cs.surface),
+                    ) {
+                        // Top phosphor bezel hairline + status row
+                        if (!collapseHeaderToSingleLine) {
+                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
+                        }
+                        ShellHeaderWithBottomRule(
+                            overlayRule = collapseHeaderToSingleLine,
+                            rule = {
+                                // Relocate read-only telemetry beneath the header when not docked in the rail.
+                                if (!dockTelemetryInRail && !collapseHeaderToSingleLine) {
+                                    PipBoyTelemetryStrip(
+                                        session = state.host.session,
+                                        balance = state.balance,
+                                        crtEnabled = crtEnabled,
+                                        borderWidth = chromeRuleWidth,
+                                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
+                                        modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
+                                    )
+                                }
+                                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
+                            },
+                        ) {
+                            ShellHeaderRow(
+                                state = if (collapseHeaderToSingleLine && !state.isCompactHeight) {
+                                    state.copy(isCompactHeight = true)
+                                } else {
+                                    state
+                                },
+                                titleText = "[ ${state.title} ]",
+                                titleSemanticText = state.title,
+                                subtitleText = state.subtitle.uppercase(),
+                                titleStyle = MaterialTheme.typography.titleMedium,
+                                titleColor = cs.primary,
+                                titleFontWeight = FontWeight.Bold,
+                                trailingActions = {
+                                    if (isCompactWorldMode) {
+                                        PipBoyWorldTelemetryToggleButton(
+                                            expanded = worldTelemetryExpanded,
+                                            borderWidth = chromeRuleWidth,
+                                            onToggle = { worldTelemetryExpanded = !worldTelemetryExpanded },
+                                        )
+                                    }
+                                    val headerScale = currentEffectiveFontScale()
+                                    val headerActionState = if (
+                                        isCompactWorldMode &&
+                                        headerScale >= PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD &&
+                                        !state.isUltraCompactWidth
+                                    ) {
+                                        state.copy(isUltraCompactWidth = true)
+                                    } else {
+                                        state
+                                    }
+                                    HeaderActionIcons(headerActionState)
+                                },
+                                modifier = Modifier.padding(
+                                    start = LocalLinkpointDensity.current.listSpacing,
+                                    end = LocalLinkpointDensity.current.microSpacing,
+                                    top = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.microSpacing,
+                                    bottom = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                ),
+                            )
+                        }
+                    }
+                },
+                bottomBar = {
+                    val borderColor = cs.primary
+                    val tabBg = cs.background
+                    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    val currentDestination by rememberUpdatedState(state.selectedDestination)
+                    val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
+                    val currentNavLayout by rememberUpdatedState(state.navLayout)
+                    val swipeThresholdPx = with(density) { 48.dp.toPx() }
+                    val isCompactDockScrollable = rememberShouldScrollCompactNavBar()
+                    val compactDockMinHeight = if (isCompactWorldMode) {
+                        PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT
+                    } else {
+                        dockBarHeight
+                    }
+                    ShellBottomBarContainer(
+                        minHeight = compactDockMinHeight,
+                        color = cs.surface,
+                        border = chromeBorder,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
+                        modifier = Modifier
+                            .semantics { isTraversalGroup = true }
+                            .testTag("shell_pipboy_bottom_dock")
+                            .then(
+                                if (isCompactDockScrollable) {
+                                    Modifier
+                                } else {
+                                    Modifier.pointerInput(swipeThresholdPx, isRtl) {
+                                        var accumulatedDragX = 0f
+                                        var handledSwipe = false
+                                        detectHorizontalDragGestures(
+                                            onDragStart = {
+                                                accumulatedDragX = 0f
+                                                handledSwipe = false
+                                            },
+                                            onDragCancel = {
+                                                accumulatedDragX = 0f
+                                                handledSwipe = false
+                                            },
+                                            onDragEnd = {
+                                                accumulatedDragX = 0f
+                                                handledSwipe = false
+                                            },
+                                            onHorizontalDrag = { _, dragAmount ->
+                                                if (handledSwipe) return@detectHorizontalDragGestures
+                                                accumulatedDragX += dragAmount
+                                                val step = when {
+                                                    accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
+                                                    accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
+                                                    else -> 0
+                                                }
+                                                if (step != 0) {
+                                                    handledSwipe = true
+                                                    val currentCompact = currentNavLayout.compactSelectionFor(currentDestination)
+                                                    val target = stepCompactDestination(currentCompact, step, currentNavLayout.compactItems)
+                                                    if (target != currentCompact) {
+                                                        currentOnSelect(target)
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                },
+                            ),
+                    ) {
+                        AdaptiveCompactNavBar(
+                            items = state.navLayout.compactItems,
+                            selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
+                            overflowFadeColor = cs.surface,
+                            modifier = Modifier.drawBehind {
+                                val stroke = chromeRuleWidth.toPx()
+                                drawLine(
+                                    color = pipBoyContrastTokens.sectionDivider,
+                                    start = Offset(0f, stroke / 2f),
+                                    end = Offset(size.width, stroke / 2f),
+                                    strokeWidth = stroke,
+                                )
+                            },
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing),
+                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
+                            verticalAlignment = Alignment.Top,
+                            minScrollItemWidth = 56.dp,
+                            overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.4.sp,
+                            ),
+                            overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
+                        ) { dest, itemModifier, isScrollable ->
+                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
+                            Box(
+                                modifier = itemModifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .drawBehind {
+                                        if (active) {
+                                            val s = chromeRuleWidth.toPx()
+                                            val bottomY = size.height - 4.dp.toPx()
+                                            // Fill inverted notched tab opening upward into console screen
+                                            drawRect(
+                                                color = tabBg,
+                                                topLeft = Offset(0f, 0f),
+                                                size = Size(size.width, bottomY),
+                                            )
+                                            // Left, bottom, and right descending notch borders
+                                            drawLine(borderColor, Offset(s / 2f, 0f), Offset(s / 2f, bottomY), s)
+                                            drawLine(borderColor, Offset(0f, bottomY), Offset(size.width, bottomY), s)
+                                            drawLine(borderColor, Offset(size.width - s / 2f, 0f), Offset(size.width - s / 2f, bottomY), s)
+                                        }
+                                    }
+                                    .shellTabSelectable(
+                                        selected = active,
+                                        shape = navShape,
+                                        onClick = { state.onSelectDestination(dest) },
+                                    )
+                                    .padding(
+                                        horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                        vertical = if (isCompactWorldMode) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                    )
+                                    .testTag("nav_tab_${dest.testTagKey}"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(if (isScrollable) 4.dp else 2.dp),
+                                ) {
+                                    Text(
+                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
+                                        style = if (isScrollable) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        letterSpacing = if (isScrollable) 1.1.sp else 0.4.sp,
+                                        color = if (active) cs.primary else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                        modifier = if (isScrollable) Modifier else Modifier.weight(1f, fill = false),
+                                    )
+                                    ShellTabBadge(count = state.badgeCount(dest), destination = dest, active = active)
+                                }
+                            }
+                        }
+                    }
+                },
+                content = {
+                    if (isCompactWorldMode) {
+                        val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+                            viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
+                        )
+                        val floatingTelemetryInsetDp = if (worldTelemetryExpanded) {
+                            with(density) { floatingTelemetryHeightPx.toDp() }
+                        } else {
+                            0.dp
+                        }
+                        val overlayInsets = remember(floatingTelemetryInsetDp) {
+                            PaddingValues(top = floatingTelemetryInsetDp)
+                        }
+                        Box(Modifier.fillMaxSize()) {
+                            // ShellScaffoldFrame's keyboardSafeScaffoldBody already applied and
+                            // consumed system top/bottom safe-area insets; overlayInsets reports
+                            // only the floating telemetry strip height so World HUD overlays clear
+                            // it without double-counting system bars.
+                            CompositionLocalProvider(
+                                LocalShellOverlayInsets provides overlayInsets,
+                                LocalShellCompactHeightPolicy provides compactPolicy,
+                            ) {
+                                content()
+                            }
+                            if (worldTelemetryExpanded) {
+                                Column(
+                                    modifier = Modifier
+                                        .align(if (bookLeadingPaneWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
+                                        .then(
+                                            if (bookLeadingPaneWidthDp != null) {
+                                                Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .fillMaxWidth()
+                                        .onSizeChanged { floatingTelemetryHeightPx = it.height }
+                                        .background(cs.hudOverlaySurface(state.look)),
+                                ) {
+                                    PipBoyTelemetryStrip(
+                                        session = state.host.session,
+                                        balance = state.balance,
+                                        crtEnabled = crtEnabled,
+                                        borderWidth = chromeRuleWidth,
+                                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
+                                        modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
+                                    )
+                                    ThemedHorizontalDivider(
+                                        thickness = chromeRuleWidth,
+                                        color = pipBoyContrastTokens.sectionDivider,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        CompositionLocalProvider(LocalShellCompactHeightPolicy provides compactPolicy) {
+                            content()
+                        }
+                    }
+                },
+            )
+        }
+        CrtScanlineOverlay(enabled = crtEnabled && state.selectedDestination != NavDestination.WORLD)
+    }
+}
+
+internal val PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT: Dp = 48.dp
+
+internal fun isPipBoyCompactWorldMode(
+    useStartRail: Boolean,
+    selectedDestination: NavDestination,
+): Boolean = !useStartRail && selectedDestination == NavDestination.WORLD
+
+@Composable
+private fun PipBoyWorldTelemetryToggleButton(
+    expanded: Boolean,
+    borderWidth: Dp,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val activeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+    val buttonShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
+    val toggleDescription = stringResource(
+        if (expanded) R.string.shell_pipboy_telemetry_hide else R.string.shell_pipboy_telemetry_show,
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .linkpointFocusRing(interactionSource, shape = buttonShape)
+            .semantics {
+                contentDescription = toggleDescription
+            }
+            .audioToggleable(
+                value = expanded,
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Button,
+                hapticEffect = { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF },
+                onValueChange = { onToggle() },
+            )
+            .testTag("shell_pipboy_telemetry_toggle"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(buttonShape)
+                .background(
+                    if (expanded) {
+                        activeColors.container
+                    } else {
+                        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = LocalHighContrastEnabled.current)
+                    },
+                )
+                .themedBorder(color = cs.primary, width = borderWidth, shape = buttonShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Activity,
+                    contentDescription = null,
+                    tint = if (expanded) activeColors.content else cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+internal const val PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD: Float = 1.35f
+internal val PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD: Dp = 360.dp
+private const val PIPBOY_LINK_GAUGE_BAR_COUNT: Int = 8
+
+internal fun shouldUsePipBoyTwoRowTelemetryGrid(
+    maxWidth: Dp,
+    effectiveFontScale: Float,
+): Boolean = effectiveFontScale >= PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD ||
+    maxWidth < PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD
+
+@Composable
+private fun collectPipBoyCoordinates(session: ViewerSession): String {
+    val initialCoordinates = remember(session) {
+        formatPipBoyCoordinates(session.agentPosition.value)
+    }
+    val coordinatesFlow = remember(session) {
+        session.agentPosition
+            .map(::formatPipBoyCoordinates)
+            .distinctUntilChanged()
+    }
+    val coordinates by coordinatesFlow.collectAsStateWithLifecycle(
+        initialValue = initialCoordinates,
+    )
+    return coordinates
+}
+
+@Composable
+private fun PipBoyTelemetryStrip(
+    session: ViewerSession,
+    balance: String,
+    crtEnabled: Boolean,
+    borderWidth: Dp,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    val presence by session.presenceConfig.collectAsStateWithLifecycle()
+    val simTelemetry by session.simTelemetry.collectAsStateWithLifecycle()
+    val presenceStatus = presence.status
+    val presenceStatusLabel = presenceStatus.localizedShortLabel().uppercase(Locale.getDefault())
+    val scale = currentEffectiveFontScale()
+    val posLabel = stringResource(R.string.shell_pipboy_telemetry_pos)
+    val posValue = collectPipBoyCoordinates(session)
+    val balanceValue = formatPipBoyBalanceValue(balance)
+    val crtLabel = stringResource(R.string.shell_pipboy_telemetry_crt)
+    val crtValue = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val telemetryGap = (LocalLinkpointLook.current.densityTokens.listSpacing * 0.625f).coerceIn(4.dp, 6.dp)
+        if (shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = maxWidth, effectiveFontScale = scale)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PipBoyTelemetryCell(
+                        label = posLabel,
+                        value = posValue,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PipBoyLinkGaugeCell(
+                        status = presenceStatus,
+                        statusLabel = presenceStatusLabel,
+                        simTelemetry = simTelemetry,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PipBoyTelemetryCell(
+                        label = "L$",
+                        value = balanceValue,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PipBoyTelemetryCell(
+                        label = crtLabel,
+                        value = crtValue,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PipBoyTelemetryCell(
+                    label = posLabel,
+                    value = posValue,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(1.1f),
+                )
+                PipBoyLinkGaugeCell(
+                    status = presenceStatus,
+                    statusLabel = presenceStatusLabel,
+                    simTelemetry = simTelemetry,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(1.15f),
+                )
+                PipBoyTelemetryCell(
+                    label = "L$",
+                    value = balanceValue,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(0.9f),
+                )
+                PipBoyTelemetryCell(
+                    label = crtLabel,
+                    value = crtValue,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(0.75f),
+                )
+            }
+        }
+    }
+}
+
+internal fun formatPipBoyBalanceValue(balance: String): String = balance
+    .filterNot(LocaleFormatters::isDirectionalMark)
+    .trim()
+    .removePrefix("L$")
+    .trim()
+    .ifBlank { "—" }
+
+internal fun formatPipBoyCoordinates(position: Vec3?): String {
+    if (position == null) return "—"
+    if (!position.x.isFinite() || !position.y.isFinite() || !position.z.isFinite()) return "—"
+    return "${position.x.roundToInt()},${position.y.roundToInt()},${position.z.roundToInt()}"
+}
+
+internal fun resolvePipBoyLinkGaugeBars(
+    status: PresenceStatus,
+    simTelemetry: SimTelemetry,
+): Int {
+    val baseBars = when (status) {
+        PresenceStatus.ONLINE -> 8
+        PresenceStatus.AWAY, PresenceStatus.BUSY -> 5
+    }
+    if (!simTelemetry.hasLiveSample) return baseBars
+    val lossPenalty = when {
+        simTelemetry.packetLossRatio >= 0.15f -> 4
+        simTelemetry.packetLossRatio >= 0.05f -> 2
+        simTelemetry.packetLossRatio > 0.02f -> 1
+        else -> 0
+    }
+    val fps = simTelemetry.simFps
+    val fpsPenalty = when {
+        fps == null -> 0
+        fps < 20f -> 3
+        fps < 35f -> 1
+        else -> 0
+    }
+    return (baseBars - lossPenalty - fpsPenalty).coerceIn(1, 8)
+}
+
+@Composable
+private fun PipBoyRailTelemetryBlock(
+    session: ViewerSession,
+    balanceValue: String,
+    crtStateLabel: String,
+    borderWidth: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val presence by session.presenceConfig.collectAsStateWithLifecycle()
+    val simTelemetry by session.simTelemetry.collectAsStateWithLifecycle()
+    val positionValue = collectPipBoyCoordinates(session)
+    val status = presence.status
+    val statusLabel = status.localizedShortLabel().uppercase(Locale.getDefault())
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+    ) {
+        PipBoyTelemetryCell(
+            label = stringResource(R.string.shell_pipboy_telemetry_pos),
+            value = positionValue,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+            stacked = true,
+        )
+        PipBoyLinkGaugeCell(
+            status = status,
+            statusLabel = statusLabel,
+            simTelemetry = simTelemetry,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+            stacked = true,
+        )
+        PipBoyTelemetryCell(
+            label = "L$",
+            value = balanceValue,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+            stacked = true,
+        )
+        PipBoyTelemetryCell(
+            label = stringResource(R.string.shell_pipboy_telemetry_crt),
+            value = crtStateLabel,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+            stacked = true,
+        )
+    }
+}
+
+@Composable
+private fun PipBoyTelemetryCell(
+    label: String,
+    value: String,
+    borderWidth: Dp,
+    modifier: Modifier = Modifier,
+    stacked: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
+    val spokenValue = if (value == "—") {
+        stringResource(R.string.shell_pipboy_telemetry_unavailable)
+    } else {
+        value
+    }
+    val cellDescription = stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
+    val highContrast = LocalHighContrastEnabled.current
+    val cellBackground = remember(cs, highContrast) {
+        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+    }
+    val cellModifier = modifier
+        .background(cellBackground, cellShape)
+        .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
+        .semantics(mergeDescendants = true) {
+            contentDescription = cellDescription
+        }
+        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = if (stacked) 3.dp else LocalLinkpointDensity.current.microSpacing)
+    if (stacked) {
+        Column(
+            modifier = cellModifier,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = cs.primary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else {
+        Row(
+            modifier = cellModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = cs.primary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PipBoyLinkGaugeCell(
+    status: PresenceStatus,
+    statusLabel: String,
+    simTelemetry: SimTelemetry,
+    borderWidth: Dp,
+    modifier: Modifier = Modifier,
+    stacked: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+            highContrast = highContrast,
+        )
+    }
+    val cellBackground = remember(cs, highContrast) {
+        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+    }
+    val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
+    val linkLabel = stringResource(R.string.shell_design_pack_link)
+    val filledBars = resolvePipBoyLinkGaugeBars(status, simTelemetry)
+    val linkDescription = stringResource(
+        R.string.shell_pipboy_telemetry_link_cd,
+        linkLabel,
+        statusLabel,
+        filledBars,
+        PIPBOY_LINK_GAUGE_BAR_COUNT,
+    )
+    Column(
+        modifier = modifier
+            .background(cellBackground, cellShape)
+            .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = linkDescription
+            }
+            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+    ) {
+        if (stacked) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = linkLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = linkLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                )
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("shell_pipboy_link_gauge_bars"),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        ) {
+            for (i in 0 until PIPBOY_LINK_GAUGE_BAR_COUNT) {
+                val filled = i < filledBars
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .background(
+                            if (filled) cs.primary else contrastTokens.linkGaugeEmptyBar,
+                        )
+                        .testTag(if (filled) "shell_pipboy_link_bar_filled_$i" else "shell_pipboy_link_bar_empty_$i"),
+                )
+            }
+        }
+    }
+}

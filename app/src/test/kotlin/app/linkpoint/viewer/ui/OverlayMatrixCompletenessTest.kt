@@ -589,8 +589,6 @@ class OverlayMatrixCompletenessTest {
                 "Private inline offline notecard reader sheet helper scoped to OfflineInventoryTab.",
             "OutfitsAppearanceScreen.kt#OutfitsAndWornTab" to
                 "Private tab composable with inline outfit action ThemedDialog; covered via screen matrix.",
-            "OutfitsAppearanceScreen.kt#OutfitsAndWornFolderActionDialogs" to
-                "Private folder-action dialog coordinator helper scoped to OutfitsAppearanceScreen.",
             "RecentPeopleScreen.kt#RecentPeopleScreen" to
                 "Screen root composable with inline resident detail ThemedBottomSheet; covered via screen matrix.",
             "RoleplayStudioUi.kt#PersonaOptionPickerDialog" to
