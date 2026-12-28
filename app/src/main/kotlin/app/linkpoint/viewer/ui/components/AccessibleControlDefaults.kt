@@ -493,10 +493,28 @@ object AccessibleControlsDefaults {
     ): StatusBadgeColors {
         val opaqueParent = parentSurface.copy(alpha = 1f)
         val clampedFraction = blendFraction.coerceIn(0f, 1f)
-        val effectiveBg = ColorContrast.blend(opaqueParent, tintSource, clampedFraction)
-        val containerColor = if (highContrast) effectiveBg else tintSource.copy(alpha = clampedFraction)
         val chromeFloor = ColorContrast.chromeFloor(highContrast)
         val textFloor = ColorContrast.textFloor(highContrast)
+        val rawEffectiveBg = ColorContrast.blend(opaqueParent, tintSource, clampedFraction)
+        val effectiveBg = if (
+            maxOf(
+                ColorContrast.contrastRatio(ColorContrast.WHITE, rawEffectiveBg),
+                ColorContrast.contrastRatio(ColorContrast.BLACK, rawEffectiveBg),
+            ) >= textFloor
+        ) {
+            rawEffectiveBg
+        } else {
+            val textAnchor = if (
+                ColorContrast.contrastRatio(ColorContrast.WHITE, rawEffectiveBg) >=
+                ColorContrast.contrastRatio(ColorContrast.BLACK, rawEffectiveBg)
+            ) {
+                ColorContrast.WHITE
+            } else {
+                ColorContrast.BLACK
+            }
+            ColorContrast.ensureMinContrast(fg = rawEffectiveBg, bg = textAnchor, minRatio = textFloor)
+        }
+        val containerColor = if (highContrast) effectiveBg else tintSource.copy(alpha = clampedFraction)
 
         val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = rawBorder,
@@ -568,8 +586,9 @@ object AccessibleControlsDefaults {
 
     /**
      * Computes contrast-safe multi-role colors (`>= 4.5:1` primary, title accent, and secondary
-     * metadata text; `>= 3.0:1` icon and border against both [parentSurface] and the composited
-     * fill) for [ThemedStatusCard] across all palettes and layout packs.
+     * metadata text, or `>= 7.0:1` in [highContrast]; `>= 3.0:1` icon and border against both
+     * [parentSurface] and the composited fill, or `>= 4.5:1` in [highContrast]) for
+     * [ThemedStatusCard] across all palettes and layout packs.
      */
     fun resolveStatusCardColors(
         tone: StatusBadgeTone,
@@ -584,7 +603,9 @@ object AccessibleControlsDefaults {
         outlineVariant: Color,
         blendFraction: Float? = null,
         rawTitleAccent: Color? = null,
+        highContrast: Boolean = false,
     ): StatusCardColors {
+        val textFloor = ColorContrast.textFloor(highContrast)
         val badgeColors = resolveStatusBadgeColors(
             tone = tone,
             surface = parentSurface,
@@ -597,18 +618,19 @@ object AccessibleControlsDefaults {
             warn = warn,
             outlineVariant = outlineVariant,
             blendFraction = blendFraction,
+            highContrast = highContrast,
         )
         val effectiveBg = badgeColors.effectiveBackground
         val safePrimaryText = ColorContrast.ensureMinContrast(
             fg = onSurface,
             bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val safeTitleAccent = if (rawTitleAccent != null) {
             ColorContrast.ensureMinContrast(
                 fg = rawTitleAccent,
                 bg = effectiveBg,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
         } else {
             badgeColors.textTint
@@ -616,7 +638,7 @@ object AccessibleControlsDefaults {
         val safeSecondaryText = ColorContrast.ensureMinContrast(
             fg = onSurfaceVariant,
             bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
 
         return StatusCardColors(

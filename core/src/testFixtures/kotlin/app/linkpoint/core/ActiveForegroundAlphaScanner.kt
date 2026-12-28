@@ -48,16 +48,22 @@ object ActiveForegroundAlphaScanner {
 
     private val INLINE_EXEMPTION_REGEX = Regex("""//\s*guardrail-allow-foreground-alpha:\s*\S+""")
 
-    private val FOREGROUND_TOKEN_ALPHA_REGEX = Regex(
-        """\b(?:$SEMANTIC_FOREGROUND_TOKENS)\.copy\s*\(\s*alpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\s*\)""",
+    private val FOREGROUND_TOKEN_ALPHA_PREFIX_REGEX = Regex(
+        """\b(?:$SEMANTIC_FOREGROUND_TOKENS)\.copy\s*\(\s*alpha\s*=\s*""",
     )
 
-    private val IDENTIFIER_ALPHA_REGEX = Regex(
-        """\b([A-Za-z_][A-Za-z0-9_]*)\.copy\s*\(\s*alpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\s*\)""",
+    private val PROPERTY_FOREGROUND_ALPHA_PREFIX_REGEX = Regex(
+        """\.(?:$FOREGROUND_VAR_NAMES)\.copy\s*\(\s*alpha\s*=\s*""",
     )
+
+    private val IDENTIFIER_ALPHA_PREFIX_REGEX = Regex(
+        """\b([A-Za-z_][A-Za-z0-9_]*)\.copy\s*\(\s*alpha\s*=\s*""",
+    )
+
+    private val FLOAT_LITERAL_REGEX = Regex("""\b([0-9]+(?:\.[0-9]+)?)f?\b""")
 
     private val SEMANTIC_FOREGROUND_REF_REGEX = Regex(
-        """\.(?:$SEMANTIC_FOREGROUND_TOKENS)\b""",
+        """\.(?:$SEMANTIC_FOREGROUND_TOKENS|$FOREGROUND_VAR_NAMES)\b""",
     )
 
     private val LOCAL_VAL_DECL_REGEX = Regex(
@@ -219,10 +225,6 @@ object ActiveForegroundAlphaScanner {
                 return@forEachIndexed
             }
 
-            val alphaValue = findForegroundAlphaValue(codeLine, foregroundAliases) ?: return@forEachIndexed
-            if (alphaValue >= 1.0f) {
-                return@forEachIndexed
-            }
             if (NON_FOREGROUND_LINE_REGEX.containsMatchIn(codeLine)) {
                 return@forEachIndexed
             }
@@ -234,6 +236,15 @@ object ActiveForegroundAlphaScanner {
                 else -> isInsideForegroundIfBlock(rawLines, idx)
             }
             if (!isActiveForeground) {
+                return@forEachIndexed
+            }
+
+            val alphaValue = findForegroundAlphaValue(
+                codeLine = codeLine,
+                foregroundAliases = foregroundAliases,
+                allowUnresolvedAlias = true,
+            ) ?: return@forEachIndexed
+            if (alphaValue >= 1.0f) {
                 return@forEachIndexed
             }
 
@@ -249,20 +260,38 @@ object ActiveForegroundAlphaScanner {
     private fun findForegroundAlphaValue(
         codeLine: String,
         foregroundAliases: Set<String>,
+        allowUnresolvedAlias: Boolean,
     ): Float? {
-        val directMatch = FOREGROUND_TOKEN_ALPHA_REGEX.find(codeLine)
-        if (directMatch != null) {
-            return directMatch.groupValues[1].toFloatOrNull()
+        for (match in FOREGROUND_TOKEN_ALPHA_PREFIX_REGEX.findAll(codeLine)) {
+            extractMinAlphaFromCall(codeLine, match.range.last + 1)?.let { return it }
         }
-        if (foregroundAliases.isEmpty()) {
-            return null
+        for (match in PROPERTY_FOREGROUND_ALPHA_PREFIX_REGEX.findAll(codeLine)) {
+            extractMinAlphaFromCall(codeLine, match.range.last + 1)?.let { return it }
         }
-        for (match in IDENTIFIER_ALPHA_REGEX.findAll(codeLine)) {
-            if (match.groupValues[1] in foregroundAliases) {
-                return match.groupValues[2].toFloatOrNull()
+        for (match in IDENTIFIER_ALPHA_PREFIX_REGEX.findAll(codeLine)) {
+            val identifier = match.groupValues[1]
+            if (allowUnresolvedAlias || identifier in foregroundAliases) {
+                extractMinAlphaFromCall(codeLine, match.range.last + 1)?.let { return it }
             }
         }
         return null
+    }
+
+    private fun extractMinAlphaFromCall(codeLine: String, startIndex: Int): Float? {
+        var depth = 1
+        var i = startIndex
+        while (i < codeLine.length && depth > 0) {
+            when (codeLine[i]) {
+                '(' -> depth++
+                ')' -> depth--
+                ',' -> if (depth == 1) break
+            }
+            if (depth > 0) i++
+        }
+        val alphaExpr = codeLine.substring(startIndex, i)
+        return FLOAT_LITERAL_REGEX.findAll(alphaExpr)
+            .mapNotNull { it.groupValues[1].toFloatOrNull() }
+            .minOrNull()
     }
 
     private fun isInsideForegroundComposableCall(lines: List<String>, lineIdx: Int): Boolean {

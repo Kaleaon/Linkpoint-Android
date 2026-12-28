@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.PresetGroupHeaderIndicator
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
@@ -204,6 +206,51 @@ object SettingsThemeStyle {
     }
 }
 
+/** Resolved contrast-safe colors and optional border for [SettingsAccentBadge]. */
+internal data class SettingsAccentBadgeColors(
+    val containerColor: Color,
+    val contentColor: Color,
+    val border: BorderStroke?,
+)
+
+internal fun resolveSettingsAccentBadgeColors(
+    layout: LayoutPack,
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    accent: Color,
+): SettingsAccentBadgeColors {
+    val rawBg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accent, 0.24f)
+    val bg = if (
+        maxOf(
+            ColorContrast.contrastRatio(ColorContrast.WHITE, rawBg),
+            ColorContrast.contrastRatio(ColorContrast.BLACK, rawBg),
+        ) >= look.textFloor
+    ) {
+        rawBg
+    } else {
+        val textAnchor = if (
+            ColorContrast.contrastRatio(ColorContrast.WHITE, rawBg) >=
+            ColorContrast.contrastRatio(ColorContrast.BLACK, rawBg)
+        ) {
+            ColorContrast.WHITE
+        } else {
+            ColorContrast.BLACK
+        }
+        ColorContrast.ensureMinContrast(fg = rawBg, bg = textAnchor, minRatio = look.textFloor)
+    }
+    val fg = ColorContrast.ensureMinContrast(accent, bg, look.textFloor)
+    val border = if (layout.navChrome == NavChrome.TOP_PIVOT) {
+        null
+    } else {
+        look.borderStroke(color = accent.copy(alpha = 0.55f), containerColor = bg)
+    }
+    return SettingsAccentBadgeColors(
+        containerColor = bg,
+        contentColor = fg,
+        border = border,
+    )
+}
+
 /** Small themed status/category badge pill that adapts to the active [LayoutPack] geometry & WCAG contrast. */
 @Composable
 fun SettingsAccentBadge(
@@ -213,10 +260,17 @@ fun SettingsAccentBadge(
 ) {
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val shape = SettingsThemeStyle.badgeShape(layout)
-    val bg = ColorContrast.blend(cs.surfaceContainerHigh, accent, 0.24f)
-    val fg = ColorContrast.ensureMinContrast(accent, bg, ColorContrast.WCAG_AA_TEXT)
-    val border = if (layout.navChrome == NavChrome.TOP_PIVOT) null else LocalLinkpointLook.current.borderStroke(color = accent.copy(alpha = 0.55f))
+    val badgeColors = resolveSettingsAccentBadgeColors(
+        layout = layout,
+        colorScheme = cs,
+        look = look,
+        accent = accent,
+    )
+    val bg = badgeColors.containerColor
+    val fg = badgeColors.contentColor
+    val border = badgeColors.border
 
     ThemedSurface(
         modifier = modifier,
