@@ -414,6 +414,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">Прикрепление объектов заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_attach_point_restricted">Прикрепление к «%1$s» заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">Прикрепление общей папки «%1$s» заблокировано ограничениями RLVa.</string>
+    <string name="core_notice_rlva_buy_restricted">Покупка объектов заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_detach_locked_restricted">Это вложение заблокировано ограничениями RLVa и не может быть откреплено.</string>
     <string name="core_notice_rlva_detach_point_restricted">Открепление от «%1$s» заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_detach_restricted">Открепление объектов заблокировано ограничениями RLVa.</string>
@@ -424,7 +425,9 @@
     <string name="core_notice_rlva_gesture_restricted">Воспроизведение жестов заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Посадка на землю заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_im_restricted">Активно ограничение RLVa: личные сообщения заблокированы</string>
+    <string name="core_notice_rlva_interact_restricted">Взаимодействие с миром заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_outfit_restricted">Смена наряда заблокирована ограничениями RLVa.</string>
+    <string name="core_notice_rlva_pay_restricted">Оплата объектов и жителей заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Активно ограничение RLVa: общий чат заблокирован</string>
     <string name="core_notice_rlva_remove_wearable_restricted">Снятие «%1$s» заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Изменение порядка слоёв «%1$s» заблокировано ограничениями RLVa.</string>
