@@ -11,6 +11,7 @@ import app.linkpoint.core.env.WaterRipplePolicy
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_ATTACHMENT_MIN_RADIUS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
@@ -19,6 +20,7 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
+import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
@@ -594,7 +596,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
-                maxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
+                maxAvatarComplexity = effectiveMaxAvatarComplexity(),
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             )
@@ -616,6 +618,32 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         }
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
     }
+}
+
+internal fun shouldForceSyncForMovedMeshLod(
+    obj: SimObject,
+    worldPos: Vec3,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    currentMeshLod: String?,
+    effectiveLodFactor: Float,
+    isAvatarAttachment: Boolean,
+): Boolean {
+    if (obj.isAvatar || currentMeshLod == null) return false
+    if (obj.pcode != PCode.PRIM && !PCode.isFoliage(obj.pcode)) return false
+    val dx = worldPos.x - camX
+    val dy = worldPos.y - camY
+    val dz = worldPos.z - camZ
+    val dist = sqrt(dx * dx + dy * dy + dz * dz)
+    val baseRadius = SharedWorldPickingSupport.meshRadius(obj)
+    val effectiveRadius = if (isAvatarAttachment) {
+        maxOf(baseRadius, AVATAR_ATTACHMENT_MIN_RADIUS)
+    } else {
+        baseRadius
+    }
+    val desiredLod = MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
+    return desiredLod != currentMeshLod
 }
 
 /**
@@ -640,16 +668,18 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                         if (staticInstancePool.needsSpatialCellRelocation(localId, wt.first)) {
                             forceSync = true
                         }
-                        val currentMeshLod = staticInstancePool.meshLodFor(localId)
-                        if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && currentMeshLod != null) {
-                            val dx = wt.first.x - camPos[0]
-                            val dy = wt.first.y - camPos[1]
-                            val dz = wt.first.z - camPos[2]
-                            val dist = sqrt(dx * dx + dy * dy + dz * dz)
-                            val desiredLod = MeshLod.selectLodName(dist, meshRadius(o), effectiveLodFactor, currentLod = currentMeshLod)
-                            if (desiredLod != currentMeshLod) {
-                                forceSync = true
-                            }
+                        if (shouldForceSyncForMovedMeshLod(
+                                obj = o,
+                                worldPos = wt.first,
+                                camX = camPos[0],
+                                camY = camPos[1],
+                                camZ = camPos[2],
+                                currentMeshLod = staticInstancePool.meshLodFor(localId),
+                                effectiveLodFactor = effectiveLodFactor,
+                                isAvatarAttachment = false,
+                            )
+                        ) {
+                            forceSync = true
                         }
                     }
                     continue
@@ -686,17 +716,31 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                         isAvatar = true,
                         isAvatarOrAnimeshBounds = true,
                     )
-                } else if (d.ownerAvatarLocalId != null) {
-                    if (localId !in animatedDrawnIds) {
-                        val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
-                        val attachRoot = session.scene.attachmentRoot(o) ?: continue
-                        val rawAvatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
-                        val avatarWt = avatarRenderer.applySpatialOffset(
-                            avatarFullId = owner.fullId,
-                            worldPos = rawAvatarWt.first,
-                            worldRot = rawAvatarWt.second,
-                            isSelf = owner.fullId != null && owner.fullId == session.selfId,
+                    if (shouldForceSyncForMovedMeshLod(
+                            obj = o,
+                            worldPos = wt.first,
+                            camX = camPos[0],
+                            camY = camPos[1],
+                            camZ = camPos[2],
+                            currentMeshLod = d.meshLod,
+                            effectiveLodFactor = effectiveLodFactor,
+                            isAvatarAttachment = false,
                         )
+                    ) {
+                        forceSync = true
+                    }
+                } else if (d.ownerAvatarLocalId != null) {
+                    val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
+                    val rawAvatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
+                    val avatarWt = avatarRenderer.applySpatialOffset(
+                        avatarFullId = owner.fullId,
+                        worldPos = rawAvatarWt.first,
+                        worldRot = rawAvatarWt.second,
+                        isSelf = owner.fullId != null && owner.fullId == session.selfId,
+                    )
+                    var lodWorldPos = avatarWt.first
+                    if (localId !in animatedDrawnIds) {
+                        val attachRoot = session.scene.attachmentRoot(o) ?: continue
                         val tr = avatarRenderer.attachmentWorldTransform(
                             owner,
                             avatarWt.first,
@@ -723,6 +767,20 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             isAvatar = true,
                             isAvatarOrAnimeshBounds = false,
                         )
+                        lodWorldPos = tr.first
+                    }
+                    if (shouldForceSyncForMovedMeshLod(
+                            obj = o,
+                            worldPos = lodWorldPos,
+                            camX = camPos[0],
+                            camY = camPos[1],
+                            camZ = camPos[2],
+                            currentMeshLod = d.meshLod,
+                            effectiveLodFactor = effectiveLodFactor,
+                            isAvatarAttachment = true,
+                        )
+                    ) {
+                        forceSync = true
                     }
                 } else {
                     val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
@@ -740,15 +798,18 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                         abs(o.scale.z),
                         isAvatar = false,
                     )
-                    if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && d.meshLod != null) {
-                        val dx = wt.first.x - camPos[0]
-                        val dy = wt.first.y - camPos[1]
-                        val dz = wt.first.z - camPos[2]
-                        val dist = sqrt(dx * dx + dy * dy + dz * dz)
-                        val desiredLod = MeshLod.selectLodName(dist, meshRadius(o), effectiveLodFactor, currentLod = d.meshLod)
-                        if (desiredLod != d.meshLod) {
-                            forceSync = true
-                        }
+                    if (shouldForceSyncForMovedMeshLod(
+                            obj = o,
+                            worldPos = wt.first,
+                            camX = camPos[0],
+                            camY = camPos[1],
+                            camZ = camPos[2],
+                            currentMeshLod = d.meshLod,
+                            effectiveLodFactor = effectiveLodFactor,
+                            isAvatarAttachment = false,
+                        )
+                    ) {
+                        forceSync = true
                     }
                 }
             }

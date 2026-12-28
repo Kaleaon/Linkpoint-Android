@@ -1534,12 +1534,20 @@ object WorldRenderOptimization {
 
     /**
      * Whether dedicated Filament subsurface avatar skin rendering (`avatar_skin_sss` /
-     * `avatar_skin_sss_mask`) is permitted under the active [tierPolicy] and material readiness.
+     * `avatar_skin_sss_mask`) is permitted under the active [tierPolicy], power mode,
+     * [AdaptiveFrameGovernor.BudgetTier], thermal state, and material readiness.
      */
     fun isAvatarSkinSubsurfaceAllowed(
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         materialReady: Boolean = true,
-    ): Boolean = tierPolicy.allowAvatarSkinSubsurface && materialReady
+        batterySaverActive: Boolean = false,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        thermalThrottling: Boolean = false,
+    ): Boolean = tierPolicy.allowAvatarSkinSubsurface &&
+        materialReady &&
+        !batterySaverActive &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+        !thermalThrottling
 
     /**
      * Whether attaching the optional or tier-deferred material [materialName] via

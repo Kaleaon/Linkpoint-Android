@@ -37,6 +37,9 @@ internal fun WorldRendererSceneSyncDelegate.isAvatarSkinSubsurfaceAllowedImpl(ma
     WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
         materialReady = if (masked) materials.isAvatarSkinSssMaskReady else materials.isAvatarSkinSssReady,
+        batterySaverActive = effectiveBatterySaver,
+        budgetTier = currentBudget.tier,
+        thermalThrottling = currentPowerLoadPolicy().thermalThrottling,
     )
 }
 

@@ -642,7 +642,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
             mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
             avatarComplexityProvider = { avatarTracker.complexityReportForLocalId(it) },
-            maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+            maxAvatarComplexity = effectiveMaxAvatarComplexity(),
             isRiggedProvider = pickingSupport::isRiggedMeshObject,
             riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
         )

@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -127,7 +128,7 @@ class AvatarSkinSubsurfaceEligibilityTest {
     }
 
     @Test
-    fun `isAvatarSkinSubsurfaceAllowed gates on tier policy and material readiness`() {
+    fun `isAvatarSkinSubsurfaceAllowed gates on tier policy, material readiness, power, budget, and thermal state`() {
         assertTrue(
             WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
                 tierPolicy = RenderTierPolicy.STANDARD,
@@ -140,6 +141,15 @@ class AvatarSkinSubsurfaceEligibilityTest {
                 materialReady = true,
             ),
         )
+        assertTrue(
+            WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+                tierPolicy = RenderTierPolicy.STANDARD,
+                materialReady = true,
+                batterySaverActive = false,
+                budgetTier = BudgetTier.BALANCED,
+                thermalThrottling = false,
+            ),
+        )
         assertFalse(
             WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
                 tierPolicy = RenderTierPolicy.CONSTRAINED,
@@ -150,6 +160,27 @@ class AvatarSkinSubsurfaceEligibilityTest {
             WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
                 tierPolicy = RenderTierPolicy.STANDARD,
                 materialReady = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+                tierPolicy = RenderTierPolicy.STANDARD,
+                materialReady = true,
+                batterySaverActive = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+                tierPolicy = RenderTierPolicy.STANDARD,
+                materialReady = true,
+                budgetTier = BudgetTier.CONSERVE,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+                tierPolicy = RenderTierPolicy.STANDARD,
+                materialReady = true,
+                thermalThrottling = true,
             ),
         )
     }
