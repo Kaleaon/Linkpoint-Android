@@ -1421,6 +1421,174 @@
     <string name="inventory_folder_meta_folder">Папка · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">Библиотека (только чтение) · %1$s</string>
     <string name="inventory_folder_meta_system">Системная папка · %1$s</string>
+    <string name="inventory_hygiene_action_failed">Часть операций не выполнена. Повторите после синхронизации.</string>
+    <string name="inventory_hygiene_badge_folder_protected">Защищённая папка</string>
+    <string name="inventory_hygiene_badge_keep">Оставить</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">Без копирования · Защищено</string>
+    <string name="inventory_hygiene_badge_worn_protected">Надето · Защищено</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">Пока нет заполненных личных папок для рейтинга.</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">Циклическая ссылка</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="one">Удалена %1$d битая ссылка.</item>
+        <item quantity="few">Удалены %1$d битые ссылки.</item>
+        <item quantity="many">Удалено %1$d битых ссылок.</item>
+        <item quantity="other">Удалено %1$d битой ссылки.</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">Битых ссылок в инвентаре не найдено.</string>
+    <string name="inventory_hygiene_broken_links_caption">Битые ссылки удаляются напрямую</string>
+    <string name="inventory_hygiene_broken_null_target">Нет ID цели</string>
+    <string name="inventory_hygiene_broken_target_missing">Цель отсутствует</string>
+    <string name="inventory_hygiene_clean_badge">Чисто</string>
+    <string name="inventory_hygiene_confirm_action">Подтвердить</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="one">Удалить %1$d битую ссылку навсегда?</item>
+        <item quantity="few">Удалить %1$d битые ссылки навсегда?</item>
+        <item quantity="many">Удалить %1$d битых ссылок навсегда?</item>
+        <item quantity="other">Удалить %1$d битой ссылки навсегда?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="one">Переместить %1$d демо-объект в Корзину?</item>
+        <item quantity="few">Переместить %1$d демо-объекта в Корзину?</item>
+        <item quantity="many">Переместить %1$d демо-объектов в Корзину?</item>
+        <item quantity="other">Переместить %1$d демо-объекта в Корзину?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="one">Переместить %1$d дубликат в Корзину? Его можно восстановить или отменить.</item>
+        <item quantity="few">Переместить %1$d дубликата в Корзину? Их можно восстановить или отменить.</item>
+        <item quantity="many">Переместить %1$d дубликатов в Корзину? Их можно восстановить или отменить.</item>
+        <item quantity="other">Переместить %1$d дубликата в Корзину? Их можно восстановить или отменить.</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="one">Переместить %1$d пустую папку в Корзину?</item>
+        <item quantity="few">Переместить %1$d пустые папки в Корзину?</item>
+        <item quantity="many">Переместить %1$d пустых папок в Корзину?</item>
+        <item quantity="other">Переместить %1$d пустой папки в Корзину?</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">Подтвердить очистку</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="one">%1$d копия</item>
+        <item quantity="few">%1$d копии</item>
+        <item quantity="many">%1$d копий</item>
+        <item quantity="other">%1$d копии</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="one">%1$d ссылка · Копируемо</item>
+        <item quantity="few">%1$d ссылки · Копируемо</item>
+        <item quantity="many">%1$d ссылок · Копируемо</item>
+        <item quantity="other">%1$d ссылки · Копируемо</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">Проверено %1$d из %2$d личных папок. Просканируйте остальные для полного отчёта.</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="one">Удалить %1$d битую ссылку</item>
+        <item quantity="few">Удалить %1$d битые ссылки</item>
+        <item quantity="many">Удалить %1$d битых ссылок</item>
+        <item quantity="other">Удалить %1$d битой ссылки</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">Демо-объекты и папки не найдены.</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">Дубликаты ассетов в загруженных папках не найдены.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">Сначала просканируйте оставшиеся папки, чтобы незагруженные ветви не считались пустыми.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">Поиск пустых папок приостановлен</string>
+    <string name="inventory_hygiene_empty_folders_none">Пустых пользовательских папок не найдено.</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="one">%1$d проблема</item>
+        <item quantity="few">%1$d проблемы</item>
+        <item quantity="many">%1$d проблем</item>
+        <item quantity="other">%1$d проблемы</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="one">Проверена %1$d личная папка</item>
+        <item quantity="few">Проверены все %1$d личные папки</item>
+        <item quantity="many">Проверены все %1$d личных папок</item>
+        <item quantity="other">Проверены все %1$d личной папки</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="one">%1$d объект</item>
+        <item quantity="few">%1$d объекта</item>
+        <item quantity="many">%1$d объектов</item>
+        <item quantity="other">%1$d объекта</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">Открыть папку в инвентаре</string>
+    <string name="inventory_hygiene_jump_to_item_cd">Перейти к объекту в инвентаре</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="one">Оставить · %1$d ссылка</item>
+        <item quantity="few">Оставить · %1$d ссылки</item>
+        <item quantity="many">Оставить · %1$d ссылок</item>
+        <item quantity="other">Оставить · %1$d ссылки</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="one">Оставить · %1$d ссылка в образе</item>
+        <item quantity="few">Оставить · %1$d ссылки в образах</item>
+        <item quantity="many">Оставить · %1$d ссылок в образах</item>
+        <item quantity="other">Оставить · %1$d ссылки в образах</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">Защищённый объект</string>
+    <string name="inventory_hygiene_menu_item">Очистка инвентаря…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="one">Переместить %1$d копию в Корзину</item>
+        <item quantity="few">Переместить %1$d копии в Корзину</item>
+        <item quantity="many">Переместить %1$d копий в Корзину</item>
+        <item quantity="other">Переместить %1$d копии в Корзину</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="one">Переместить %1$d демо-объект в Корзину</item>
+        <item quantity="few">Переместить %1$d демо-объекта в Корзину</item>
+        <item quantity="many">Переместить %1$d демо-объектов в Корзину</item>
+        <item quantity="other">Переместить %1$d демо-объекта в Корзину</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="one">Переместить %1$d папку в Корзину</item>
+        <item quantity="few">Переместить %1$d папки в Корзину</item>
+        <item quantity="many">Переместить %1$d папок в Корзину</item>
+        <item quantity="other">Переместить %1$d папки в Корзину</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="one">Включает %1$d пустую подпапку</item>
+        <item quantity="few">Включает %1$d пустые подпапки</item>
+        <item quantity="many">Включает %1$d пустых подпапок</item>
+        <item quantity="other">Включает %1$d пустой подпапки</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">Открыть полную очистку инвентаря</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="one">Перенаправить %1$d ссылку на оставляемую копию</item>
+        <item quantity="few">Перенаправить %1$d ссылки на оставляемую копию</item>
+        <item quantity="many">Перенаправить %1$d ссылок на оставляемую копию</item>
+        <item quantity="other">Перенаправить %1$d ссылки на оставляемую копию</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">Обратимо — переносится в Корзину</string>
+    <string name="inventory_hygiene_scanning">Сканирование инвентаря…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="one">%1$d подпапка</item>
+        <item quantity="few">%1$d подпапки</item>
+        <item quantity="many">%1$d подпапок</item>
+        <item quantity="other">%1$d подпапки</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="one">Выбрана %1$d лишняя копия</item>
+        <item quantity="few">Выбрано %1$d лишние копии</item>
+        <item quantity="many">Выбрано %1$d лишних копий</item>
+        <item quantity="other">Выбрано %1$d лишней копии</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">Крупные</string>
+    <string name="inventory_hygiene_tab_broken">Битые</string>
+    <string name="inventory_hygiene_tab_demos">Демо</string>
+    <string name="inventory_hygiene_tab_duplicates">Дубликаты</string>
+    <string name="inventory_hygiene_tab_empty">Пустые</string>
+    <string name="inventory_hygiene_title">Очистка инвентаря</string>
+    <string name="inventory_hygiene_type_animation">Анимация</string>
+    <string name="inventory_hygiene_type_body_part">Часть тела</string>
+    <string name="inventory_hygiene_type_clothing">Одежда</string>
+    <string name="inventory_hygiene_type_gesture">Жест</string>
+    <string name="inventory_hygiene_type_item">Элемент</string>
+    <string name="inventory_hygiene_type_landmark">Закладка</string>
+    <string name="inventory_hygiene_type_mesh">Меш</string>
+    <string name="inventory_hygiene_type_notecard">Заметка</string>
+    <string name="inventory_hygiene_type_object">Объект</string>
+    <string name="inventory_hygiene_type_script">Скрипт</string>
+    <string name="inventory_hygiene_type_sound">Звук</string>
+    <string name="inventory_hygiene_type_texture">Текстура</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">Проиндексирован %1$d предмет</item>
         <item quantity="few">Проиндексировано %1$d предмета</item>

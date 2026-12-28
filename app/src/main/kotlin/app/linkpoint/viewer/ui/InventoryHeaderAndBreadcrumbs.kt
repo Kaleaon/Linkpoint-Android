@@ -593,6 +593,15 @@ private fun InventoryHeaderToolbarActions(
                             modifier = Modifier.testTag("inventory_menu_protected_folders"),
                         )
                         ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.inventory_hygiene_menu_item)) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.ClearCache, contentDescription = null) },
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                showInventoryHygieneSheet = true
+                            },
+                            modifier = Modifier.testTag("inventory_menu_hygiene"),
+                        )
+                        ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
                             leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
                             onClick = {
@@ -1427,6 +1436,17 @@ private fun CompactStickyToolbarActions(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_menu_protected_folders"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_hygiene_menu_item)) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.ClearCache, contentDescription = null) },
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            showInventoryHygieneSheet = true
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_menu_hygiene"),
                     )
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },

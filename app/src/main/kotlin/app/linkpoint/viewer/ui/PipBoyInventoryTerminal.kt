@@ -1042,6 +1042,7 @@ internal class InventoryUiState(
     var folderActionsMenuExpanded by mutableStateOf(false)
     var showFilterSheet by mutableStateOf(false)
     var showProtectedFoldersSheet by mutableStateOf(false)
+    var showInventoryHygieneSheet by mutableStateOf(false)
     var linkManagerRequest: LinkManagerLaunchRequest?
         get() = getLinkManagerRequest()
         set(value) = setLinkManagerRequest(value)
