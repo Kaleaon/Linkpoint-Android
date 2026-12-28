@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -10,16 +13,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.addHudToolbarButton
 import app.linkpoint.viewer.data.HudToolbarActionIds
@@ -36,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -456,6 +466,175 @@ class WorldHudPaneAwareFramingComposeRobolectricTest {
         } finally {
             host.resetMcpKillSwitch()
             host.showAllHudClusters()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun sideToolbarRailsStayInBoundsOn640x360LandscapeAndUnmountForOverlaysDockedSheetsAndArPassthrough() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        Shadows.shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        Shadows.shadowOf(app).declareActionUnbindable("com.google.android.play.core.install.BIND_INSTALL_SERVICE")
+
+        try {
+            host.closePlacesDrawer()
+            host.auroraWeather.resetCinematicLook()
+            host.resetHudToolbarLayoutSettings()
+            host.setHudToolbarDisplayMode(HudToolbarDockEdge.LEFT, HudToolbarDisplayMode.ICONS_ONLY)
+            host.setHudToolbarDisplayMode(HudToolbarDockEdge.RIGHT, HudToolbarDisplayMode.ICONS_ONLY)
+            host.addHudToolbarButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.CORE_WORN_HUDS)
+            host.addHudToolbarButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.SHORTCUT_INVENTORY)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.SHORTCUT_FRIENDS)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.SHORTCUT_MINI_MAP)
+
+            composeRule.setContent {
+                val selection = remember {
+                    val engine = object : FakeWorldRenderEngine() {
+                        override val supportsCameraPassthrough: Boolean = true
+                    }
+                    engine to RenderBackendStatus()
+                }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        WorldScreenHudTestHost(host = host, selection = selection)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val viewport = DpRect(left = 0.dp, top = 0.dp, right = 640.dp, bottom = 360.dp)
+            val leftRail = composeRule
+                .onNodeWithTag("world_toolbar_rail_left")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val rightRail = composeRule
+                .onNodeWithTag("world_toolbar_rail_right")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertInsideBounds("640x360 landscape LEFT rail", leftRail, viewport)
+            assertInsideBounds("640x360 landscape RIGHT rail", rightRail, viewport)
+
+            // Opening a docked sheet (Places drawer) must unmount side rails.
+            composeRule.runOnUiThread {
+                host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_toolbar_rail_left").assertDoesNotExist()
+            composeRule.onNodeWithTag("world_toolbar_rail_right").assertDoesNotExist()
+
+            // Closing the docked sheet restores both rails.
+            composeRule.runOnUiThread {
+                host.closePlacesDrawer()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_toolbar_rail_left").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_toolbar_rail_right").assertIsDisplayed()
+
+            // Activating AR camera passthrough must unmount side rails.
+            composeRule.runOnUiThread {
+                host.auroraWeather.updateCinematicLook(
+                    host.cinematicLook.value.copy(studioBackdrop = StudioBackdropMode.CAMERA_PASSTHROUGH),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_ar_passthrough_overlay").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_toolbar_rail_left").assertDoesNotExist()
+            composeRule.onNodeWithTag("world_toolbar_rail_right").assertDoesNotExist()
+
+            // Exiting AR passthrough restores both rails.
+            composeRule.runOnUiThread {
+                host.auroraWeather.resetCinematicLook()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_toolbar_rail_left").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_toolbar_rail_right").assertIsDisplayed()
+
+            // Opening a modal HUD overlay (HUD menu via left rail chip) must unmount side rails.
+            composeRule
+                .onNodeWithTag("world_toolbar_left_${HudToolbarActionIds.CORE_WORN_HUDS}")
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_toolbar_rail_left").assertDoesNotExist()
+            composeRule.onNodeWithTag("world_toolbar_rail_right").assertDoesNotExist()
+        } finally {
+            host.closePlacesDrawer()
+            host.auroraWeather.resetCinematicLook()
+            host.resetHudToolbarLayoutSettings()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun sideToolbarRailsShiftAboveImeInsetsOn640x360Landscape() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        lateinit var hostView: View
+
+        try {
+            host.closePlacesDrawer()
+            host.auroraWeather.resetCinematicLook()
+            host.resetHudToolbarLayoutSettings()
+            host.setHudToolbarDisplayMode(HudToolbarDockEdge.LEFT, HudToolbarDisplayMode.ICONS_ONLY)
+            host.setHudToolbarDisplayMode(HudToolbarDockEdge.RIGHT, HudToolbarDisplayMode.ICONS_ONLY)
+            host.addHudToolbarButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.SHORTCUT_INVENTORY)
+            host.addHudToolbarButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.SHORTCUT_WORLD_MAP)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.SHORTCUT_FRIENDS)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.SHORTCUT_MINI_MAP)
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        WorldScreenHudTestHost(host = host, selection = selection)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val leftBefore = composeRule
+                .onNodeWithTag("world_toolbar_rail_left")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val rightBefore = composeRule
+                .onNodeWithTag("world_toolbar_rail_right")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            val imeBottomDp = 140.dp
+            composeRule.runOnUiThread {
+                val density = hostView.resources.displayMetrics.density
+                val insets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (imeBottomDp.value * density).toInt()))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+            }
+            composeRule.waitForIdle()
+
+            val visibleAboveIme = DpRect(left = 0.dp, top = 0.dp, right = 640.dp, bottom = 360.dp - imeBottomDp)
+            val leftAfter = composeRule
+                .onNodeWithTag("world_toolbar_rail_left")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val rightAfter = composeRule
+                .onNodeWithTag("world_toolbar_rail_right")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertInsideBounds("640x360 landscape LEFT rail above IME", leftAfter, visibleAboveIme)
+            assertInsideBounds("640x360 landscape RIGHT rail above IME", rightAfter, visibleAboveIme)
+            assertTrue(
+                "LEFT rail bottom (${leftAfter.bottom}) must shift above non-IME bottom (${leftBefore.bottom})",
+                leftAfter.bottom < leftBefore.bottom,
+            )
+            assertTrue(
+                "RIGHT rail bottom (${rightAfter.bottom}) must shift above non-IME bottom (${rightBefore.bottom})",
+                rightAfter.bottom < rightBefore.bottom,
+            )
+        } finally {
+            host.resetHudToolbarLayoutSettings()
         }
     }
 }

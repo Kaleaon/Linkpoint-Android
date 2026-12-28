@@ -4,6 +4,29 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
+ * Pure, JVM-testable visibility guard for [WorldSideToolbarDockRails].
+ *
+ * Suppresses side dock rails during zen mode, active world-pick inspection, one-handed HUD mode,
+ * 2D HUD layout editing, AR camera passthrough, modal/sheet overlays, or active docked viewport
+ * tool hosts so rails never float above or intercept drags over active overlays.
+ */
+fun shouldShowWorldSideToolbarDockRails(
+    zenMode: Boolean,
+    hasSelectedPick: Boolean,
+    isOneHandedActive: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    showArPassthroughHud: Boolean,
+    anyOverlayOpen: Boolean,
+    dockedViewportHostActive: Boolean,
+): Boolean = !zenMode &&
+    !hasSelectedPick &&
+    !isOneHandedActive &&
+    !hud2dEditLayoutMode &&
+    !showArPassthroughHud &&
+    !anyOverlayOpen &&
+    !dockedViewportHostActive
+
+/**
  * Resolved height, width, and edge padding bounds for [WorldHudSideToolbarDockRail] inside a
  * hinge-safe [WorldHudToolbarDockSlot].
  */

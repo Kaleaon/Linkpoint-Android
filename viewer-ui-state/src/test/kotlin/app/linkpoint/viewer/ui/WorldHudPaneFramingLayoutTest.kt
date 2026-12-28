@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -187,5 +188,162 @@ class WorldHudPaneFramingLayoutTest {
             hasDesktopTaskbar = false,
         )
         assertEquals(560.dp, flatDesktopWidth)
+    }
+
+    @Test
+    fun shouldShowWorldSideToolbarDockRailsSuppressesOnOverlaysArPassthroughAndDockedHost() {
+        assertTrue(
+            "Side toolbar rails must remain visible when no suppression state is active",
+            shouldShowWorldSideToolbarDockRails(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                hud2dEditLayoutMode = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            "zenMode must suppress side toolbar rails",
+            shouldShowWorldSideToolbarDockRails(
+                zenMode = true,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                hud2dEditLayoutMode = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            "hasSelectedPick must suppress side toolbar rails",
+            shouldShowWorldSideToolbarDockRails(
+                zenMode = false,
+                hasSelectedPick = true,
+                isOneHandedActive = false,
+                hud2dEditLayoutMode = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            "isOneHandedActive must suppress side toolbar rails",
+            shouldShowWorldSideToolbarDockRails(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = true,
+                hud2dEditLayoutMode = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            "hud2dEditLayoutMode must suppress side toolbar rails",
+            shouldShowWorldSideToolbarDockRails(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                hud2dEditLayoutMode = true,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            "showArPassthroughHud must suppress side toolbar rails",
+            shouldShowWorldSideToolbarDockRails(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                hud2dEditLayoutMode = false,
+                showArPassthroughHud = true,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            "anyOverlayOpen must suppress side toolbar rails",
+            shouldShowWorldSideToolbarDockRails(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                hud2dEditLayoutMode = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = true,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            "dockedViewportHostActive must suppress side toolbar rails",
+            shouldShowWorldSideToolbarDockRails(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                hud2dEditLayoutMode = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun sideToolbarDockRailBoundsReserveImeClearanceOn640x360Landscape() {
+        val baseBottomClearance = 84.dp
+        val moderateImeClearance = 96.dp
+        val heavyImeClearance = 220.dp
+
+        val withoutIme = computeWorldSideToolbarDockRailBounds(
+            viewportWidthDp = 640.dp,
+            viewportHeightDp = 360.dp,
+            paneWidthDp = 640.dp,
+            paneHeightDp = 360.dp,
+            isConstrained = false,
+            postureKind = DevicePostureKind.FLAT,
+            topClearanceDp = 64.dp,
+            bottomClearanceDp = baseBottomClearance,
+            edgePaddingDp = 12.dp,
+            trailingDrawerClearanceDp = 0.dp,
+        )
+        val withModerateIme = computeWorldSideToolbarDockRailBounds(
+            viewportWidthDp = 640.dp,
+            viewportHeightDp = 360.dp,
+            paneWidthDp = 640.dp,
+            paneHeightDp = 360.dp,
+            isConstrained = false,
+            postureKind = DevicePostureKind.FLAT,
+            topClearanceDp = 64.dp,
+            bottomClearanceDp = baseBottomClearance + moderateImeClearance,
+            edgePaddingDp = 12.dp,
+            trailingDrawerClearanceDp = 0.dp,
+        )
+        val withHeavyIme = computeWorldSideToolbarDockRailBounds(
+            viewportWidthDp = 640.dp,
+            viewportHeightDp = 360.dp,
+            paneWidthDp = 640.dp,
+            paneHeightDp = 360.dp,
+            isConstrained = false,
+            postureKind = DevicePostureKind.FLAT,
+            topClearanceDp = 64.dp,
+            bottomClearanceDp = baseBottomClearance + heavyImeClearance,
+            edgePaddingDp = 12.dp,
+            trailingDrawerClearanceDp = 0.dp,
+        )
+
+        assertEquals(212.dp, withoutIme.maxRailHeightDp)
+        assertEquals(baseBottomClearance, withoutIme.bottomPaddingDp)
+
+        assertEquals(116.dp, withModerateIme.maxRailHeightDp)
+        assertEquals(baseBottomClearance + moderateImeClearance, withModerateIme.bottomPaddingDp)
+        assertTrue(
+            "Moderate IME clearance must shrink rail height below non-IME height",
+            withModerateIme.maxRailHeightDp < withoutIme.maxRailHeightDp,
+        )
+
+        assertEquals(HUD_MIN_TOUCH_TARGET, withHeavyIme.maxRailHeightDp)
+        assertEquals(baseBottomClearance + heavyImeClearance, withHeavyIme.bottomPaddingDp)
     }
 }
