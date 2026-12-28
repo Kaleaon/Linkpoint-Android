@@ -1084,12 +1084,16 @@ internal fun RuleAndRailShell(
             .testTag("shell_rule_rail"),
     ) {
         if (compactPolicy.useStartRail) {
+            val effectiveFontScale = currentEffectiveFontScale()
             val ruleRailMinHeaderHeight = resolveRuleAndRailMinHeaderHeight(
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
-                fontScale = currentEffectiveFontScale(),
+                fontScale = effectiveFontScale,
             )
             val ruleRailBaseHeaderHeight = maxOf(
-                resolveRuleAndRailBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
+                resolveRuleAndRailBaseHeaderHeight(
+                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                    fontScale = effectiveFontScale,
+                ),
                 ruleRailMinHeaderHeight,
             )
             ScrollableShellRail(
@@ -1105,6 +1109,7 @@ internal fun RuleAndRailShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = ruleRailBaseHeaderHeight,
+                primaryItemMinHeight = resolveRuleAndRailPrimaryItemMinHeight(fontScale = effectiveFontScale),
                 minHeaderHeight = ruleRailMinHeaderHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
