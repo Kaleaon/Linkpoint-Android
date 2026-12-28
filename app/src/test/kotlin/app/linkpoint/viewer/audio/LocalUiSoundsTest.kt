@@ -1013,8 +1013,10 @@ class LocalUiSoundsTest {
         assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.CHAT_MESSAGE))
         assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, LocalUiSounds.notificationChannelFor(UiSoundEffect.OFFER_RECEIVED))
         assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_ONLINE))
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_OFFLINE))
         assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.ALERT))
-        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.PAYMENT))
+        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.MONEY_INCREASE))
+        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.MONEY_DECREASE))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.INVENTORY_UNPACKED))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.TELEPORT))
         assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.SNAPSHOT_SHUTTER))
@@ -1112,7 +1114,7 @@ class LocalUiSoundsTest {
         // Non-notification effects stay on procedural SoundPool even when all 5 channels have custom URIs.
         bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
         clock.advance(500L)
-        assertTrue(sounds.play(UiSoundEffect.PAYMENT))
+        assertTrue(sounds.play(UiSoundEffect.MONEY_INCREASE))
         assertTrue(sounds.play(UiSoundEffect.TELEPORT))
         assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
         testScope.advanceUntilIdle()
@@ -1522,11 +1524,13 @@ class LocalUiSoundsTest {
             UiSoundEffect.CHAT_MESSAGE to UiSoundCooldownBucket.LOCAL_CHAT,
             UiSoundEffect.GROUP_NOTICE to UiSoundCooldownBucket.IM_AND_GROUPS,
             UiSoundEffect.OFFER_RECEIVED to UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
-            UiSoundEffect.PAYMENT to UiSoundCooldownBucket.DEBIT_ALERT,
+            UiSoundEffect.MONEY_INCREASE to UiSoundCooldownBucket.DEBIT_ALERT,
+            UiSoundEffect.MONEY_DECREASE to UiSoundCooldownBucket.VIP_FRIEND_IM,
             UiSoundEffect.INVENTORY_UNPACKED to UiSoundCooldownBucket.EVENT_REMINDER,
             UiSoundEffect.TELEPORT to UiSoundCooldownBucket.WORLD_EVENTS,
             UiSoundEffect.SNAPSHOT_SHUTTER to UiSoundCooldownBucket.CAMERA_AND_UI,
             UiSoundEffect.FRIEND_ONLINE to UiSoundCooldownBucket.MCP_APPROVAL,
+            UiSoundEffect.FRIEND_OFFLINE to UiSoundCooldownBucket.RADAR_ALERT,
             UiSoundEffect.ALERT to UiSoundCooldownBucket.ALERT,
             UiSoundEffect.KEYWORD_ALERT to UiSoundCooldownBucket.KEYWORD_ALERT,
         )

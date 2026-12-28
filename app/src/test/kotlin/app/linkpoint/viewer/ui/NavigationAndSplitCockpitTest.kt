@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -375,7 +376,7 @@ class NavigationAndSplitCockpitTest {
 
     @Test
     fun parcelAdminScreen_containsPrimMeterAudioControlsAndResidentPicker() {
-        val src = uiSource("ParcelAdminScreen.kt")
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(src.contains("parcel_prim_usage_card"))
         assertTrue(src.contains("parcel_prim_usage_meter"))
         assertTrue(src.contains("computePrimUsageFraction"))

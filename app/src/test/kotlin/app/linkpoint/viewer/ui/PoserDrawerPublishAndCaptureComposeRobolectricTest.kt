@@ -7,6 +7,10 @@ import android.media.Image
 import android.net.Uri
 import android.provider.Settings
 import android.util.Size
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -42,6 +46,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -944,6 +949,22 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         }
     }
 
+    private fun denyingPermissionRegistryOwner(
+        onLaunchCount: () -> Unit = {},
+    ): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                onLaunchCount()
+                dispatchResult(requestCode, false)
+            }
+        }
+    }
+
     @Test
     fun poseCaptureDialogPermanentDenialOpensSettingsAndAutoResumesLiveCapture() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -955,10 +976,15 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         }
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
 
+        var launchCount = 0
+        val fakeRegistryOwner = denyingPermissionRegistryOwner { launchCount++ }
         var livePreviewOpened = false
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     PoseCaptureDialog(
                         onLandmarksCaptured = { _, _ -> },
@@ -976,6 +1002,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("poser_capture_live_camera_button").performClick()
         composeRule.waitForIdle()
 
+        assertEquals(1, launchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
@@ -1004,15 +1031,20 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
 
+        var launchCount = 0
+        val fakeRegistryOwner = denyingPermissionRegistryOwner { launchCount++ }
+
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                PoseCaptureDialog(
-                    onLandmarksCaptured = { _, _ -> },
-                    onDismiss = {},
-                    hasCameraHardwareOverride = true,
-                    hasRequestedCameraPermission = { true },
-                    markCameraPermissionRequested = {},
-                )
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakeRegistryOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PoseCaptureDialog(
+                        onLandmarksCaptured = { _, _ -> },
+                        onDismiss = {},
+                        hasCameraHardwareOverride = true,
+                        hasRequestedCameraPermission = { true },
+                        markCameraPermissionRequested = {},
+                    )
+                }
             }
         }
         composeRule.waitForIdle()
@@ -1020,6 +1052,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("poser_capture_live_camera_button").performClick()
         composeRule.waitForIdle()
 
+        assertEquals(1, launchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button")
             .assertHeightIsAtLeast(48.dp)

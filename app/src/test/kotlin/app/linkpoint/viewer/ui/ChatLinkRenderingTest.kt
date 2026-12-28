@@ -22,7 +22,8 @@ class ChatLinkRenderingTest {
     @Test
     fun chatScreenWorldChatBarAndRootWireClickableLinksAndChatUnreadState() {
         val chatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val worldChatSrc = File(viewerDir(), "ui/WorldChatBar.kt").readText()
+        val worldChatSrc = listOf("ui/WorldChatBar.kt", "ui/WorldChatMiniFeed.kt")
+            .joinToString("\n") { File(viewerDir(), it).readText() }
         val rootSrc = listOf("ui/Root.kt", "ui/RootHeaderActions.kt")
             .joinToString("\n") { File(viewerDir(), it).readText() }
         val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")

@@ -471,7 +471,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
         val abortFn = hostSrc
             .split("internal fun ViewerHost.abortInFlightLindenLoginAndConnection(")
             .last()
-            .split("internal fun ViewerHost.scheduleAutoReconnect()")
+            .split("internal fun ViewerHost.cancelLoginImpl()")
             .first()
         assertTrue(
             "abortInFlightLindenLoginAndConnection() must call session.clearVoiceContinuity()",

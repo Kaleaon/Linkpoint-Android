@@ -6,7 +6,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.resetHudToolbarLayoutSettings
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.updateHudToolbarLayoutSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -55,6 +57,29 @@ internal fun resetHudOverlayLayoutSettingsWithUndo(
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
             host.updateHudOverlayLayoutSettings { previousLayout }
+        }
+    }
+}
+
+/**
+ * Snapshots all customized toolbar dock buttons and display modes, resets them to defaults, and
+ * presents an accessibility-aware Undo snackbar restoring the prior configuration.
+ */
+internal fun resetHudToolbarLayoutSettingsWithUndo(
+    host: ViewerHost,
+    ctx: Context,
+    scope: CoroutineScope,
+    snackbarHost: SnackbarHostState?,
+) {
+    val previousToolbar = host.hudToolbarLayoutSettings.value
+    if (previousToolbar.isDefault) return
+    host.resetHudToolbarLayoutSettings()
+    if (snackbarHost == null) return
+    val msg = ctx.getString(R.string.hud_toolbar_reset_undo)
+    val undoLabel = ctx.getString(R.string.shell_undo_action)
+    scope.launch {
+        val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
+            host.updateHudToolbarLayoutSettings { previousToolbar }
         }
     }
 }

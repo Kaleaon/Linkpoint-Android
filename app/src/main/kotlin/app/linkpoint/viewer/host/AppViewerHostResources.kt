@@ -568,6 +568,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SETTINGS_MCP_HUD_UNTRUSTED_RELAY_IDENTITY -> R.string.settings_mcp_hud_untrusted_relay_identity
         ViewerHostStringKey.SETTINGS_MCP_HUD_WANTS_TO_RUN -> R.string.settings_mcp_hud_wants_to_run
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_BODY_SHAPE -> R.string.settings_outfits_appearance_body_shape
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_FAVORITES -> R.string.settings_outfits_appearance_favorites
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SAVED -> R.string.settings_outfits_appearance_saved
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_STARTERS -> R.string.settings_outfits_appearance_starters
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_WORN -> R.string.settings_outfits_appearance_worn

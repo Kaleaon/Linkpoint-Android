@@ -14,6 +14,7 @@ import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PerformanceDeckStore
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.addPendingGridStoragePurge
 import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.removeCustomGrid
@@ -355,6 +356,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
     val removed = existingCustomGrids.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         ?: customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
     val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+    requireCustomGridDeletionAllowed(cleanKey = cleanKey, removedCacheKey = removedCacheKey)
     val gridLabel = removed?.label?.takeIf { it.isNotBlank() } ?: resolveGridDisplayLabel(removedCacheKey)
     val removingLabel = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_REMOVE_RUNNING), gridLabel)
     if (!cacheOperationCoordinator.tryBegin(removingLabel)) return
@@ -458,15 +460,27 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 removedCacheKey == caches.activeGridKey() ||
                                 removedCacheKey == activeGridCacheKey.value ||
                                 removedCacheKey == prefs.activeGridCacheKey
-                            if (isActiveCache) {
-                                switchActiveGridCacheLocked(Grid.AGNI)
+                            val primaryActive = isPrimarySessionActiveOrReconnecting()
+                            val primaryUsesRemovedCache = primaryActive &&
+                                (
+                                    removedCacheKey == caches.activeGridKey() ||
+                                        removedCacheKey == GridCacheKey.fromGrid(resolveActiveGrid())
+                                    )
+                            val companionUsesRemovedCache =
+                                companionSessionManager.hasActiveOrReconnectingCacheKey(removedCacheKey)
+                            if ((isActiveCache && primaryActive) || primaryUsesRemovedCache || companionUsesRemovedCache) {
+                                prefs.addPendingGridStoragePurge(removedCacheKey)
+                            } else {
+                                if (isActiveCache) {
+                                    switchActiveGridCacheLocked(Grid.AGNI)
+                                }
+                                purgeUnusedGridStorageLocked(
+                                    gridCacheKey = removedCacheKey,
+                                    exclusiveScopesToPurge = exclusiveScopesToPurge,
+                                    legacyGridKey = cleanKey,
+                                    clearDiskCache = { caches.clearGrid(removedCacheKey) },
+                                )
                             }
-                            purgeUnusedGridStorageLocked(
-                                gridCacheKey = removedCacheKey,
-                                exclusiveScopesToPurge = exclusiveScopesToPurge,
-                                legacyGridKey = cleanKey,
-                                clearDiskCache = { caches.clearGrid(removedCacheKey) },
-                            )
                         }
                         publishCacheOverview(caches.overview())
                     }

@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -16,6 +17,7 @@ import app.linkpoint.viewer.data.frameRateCapKey
 import app.linkpoint.viewer.data.lodFactor
 import app.linkpoint.viewer.data.maxAvatarComplexity
 import app.linkpoint.viewer.data.maxDrawnObjects
+import app.linkpoint.viewer.data.maxNonImpostorAvatars
 import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.data.predictiveTexturePreloading
 import app.linkpoint.viewer.data.saveSavedGraphicsPresets
@@ -102,7 +104,6 @@ internal fun ViewerHost.applyRuntimeDeviceTierReclassificationImpl(
     appSearchSyncController.resetCachedSnapshots()
     session.applyDeviceTier(newTier, syncLocalMeshBudget = false)
     localTextureController.syncStudioLocalAssetStoreBudget(newTier)
-    localMeshController.syncLocalMeshBudget(newTier)
     (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
         maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
             ViewerHost.ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -154,6 +155,7 @@ internal fun ViewerHost.applyRuntimeDeviceTierReclassificationImpl(
         vramBudgetMb.value = resolvedVramMb
     }
     applyRenderMemoryBudget(resolvedVramMb)
+    localMeshController.syncLocalMeshBudget(newTier)
     mapTileLoader.updateCacheLimits(
         maxMemoryEntries = nextDefaults.worldMapTileBitmapCacheEntries,
         maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
@@ -188,6 +190,9 @@ internal fun ViewerHost.applyRuntimeDeviceTierReclassificationImpl(
     }
     if (!prefs.hasPersistedKey("max_avatar_complexity")) {
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
+    }
+    if (!prefs.hasPersistedKey("max_non_impostor_avatars")) {
+        maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
     }
     if (!prefs.hasPersistedKey("avatar_physics_detail")) {
         avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
@@ -337,6 +342,7 @@ internal fun ViewerHost.currentGraphicsSnapshotImpl(): GraphicsQualitySnapshot =
     vramBudgetMb = vramBudgetMb.value,
     maxTextureDimension = maxTextureDimension.value,
     maxAvatarComplexity = maxAvatarComplexity.value,
+    maxNonImpostorAvatars = maxNonImpostorAvatars.value,
     avatarPhysicsDetail = avatarPhysicsDetail.value,
     antiAliasingMode = antiAliasingMode.value,
     ssaoQuality = ssaoQuality.value,
@@ -364,6 +370,7 @@ internal fun ViewerHost.applyGraphicsSnapshotImpl(snapshot: GraphicsQualitySnaps
     setVramBudgetMb(s.vramBudgetMb)
     setMaxTextureDimension(s.maxTextureDimension)
     setMaxAvatarComplexity(s.maxAvatarComplexity)
+    setMaxNonImpostorAvatars(s.maxNonImpostorAvatars)
     setAvatarPhysicsDetail(s.avatarPhysicsDetail)
     setAntiAliasingMode(s.antiAliasingMode)
     setSsaoQuality(s.ssaoQuality)
@@ -390,4 +397,63 @@ internal fun ViewerHost.deleteSavedGraphicsPresetImpl(name: String) {
     val updated = savedGraphicsPresets.value.filterNot { it.name.equals(name, ignoreCase = true) }
     prefs.saveSavedGraphicsPresets(updated)
     savedGraphicsPresets.value = updated
+}
+
+internal fun ViewerHost.applyRenderMemoryBudgetImpl(requestedVramMb: Int) {
+    val profile = MemoryBudgetProfile.forAndroidContext(
+        context = app,
+        vramBudgetMb = requestedVramMb,
+        deviceTier = deviceTier,
+    )
+    memoryBudgetProfile = profile
+    sharedRenderPool.applyBudgetProfile(profile)
+    applyMeshCacheLimits(profile)
+    materials.updateCacheLimits(profile.materialCacheBytes)
+    sculpts.updateCacheLimits(profile.sculptCacheBytes)
+    textures.updateCacheLimits(
+        maxDecodedCacheBytes = minOf(
+            profile.textureDecodedCacheBytes,
+            textureMemoryTier.maxDecodedCacheBytes,
+        ),
+        maxMipCacheBytes = minOf(
+            profile.textureMipCacheBytes,
+            textureMemoryTier.maxMipCacheBytes,
+        ),
+        maxStagedRawBytes = profile.textureStagedRawBytes,
+    )
+    legacyMaterials.updateCacheLimits(profile.legacyMaterialCacheEntries)
+    animations.updateCacheLimits(profile.animCacheBytes)
+    sounds.updateCacheLimits(profile.soundRawCacheBytes)
+    soundController.updateCacheLimits(profile.soundPcmCacheBytes)
+    backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
+    streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
+    mapTileLoader.updateCacheLimits(maxMemoryBytes = profile.mapTileCacheBytes)
+    localMeshController.syncLocalMeshBudget(deviceTier)
+}
+
+internal fun ViewerHost.applyRuntimeMaxTextureDimensionImpl(dimension: Int) {
+    val prev = textures.maxDimension
+    textures.updateMaxDimension(dimension)
+    val current = textures.maxDimension
+    val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, current)
+    if (prev != current) {
+        val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+            flushTextures = true,
+            flushGeometry = false,
+        )
+    }
+}
+
+internal fun ViewerHost.applyMaxTextureDimensionImpl(dimension: Int) {
+    val ceiling = minOf(
+        TextureFetcher.MAX_SUPPORTED_DIMENSION,
+        textureMemoryTier.maxAllowedDimension,
+        textures.tierMaxDimension,
+        textures.hardwareMaxDimension,
+    )
+    maxTextureDimension.value = dimension.coerceIn(
+        TextureFetcher.MIN_PRELOAD_MIP_DIM.coerceAtMost(ceiling),
+        ceiling,
+    )
+    syncCellularDataSaverRuntime()
 }

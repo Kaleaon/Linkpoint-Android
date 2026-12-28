@@ -130,7 +130,6 @@ internal suspend fun ViewerHost.switchActiveGridCacheForResolvedGridLockedImpl(
         updateLindenSession = effectiveGrid.kind != DestinationKind.LINKPOINT_WORLD,
         clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
     )
-    val _ = drainPendingGridStoragePurgesLocked()
     return caches.activeGridKey() != previousCacheKey
 }
 
@@ -371,7 +370,7 @@ internal fun ViewerHost.loginImpl(
                 (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
                     (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
             if (sessionChanged) {
-                clearSessionTransientStateImpl(userInitiated = false)
+                clearSessionTransientStateImpl(userInitiated = false, clearTransientUserStores = true)
             }
             val clearTransientForRelog = shouldClearSessionAudioAndSnoozesOnLogin(
                 isAutoReconnect = isAutoReconnect,
@@ -380,18 +379,17 @@ internal fun ViewerHost.loginImpl(
             if (clearTransientForRelog) {
                 parcelAudio.resetMeteredAudioOverride()
             }
+            invalidateSessionPersistenceScope()
             activeSessionGridKey = grid.key
             activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
-            val _ = beginSessionPersistenceScope(
-                gridKey = activeSessionGridKey,
-                residentName = activeSessionResidentName,
-                selfId = nextSelfId,
-            )
             switchActiveGridCache(
                 grid = grid,
                 clearUntilRelogGroupSnoozes = clearTransientForRelog,
             )
             session.connect(result, grid, isAutoReconnect = isAutoReconnect)
+            if (session.state.value == ConnectionState.CONNECTED) {
+                val _ = ensureConnectedPersistenceScope(session.selfId ?: nextSelfId)
+            }
             _pendingHandoffSession.value?.let { pending ->
                 requestAppNavigation(
                     tab = pending.tab,
@@ -495,16 +493,23 @@ internal fun ViewerHost.loginImpl(
     }
 }
 
-internal fun ViewerHost.clearSessionTransientStateImpl(userInitiated: Boolean) {
+internal fun ViewerHost.clearSessionTransientStateImpl(
+    userInitiated: Boolean,
+    clearTransientUserStores: Boolean = userInitiated,
+) {
     if (userInitiated) {
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
+    }
+    if (clearTransientUserStores) {
         chatDrafts.clearAll()
         scriptEditorDrafts.clear()
         chatSentHistory.clearAll()
         dismissedImThreads.clearAll()
         chatNavigationState.clearAll()
-        pendingInboundTextShare.value = null
+        if (userInitiated || pendingInboundTextShare.value?.isSessionScoped == true) {
+            pendingInboundTextShare.value = null
+        }
     }
     quickRoutineRunner.stop("Session ended")
     shutdownLocalHandoffSourceServer()

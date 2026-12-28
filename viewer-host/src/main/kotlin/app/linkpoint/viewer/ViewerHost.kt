@@ -1230,7 +1230,7 @@ class ViewerHost(
         vramBudgetMb = prefs.vramBudgetMb,
         deviceTier = deviceTier,
     )
-        private set
+        internal set
 
     val activeExoPlayerRegistry = ActiveExoPlayerRegistry()
 
@@ -1516,6 +1516,7 @@ class ViewerHost(
         onNotecardCached = { assetId ->
             val _ = recordCachedNotecardAsync(assetId)
         },
+        initialLocalMeshMaxTotalBytes = memoryBudgetProfile.localMeshCacheBytes,
     ).apply {
         lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
         lslLocalIncludeReader = { folderUri, includeName -> lslFolders.readSafLslInclude(includeName, folderUri) }
@@ -2015,6 +2016,8 @@ class ViewerHost(
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
         notificationToneProvider = { channel -> notificationToneUris.value[channel] },
+        soundFetcher = sounds,
+        stagedSoundDirProvider = { soundController.currentCacheDirectory() },
     ).also { uiSoundsRef = it }
 
     /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
@@ -2238,6 +2241,7 @@ class ViewerHost(
         isAppInForeground = { appInForeground.value },
         isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
         isVipFriend = { it in vipFriendIds.value },
+        moneyChangeSoundThresholdProvider = { audioSettings.value.moneyChangeSoundThreshold },
         playCompanionSound = { accountScope, effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
@@ -2442,7 +2446,7 @@ class ViewerHost(
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearRetainedChat()
-        clearSessionTransientState(userInitiated = false)
+        clearSessionTransientState(userInitiated = false, clearTransientUserStores = true)
         activeWorldGrid = grid
         prefs.gridKey = grid.key
         refreshActiveGrid()
@@ -2479,6 +2483,7 @@ class ViewerHost(
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val navigationLayoutSettings = MutableStateFlow(prefs.navigationLayoutSettings)
     val quickPrefsLayoutSettings = MutableStateFlow(prefs.quickPrefsLayoutSettings)
+    val hudToolbarLayoutSettings = MutableStateFlow(prefs.hudToolbarLayoutSettings)
     internal val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     internal val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
@@ -3316,6 +3321,9 @@ class ViewerHost(
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
+
+    /** Max nearby full-detail non-impostor avatars (`-1` = Auto, `0` = Unlimited, `1..65` = numeric cap). */
+    val maxNonImpostorAvatars = MutableStateFlow(prefs.maxNonImpostorAvatars)
 
     /** Avatar physics simulation detail (`0f..1f`, matching SL `RenderAvatarPhysicsLODFactor`). */
     val avatarPhysicsDetail = MutableStateFlow(prefs.avatarPhysicsDetail)
@@ -5924,6 +5932,7 @@ class ViewerHost(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
         clearUntilRelogGroupSnoozes: Boolean = true,
+        drainPendingPurges: Boolean = updateLindenSession || worldSession.value == null,
         shouldProceedLocked: () -> Boolean = { true },
     ) {
         gridCacheMutex.withLock {
@@ -5932,6 +5941,7 @@ class ViewerHost(
                 grid = grid,
                 updateLindenSession = updateLindenSession,
                 clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+                drainPendingPurges = drainPendingPurges,
             )
         }
     }
@@ -6078,15 +6088,19 @@ class ViewerHost(
     internal fun syncOutfitMetadataAsync(
         entries: List<CachedOutfitMetadata>,
         accountScope: String? = resolveActiveAccountScopeOrNull(),
+        persistenceScope: SessionPersistenceScope? = null,
     ): Job? {
-        val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
         return trackLookbookWriteJob(targetScope) { epoch ->
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
             val merged = outfitLookbookStore.syncOutfitMetadataPreservingTagsOrNull(
                 accountScope = targetScope,
                 entries = entries,
                 expectedEpoch = epoch,
             ) ?: return@trackLookbookWriteJob
             if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
             if (outfitLookbookStore.currentWriteEpoch(targetScope) != epoch) return@trackLookbookWriteJob
             outfitTagsByFolder.value = merged
                 .asSequence()
@@ -6614,9 +6628,21 @@ class ViewerHost(
         }
     }
 
-    private fun clearSessionTransientState(userInitiated: Boolean) = clearSessionTransientStateImpl(userInitiated)
+    private fun clearSessionTransientState(
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean = userInitiated,
+    ) = clearSessionTransientStateImpl(
+        userInitiated = userInitiated,
+        clearTransientUserStores = clearTransientUserStores,
+    )
 
-    internal fun clearSessionTransientStateBridge(userInitiated: Boolean) = clearSessionTransientState(userInitiated)
+    internal fun clearSessionTransientStateBridge(
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean = userInitiated,
+    ) = clearSessionTransientState(
+        userInitiated = userInitiated,
+        clearTransientUserStores = clearTransientUserStores,
+    )
 
     fun logout() = logoutImpl()
 
@@ -7312,6 +7338,9 @@ class ViewerHost(
         prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
         prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
         prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
+        prefs.uiSoundMutedEventNames = n.mutedUiSoundEffects.mapTo(LinkedHashSet()) { it.name }
+        prefs.uiSoundCustomUuids = n.customUiSoundUuids.entries.associate { (effect, id) -> effect.name to id.toString() }
+        prefs.uiSoundMoneyThreshold = n.moneyChangeSoundThreshold
         prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
@@ -7332,6 +7361,9 @@ class ViewerHost(
         prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
+        if (prev.customUiSoundUuids != n.customUiSoundUuids) {
+            uiSounds.preloadConfiguredSounds(n)
+        }
         spokenReadout.onSettingsChanged(n)
         if (prev.effectiveUiInteractionOn != n.effectiveUiInteractionOn) {
             val _ = WearPresencePublisher.publishAudioPreferencesUpdate(app)
@@ -7959,36 +7991,7 @@ class ViewerHost(
         session.clearRlvaAuditLog()
     }
 
-    fun applyRenderMemoryBudget(requestedVramMb: Int) {
-        val profile = MemoryBudgetProfile.forAndroidContext(
-            context = app,
-            vramBudgetMb = requestedVramMb,
-            deviceTier = deviceTier,
-        )
-        memoryBudgetProfile = profile
-        sharedRenderPool.applyBudgetProfile(profile)
-        applyMeshCacheLimits(profile)
-        materials.updateCacheLimits(profile.materialCacheBytes)
-        sculpts.updateCacheLimits(profile.sculptCacheBytes)
-        textures.updateCacheLimits(
-            maxDecodedCacheBytes = minOf(
-                profile.textureDecodedCacheBytes,
-                textureMemoryTier.maxDecodedCacheBytes,
-            ),
-            maxMipCacheBytes = minOf(
-                profile.textureMipCacheBytes,
-                textureMemoryTier.maxMipCacheBytes,
-            ),
-            maxStagedRawBytes = profile.textureStagedRawBytes,
-        )
-        legacyMaterials.updateCacheLimits(profile.legacyMaterialCacheEntries)
-        animations.updateCacheLimits(profile.animCacheBytes)
-        sounds.updateCacheLimits(profile.soundRawCacheBytes)
-        soundController.updateCacheLimits(profile.soundPcmCacheBytes)
-        backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
-        streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
-        mapTileLoader.updateCacheLimits(maxMemoryBytes = profile.mapTileCacheBytes)
-    }
+    fun applyRenderMemoryBudget(requestedVramMb: Int) = applyRenderMemoryBudgetImpl(requestedVramMb)
 
     internal fun mapTileMaxDimensionPx(tier: DeviceTier): Int = if (tier == DeviceTier.CONSTRAINED) {
         MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX
@@ -8002,32 +8005,9 @@ class ViewerHost(
         applyRenderMemoryBudget(prefs.vramBudgetMb)
     }
 
-    fun applyRuntimeMaxTextureDimension(dimension: Int) {
-        val prev = textures.maxDimension
-        textures.updateMaxDimension(dimension)
-        val current = textures.maxDimension
-        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, current)
-        if (prev != current) {
-            val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
-                flushTextures = true,
-                flushGeometry = false,
-            )
-        }
-    }
+    fun applyRuntimeMaxTextureDimension(dimension: Int) = applyRuntimeMaxTextureDimensionImpl(dimension)
 
-    fun applyMaxTextureDimension(dimension: Int) {
-        val ceiling = minOf(
-            TextureFetcher.MAX_SUPPORTED_DIMENSION,
-            textureMemoryTier.maxAllowedDimension,
-            textures.tierMaxDimension,
-            textures.hardwareMaxDimension,
-        )
-        maxTextureDimension.value = dimension.coerceIn(
-            TextureFetcher.MIN_PRELOAD_MIP_DIM.coerceAtMost(ceiling),
-            ceiling,
-        )
-        syncCellularDataSaverRuntime()
-    }
+    fun applyMaxTextureDimension(dimension: Int) = applyMaxTextureDimensionImpl(dimension)
 
     /**
      * Re-evaluates runtime texture resolution caps and predictive preloader state from the active
@@ -8057,6 +8037,11 @@ class ViewerHost(
     fun setMaxAvatarComplexity(arc: Int) {
         prefs.maxAvatarComplexity = arc
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
+    }
+
+    fun setMaxNonImpostorAvatars(limit: Int) {
+        prefs.maxNonImpostorAvatars = limit
+        maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
     }
 
     fun setAvatarPhysicsDetail(detail: Float) {

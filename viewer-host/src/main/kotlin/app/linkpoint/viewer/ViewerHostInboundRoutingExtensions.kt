@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import androidx.annotation.StringRes
+import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NotificationCategory
@@ -451,12 +452,15 @@ internal fun ViewerHost.handleInboundSharedTextImpl(
     val clean = text.trim()
     if (clean.isEmpty()) return
     bugReporter.recordBreadcrumb("share", "Inbound shared text queued for destination sheet")
+    val sessionGridScope = activeChatSessionGridKey()
+        .takeIf { session.state.value == ConnectionState.CONNECTED || canQueueOutboundChat() }
     pendingInboundTextShare.value =
         PendingInboundTextShare(
             text = clean,
             subject = subject,
             sourceAppLabel = sourceAppLabel,
             directShareTarget = null,
+            gridScope = sessionGridScope,
         )
 }
 
@@ -478,6 +482,7 @@ internal fun ViewerHost.handleDirectShareTextImpl(
                 subject = subject,
                 sourceAppLabel = sourceAppLabel,
                 directShareTarget = target,
+                gridScope = activeChatSessionGridKey(),
             )
     }
 }
@@ -686,9 +691,24 @@ internal fun ViewerHost.handleLauncherShortcutImpl(action: LauncherShortcutActio
 internal fun ViewerHost.flushPendingInboundActionsOnConnect() {
     val pendingText = pendingInboundTextShare.value
     val directTarget = pendingText?.directShareTarget
+    val connectedGridScope = activeChatSessionGridKey()
     if (pendingText != null && directTarget != null) {
         pendingInboundTextShare.value = null
-        applyDirectShareText(target = directTarget, text = pendingText.text)
+        val shareGridScope = OutboundChatQueue.normalizeGridKey(pendingText.gridScope)
+        if (shareGridScope != null && connectedGridScope != null && shareGridScope == connectedGridScope) {
+            applyDirectShareText(target = directTarget, text = pendingText.text)
+        } else {
+            bugReporter.recordBreadcrumb(
+                "share",
+                "Discarded Direct Share target on connect due to grid mismatch " +
+                    "(queued=${shareGridScope ?: "none"}, connected=${connectedGridScope ?: "none"})",
+            )
+        }
+    } else if (pendingText != null && !pendingText.gridScope.isNullOrBlank()) {
+        val shareGridScope = OutboundChatQueue.normalizeGridKey(pendingText.gridScope)
+        if (shareGridScope != null && connectedGridScope != null && shareGridScope != connectedGridScope) {
+            pendingInboundTextShare.value = null
+        }
     }
     val pendingPass = pendingDisconnectedPassPayload.value
     if (pendingPass != null) {
