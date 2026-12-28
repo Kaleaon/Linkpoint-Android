@@ -34,6 +34,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.PendingInventoryRevealRequest
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.inventoryLayoutMode
@@ -1173,5 +1174,79 @@ class InventoryHeaderAndFilterSheetUiTest {
         composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
         composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
         composeRule.onNodeWithText("Pending Crawl").assertIsDisplayed()
+    }
+
+    @Test
+    fun zeroResultFilteredSearchShowsFilteredEmptyStateAndClearFiltersAcrossEmptyFolderVisibility() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.inventoryEmptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM.prefValue
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+
+        val emptySystemId = UUID.fromString("00000000-0000-4000-8000-000000000220")
+        val emptyCustomId = UUID.fromString("00000000-0000-4000-8000-000000000221")
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                emptySystemId to InventoryFolder(emptySystemId, rootId, "Textures", 0, 1),
+                emptyCustomId to InventoryFolder(emptyCustomId, rootId, "Empty Custom", -1, 1),
+                folderId to InventoryFolder(folderId, rootId, "My Favorite Outfits", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderId to listOf(clothingItem),
+            ),
+            loaded = setOf(rootId, emptySystemId, emptyCustomId, folderId),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val emptyFilteredText = app.getString(R.string.inventory_empty_filtered)
+        val clearFiltersText = app.getString(R.string.inventory_clear_filters)
+
+        // Apply a zero-match filter (Animations) under default SHOW_EMPTY_SYSTEM.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_animations")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_sheet_done")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Textures").assertDoesNotExist()
+        composeRule.onNodeWithText("Empty Custom").assertDoesNotExist()
+        composeRule.onNodeWithText(emptyFilteredText).assertIsDisplayed()
+        composeRule.onNodeWithText(clearFiltersText).assertIsDisplayed()
+
+        // Switch Empty folders to ALWAYS_SHOW while the zero-match filter stays active: empty state remains visible.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_always_show")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_sheet_done")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Textures").assertDoesNotExist()
+        composeRule.onNodeWithText("Empty Custom").assertDoesNotExist()
+        composeRule.onNodeWithText(emptyFilteredText).assertIsDisplayed()
+        composeRule.onNodeWithText(clearFiltersText).assertIsDisplayed()
+
+        // Tapping Clear filters restores unfiltered browsing with ALWAYS_SHOW folders visible.
+        composeRule.onNodeWithText(clearFiltersText).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Textures").assertIsDisplayed()
+        composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
+        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
     }
 }
