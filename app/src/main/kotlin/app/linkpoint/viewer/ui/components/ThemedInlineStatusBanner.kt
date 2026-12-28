@@ -146,7 +146,8 @@ fun ThemedInlineStatusBanner(
     val verticalPad = if (trailingAction != null && bottomAction == null) 6.dp else 10.dp
     val liveRegionModifier = when (liveRegionMode) {
         LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(mergeDescendants = true)
-        else -> Modifier.linkpointPoliteStatus(mergeDescendants = true)
+        LiveRegionMode.Polite -> Modifier.linkpointPoliteStatus(mergeDescendants = true)
+        LiveRegionMode.Off -> Modifier
     }
 
     ThemedSurface(
