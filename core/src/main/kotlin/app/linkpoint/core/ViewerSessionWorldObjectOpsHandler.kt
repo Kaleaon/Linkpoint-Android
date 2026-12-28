@@ -1,28 +1,12 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.ViewerSession.Companion.AT_LINK
-import app.linkpoint.core.ViewerSession.Companion.AT_LINK_FOLDER
-import app.linkpoint.core.ViewerSession.Companion.DEFAULT_WEARABLES_SYNC_TIMEOUT_MS
-import app.linkpoint.core.ViewerSession.Companion.MAX_WORN_WEARABLES
-import app.linkpoint.core.ViewerSession.Companion.chunkObjectDetachIds
 import app.linkpoint.core.inventory.InventoryRepository
-import app.linkpoint.core.inventory.NotecardEmbeddedItem
-import app.linkpoint.core.inventory.NotecardParser
-import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
-import app.linkpoint.core.scene.AttachmentPoint
-import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.tools.RlvaEffect
-import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
-import kotlinx.serialization.json.put
 import java.util.UUID
 
 /**

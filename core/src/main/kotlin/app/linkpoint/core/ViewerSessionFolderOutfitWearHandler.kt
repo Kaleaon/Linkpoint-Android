@@ -1,25 +1,12 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.ViewerSession.Companion.AT_GESTURE
 import app.linkpoint.core.ViewerSession.Companion.AT_LINK
-import app.linkpoint.core.ViewerSession.Companion.AT_LINK_FOLDER
 import app.linkpoint.core.ViewerSession.Companion.MAX_WORN_WEARABLES
-import app.linkpoint.core.ViewerSession.Companion.UDP_BULK_THROTTLE_MS
-import app.linkpoint.core.ViewerSession.Companion.chunkObjectDetachIds
-import app.linkpoint.core.group.GroupAdminController
-import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
-import app.linkpoint.core.scene.AttachmentPoint
-import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.tools.SlurlDestination
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.serialization.json.put
 import java.util.UUID
-import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
 private fun ViewerSession.validateFolderForOutfitWear(
     folderId: UUID,

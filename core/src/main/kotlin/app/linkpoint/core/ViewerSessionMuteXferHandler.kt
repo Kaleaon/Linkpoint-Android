@@ -1,26 +1,9 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.audio.OggInfo
-import app.linkpoint.core.env.EnvironmentSelection
-import app.linkpoint.core.env.EnvironmentSerializer
-import app.linkpoint.core.env.ParcelEnvironment
-import app.linkpoint.core.env.ParsedEnvironmentSettings
-import app.linkpoint.core.env.RegionEnvironment
-import app.linkpoint.core.env.Sky
-import app.linkpoint.core.env.Water
-import app.linkpoint.core.inventory.NotecardParser
-import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
-import app.linkpoint.core.scene.AvatarTextureSlots
-import app.linkpoint.core.scene.BvhToAnimCompiler
-import app.linkpoint.core.scene.LLWearable
-import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.serialization.json.put
 import java.util.UUID
 
 internal fun ViewerSession.requestMuteListFromServer() {

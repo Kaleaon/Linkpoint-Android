@@ -1,21 +1,14 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
 import app.linkpoint.core.image.PromotionDispatchStatus
-import app.linkpoint.core.inventory.NotecardParser
-import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
-import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
-import app.linkpoint.core.scene.ObjectCostData
-import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
@@ -29,11 +22,8 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.json.put
 import java.util.UUID
 import kotlin.random.Random
 

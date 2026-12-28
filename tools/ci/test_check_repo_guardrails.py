@@ -33,6 +33,7 @@ SNAPSHOT_DIRS = (
     "app/src/main/kotlin",
     "app/src/main/res",
     "app/src/test/kotlin",
+    "core/src/liveTest",
     "wear/src/main/res",
     "world/src/main/kotlin",
 )
@@ -53,6 +54,7 @@ FIXTURE_FILES = (
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
     "core/build.gradle.kts",
+    "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -1722,9 +1724,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "verify_omits_group",
                 "    concurrency:\n"
                 "      group: publish-verify-${{ github.ref }}\n"
-                "      cancel-in-progress: true\n",
+                "      cancel-in-progress: false\n",
                 "    concurrency:\n"
-                "      cancel-in-progress: true\n",
+                "      cancel-in-progress: false\n",
                 "publish.yml (job verify): must set a non-empty concurrency.group",
             ),
             (
@@ -1834,7 +1836,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
         ci_path = fixture_ci / ".github/workflows/ci.yml"
         ci_content = ci_path.read_text(encoding="utf-8")
-        target_ci = "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}"
+        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}"
         self.assertIn(target_ci, ci_content)
         ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
         res_ci = self._run_guardrails(fixture_ci)
@@ -1844,12 +1846,62 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci_cancel_main = self._create_repo_fixture(writable_dirs=(".github",))
         ci_cancel_main_path = fixture_ci_cancel_main / ".github/workflows/ci.yml"
         ci_cancel_main_path.write_text(
-            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name == 'pull_request' }}", 1),
+            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}", 1),
             encoding="utf-8",
         )
         res_ci_cancel_main = self._run_guardrails(fixture_ci_cancel_main)
         self.assertNotEqual(res_ci_cancel_main.returncode, 0)
         self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci_cancel_main.stderr)
+
+        for case_name, target_pub, replacement_pub, expected_pub_msg in (
+            (
+                "publish_top_level_missing",
+                "concurrency:\n"
+                "  group: publish-android-release-${{ github.ref }}\n"
+                "  cancel-in-progress: false\n",
+                "",
+                "publish.yml: top-level concurrency.group must be",
+            ),
+            (
+                "publish_top_level_cancels",
+                "concurrency:\n"
+                "  group: publish-android-release-${{ github.ref }}\n"
+                "  cancel-in-progress: false\n",
+                "concurrency:\n"
+                "  group: publish-android-release-${{ github.ref }}\n"
+                "  cancel-in-progress: true\n",
+                "publish.yml: top-level concurrency.cancel-in-progress must be false",
+            ),
+            (
+                "publish_verify_full_cancels",
+                "    concurrency:\n"
+                "      group: publish-verify-full-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n",
+                "    concurrency:\n"
+                "      group: publish-verify-full-${{ github.ref }}\n"
+                "      cancel-in-progress: true\n",
+                "publish.yml (job verify-full): must set concurrency.cancel-in-progress: false",
+            ),
+            (
+                "publish_verify_cancels",
+                "    concurrency:\n"
+                "      group: publish-verify-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n",
+                "    concurrency:\n"
+                "      group: publish-verify-${{ github.ref }}\n"
+                "      cancel-in-progress: true\n",
+                "publish.yml (job verify): must set concurrency.cancel-in-progress: false",
+            ),
+        ):
+            with self.subTest(case=case_name):
+                fixture_pub = self._create_repo_fixture(writable_dirs=(".github",))
+                pub_path = fixture_pub / ".github/workflows/publish.yml"
+                pub_content = pub_path.read_text(encoding="utf-8")
+                self.assertIn(target_pub, pub_content)
+                pub_path.write_text(pub_content.replace(target_pub, replacement_pub, 1), encoding="utf-8")
+                res_pub = self._run_guardrails(fixture_pub)
+                self.assertNotEqual(res_pub.returncode, 0)
+                self.assertIn(expected_pub_msg, res_pub.stderr)
 
         fixture_prune = self._create_repo_fixture(writable_dirs=(".github",))
         prune_path = fixture_prune / ".github/workflows/prune-actions-caches.yml"
@@ -5375,8 +5427,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
             self.assertIn("app/src/main/res/values-fr/strings_shell.xml:3", result.stderr)
+            self.assertIn("even_backslash_apostrophe", result.stderr)
 
         with self.subTest(case="rejects_unescaped_apostrophe_in_wear_strings"):
             fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
@@ -5392,8 +5445,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
             self.assertIn("wear/src/main/res/values/strings.xml:4", result.stderr)
+            self.assertIn("unescaped_apostrophe", result.stderr)
 
         with self.subTest(case="allows_single_escaped_quoted_and_typographic_apostrophes"):
             fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
