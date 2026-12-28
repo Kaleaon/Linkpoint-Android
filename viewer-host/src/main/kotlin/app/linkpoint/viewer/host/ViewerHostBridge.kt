@@ -23,7 +23,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.ui.UiText
 import java.io.File
-import java.util.Locale
 
 /**
  * Process-wide bridge allowing `:viewer-host` to access `:app`-owned localized `R.*` resources,
@@ -31,28 +30,11 @@ import java.util.Locale
  * `PresenceGlanceWidget`, `Palettes`/`LayoutPacks`, and `McpUiAutomation` without depending on `:app`.
  */
 object ViewerHostBridge {
-    private const val FALLBACK_STRING_RES_ID_BASE: Int = 0x7F9A0000
-    private const val FALLBACK_PLURAL_RES_ID_BASE: Int = 0x7F9B0000
-    private const val FALLBACK_DRAWABLE_RES_ID_BASE: Int = 0x7F9C0000
-    private const val FALLBACK_MIPMAP_RES_ID_BASE: Int = 0x7F9D0000
-
     @Volatile
     private var appBridgeDiscoveryAttempted: Boolean = false
 
     @Volatile
     private var installed: Boolean = false
-
-    @Volatile
-    private var stringProviderImpl: ViewerHostStringResourceProvider? = null
-
-    @Volatile
-    private var pluralProviderImpl: ViewerHostPluralResourceProvider? = null
-
-    @Volatile
-    private var drawableProviderImpl: ViewerHostDrawableResourceProvider? = null
-
-    @Volatile
-    private var mipmapProviderImpl: ViewerHostMipmapResourceProvider? = null
 
     @Volatile
     private var versionNameProviderImpl: () -> String = { "" }
@@ -92,9 +74,6 @@ object ViewerHostBridge {
 
     @Volatile
     private var resolvePaletteKeyImpl: (String) -> String = { it }
-
-    @Volatile
-    private var isKnownPaletteKeyImpl: (String) -> Boolean = { true }
 
     @Volatile
     private var resolveLayoutPackKeyImpl: (String) -> String = { it }
@@ -204,10 +183,13 @@ object ViewerHostBridge {
             McpUiInteractResult(success = false, action = request.action, message = "McpUiAutomation is not installed")
         },
     ) {
-        stringProviderImpl = stringProvider
-        pluralProviderImpl = pluralProvider
-        drawableProviderImpl = drawableProvider
-        mipmapProviderImpl = mipmapProvider
+        ViewerResourceBridge.install(
+            stringProvider = stringProvider,
+            pluralProvider = pluralProvider,
+            drawableProvider = drawableProvider,
+            mipmapProvider = mipmapProvider,
+            isKnownPaletteKey = isKnownPaletteKey,
+        )
         versionNameProviderImpl = versionNameProvider
         versionCodeProviderImpl = versionCodeProvider
         mainActivityClassProviderImpl = mainActivityClassProvider
@@ -221,7 +203,6 @@ object ViewerHostBridge {
         updateRuntimeDeviceTierImpl = updateRuntimeDeviceTier
         pushPresenceWidgetUpdateImpl = pushPresenceWidgetUpdate
         resolvePaletteKeyImpl = resolvePaletteKey
-        isKnownPaletteKeyImpl = isKnownPaletteKey
         resolveLayoutPackKeyImpl = resolveLayoutPackKey
         resolveLayoutPackMotionProfileImpl = resolveLayoutPackMotionProfile
         resolveLayoutPackNavChromeImpl = resolveLayoutPackNavChrome
@@ -257,116 +238,42 @@ object ViewerHostBridge {
     }
 
     @StringRes
-    fun stringRes(key: ViewerHostStringKey): Int {
-        ensureDiscovered()
-        return stringProviderImpl?.resId(key) ?: (FALLBACK_STRING_RES_ID_BASE + key.ordinal)
-    }
+    fun stringRes(key: ViewerHostStringKey): Int = ViewerResourceBridge.stringRes(key)
 
     @PluralsRes
-    fun pluralRes(key: ViewerHostPluralKey): Int {
-        ensureDiscovered()
-        return pluralProviderImpl?.resId(key) ?: (FALLBACK_PLURAL_RES_ID_BASE + key.ordinal)
-    }
+    fun pluralRes(key: ViewerHostPluralKey): Int = ViewerResourceBridge.pluralRes(key)
 
     @DrawableRes
-    fun drawableRes(key: ViewerHostDrawableKey): Int {
-        ensureDiscovered()
-        return drawableProviderImpl?.resId(key) ?: (FALLBACK_DRAWABLE_RES_ID_BASE + key.ordinal)
-    }
+    fun drawableRes(key: ViewerHostDrawableKey): Int = ViewerResourceBridge.drawableRes(key)
 
     @DrawableRes
-    fun mipmapRes(key: ViewerHostMipmapKey): Int {
-        ensureDiscovered()
-        return mipmapProviderImpl?.resId(key) ?: (FALLBACK_MIPMAP_RES_ID_BASE + key.ordinal)
-    }
+    fun mipmapRes(key: ViewerHostMipmapKey): Int = ViewerResourceBridge.mipmapRes(key)
 
     fun getString(
         context: Context,
         key: ViewerHostStringKey,
         vararg args: Any,
-    ): String {
-        ensureDiscovered()
-        val provider = stringProviderImpl
-        if (provider != null) {
-            val id = provider.resId(key)
-            val resolved =
-                runCatching {
-                    if (args.isEmpty()) context.getString(id) else context.getString(id, *args)
-                }.getOrNull()
-            if (resolved != null) return resolved
-        }
-        val template = key.fallbackText.ifEmpty { key.name }
-        return if (args.isEmpty()) {
-            template
-        } else {
-            runCatching { String.format(Locale.getDefault(), template, *args) }.getOrDefault(template)
-        }
-    }
+    ): String = ViewerResourceBridge.getString(context, key, *args)
 
     fun getQuantityString(
         context: Context,
         key: ViewerHostPluralKey,
         quantity: Int,
         vararg args: Any,
-    ): String {
-        ensureDiscovered()
-        val provider = pluralProviderImpl
-        if (provider != null) {
-            val id = provider.resId(key)
-            val resolved =
-                runCatching {
-                    if (args.isEmpty()) {
-                        context.resources.getQuantityString(id, quantity)
-                    } else {
-                        context.resources.getQuantityString(id, quantity, *args)
-                    }
-                }.getOrNull()
-            if (resolved != null) return resolved
-        }
-        val template = (if (quantity == 1) key.fallbackOne else key.fallbackOther).ifEmpty { key.name }
-        return if (args.isEmpty()) {
-            template
-        } else {
-            runCatching { String.format(Locale.getDefault(), template, *args) }.getOrDefault(template)
-        }
-    }
+    ): String = ViewerResourceBridge.getQuantityString(context, key, quantity, *args)
 
     fun resolveStringById(
         context: Context,
         @StringRes resId: Int,
         vararg args: Any,
-    ): String {
-        ensureDiscovered()
-        val fallbackIdx = resId - FALLBACK_STRING_RES_ID_BASE
-        val entries = ViewerHostStringKey.entries
-        if (fallbackIdx in entries.indices) {
-            return getString(context, entries[fallbackIdx], *args)
-        }
-        return if (args.isEmpty()) {
-            context.getString(resId)
-        } else {
-            context.getString(resId, *args)
-        }
-    }
+    ): String = ViewerResourceBridge.resolveStringById(context, resId, *args)
 
     fun resolvePluralById(
         context: Context,
         @PluralsRes resId: Int,
         quantity: Int,
         vararg args: Any,
-    ): String {
-        ensureDiscovered()
-        val fallbackIdx = resId - FALLBACK_PLURAL_RES_ID_BASE
-        val entries = ViewerHostPluralKey.entries
-        if (fallbackIdx in entries.indices) {
-            return getQuantityString(context, entries[fallbackIdx], quantity, *args)
-        }
-        return if (args.isEmpty()) {
-            context.resources.getQuantityString(resId, quantity)
-        } else {
-            context.resources.getQuantityString(resId, quantity, *args)
-        }
-    }
+    ): String = ViewerResourceBridge.resolvePluralById(context, resId, quantity, *args)
 
     fun versionName(): String {
         ensureDiscovered()
@@ -450,10 +357,7 @@ object ViewerHostBridge {
         return runCatching { resolvePaletteKeyImpl(key) }.getOrDefault(key)
     }
 
-    fun isKnownPaletteKey(key: String): Boolean {
-        ensureDiscovered()
-        return runCatching { isKnownPaletteKeyImpl(key) }.getOrDefault(true)
-    }
+    fun isKnownPaletteKey(key: String): Boolean = ViewerResourceBridge.isKnownPaletteKey(key)
 
     fun resolveLayoutPackKey(key: String): String {
         ensureDiscovered()

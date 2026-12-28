@@ -15,8 +15,8 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.BiometricCapability
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.ZoneId
@@ -97,26 +97,26 @@ object LoginMfaUiLogic {
         requiresTos: Boolean = true,
         passwordOptional: Boolean = false,
     ): LoginSubmitBlocker? = when {
-        ui is LoginUi.Working -> LoginSubmitBlocker(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_SIGNING_IN))
+        ui is LoginUi.Working -> LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_SIGNING_IN))
 
         name.isBlank() && !passwordOptional && password.isEmpty() ->
-            LoginSubmitBlocker(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_NAME_AND_PASSWORD))
+            LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_NAME_AND_PASSWORD))
 
-        name.isBlank() -> LoginSubmitBlocker(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_NAME))
+        name.isBlank() -> LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_NAME))
 
-        !passwordOptional && password.isEmpty() -> LoginSubmitBlocker(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_PASSWORD))
+        !passwordOptional && password.isEmpty() -> LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_PASSWORD))
 
         customStartMode && !hasSelectedDestination ->
-            LoginSubmitBlocker(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_INVALID_START_LOCATION))
+            LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_INVALID_START_LOCATION))
 
         ui is LoginUi.NeedsMfa && LoginClient.sanitizeMfaToken(mfaInput).isEmpty() ->
-            LoginSubmitBlocker(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_MFA_CODE))
+            LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_MFA_CODE))
 
         requiresTos && !tosAccepted ->
             if (gridLabel.isNotBlank()) {
-                LoginSubmitBlocker(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ACCEPT_GRID_TOS), gridLabel)
+                LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ACCEPT_GRID_TOS), gridLabel)
             } else {
-                LoginSubmitBlocker(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ACCEPT_TOS))
+                LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ACCEPT_TOS))
             }
 
         else -> null
@@ -276,10 +276,10 @@ object LoginStartSelectorLogic {
     ): String {
         if (customStartMode) {
             return selectedDest?.toDisplayLabel()
-                ?: context?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_START_CUSTOM_PLACEHOLDER))
+                ?: context?.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_START_CUSTOM_PLACEHOLDER))
                 ?: "Custom region or SLurl"
         }
-        if (start == "home") return context?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_HOME)) ?: "Home"
+        if (start == "home") return context?.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_HOME)) ?: "Home"
         if (start.startsWith("uri:", ignoreCase = true)) {
             if (!selectedFavoriteName.isNullOrBlank()) return selectedFavoriteName
             matchFavorite(start, favorites)?.let { return it.title }
@@ -288,7 +288,7 @@ object LoginStartSelectorLogic {
             return "Region: " + start.removePrefix("uri:").replace("&", " ")
         }
         return selectedDest?.toDisplayLabel()
-            ?: context?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_LAST_LOCATION))
+            ?: context?.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_LAST_LOCATION))
             ?: "Last location"
     }
 }
@@ -398,11 +398,11 @@ fun resolveRestoredDestination(
 enum class LoginBiometricReadiness(
     @param:StringRes val labelRes: Int,
 ) {
-    READY(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_READY)),
-    DISABLED(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_OFF)),
-    NOT_ENROLLED(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_NOT_ENROLLED)),
-    SECURITY_UPDATE_REQUIRED(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_SECURITY_UPDATE)),
-    UNAVAILABLE(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_UNAVAILABLE)),
+    READY(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_READY)),
+    DISABLED(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_OFF)),
+    NOT_ENROLLED(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_NOT_ENROLLED)),
+    SECURITY_UPDATE_REQUIRED(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_SECURITY_UPDATE)),
+    UNAVAILABLE(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_UNAVAILABLE)),
 }
 
 /**

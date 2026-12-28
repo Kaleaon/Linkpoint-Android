@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,7 +28,11 @@ fun projectInventoryTextures(
             }
         }
     }
-    textures.sortWith(InventoryActionLogic.itemNameComparator(locale = locale))
+    val nameComparator = LocaleFormatters.stringComparator(locale = locale)
+    textures.sortWith { a, b ->
+        val cmp = nameComparator.compare(a.name, b.name)
+        if (cmp != 0) cmp else a.id.compareTo(b.id)
+    }
     val nameByAssetId = HashMap<UUID, String>((textures.size * 4) / 3 + 1)
     for (item in textures) {
         val assetId = item.assetId ?: continue

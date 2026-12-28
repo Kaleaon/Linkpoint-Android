@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import app.linkpoint.viewer.CompanionSessionManager
-import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.CompanionSessionContracts
 import app.linkpoint.viewer.host.ViewerHostPluralKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 
 fun companionAltLimitMessage(
     context: Context,
-    limit: Int = CompanionSessionManager.MAX_COMPANION_SESSIONS,
-): String = context.resources.getQuantityString(ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_ALT_MONITOR_LIMIT_REACHED), limit, limit)
+    limit: Int = CompanionSessionContracts.MAX_COMPANION_SESSIONS,
+): String = context.resources.getQuantityString(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.SOCIAL_ALT_MONITOR_LIMIT_REACHED), limit, limit)

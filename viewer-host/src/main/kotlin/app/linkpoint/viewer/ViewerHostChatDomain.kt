@@ -960,8 +960,9 @@ internal class ViewerHostChatDomainImpl(
     override fun importCustomThemeJson(json: String): ThemeValidationResult {
         with(host) {
             val validation = CustomThemeJsonCodec.validateThemeJson(json, localizedDefaultName = localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER)))
-            if (validation.valid && validation.theme != null) {
-                saveCustomTheme(validation.theme)
+            val validTheme = validation.theme
+            if (validation.valid && validTheme != null) {
+                saveCustomTheme(validTheme)
             }
             return validation
         }

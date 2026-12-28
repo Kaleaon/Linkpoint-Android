@@ -9,7 +9,6 @@ import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
-import app.linkpoint.viewer.ViewerHost
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -1866,28 +1865,6 @@ data class BodyShapeEditorState(
             )
         }
     }
-}
-
-/**
- * Push live shape slider preview params (including Hover `id=11001` via `visualParams[IDX_HOVER]`)
- * to [SceneStore] so all three shape editors update the live 3D avatar consistently while keeping
- * `SceneStore.hoverHeight` as pure Grid Hover Offset (`AgentPreferences`).
- */
-fun applyShapePreviewToScene(
-    host: ViewerHost,
-    selfId: java.util.UUID?,
-    nextParams: ByteArray,
-    editedSpec: ShapeSliderSpec? = null,
-    authoritative: Boolean = false,
-) {
-    applyShapePreviewToSceneStore(
-        scene = host.session.scene,
-        selfId = selfId,
-        nextParams = nextParams,
-        activeGridHoverZ = host.localHoverHeight.value,
-        editedSpec = editedSpec,
-        authoritative = authoritative,
-    )
 }
 
 fun applyShapePreviewToSceneStore(

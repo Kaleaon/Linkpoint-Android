@@ -50,8 +50,6 @@ object MeshUploadEncoder {
         val normals: FloatArray,
         val uvs: FloatArray,
         val indices: IntArray,
-        val skinJoints: IntArray? = null,
-        val skinWeights: FloatArray? = null,
         val materialKey: String = "",
         val diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
         val textureIndex: Int = -1,
@@ -564,8 +562,6 @@ object MeshUploadEncoder {
             normals = outNormals,
             uvs = outUvs,
             indices = outIndices,
-            skinJoints = outSkinJoints,
-            skinWeights = outSkinWeights,
             materialKey = matKey,
             diffuseColor = color,
             textureIndex = texIdx,
@@ -1309,21 +1305,6 @@ object MeshUploadEncoder {
             val materialKey = matInfo?.name ?: prim.materialSymbol
             val diffuseColor = matInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f)
             val textureIndex = matInfo?.textureIndex ?: -1
-            val primSkin = prim.skin
-            if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
-                val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
-                parsedSkin = transformSkinToZUp(
-                    LlMesh.MeshSkin(
-                        jointNames = mappedNames,
-                        bindShape = primSkin.bindShapeMatrix,
-                        inverseBind = primSkin.inverseBindMatrices,
-                        altInverseBind = null,
-                        pelvisOffset = null,
-                    ),
-                    sourceUpAxis = upAxis,
-                    unitScale = unitScale,
-                )
-            }
             SubmeshInput(
                 name = prim.name,
                 positions = positions,

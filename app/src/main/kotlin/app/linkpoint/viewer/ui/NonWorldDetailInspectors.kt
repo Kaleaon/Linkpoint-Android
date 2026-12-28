@@ -57,9 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.sqrt
@@ -1671,8 +1671,8 @@ internal fun ObjectsDetailInspector(
         val isOwnerSelf = !selected.isAvatar && !isAttachment &&
             host.session.selfId != null && ownerId == host.session.selfId
         val isForSale = !selected.isAvatar && (liveProps?.isForSale ?: selected.isForSale)
-        val salePrice = if (liveProps?.isForSale == true) liveProps.salePrice else selected.salePrice
-        val saleType = if (liveProps?.isForSale == true) liveProps.saleType else selected.saleType
+        val salePrice = liveProps?.takeIf { it.isForSale }?.salePrice ?: selected.salePrice
+        val saleType = liveProps?.takeIf { it.isForSale }?.saleType ?: selected.saleType
         val taskInventoryState = targetFullId?.let { taskInventoryStates[it] }
         val loadedTaskItems = (taskInventoryState as? TaskInventoryLoadState.Loaded)?.items
         val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript }.orEmpty() }

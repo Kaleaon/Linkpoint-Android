@@ -34,6 +34,7 @@ enum class TextureExportFormat(
  * notecard items (`parentId == Messages.NULL_UUID`) or items absent from live [InventoryState].
  */
 object InventoryTextureExportLogic {
+    private const val ASSET_TEXTURE = 0
     private const val DEFAULT_BASE_NAME = "texture"
     private const val MAX_BASE_NAME_LENGTH = 80
     private val KNOWN_IMAGE_EXTENSIONS = listOf(".png", ".tga", ".j2k", ".jp2")
@@ -52,7 +53,7 @@ object InventoryTextureExportLogic {
         if (liveEntry.parentId == Messages.NULL_UUID) return false
         val resolved = state.resolveItem(liveEntry)
         if (resolved.isLink || resolved.parentId == Messages.NULL_UUID) return false
-        if (resolved.assetType != InventoryActionLogic.ASSET_TEXTURE) return false
+        if (resolved.assetType != ASSET_TEXTURE) return false
         val assetId = resolved.assetId ?: return false
         if (assetId == Messages.NULL_UUID) return false
         return (resolved.effectiveAllowedMask() and InventoryPermissions.PERM_CMT) == InventoryPermissions.PERM_CMT

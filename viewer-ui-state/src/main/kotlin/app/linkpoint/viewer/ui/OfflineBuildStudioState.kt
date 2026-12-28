@@ -35,8 +35,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalScenePrim
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -50,11 +50,11 @@ enum class OfflinePrimShapePreset(
     @param:StringRes val labelRes: Int,
     val testTagSuffix: String,
 ) {
-    BOX(0x10, 1, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX), "box"),
-    CYLINDER(0x10, 0, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER), "cylinder"),
-    SPHERE(0x20, 5, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_SPHERE), "sphere"),
-    PRISM(0x10, 3, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM), "prism"),
-    TORUS(0x20, 0, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_TORUS), "torus"),
+    BOX(0x10, 1, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX), "box"),
+    CYLINDER(0x10, 0, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER), "cylinder"),
+    SPHERE(0x20, 5, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_SPHERE), "sphere"),
+    PRISM(0x10, 3, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM), "prism"),
+    TORUS(0x20, 0, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_TORUS), "torus"),
     ;
 
     companion object {
@@ -77,24 +77,24 @@ data class OfflineDeleteSelectionResult(
 enum class OfflineSceneEditKind(
     @param:StringRes val labelRes: Int,
 ) {
-    CREATE(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_CREATE)),
-    DELETE(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_DELETE)),
-    POSITION(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_POSITION)),
-    ROTATION(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_ROTATION)),
-    SCALE(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SCALE)),
-    PRIM_PARAMS(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_PRIM_PARAMS)),
-    TEXTURE(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
-    LEGACY_MATERIAL(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_LEGACY_MATERIAL)),
-    ALIGN(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_ALIGN_EDIT_KIND)),
-    LINK(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TRANSFORM)),
-    OBJECT_FLAGS(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_FLAGS)),
-    OBJECT_SALE(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_SALE)),
-    PERMISSIONS(ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PERMISSIONS)),
-    FEATURES(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_FEATURES)),
-    PBR(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
-    MEDIA(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
-    CONTENTS(ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CONTENTS)),
-    METADATA(ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_OBJECT)),
+    CREATE(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_CREATE)),
+    DELETE(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_DELETE)),
+    POSITION(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_POSITION)),
+    ROTATION(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_ROTATION)),
+    SCALE(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SCALE)),
+    PRIM_PARAMS(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_PRIM_PARAMS)),
+    TEXTURE(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
+    LEGACY_MATERIAL(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_LEGACY_MATERIAL)),
+    ALIGN(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_ALIGN_EDIT_KIND)),
+    LINK(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TRANSFORM)),
+    OBJECT_FLAGS(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_FLAGS)),
+    OBJECT_SALE(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_SALE)),
+    PERMISSIONS(ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PERMISSIONS)),
+    FEATURES(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_FEATURES)),
+    PBR(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
+    MEDIA(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
+    CONTENTS(ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CONTENTS)),
+    METADATA(ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_OBJECT)),
 }
 
 /**
@@ -1225,7 +1225,7 @@ class OfflineBuildStudioState(
         val nextEntry = if (faceIndex < 0) {
             val newDefault = transform(baseEntry.default)
             val updatedExplicit = LinkedHashMap<Int, FaceAppearance>()
-            val targetIndices = BuildStudioTextureLogic.resolveTargetFaces(faceIndex, faceCount).toSet() +
+            val targetIndices = BuildStudioTextureContracts.resolveTargetFaces(faceIndex, faceCount).toSet() +
                 baseEntry.explicitFaces
             for (idx in targetIndices) {
                 val updated = transform(baseEntry.face(idx))
@@ -1649,15 +1649,15 @@ fun sampleOfflineBuildStudioFaceSwatch(
 ): BuildStudioStatus {
     val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hitObj)
         ?: return BuildStudioStatus(
-            message = ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)),
+            message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)),
             isError = true,
         )
     val sampleFaceIdx = hitFaceIndex.coerceAtLeast(0)
     val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
     val label = if (objName != null) {
-        ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL), objName, sampleFaceIdx)
+        ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL), objName, sampleFaceIdx)
     } else {
-        ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
+        ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
     }
     val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
         obj = liveObj,
@@ -1670,14 +1670,14 @@ fun sampleOfflineBuildStudioFaceSwatch(
     return when (val addResult = swatchSession.add(sampled)) {
         is SwatchAddResult.Added -> BuildStudioStatus(
             message = ctx.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS),
+                ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS),
                 addResult.added.label,
             ),
             isError = false,
         )
 
         is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
-            message = ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
+            message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
             isError = true,
         )
     }

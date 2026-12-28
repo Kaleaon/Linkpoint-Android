@@ -14,9 +14,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchItem
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import java.util.UUID
 import kotlin.math.atan2
@@ -73,14 +73,14 @@ object RadarAccessibility {
     }
 
     private val COMPASS_DIRECTIONS = arrayOf(
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH),
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH_EAST),
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_EAST),
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_SOUTH_EAST),
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_SOUTH),
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_SOUTH_WEST),
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_WEST),
-        ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH_WEST),
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH),
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH_EAST),
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_EAST),
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_SOUTH_EAST),
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_SOUTH),
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_SOUTH_WEST),
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_WEST),
+        ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH_WEST),
     )
 
     /**
@@ -251,29 +251,29 @@ object RadarAccessibility {
         nearbyObjects: List<AreaSearchItem>,
         selfPosition: FloatArray?,
     ): UiText {
-        if (nearbyObjects.isEmpty()) return UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_EMPTY_OBJECTS))
+        if (nearbyObjects.isEmpty()) return UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_EMPTY_OBJECTS))
         val countLabel = UiText.PluralResource(
-            ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_OBJECTS_NEARBY),
+            ViewerResourceBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_OBJECTS_NEARBY),
             nearbyObjects.size,
             nearbyObjects.size,
         )
         val nearest = findNearestObject(nearbyObjects)
-            ?: return UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_BASE), countLabel)
+            ?: return UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_BASE), countLabel)
         val meters = saturatingRoundedMeters(nearest.distanceMeters)
-            ?: return UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_BASE), countLabel)
-        val metersLabel = UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_METERS), meters, meters)
+            ?: return UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_BASE), countLabel)
+        val metersLabel = UiText.PluralResource(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_METERS), meters, meters)
         val self = selfPosition?.takeIf { it.size >= 2 && it[0].isFinite() && it[1].isFinite() }
-            ?: return UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST), countLabel, metersLabel)
+            ?: return UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST), countLabel, metersLabel)
         val dx = (nearest.worldPos.x - self[0]).toDouble()
         val dy = (nearest.worldPos.y - self[1]).toDouble()
         return if (dx == 0.0 && dy == 0.0) {
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_HERE), countLabel, metersLabel)
+            UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_HERE), countLabel, metersLabel)
         } else {
             val bearing = compassBearing(dx, dy)
             if (bearing == null) {
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST), countLabel, metersLabel)
+                UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST), countLabel, metersLabel)
             } else {
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_BEARING), countLabel, metersLabel, UiText.StringResource(bearing))
+                UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_BEARING), countLabel, metersLabel, UiText.StringResource(bearing))
             }
         }
     }
@@ -293,10 +293,10 @@ object RadarAccessibility {
         friendIds: Set<UUID> = emptySet(),
         mutedIds: Set<UUID> = emptySet(),
     ): UiText {
-        if (nearby.isEmpty()) return UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_EMPTY_AVATARS))
+        if (nearby.isEmpty()) return UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_EMPTY_AVATARS))
 
         val countLabel = UiText.PluralResource(
-            ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_AVATARS_NEARBY),
+            ViewerResourceBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_AVATARS_NEARBY),
             nearby.size,
             nearby.size,
         )
@@ -313,28 +313,28 @@ object RadarAccessibility {
         }
         val roleBreakdown: UiText? = when {
             friendCount > 0 && blockedCount > 0 -> UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_LIST_JOIN),
-                UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_FRIENDS_COUNT), friendCount, friendCount),
-                UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_BLOCKED_COUNT), blockedCount, blockedCount),
+                ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_LIST_JOIN),
+                UiText.PluralResource(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_FRIENDS_COUNT), friendCount, friendCount),
+                UiText.PluralResource(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_BLOCKED_COUNT), blockedCount, blockedCount),
             )
 
-            friendCount > 0 -> UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_FRIENDS_COUNT), friendCount, friendCount)
+            friendCount > 0 -> UiText.PluralResource(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_FRIENDS_COUNT), friendCount, friendCount)
 
-            blockedCount > 0 -> UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_BLOCKED_COUNT), blockedCount, blockedCount)
+            blockedCount > 0 -> UiText.PluralResource(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_BLOCKED_COUNT), blockedCount, blockedCount)
 
             else -> null
         }
 
         fun baseSummary(): UiText = if (roleBreakdown != null) {
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_WITH_ROLES), countLabel, roleBreakdown)
+            UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_WITH_ROLES), countLabel, roleBreakdown)
         } else {
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_BASE), countLabel)
+            UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_BASE), countLabel)
         }
 
         fun nearestSummary(metersLabel: UiText): UiText = if (roleBreakdown != null) {
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_ROLES), countLabel, metersLabel, roleBreakdown)
+            UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_ROLES), countLabel, metersLabel, roleBreakdown)
         } else {
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST), countLabel, metersLabel)
+            UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST), countLabel, metersLabel)
         }
 
         val self = selfPosition?.takeIf {
@@ -364,23 +364,23 @@ object RadarAccessibility {
         if (self == null) {
             if (nearestDistance == null) return baseSummary()
             val meters = saturatingRoundedMeters(nearestDistance) ?: return baseSummary()
-            return nearestSummary(UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_METERS), meters, meters))
+            return nearestSummary(UiText.PluralResource(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_METERS), meters, meters))
         }
 
         val dx = (nearest.x - self[0]).toDouble()
         val dy = (nearest.y - self[1]).toDouble()
         val meters = saturatingRoundedMeters(nearestDistance ?: hypot(dx, dy)) ?: return baseSummary()
-        val metersLabel = UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_METERS), meters, meters)
+        val metersLabel = UiText.PluralResource(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.SOCIAL_RADAR_METERS), meters, meters)
         return if (dx == 0.0 && dy == 0.0) {
             if (roleBreakdown != null) {
                 UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_HERE_ROLES),
+                    ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_HERE_ROLES),
                     countLabel,
                     metersLabel,
                     roleBreakdown,
                 )
             } else {
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_HERE), countLabel, metersLabel)
+                UiText.StringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_HERE), countLabel, metersLabel)
             }
         } else {
             val bearing = compassBearing(dx, dy)
@@ -388,7 +388,7 @@ object RadarAccessibility {
                 nearestSummary(metersLabel)
             } else if (roleBreakdown != null) {
                 UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_BEARING_ROLES),
+                    ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_BEARING_ROLES),
                     countLabel,
                     metersLabel,
                     UiText.StringResource(bearing),
@@ -396,7 +396,7 @@ object RadarAccessibility {
                 )
             } else {
                 UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_BEARING),
+                    ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_BEARING),
                     countLabel,
                     metersLabel,
                     UiText.StringResource(bearing),

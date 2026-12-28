@@ -10,8 +10,8 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpPanelDef
@@ -25,12 +25,12 @@ enum class DesktopMenuId(
     @param:StringRes val labelRes: Int,
     val testTagKey: String,
 ) {
-    FILE(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_FILE), "file"),
-    EDIT(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_EDIT), "edit"),
-    VIEW(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_VIEW), "view"),
-    WORLD(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_WORLD), "world"),
-    BUILD(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_BUILD), "build"),
-    HELP(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_HELP), "help"),
+    FILE(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_FILE), "file"),
+    EDIT(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_EDIT), "edit"),
+    VIEW(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_VIEW), "view"),
+    WORLD(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_WORLD), "world"),
+    BUILD(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_BUILD), "build"),
+    HELP(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_HELP), "help"),
 }
 
 /**
@@ -125,18 +125,18 @@ enum class DesktopDockButtonId(
     @param:StringRes val labelRes: Int,
     @param:StringRes val contentDescriptionRes: Int,
 ) {
-    FLY("fly", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_FLY), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_FLY_CD)),
-    SIT("sit", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SIT), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SIT_CD)),
-    SNAP("snap", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SNAP), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SNAP_CD)),
-    MINI("mini", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MINI), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MINI_CD)),
-    INV("inv", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_INV), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_INV_CD)),
-    HOME("home", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_HOME), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_HOME_CD)),
-    AO("ao", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_AO), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_AO_CD)),
-    SUN("sun", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SUN), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SUN_CD)),
-    BUILD("build", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_BUILD), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_BUILD_CD)),
-    MAP("map", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MAP), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MAP_CD)),
-    RADAR("radar", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_RADAR), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_RADAR_CD)),
-    VOICE("voice", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_VOICE), ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_VOICE_CD)),
+    FLY("fly", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_FLY), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_FLY_CD)),
+    SIT("sit", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SIT), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SIT_CD)),
+    SNAP("snap", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SNAP), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SNAP_CD)),
+    MINI("mini", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MINI), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MINI_CD)),
+    INV("inv", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_INV), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_INV_CD)),
+    HOME("home", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_HOME), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_HOME_CD)),
+    AO("ao", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_AO), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_AO_CD)),
+    SUN("sun", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SUN), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SUN_CD)),
+    BUILD("build", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_BUILD), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_BUILD_CD)),
+    MAP("map", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MAP), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MAP_CD)),
+    RADAR("radar", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_RADAR), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_RADAR_CD)),
+    VOICE("voice", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_VOICE), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_VOICE_CD)),
     ;
 
     companion object {
@@ -303,26 +303,26 @@ fun buildDesktopFloatersFromLayout(
 
 @StringRes
 fun desktopFloaterTitleRes(floaterId: String): Int = when (floaterId) {
-    "radar" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_RADAR)
-    "map" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_MAP)
-    "teleport" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_TELEPORT)
-    "parcel" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_PARCEL)
-    "objects" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_OBJECTS)
-    "chat" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_CHAT)
-    "friends" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_FRIENDS)
-    "groups" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_GROUPS)
-    "notices" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_NOTICES)
-    "mute_list" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_MUTE_LIST)
-    "inventory" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_INVENTORY)
-    "outfits" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_OUTFITS)
-    "profile" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_PROFILE)
-    "transactions" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_TRANSACTIONS)
-    "search" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_SEARCH)
-    "settings" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_SETTINGS)
-    "cache" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_CACHE)
-    "diagnostics" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_DIAGNOSTICS)
-    "offline_grid" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_OFFLINE_GRID)
-    "grid_console" -> ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_GRID_CONSOLE)
+    "radar" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_RADAR)
+    "map" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_MAP)
+    "teleport" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_TELEPORT)
+    "parcel" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_PARCEL)
+    "objects" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_OBJECTS)
+    "chat" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_CHAT)
+    "friends" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_FRIENDS)
+    "groups" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_GROUPS)
+    "notices" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_NOTICES)
+    "mute_list" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_MUTE_LIST)
+    "inventory" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_INVENTORY)
+    "outfits" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_OUTFITS)
+    "profile" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_PROFILE)
+    "transactions" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_TRANSACTIONS)
+    "search" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_SEARCH)
+    "settings" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_SETTINGS)
+    "cache" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_CACHE)
+    "diagnostics" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_DIAGNOSTICS)
+    "offline_grid" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_OFFLINE_GRID)
+    "grid_console" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_FLOATER_GRID_CONSOLE)
     else -> 0
 }
 
@@ -396,33 +396,33 @@ fun buildDesktopMenuItems(
     canRedo: Boolean = true,
 ): List<DesktopMenuItemSpec> = when (menuId) {
     DesktopMenuId.FILE -> listOf(
-        desktopMenuItem(id = "file_upload", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_UPLOAD), action = DesktopMenuAction.UploadAsset),
-        desktopMenuItem(id = "file_snapshot", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_SNAPSHOT), action = DesktopMenuAction.TakeSnapshot),
+        desktopMenuItem(id = "file_upload", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_UPLOAD), action = DesktopMenuAction.UploadAsset),
+        desktopMenuItem(id = "file_snapshot", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_SNAPSHOT), action = DesktopMenuAction.TakeSnapshot),
         DesktopMenuItemSpec(id = "file_sep_1", isSeparator = true),
-        desktopMenuItem(id = "file_preferences", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_PREFERENCES), action = DesktopMenuAction.OpenPreferences),
-        desktopMenuItem(id = "file_appearance", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_APPEARANCE), action = DesktopMenuAction.OpenAppearance),
+        desktopMenuItem(id = "file_preferences", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_PREFERENCES), action = DesktopMenuAction.OpenPreferences),
+        desktopMenuItem(id = "file_appearance", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_APPEARANCE), action = DesktopMenuAction.OpenAppearance),
         DesktopMenuItemSpec(id = "file_sep_2", isSeparator = true),
-        desktopMenuItem(id = "file_logout", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_LOGOUT), action = DesktopMenuAction.Logout),
+        desktopMenuItem(id = "file_logout", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_LOGOUT), action = DesktopMenuAction.Logout),
     )
 
     DesktopMenuId.EDIT -> listOf(
         desktopMenuItem(
             id = "edit_undo",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_UNDO),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_UNDO),
             action = DesktopMenuAction.Undo,
             enabled = canUndo,
         ),
         desktopMenuItem(
             id = "edit_redo",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_REDO),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_REDO),
             action = DesktopMenuAction.Redo,
             enabled = canRedo,
         ),
         DesktopMenuItemSpec(id = "edit_sep_1", isSeparator = true),
-        desktopMenuItem(id = "edit_profile", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_PROFILE), action = DesktopMenuAction.OpenMyProfile),
-        desktopMenuItem(id = "edit_outfits", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_OUTFITS), action = DesktopMenuAction.OpenOutfits),
-        desktopMenuItem(id = "edit_ao", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_AO), action = DesktopMenuAction.OpenAo),
-        desktopMenuItem(id = "edit_gestures", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_GESTURES), action = DesktopMenuAction.OpenGestures),
+        desktopMenuItem(id = "edit_profile", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_PROFILE), action = DesktopMenuAction.OpenMyProfile),
+        desktopMenuItem(id = "edit_outfits", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_OUTFITS), action = DesktopMenuAction.OpenOutfits),
+        desktopMenuItem(id = "edit_ao", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_AO), action = DesktopMenuAction.OpenAo),
+        desktopMenuItem(id = "edit_gestures", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_GESTURES), action = DesktopMenuAction.OpenGestures),
     )
 
     DesktopMenuId.VIEW ->
@@ -439,37 +439,37 @@ fun buildDesktopMenuItems(
             }
 
     DesktopMenuId.WORLD -> listOf(
-        desktopMenuItem(id = "world_teleport_home", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_TELEPORT_HOME), action = DesktopMenuAction.TeleportHome),
-        desktopMenuItem(id = "world_map", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_MAP), action = DesktopMenuAction.ToggleWorldMap),
-        desktopMenuItem(id = "world_minimap", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_MINIMAP), action = DesktopMenuAction.ToggleMiniMap),
-        desktopMenuItem(id = "world_places", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_PLACES), action = DesktopMenuAction.OpenPlaces),
+        desktopMenuItem(id = "world_teleport_home", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_TELEPORT_HOME), action = DesktopMenuAction.TeleportHome),
+        desktopMenuItem(id = "world_map", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_MAP), action = DesktopMenuAction.ToggleWorldMap),
+        desktopMenuItem(id = "world_minimap", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_MINIMAP), action = DesktopMenuAction.ToggleMiniMap),
+        desktopMenuItem(id = "world_places", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_PLACES), action = DesktopMenuAction.OpenPlaces),
         DesktopMenuItemSpec(id = "world_sep_1", isSeparator = true),
-        desktopMenuItem(id = "world_fly", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_FLY), action = DesktopMenuAction.ToggleFly),
-        desktopMenuItem(id = "world_sit", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_SIT), action = DesktopMenuAction.ToggleSit),
+        desktopMenuItem(id = "world_fly", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_FLY), action = DesktopMenuAction.ToggleFly),
+        desktopMenuItem(id = "world_sit", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_SIT), action = DesktopMenuAction.ToggleSit),
         DesktopMenuItemSpec(id = "world_sep_2", isSeparator = true),
-        desktopMenuItem(id = "world_environment", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_ENVIRONMENT), action = DesktopMenuAction.OpenEnvironment),
-        desktopMenuItem(id = "world_parcel", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_PARCEL), action = DesktopMenuAction.OpenParcel),
+        desktopMenuItem(id = "world_environment", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_ENVIRONMENT), action = DesktopMenuAction.OpenEnvironment),
+        desktopMenuItem(id = "world_parcel", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_PARCEL), action = DesktopMenuAction.OpenParcel),
     )
 
     DesktopMenuId.BUILD -> listOf(
-        desktopMenuItem(id = "build_tools", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_TOOLS), action = DesktopMenuAction.ToggleBuildTools),
+        desktopMenuItem(id = "build_tools", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_TOOLS), action = DesktopMenuAction.ToggleBuildTools),
         DesktopMenuItemSpec(id = "build_sep_1", isSeparator = true),
-        desktopMenuItem(id = "build_focus", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_FOCUS), action = DesktopMenuAction.BuildModeFocus),
-        desktopMenuItem(id = "build_move", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_MOVE), action = DesktopMenuAction.BuildModeMove),
-        desktopMenuItem(id = "build_rotate", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_ROTATE), action = DesktopMenuAction.BuildModeRotate),
-        desktopMenuItem(id = "build_stretch", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_STRETCH), action = DesktopMenuAction.BuildModeStretch),
+        desktopMenuItem(id = "build_focus", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_FOCUS), action = DesktopMenuAction.BuildModeFocus),
+        desktopMenuItem(id = "build_move", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_MOVE), action = DesktopMenuAction.BuildModeMove),
+        desktopMenuItem(id = "build_rotate", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_ROTATE), action = DesktopMenuAction.BuildModeRotate),
+        desktopMenuItem(id = "build_stretch", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_STRETCH), action = DesktopMenuAction.BuildModeStretch),
         DesktopMenuItemSpec(id = "build_sep_2", isSeparator = true),
-        desktopMenuItem(id = "build_script_debug", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_SCRIPT_DEBUG), action = DesktopMenuAction.OpenScriptDebug),
-        desktopMenuItem(id = "build_area_search", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_AREA_SEARCH), action = DesktopMenuAction.OpenAreaSearch),
+        desktopMenuItem(id = "build_script_debug", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_SCRIPT_DEBUG), action = DesktopMenuAction.OpenScriptDebug),
+        desktopMenuItem(id = "build_area_search", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_AREA_SEARCH), action = DesktopMenuAction.OpenAreaSearch),
     )
 
     DesktopMenuId.HELP -> listOf(
-        desktopMenuItem(id = "help_shortcuts", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_SHORTCUTS), action = DesktopMenuAction.ShowKeyboardShortcuts),
-        desktopMenuItem(id = "help_diagnostics", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_DIAGNOSTICS), action = DesktopMenuAction.OpenDiagnostics),
-        desktopMenuItem(id = "help_avatar_health", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_AVATAR_HEALTH), action = DesktopMenuAction.OpenAvatarHealth),
-        desktopMenuItem(id = "help_cache", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_CACHE), action = DesktopMenuAction.OpenCache),
+        desktopMenuItem(id = "help_shortcuts", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_SHORTCUTS), action = DesktopMenuAction.ShowKeyboardShortcuts),
+        desktopMenuItem(id = "help_diagnostics", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_DIAGNOSTICS), action = DesktopMenuAction.OpenDiagnostics),
+        desktopMenuItem(id = "help_avatar_health", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_AVATAR_HEALTH), action = DesktopMenuAction.OpenAvatarHealth),
+        desktopMenuItem(id = "help_cache", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_CACHE), action = DesktopMenuAction.OpenCache),
         DesktopMenuItemSpec(id = "help_sep_1", isSeparator = true),
-        desktopMenuItem(id = "help_about", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_ABOUT), action = DesktopMenuAction.OpenAbout),
+        desktopMenuItem(id = "help_about", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_ABOUT), action = DesktopMenuAction.OpenAbout),
     )
 }
 

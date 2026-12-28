@@ -15,8 +15,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.layout.LpLayoutModel
 
 /**
@@ -77,18 +77,18 @@ data class LayoutLook(
  * Corner geometry profile from linkpoint-design `layout-schema.v3.json`.
  */
 enum class CornerProfile(val label: String, @param:StringRes val labelRes: Int) {
-    SHARP("Sharp", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_CORNER_PROFILE_SHARP)),
-    ROUNDED("Rounded", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_CORNER_PROFILE_ROUNDED)),
-    PILLED("Pilled", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_CORNER_PROFILE_PILLED)),
+    SHARP("Sharp", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_CORNER_PROFILE_SHARP)),
+    ROUNDED("Rounded", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_CORNER_PROFILE_ROUNDED)),
+    PILLED("Pilled", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_CORNER_PROFILE_PILLED)),
 }
 
 /**
  * Spacing density tier from linkpoint-design `layout-schema.v3.json`.
  */
 enum class DensityProfile(val label: String, @param:StringRes val labelRes: Int) {
-    COMPACT("Compact", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_DENSITY_PROFILE_COMPACT)),
-    STANDARD("Standard", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_DENSITY_PROFILE_STANDARD)),
-    COMFORTABLE("Comfortable", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_DENSITY_PROFILE_COMFORTABLE)),
+    COMPACT("Compact", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_DENSITY_PROFILE_COMPACT)),
+    STANDARD("Standard", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_DENSITY_PROFILE_STANDARD)),
+    COMFORTABLE("Comfortable", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_DENSITY_PROFILE_COMFORTABLE)),
 }
 
 /**
@@ -117,9 +117,9 @@ data class NavIndicatorRadius(
  * Floater and panel shadow policy from linkpoint-design `layout-schema.v3.json`.
  */
 enum class ShadowPolicy(val label: String, @param:StringRes val labelRes: Int) {
-    NONE("None", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_SHADOW_POLICY_NONE)),
-    BEVEL("Bevel", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_SHADOW_POLICY_BEVEL)),
-    ELEVATED("Elevated", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_SHADOW_POLICY_ELEVATED)),
+    NONE("None", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_SHADOW_POLICY_NONE)),
+    BEVEL("Bevel", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_SHADOW_POLICY_BEVEL)),
+    ELEVATED("Elevated", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_SHADOW_POLICY_ELEVATED)),
 }
 
 /**
@@ -1362,140 +1362,140 @@ object LayoutPacks {
             label = "M3 Expressive",
             layoutKey = M3_EXPRESSIVE.key,
             paletteKey = "material_design_dark",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_M3_EXPRESSIVE_DARK_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_M3_EXPRESSIVE_DARK_LABEL),
         ),
         FeaturedDesignCombo(
             id = "terminal_ink",
             label = "Ink Terminal",
             layoutKey = TERMINAL.key,
             paletteKey = "ink",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_TERMINAL_INK_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_TERMINAL_INK_LABEL),
         ),
         FeaturedDesignCombo(
             id = "cyberpunk_vaporwave",
             label = "Cyberpunk",
             layoutKey = CYBERPUNK.key,
             paletteKey = "vaporwave",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_CYBERPUNK_VAPORWAVE_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_CYBERPUNK_VAPORWAVE_LABEL),
         ),
         FeaturedDesignCombo(
             id = "liquid_glass_light",
             label = "Liquid Glass",
             layoutKey = LIQUID_GLASS.key,
             paletteKey = "liquid_glass",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_LIQUID_GLASS_LIGHT_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_LIQUID_GLASS_LIGHT_LABEL),
         ),
         FeaturedDesignCombo(
             id = "pipboy_3000",
             label = "Pip-Boy 3000",
             layoutKey = PIP_BOY.key,
             paletteKey = "pipboy_green",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_3000_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_3000_LABEL),
         ),
         FeaturedDesignCombo(
             id = "mojave_amber",
             label = "Mojave Amber",
             layoutKey = PIP_BOY.key,
             paletteKey = "pipboy_amber",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_MOJAVE_AMBER_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_MOJAVE_AMBER_LABEL),
         ),
         FeaturedDesignCombo(
             id = "pipboy_vault_blue",
             label = "Vault Blue",
             layoutKey = PIP_BOY.key,
             paletteKey = "pipboy_blue",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_VAULT_BLUE_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_VAULT_BLUE_LABEL),
         ),
         FeaturedDesignCombo(
             id = "pipboy_monochrome",
             label = "Monochrome",
             layoutKey = PIP_BOY.key,
             paletteKey = "pipboy_white",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_MONOCHROME_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_MONOCHROME_LABEL),
         ),
         FeaturedDesignCombo(
             id = "pipboy_field_manual",
             label = "Field Manual",
             layoutKey = PIP_BOY.key,
             paletteKey = "pipboy_manual",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_FIELD_MANUAL_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_FIELD_MANUAL_LABEL),
         ),
         FeaturedDesignCombo(
             id = "metro_zune_hd",
             label = "Zune Metro",
             layoutKey = METRO.key,
             paletteKey = "metro_zune",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_METRO_ZUNE_HD_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_METRO_ZUNE_HD_LABEL),
         ),
         FeaturedDesignCombo(
             id = "winamp_classic_combo",
             label = "Winamp 2.x",
             layoutKey = WINAMP.key,
             paletteKey = "winamp_classic",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_WINAMP_CLASSIC_COMBO_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_WINAMP_CLASSIC_COMBO_LABEL),
         ),
         FeaturedDesignCombo(
             id = "win95_desktop",
             label = "Windows 95",
             layoutKey = WIN95.key,
             paletteKey = "win95_classic",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_WIN95_DESKTOP_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_WIN95_DESKTOP_LABEL),
         ),
         FeaturedDesignCombo(
             id = "frutiger_aero_glass",
             label = "Frutiger Aero",
             layoutKey = FRUTIGER_AERO.key,
             paletteKey = "aero",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_FRUTIGER_AERO_GLASS_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_FRUTIGER_AERO_GLASS_LABEL),
         ),
         FeaturedDesignCombo(
             id = "psp_xmb_wave",
             label = "PSP XMB",
             layoutKey = PSP_XMB.key,
             paletteKey = "xmb_wave",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_PSP_XMB_WAVE_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_PSP_XMB_WAVE_LABEL),
         ),
         FeaturedDesignCombo(
             id = "mac_aqua_gel",
             label = "Mac OS Aqua",
             layoutKey = MAC_AQUA.key,
             paletteKey = "aqua_pinstripe",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_MAC_AQUA_GEL_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_MAC_AQUA_GEL_LABEL),
         ),
         FeaturedDesignCombo(
             id = "stargate_atlantis",
             label = "Stargate Atlantis",
             layoutKey = STARGATE.key,
             paletteKey = "stargate_atlantis",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_STARGATE_ATLANTIS_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_STARGATE_ATLANTIS_LABEL),
         ),
         FeaturedDesignCombo(
             id = "m3_material_you",
             label = "Material You",
             layoutKey = M3_EXPRESSIVE.key,
             paletteKey = Palettes.MATERIAL_YOU_KEY,
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_MATERIAL_YOU_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_MATERIAL_YOU_LABEL),
         ),
         FeaturedDesignCombo(
             id = "lcars_tng",
             label = "LCARS TNG",
             layoutKey = LCARS.key,
             paletteKey = "lcars_tng",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_LCARS_TNG_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_LCARS_TNG_LABEL),
         ),
         FeaturedDesignCombo(
             id = "art_deco_gold",
             label = "Art Deco",
             layoutKey = RULE_RAIL.key,
             paletteKey = "deco",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_ART_DECO_GOLD_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_ART_DECO_GOLD_LABEL),
         ),
         FeaturedDesignCombo(
             id = "skeuomorph_cassette",
             label = "Skeuomorph",
             layoutKey = SKEUOMORPH.key,
             paletteKey = "cassette",
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_SKEUOMORPH_CASSETTE_LABEL),
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_THEME_COMBO_SKEUOMORPH_CASSETTE_LABEL),
         ),
     )
 
@@ -1868,12 +1868,12 @@ private fun Typography.clampToMinMetadataDp(minMetadataDp: Int): Typography {
 
 /** Palette families per docs/NEW-VERSION-DESIGN.md §7. */
 enum class PaletteFamily(val label: String, @param:StringRes val labelRes: Int) {
-    ALL("All", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_ALL)),
-    TERMINAL_NEON("Terminal & Neon", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_TERMINAL_NEON)),
-    CONSOLE_AMBER("Console & Amber", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_CONSOLE_AMBER)),
-    METAL_JEWEL("Metal & Jewel", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_METAL_JEWEL)),
-    DAYLIGHT("Daylight", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_DAYLIGHT)),
-    DYNAMIC("Dynamic", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_DYNAMIC)),
+    ALL("All", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_ALL)),
+    TERMINAL_NEON("Terminal & Neon", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_TERMINAL_NEON)),
+    CONSOLE_AMBER("Console & Amber", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_CONSOLE_AMBER)),
+    METAL_JEWEL("Metal & Jewel", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_METAL_JEWEL)),
+    DAYLIGHT("Daylight", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_DAYLIGHT)),
+    DYNAMIC("Dynamic", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_DYNAMIC)),
 }
 
 /** Curated layout × palette pairing featured in Appearance Studio. */

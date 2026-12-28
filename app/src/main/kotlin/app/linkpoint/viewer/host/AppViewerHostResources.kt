@@ -863,6 +863,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.UNPACK_FALLBACK_ITEM -> R.string.unpack_fallback_item
         ViewerHostStringKey.UNPACK_FALLBACK_OBJECT -> R.string.unpack_fallback_object
         ViewerHostStringKey.UNPACK_MOVED_AND_WEARING -> R.string.unpack_moved_and_wearing
+        ViewerHostStringKey.UNPACK_MOVE_CONFIRM_CANCELLED -> R.string.unpack_move_confirm_cancelled
+        ViewerHostStringKey.UNPACK_MOVE_CONFIRM_TITLE -> R.string.unpack_move_confirm_title
         ViewerHostStringKey.UNPACK_SUMMARY_WITH_SKIPPED -> R.string.unpack_summary_with_skipped
         ViewerHostStringKey.ENUM_CORNER_PROFILE_PILLED -> R.string.enum_corner_profile_pilled
         ViewerHostStringKey.ENUM_CORNER_PROFILE_ROUNDED -> R.string.enum_corner_profile_rounded

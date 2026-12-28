@@ -5,6 +5,8 @@ import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
@@ -180,10 +182,13 @@ object AnimationExplorerLogic {
     ): String {
         if (startedAtMs <= 0L) return "—"
         val deltaSec = ((nowMs - startedAtMs) / 1_000L).coerceAtLeast(0L)
-        return InventoryActionLogic.formatRelativeAgeSecondsLocalized(
+        return LocaleFormatters.formatRelativeAgeSeconds(
             elapsedSeconds = deltaSec,
-            context = context,
-            includeMonths = false,
+            justNowLabel = context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_JUST_NOW)),
+            minutesTemplate = context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_MINUTES_AGO)),
+            hoursTemplate = context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO)),
+            daysTemplate = context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO)),
+            monthsTemplate = null,
             locale = locale,
         )
     }

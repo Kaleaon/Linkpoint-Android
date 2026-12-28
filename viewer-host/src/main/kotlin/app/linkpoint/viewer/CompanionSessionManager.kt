@@ -1715,7 +1715,7 @@ class CompanionSessionManager(
 
     companion object {
         /** Hard cap on concurrent headless companion alt sessions to bound battery, RAM, and login rates. */
-        const val MAX_COMPANION_SESSIONS: Int = 2
+        const val MAX_COMPANION_SESSIONS: Int = CompanionSessionContracts.MAX_COMPANION_SESSIONS
 
         /** Maximum retained unified inbox items per companion alt. */
         const val MAX_INBOX_ITEMS_PER_ALT: Int = 100

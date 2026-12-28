@@ -5,8 +5,8 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlin.math.abs
 
 fun isHud2dRectBlocked(
@@ -210,7 +210,7 @@ fun dispatchHud2dDirectionalNudge(
         val (nextCol, nextRow) = result.position.cellIndices()
         onAnnouncement(
             context.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_MOVED),
+                ViewerResourceBridge.stringRes(ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_MOVED),
                 clusterLabel,
                 nextCol,
                 nextRow,
@@ -224,6 +224,6 @@ fun dispatchHud2dDirectionalNudge(
             dyCells < 0 -> ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_UP
             else -> ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_DOWN
         }
-        onAnnouncement(context.getString(ViewerHostBridge.stringRes(blockedKey), clusterLabel))
+        onAnnouncement(context.getString(ViewerResourceBridge.stringRes(blockedKey), clusterLabel))
     }
 }

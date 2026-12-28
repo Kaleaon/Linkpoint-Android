@@ -26,8 +26,8 @@
 package app.linkpoint.viewer.layout
 
 import androidx.annotation.StringRes
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /** Dock slots (O1 spec §3.1). BASE is the 3D world only; HIDDEN is a real slot. */
 enum class LpDockSlot {
@@ -258,19 +258,19 @@ object LpLayoutModel {
      *  entries on every platform (A-O1-10). */
     val REGISTRY: List<LpPanelDef> = listOf(
         LpPanelDef(
-            id = "world_3d", code = "1010", title = "3D VIEW", titleRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_WORLD_RAIL),
+            id = "world_3d", code = "1010", title = "3D VIEW", titleRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_WORLD_RAIL),
             defaultSlot = LpDockSlot.BASE, allowedSlots = setOf(LpDockSlot.BASE),
             defaultOpen = true, minWidthDp = 0, minHeightDp = 0,
             canFloat = false, canClose = false, canMinimise = false,
             bridgeExtra = false,
         ),
-        sideDef("radar", "1020", "RADAR", ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_RADAR), LpDockSlot.RIGHT, true),
-        sideDef("map", "1030", "MAP", ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MAP), LpDockSlot.RIGHT, false),
-        sideDef("teleport", "1040", "TELEPORT", ViewerHostBridge.stringRes(ViewerHostStringKey.MORE_TELEPORT_LABEL), LpDockSlot.FLOATING, false),
-        sideDef("parcel", "1050", "PARCEL", ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL), LpDockSlot.FLOATING, false),
-        sideDef("objects", "1060", "OBJECTS", ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_OBJECTS), LpDockSlot.RIGHT, false),
+        sideDef("radar", "1020", "RADAR", ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_RADAR), LpDockSlot.RIGHT, true),
+        sideDef("map", "1030", "MAP", ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_MAP), LpDockSlot.RIGHT, false),
+        sideDef("teleport", "1040", "TELEPORT", ViewerResourceBridge.stringRes(ViewerHostStringKey.MORE_TELEPORT_LABEL), LpDockSlot.FLOATING, false),
+        sideDef("parcel", "1050", "PARCEL", ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_PARCEL), LpDockSlot.FLOATING, false),
+        sideDef("objects", "1060", "OBJECTS", ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_OBJECTS), LpDockSlot.RIGHT, false),
         LpPanelDef(
-            id = "chat", code = "2010", title = "CHAT", titleRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_CHAT),
+            id = "chat", code = "2010", title = "CHAT", titleRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_CHAT),
             defaultSlot = LpDockSlot.BOTTOM,
             allowedSlots = setOf(
                 LpDockSlot.BOTTOM,
@@ -283,32 +283,32 @@ object LpLayoutModel {
             canFloat = true, canClose = false, canMinimise = true,
             bridgeExtra = false,
         ),
-        sideDef("friends", "2020", "FRIENDS", ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_FRIENDS), LpDockSlot.LEFT, true),
-        sideDef("groups", "2030", "GROUPS", ViewerHostBridge.stringRes(ViewerHostStringKey.MORE_GROUPS_LABEL), LpDockSlot.LEFT, false),
-        sideDef("notices", "2040", "NOTICES", ViewerHostBridge.stringRes(ViewerHostStringKey.MORE_NOTICES_LABEL), LpDockSlot.LEFT, false),
-        sideDef("mute_list", "2050", "MUTE LIST", ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST), LpDockSlot.HIDDEN, false),
-        sideDef("inventory", "3010", "INVENTORY", ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY), LpDockSlot.RIGHT, false),
-        sideDef("outfits", "3020", "OUTFITS", ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_OUTFITS), LpDockSlot.RIGHT, false),
-        sideDef("profile", "3030", "PROFILE", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_PROFILE), LpDockSlot.FLOATING, false),
-        sideDef("transactions", "3040", "TRANSACTIONS", ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS), LpDockSlot.FLOATING, false),
-        sideDef("search", "4020", "SEARCH", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SEARCH), LpDockSlot.FLOATING, false),
-        sideDef("settings", "4030", "SETTINGS", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_SETTINGS), LpDockSlot.FLOATING, false),
-        sideDef("cache", "5010", "CACHE", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_CACHE), LpDockSlot.HIDDEN, false),
-        sideDef("diagnostics", "5020", "DIAGNOSTICS", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_DIAGNOSTICS), LpDockSlot.HIDDEN, false),
-        sideDef("offline_grid", "5030", "OFFLINE GRID", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_OFFLINE_GRID), LpDockSlot.HIDDEN, false),
-        sideDef("grid_console", "5040", "GRID CONSOLE", ViewerHostBridge.stringRes(ViewerHostStringKey.DEST_GRID_CONSOLE_TITLE), LpDockSlot.HIDDEN, false),
+        sideDef("friends", "2020", "FRIENDS", ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_FRIENDS), LpDockSlot.LEFT, true),
+        sideDef("groups", "2030", "GROUPS", ViewerResourceBridge.stringRes(ViewerHostStringKey.MORE_GROUPS_LABEL), LpDockSlot.LEFT, false),
+        sideDef("notices", "2040", "NOTICES", ViewerResourceBridge.stringRes(ViewerHostStringKey.MORE_NOTICES_LABEL), LpDockSlot.LEFT, false),
+        sideDef("mute_list", "2050", "MUTE LIST", ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST), LpDockSlot.HIDDEN, false),
+        sideDef("inventory", "3010", "INVENTORY", ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY), LpDockSlot.RIGHT, false),
+        sideDef("outfits", "3020", "OUTFITS", ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_OUTFITS), LpDockSlot.RIGHT, false),
+        sideDef("profile", "3030", "PROFILE", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_PROFILE), LpDockSlot.FLOATING, false),
+        sideDef("transactions", "3040", "TRANSACTIONS", ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS), LpDockSlot.FLOATING, false),
+        sideDef("search", "4020", "SEARCH", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SEARCH), LpDockSlot.FLOATING, false),
+        sideDef("settings", "4030", "SETTINGS", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_SETTINGS), LpDockSlot.FLOATING, false),
+        sideDef("cache", "5010", "CACHE", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_CACHE), LpDockSlot.HIDDEN, false),
+        sideDef("diagnostics", "5020", "DIAGNOSTICS", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_DIAGNOSTICS), LpDockSlot.HIDDEN, false),
+        sideDef("offline_grid", "5030", "OFFLINE GRID", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_OFFLINE_GRID), LpDockSlot.HIDDEN, false),
+        sideDef("grid_console", "5040", "GRID CONSOLE", ViewerResourceBridge.stringRes(ViewerHostStringKey.DEST_GRID_CONSOLE_TITLE), LpDockSlot.HIDDEN, false),
         // Bridge extras (O1 spec §4.3): no design screen, code stays null.
-        extraDef("area_search", "AREA SEARCH", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_AREA_SEARCH)),
-        extraDef("blacklist", "BLACKLIST", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_BLACKLIST)),
-        extraDef("animation_override", "ANIMATION OVERRIDE", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_ANIMATION_OVERRIDE)),
-        extraDef("poser", "POSER", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_POSER)),
-        extraDef("photo_tools", "PHOTO TOOLS", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_PHOTO_TOOLS)),
-        extraDef("material_editor", "MATERIAL EDITOR", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_MATERIAL_EDITOR)),
-        extraDef("automation", "AUTOMATION", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_AUTOMATION)),
-        extraDef("text_mode", "TEXT MODE", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_TEXT_MODE)),
-        extraDef("camera", "CAMERA", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_CAMERA)),
-        extraDef("voice", "VOICE", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_VOICE)),
-        extraDef("offers", "OFFERS", ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_OFFERS)),
+        extraDef("area_search", "AREA SEARCH", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_AREA_SEARCH)),
+        extraDef("blacklist", "BLACKLIST", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_BLACKLIST)),
+        extraDef("animation_override", "ANIMATION OVERRIDE", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_ANIMATION_OVERRIDE)),
+        extraDef("poser", "POSER", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_POSER)),
+        extraDef("photo_tools", "PHOTO TOOLS", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_PHOTO_TOOLS)),
+        extraDef("material_editor", "MATERIAL EDITOR", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_MATERIAL_EDITOR)),
+        extraDef("automation", "AUTOMATION", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_AUTOMATION)),
+        extraDef("text_mode", "TEXT MODE", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_TEXT_MODE)),
+        extraDef("camera", "CAMERA", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_CAMERA)),
+        extraDef("voice", "VOICE", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_VOICE)),
+        extraDef("offers", "OFFERS", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_PANEL_OFFERS)),
     )
 
     /** Registry lookup by id, including transient secondary inventory floaters (`inventory#2..#4`). */
@@ -364,7 +364,7 @@ object LpLayoutModel {
      *  orthogonal to layout, the loader never clobbers it. */
     fun resolvedPaletteKey(paletteKey: String?, currentPaletteKey: String): String {
         val key = paletteKey?.takeIf { it.isNotBlank() } ?: return currentPaletteKey
-        return if (ViewerHostBridge.isKnownPaletteKey(key)) key else currentPaletteKey
+        return if (ViewerResourceBridge.isKnownPaletteKey(key)) key else currentPaletteKey
     }
 
     // ---- Viewport ----

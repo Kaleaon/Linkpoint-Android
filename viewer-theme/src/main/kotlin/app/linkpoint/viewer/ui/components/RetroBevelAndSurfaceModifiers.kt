@@ -41,9 +41,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.viewer.audio.AudioSettings
-import app.linkpoint.viewer.audio.ParcelAudioState
-import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -1410,8 +1407,8 @@ object WinampEqMath {
     const val STATIC_PHASE: Float = 0.5f
     const val PEAK_DECAY_PER_FRAME: Float = 0.018f
     private const val MIN_SEGMENT_HEIGHT_PX: Float = 1.5f
-    private const val PREPARING_STREAM_GAIN: Float = 0.45f
-    private const val PLAYING_STREAM_GAIN: Float = 1.0f
+    const val PREPARING_STREAM_GAIN: Float = 0.45f
+    const val PLAYING_STREAM_GAIN: Float = 1.0f
     private const val NEUTRAL_FPS_FACTOR: Float = 0.75f
     private const val MIN_FPS_FACTOR: Float = 0.55f
     private const val FPS_REFERENCE: Float = 60f
@@ -1449,8 +1446,8 @@ object WinampEqMath {
     }
 
     fun fromLiveTelemetry(
-        parcelAudio: ParcelAudioState,
-        audioSettings: AudioSettings,
+        musicGain: Float,
+        mediaGain: Float,
         connectionState: ConnectionState,
         fps: Int?,
         bars: Int,
@@ -1460,9 +1457,9 @@ object WinampEqMath {
             return WinampEqTelemetry(active = false, levels = FloatArray(bandCount))
         }
 
-        val musicGain = streamActivityGain(parcelAudio.music) * audioSettings.effectiveMusicVolume.coerceIn(0f, 1f)
-        val mediaGain = streamActivityGain(parcelAudio.mediaStatus) * audioSettings.effectiveMediaVolume.coerceIn(0f, 1f)
-        if (musicGain <= 0f && mediaGain <= 0f) {
+        val clampedMusicGain = if (musicGain.isFinite()) musicGain.coerceIn(0f, 1f) else 0f
+        val clampedMediaGain = if (mediaGain.isFinite()) mediaGain.coerceIn(0f, 1f) else 0f
+        if (clampedMusicGain <= 0f && clampedMediaGain <= 0f) {
             return WinampEqTelemetry(active = false, levels = FloatArray(bandCount))
         }
 
@@ -1473,18 +1470,12 @@ object WinampEqMath {
         val levels = FloatArray(bandCount) { bandIndex ->
             val position = if (bandCount <= 1) 0f else bandIndex.toFloat() / (bandCount - 1).toFloat()
             val weight = baseWeights[bandIndex % baseWeights.size]
-            val musicBand = musicGain * (1f - 0.30f * position)
-            val mediaBand = mediaGain * (0.70f + 0.30f * position)
+            val musicBand = clampedMusicGain * (1f - 0.30f * position)
+            val mediaBand = clampedMediaGain * (0.70f + 0.30f * position)
             val combined = maxOf(musicBand, mediaBand) + 0.20f * minOf(musicBand, mediaBand)
             sanitizeLevel(combined * weight * fpsFactor)
         }
         return WinampEqTelemetry(active = true, levels = levels)
-    }
-
-    private fun streamActivityGain(status: StreamStatus): Float = when (status) {
-        StreamStatus.PLAYING -> PLAYING_STREAM_GAIN
-        StreamStatus.PREPARING -> PREPARING_STREAM_GAIN
-        StreamStatus.IDLE, StreamStatus.PAUSED, StreamStatus.ERROR -> 0f
     }
 
     fun harmonicMultiplier(bandIndex: Int): Int = 1 + (bandIndex.coerceAtLeast(0) % 3)

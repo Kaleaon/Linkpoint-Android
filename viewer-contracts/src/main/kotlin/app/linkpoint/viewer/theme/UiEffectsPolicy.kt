@@ -3,8 +3,8 @@ package app.linkpoint.viewer.theme
 import android.app.ActivityManager
 import android.content.Context
 import androidx.annotation.StringRes
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.world.DevicePowerState
 
 /**
@@ -22,9 +22,9 @@ enum class SurfaceTreatment {
  * Motion curve profile from linkpoint-design `android-canonical-tokens.schema.v4.json`.
  */
 enum class MotionProfile(val label: String, @param:StringRes val labelRes: Int) {
-    REDUCED("Reduced", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_MOTION_PROFILE_REDUCED)),
-    STANDARD("Standard", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_MOTION_PROFILE_STANDARD)),
-    EXPRESSIVE("Expressive", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_MOTION_PROFILE_EXPRESSIVE)),
+    REDUCED("Reduced", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_MOTION_PROFILE_REDUCED)),
+    STANDARD("Standard", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_MOTION_PROFILE_STANDARD)),
+    EXPRESSIVE("Expressive", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_MOTION_PROFILE_EXPRESSIVE)),
 }
 
 /**

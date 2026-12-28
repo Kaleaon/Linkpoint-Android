@@ -80,27 +80,27 @@ interface ViewerHostGraphicsCameraDomain {
     val localHoverHeight: MutableStateFlow<Float>
     val phototoolsSkyState: MutableStateFlow<PhototoolsSkyState>
     val savedLookPresets: MutableStateFlow<List<app.linkpoint.core.scene.SavedLookPreset>>
-    val unifiedVisualPresets: MutableStateFlow<List<app.linkpoint.core.scene.UnifiedVisualPreset>>
+    val unifiedVisualPresets: MutableStateFlow<List<UnifiedVisualPreset>>
     val activeUnifiedPresetId: MutableStateFlow<String?>
-    val lastUnifiedPresetApplyResult: MutableStateFlow<app.linkpoint.core.scene.UnifiedPresetApplyResult?>
+    val lastUnifiedPresetApplyResult: MutableStateFlow<UnifiedPresetApplyResult?>
     fun saveUnifiedVisualPreset(
         name: String,
-        includeDomains: Set<app.linkpoint.core.scene.UnifiedPresetDomain>,
+        includeDomains: Set<UnifiedPresetDomain>,
         cameraRig: app.linkpoint.core.scene.CameraRig? = null,
-    ): app.linkpoint.core.scene.UnifiedVisualPreset?
+    ): UnifiedVisualPreset?
     fun overwriteUnifiedVisualPreset(
         id: String,
-        includeDomains: Set<app.linkpoint.core.scene.UnifiedPresetDomain>,
+        includeDomains: Set<UnifiedPresetDomain>,
         cameraRig: app.linkpoint.core.scene.CameraRig? = null,
-    ): app.linkpoint.core.scene.UnifiedVisualPreset?
+    ): UnifiedVisualPreset?
     fun renameUnifiedVisualPreset(id: String, newName: String): Boolean
     fun deleteUnifiedVisualPreset(id: String)
     suspend fun applyUnifiedVisualPreset(
-        preset: app.linkpoint.core.scene.UnifiedVisualPreset,
-        domains: Set<app.linkpoint.core.scene.UnifiedPresetDomain> = preset.includedDomains,
+        preset: UnifiedVisualPreset,
+        domains: Set<UnifiedPresetDomain> = preset.includedDomains,
         cameraRig: app.linkpoint.core.scene.CameraRig? = null,
         onCameraChanged: () -> Unit = {},
-    ): app.linkpoint.core.scene.UnifiedPresetApplyResult
+    ): UnifiedPresetApplyResult
     fun clearUnifiedPresetNotice()
     val customPosePresets: MutableStateFlow<List<app.linkpoint.core.scene.PosePreset>>
     val customGroupPosePresets: MutableStateFlow<List<app.linkpoint.core.scene.GroupPosePreset>>
@@ -399,43 +399,43 @@ internal class ViewerHostGraphicsCameraDomainImpl(
     /** Unified Phototools scene presets linking EEP sky/weather, PostFX look, render quality, and optional camera pose. */
     override val unifiedVisualPresets = MutableStateFlow(prefs.loadUnifiedVisualPresets())
     override val activeUnifiedPresetId = MutableStateFlow<String?>(null)
-    override val lastUnifiedPresetApplyResult = MutableStateFlow<app.linkpoint.core.scene.UnifiedPresetApplyResult?>(null)
+    override val lastUnifiedPresetApplyResult = MutableStateFlow<UnifiedPresetApplyResult?>(null)
 
     override fun saveUnifiedVisualPreset(
         name: String,
-        includeDomains: Set<app.linkpoint.core.scene.UnifiedPresetDomain>,
+        includeDomains: Set<UnifiedPresetDomain>,
         cameraRig: app.linkpoint.core.scene.CameraRig?,
-    ): app.linkpoint.core.scene.UnifiedVisualPreset? = with(host) {
-        auroraWeatherController.saveUnifiedVisualPreset(name, includeDomains, cameraRig)
+    ): UnifiedVisualPreset? = with(host) {
+        auroraWeather.saveUnifiedVisualPreset(name, includeDomains, cameraRig)
     }
 
     override fun overwriteUnifiedVisualPreset(
         id: String,
-        includeDomains: Set<app.linkpoint.core.scene.UnifiedPresetDomain>,
+        includeDomains: Set<UnifiedPresetDomain>,
         cameraRig: app.linkpoint.core.scene.CameraRig?,
-    ): app.linkpoint.core.scene.UnifiedVisualPreset? = with(host) {
-        auroraWeatherController.overwriteUnifiedVisualPreset(id, includeDomains, cameraRig)
+    ): UnifiedVisualPreset? = with(host) {
+        auroraWeather.overwriteUnifiedVisualPreset(id, includeDomains, cameraRig)
     }
 
     override fun renameUnifiedVisualPreset(id: String, newName: String): Boolean = with(host) {
-        auroraWeatherController.renameUnifiedVisualPreset(id, newName)
+        auroraWeather.renameUnifiedVisualPreset(id, newName)
     }
 
     override fun deleteUnifiedVisualPreset(id: String) = with(host) {
-        auroraWeatherController.deleteUnifiedVisualPreset(id)
+        auroraWeather.deleteUnifiedVisualPreset(id)
     }
 
     override suspend fun applyUnifiedVisualPreset(
-        preset: app.linkpoint.core.scene.UnifiedVisualPreset,
-        domains: Set<app.linkpoint.core.scene.UnifiedPresetDomain>,
+        preset: UnifiedVisualPreset,
+        domains: Set<UnifiedPresetDomain>,
         cameraRig: app.linkpoint.core.scene.CameraRig?,
         onCameraChanged: () -> Unit,
-    ): app.linkpoint.core.scene.UnifiedPresetApplyResult = with(host) {
-        auroraWeatherController.applyUnifiedVisualPreset(preset, domains, cameraRig, onCameraChanged)
+    ): UnifiedPresetApplyResult = with(host) {
+        auroraWeather.applyUnifiedVisualPreset(preset, domains, cameraRig, onCameraChanged)
     }
 
     override fun clearUnifiedPresetNotice() = with(host) {
-        auroraWeatherController.clearUnifiedPresetNotice()
+        auroraWeather.clearUnifiedPresetNotice()
     }
 
     override val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))

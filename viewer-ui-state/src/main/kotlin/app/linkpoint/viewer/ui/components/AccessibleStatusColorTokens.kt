@@ -2,8 +2,8 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /**
  * Contrast-verified foreground, icon, and border colors for a teleport milestone card.
@@ -21,10 +21,10 @@ data class MilestoneAccessibleColors(
  * so screen-reader users hear the state in their own language instead of hardcoded English.
  */
 enum class TeleportMilestoneState(@StringRes val labelRes: Int) {
-    COMPLETED(ViewerHostBridge.stringRes(ViewerHostStringKey.TELEPORT_MILESTONE_STATE_COMPLETED)),
-    FAILED(ViewerHostBridge.stringRes(ViewerHostStringKey.TELEPORT_MILESTONE_STATE_FAILED)),
-    IN_PROGRESS(ViewerHostBridge.stringRes(ViewerHostStringKey.TELEPORT_MILESTONE_STATE_IN_PROGRESS)),
-    PENDING(ViewerHostBridge.stringRes(ViewerHostStringKey.TELEPORT_MILESTONE_STATE_PENDING)),
+    COMPLETED(ViewerResourceBridge.stringRes(ViewerHostStringKey.TELEPORT_MILESTONE_STATE_COMPLETED)),
+    FAILED(ViewerResourceBridge.stringRes(ViewerHostStringKey.TELEPORT_MILESTONE_STATE_FAILED)),
+    IN_PROGRESS(ViewerResourceBridge.stringRes(ViewerHostStringKey.TELEPORT_MILESTONE_STATE_IN_PROGRESS)),
+    PENDING(ViewerResourceBridge.stringRes(ViewerHostStringKey.TELEPORT_MILESTONE_STATE_PENDING)),
 }
 
 /**
