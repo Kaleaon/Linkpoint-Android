@@ -708,6 +708,11 @@ internal fun FoldableTwoPaneScaffold(
             } else {
                 LocalFoldableLeadingPaneSpanDp.current
             }
+            val effectiveBottomOverlayInsets = if (isRelocatingFocusedPaneAboveHinge && !focusedIsTopSlot) {
+                topOverlayInsets
+            } else {
+                bottomOverlayInsets
+            }
 
             // Use a single Layout so topSlot and bottomSlot stay at stable composition positions
             // when promoting the focused pane above the hinge — preventing FocusTargetNode
@@ -732,7 +737,7 @@ internal fun FoldableTwoPaneScaffold(
                         CompositionLocalProvider(
                             LocalFoldableLeadingPaneSpanDp provides effectiveBottomLeadingSpanDp,
                             LocalWindowLayoutClass provides effectiveBottomLayoutClass,
-                            LocalShellOverlayInsets provides bottomOverlayInsets,
+                            LocalShellOverlayInsets provides effectiveBottomOverlayInsets,
                         ) {
                             Box(
                                 modifier = Modifier

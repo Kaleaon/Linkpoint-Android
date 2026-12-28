@@ -374,4 +374,56 @@ class RlvaCamUnlockTest {
         assertEquals(rig.effectiveMinFovDegrees(), copied.effectiveMinFovDegrees(), 1e-4f)
         assertEquals(rig.effectiveMaxFovDegrees(), copied.effectiveMaxFovDegrees(), 1e-4f)
     }
+
+    @Test
+    fun resolvedEyeDistanceFlowTracksOrbitFreePanFocusMouselookAndCopyFrom() {
+        val rig = CameraRig()
+        val avatarPos = Vec3(100f, 100f, 25f)
+        val eyeHeight = 1.62f
+        val head = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
+
+        // ORBIT: resolvedEyeDistanceFlow matches resolved (eye - head).length().
+        rig.distance = 3.5f
+        val orbitPose = rig.resolveMono(avatarPos, eyeHeight)
+        assertEquals((orbitPose.eye - head).length(), rig.resolvedEyeDistanceFlow.value, 1e-4f)
+        assertEquals(3.5f, rig.resolvedEyeDistanceFlow.value, 1e-4f)
+
+        // FREE_PAN: small orbit distance with large freeOffset emits actual eye-to-head distance (~30m).
+        rig.distance = 2.0f
+        rig.mode = CameraMode.FREE_PAN
+        rig.freeOffset = Vec3(30f, 0f, 0f)
+        val freePanPose = rig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(2.0f, rig.distanceFlow.value, 1e-5f)
+        assertEquals((freePanPose.eye - head).length(), rig.resolvedEyeDistanceFlow.value, 1e-4f)
+        assertTrue(
+            "Expected FREE_PAN resolved eye distance > 25m, got ${rig.resolvedEyeDistanceFlow.value}",
+            rig.resolvedEyeDistanceFlow.value > 25f,
+        )
+
+        // FOCUS: focusing far away with small focusDistance emits actual eye-to-head distance.
+        rig.focusOn(Vec3(head.x + 40f, head.y, head.z), focusDistance = 2.0f)
+        val focusPose = rig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(2.0f, rig.distanceFlow.value, 1e-5f)
+        assertEquals((focusPose.eye - head).length(), rig.resolvedEyeDistanceFlow.value, 1e-4f)
+        assertTrue(
+            "Expected FOCUS resolved eye distance > 35m, got ${rig.resolvedEyeDistanceFlow.value}",
+            rig.resolvedEyeDistanceFlow.value > 35f,
+        )
+
+        // copyFrom preserves resolvedEyeDistanceFlow across backend swaps.
+        val copied = CameraRig()
+        copied.copyFrom(rig)
+        assertEquals(rig.resolvedEyeDistanceFlow.value, copied.resolvedEyeDistanceFlow.value, 1e-5f)
+
+        // MOUSELOOK: mode transition immediately updates resolvedEyeDistanceFlow to 0f before resolveMono.
+        rig.distance = 12.0f
+        rig.selectMode(CameraMode.MOUSELOOK)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(12.0f, rig.distanceFlow.value, 1e-5f)
+        assertEquals(0f, rig.resolvedEyeDistanceFlow.value, 1e-5f)
+
+        val mouselookPose = rig.resolveMono(avatarPos, eyeHeight)
+        assertEquals((mouselookPose.eye - head).length(), rig.resolvedEyeDistanceFlow.value, 1e-4f)
+        assertEquals(0f, rig.resolvedEyeDistanceFlow.value, 1e-5f)
+    }
 }

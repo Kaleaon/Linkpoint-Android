@@ -208,4 +208,36 @@ class WorldInteractionRlvaGateTest {
         assertFalse(h.gate.canEditObject(localId = 201L).isAllowed)
         assertTrue(h.gate.canEditObject(localId = 300L).isAllowed)
     }
+
+    @Test
+    fun `touchhud enforces exact per-hud blocks on root and child while preserving root exceptions`() {
+        val h = Harness()
+        populateScene(h)
+
+        // @touchhud:<rootUuid>=n without global @touchhud=n must block both root and child prims.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudRootId=n")
+        assertFalse(h.gate.queryTouchReach(500L).allowed)
+        assertFalse(h.gate.queryTouchReach(501L).allowed)
+        assertEquals(RlvaTouchBlockReason.TOUCH_RESTRICTED, h.gate.queryTouchReach(501L).blockReason)
+
+        // @touchhud:<childUuid>=n without global @touchhud=n must block the child prim while leaving root touchable.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudRootId=y,touchhud:$hudChildId=n")
+        assertTrue(h.gate.queryTouchReach(500L).allowed)
+        assertFalse(h.gate.queryTouchReach(501L).allowed)
+
+        // Global @touchhud=n with @touchhud:<rootUuid>=add permits touching both root and child prims.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudChildId=y,touchhud=n,touchhud:$hudRootId=add")
+        assertTrue(h.gate.queryTouchReach(500L).allowed)
+        assertTrue(h.gate.queryTouchReach(501L).allowed)
+
+        // An exact @touchhud:<childUuid>=n block overrides the root exception for that child prim.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudChildId=n")
+        assertTrue(h.gate.queryTouchReach(500L).allowed)
+        assertFalse(h.gate.queryTouchReach(501L).allowed)
+
+        // @touchthis:<childUuid>=n also overrides the root @touchhud exception for that child prim.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@touchhud:$hudChildId=y,touchthis:$hudChildId=n")
+        assertTrue(h.gate.queryTouchReach(500L).allowed)
+        assertFalse(h.gate.queryTouchReach(501L).allowed)
+    }
 }

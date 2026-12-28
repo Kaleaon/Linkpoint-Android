@@ -333,9 +333,12 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         )
     }
     val dynamicIblFlag = dynamicSkyIbl
+    val thermalThrottling = isThermalThrottling ||
+        displayPowerMonitor.telemetry.value.powerState.thermalThrottling
     val allowDynamicIblRebuild = shouldAllowGlesDynamicSkyIblRebuild(
         dynamicSkyIbl = dynamicIblFlag,
         batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = thermalThrottling,
         budgetAllowsDynamicIblRebuilds = currentBudget.allowDynamicIblRebuilds,
         isGpuOverloaded = framePacing.isGpuOverloaded,
     )
@@ -404,10 +407,15 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
                 ),
                 softwareRendererCaps.maxTerrainChunksPerFrame,
             )
+        val terrainThermalThrottling =
+            displayPowerMonitor.telemetry.value.powerState.thermalThrottling ||
+                appliedThermalTier != ThermalHeadroomTier.NORMAL
         val terrainPbrEnabled = resolveTerrainPbrEnabled(
             pbrMaterialsEnabled = pbrMaterialsEnabled,
             allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
             batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = terrainThermalThrottling,
+            gpuOverloaded = framePacing.isGpuOverloaded,
         )
         val activePreset = currentGraphicsPreset()
         val terrainTriplanar = es3Pipeline &&

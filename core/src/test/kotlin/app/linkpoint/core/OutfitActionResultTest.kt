@@ -16,7 +16,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -79,7 +78,7 @@ class OutfitActionResultTest {
 
     @Test
     fun disconnectedSessionReturnsNotConnectedWithoutThrowing() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(noopHttp(), scope)
             val meshItem = InventoryItem(
@@ -120,7 +119,7 @@ class OutfitActionResultTest {
     @Test
     fun connectedSessionDistinguishesMandatoryBodyPartUnsupportedNotWornRlvaAndAddFlag() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
@@ -260,7 +259,7 @@ class OutfitActionResultTest {
     @Test
     fun cofOnlyMoveWearableLayerChecksBoundariesSingleLayerFolderLinksAndRlva() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
@@ -588,7 +587,7 @@ class OutfitActionResultTest {
     @Test
     fun bulkWearAndDetachPopulateFormattedErrorsAndTypedOutfitFailures() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
