@@ -2200,13 +2200,26 @@
     <string name="settings_music_beat_haptics_summary_off">Désactivée — la musique de parcelle ne déclenche pas de vibrations rythmiques</string>
     <string name="settings_music_beat_haptics_summary_on">Activée — les basses du flux musical de parcelle vibrent au premier plan sur téléphone ou manette</string>
     <string name="settings_music_beat_haptics_title">Haptique musicale réactive au rythme</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Barre compacte définie sur %1$d emplacement</item>
+        <item quantity="many">Barre compacte définie sur %1$d emplacements</item>
+        <item quantity="other">Barre compacte définie sur %1$d emplacements</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">%1$s masqué de la navigation</string>
     <string name="settings_nav_layout_announce_moved">%1$s déplacé à la position %2$d</string>
     <string name="settings_nav_layout_announce_preset">Préréglage de disposition de navigation %1$s appliqué</string>
+    <string name="settings_nav_layout_announce_reset_restored">Disposition de navigation précédente restaurée</string>
     <string name="settings_nav_layout_announce_shown">%1$s affiché dans la navigation</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Échange annulé pour %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Sélectionnez une autre destination à échanger avec %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s et %2$s échangés</string>
+    <string name="settings_nav_layout_compact_preview_title">Aperçu de la barre compacte</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d emplacement</item>
+        <item quantity="many">%1$d emplacements</item>
+        <item quantity="other">%1$d emplacements</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Emplacements de la barre compacte</string>
     <string name="settings_nav_layout_description">Réorganisez, échangez ou masquez les destinations de navigation. Monde 3D et Plus (Paramètres) restent accessibles pour la récupération.</string>
     <string name="settings_nav_layout_destinations_title">Destinations</string>
     <string name="settings_nav_layout_hide_cd">Masquer %1$s</string>
@@ -2233,6 +2246,7 @@
     <string name="settings_nav_layout_status_hidden">Masqué</string>
     <string name="settings_nav_layout_status_protected">Requis · toujours accessible</string>
     <string name="settings_nav_layout_status_rail_only">Rail large et débordement</string>
+    <string name="settings_nav_layout_status_swap_source">Sélectionné pour échanger · choisissez une autre destination</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annuler l\'échange pour %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Échanger %1$s avec %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Échanger %1$s avec une autre destination</string>

@@ -2102,13 +2102,22 @@
     <string name="settings_music_beat_haptics_summary_off">オフ — パーセル音楽ストリームでビート振動を発生させません</string>
     <string name="settings_music_beat_haptics_summary_on">オン — フォアグラウンド再生中にパーセル音楽の低音ビートに合わせて振動します</string>
     <string name="settings_music_beat_haptics_title">ビート連動ミュージックハプティクス</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="other">コンパクトバーを%1$dスロットに設定しました</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">%1$sをナビゲーションから非表示にしました</string>
     <string name="settings_nav_layout_announce_moved">%1$sを%2$d番目に移動しました</string>
     <string name="settings_nav_layout_announce_preset">ナビゲーションレイアウトのプリセット「%1$s」を適用しました</string>
+    <string name="settings_nav_layout_announce_reset_restored">以前のナビゲーションレイアウトを復元しました</string>
     <string name="settings_nav_layout_announce_shown">%1$sをナビゲーションに表示しました</string>
     <string name="settings_nav_layout_announce_swap_cancelled">%1$sの入れ替えをキャンセルしました</string>
     <string name="settings_nav_layout_announce_swap_started">%1$sと入れ替える別の移動先を選択してください</string>
     <string name="settings_nav_layout_announce_swapped">%1$sと%2$sを入れ替えました</string>
+    <string name="settings_nav_layout_compact_preview_title">コンパクトバーのプレビュー</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="other">%1$dスロット</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">コンパクトバーのスロット数</string>
     <string name="settings_nav_layout_description">ナビゲーション項目の並べ替え、入れ替え、非表示を設定します。3Dワールドとその他（設定）は復旧のため常にアクセス可能です。</string>
     <string name="settings_nav_layout_destinations_title">移動先</string>
     <string name="settings_nav_layout_hide_cd">%1$sを非表示</string>
@@ -2133,6 +2142,7 @@
     <string name="settings_nav_layout_status_hidden">非表示</string>
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
+    <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$sの入れ替えをキャンセル</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$sと%2$sを入れ替える</string>
     <string name="settings_nav_layout_swap_start_cd">%1$sを別の移動先と入れ替える</string>

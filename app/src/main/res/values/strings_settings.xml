@@ -2170,13 +2170,24 @@
     <string name="settings_music_beat_haptics_summary_off">Off — parcel music streams will not trigger rhythmic beat vibrations</string>
     <string name="settings_music_beat_haptics_summary_on">Enabled — live parcel music bass onsets pulse on your phone or gamepad while in the foreground</string>
     <string name="settings_music_beat_haptics_title">Beat-Reactive Music Haptics</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Compact bar set to %1$d slot</item>
+        <item quantity="other">Compact bar set to %1$d slots</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">Hid %1$s from navigation</string>
     <string name="settings_nav_layout_announce_moved">Moved %1$s to position %2$d</string>
     <string name="settings_nav_layout_announce_preset">Applied %1$s navigation layout preset</string>
+    <string name="settings_nav_layout_announce_reset_restored">Restored previous navigation layout</string>
     <string name="settings_nav_layout_announce_shown">Showed %1$s in navigation</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Cancelled swap for %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Select another destination to swap with %1$s</string>
     <string name="settings_nav_layout_announce_swapped">Swapped %1$s and %2$s</string>
+    <string name="settings_nav_layout_compact_preview_title">Compact Bar Preview</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d slot</item>
+        <item quantity="other">%1$d slots</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Compact Bar Slots</string>
     <string name="settings_nav_layout_description">Reorder, swap, or hide navigation destinations. 3D World and More (Settings) stay reachable for recovery.</string>
     <string name="settings_nav_layout_destinations_title">Destinations</string>
     <string name="settings_nav_layout_hide_cd">Hide %1$s</string>
@@ -2202,6 +2213,7 @@
     <string name="settings_nav_layout_status_hidden">Hidden</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
+    <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Swap %1$s with %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Swap %1$s with another destination</string>
