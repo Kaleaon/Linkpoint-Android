@@ -1107,11 +1107,8 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Winamp chassis elements render on desktop; mobile start rail & dock are suppressed.
-        val _ = composeRule.onNodeWithTag("shell_winamp_root").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("shell_winamp_titlebar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertIsDisplayed()
+        // Winamp desktop mode routes through DesktopWorkspaceShell with sharp-bevel menu bar and taskbar.
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
@@ -1120,28 +1117,20 @@ class DesktopChromeComposeRobolectricTest {
             "Winamp desktop taskbar height must be >= 48.dp, got ${taskbarBounds.height}",
             taskbarBounds.height >= DESKTOP_CHROME_TASKBAR_HEIGHT - 1.dp,
         )
+        composeRule.onNodeWithTag("shell_winamp_root").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_led_strip").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_dock").assertDoesNotExist()
 
-        // Duplicate balance and Theme Studio controls are omitted from the LED strip on desktop.
+        // Duplicate mobile header action icons are absent in DesktopWorkspaceShell.
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
-
-        // Non-duplicated session controls remain visible, interactive, and meet 48dp touch targets in the LED strip.
-        for (tag in listOf("topbar_sound_button", "topbar_notifications_button", "topbar_account_hub_button")) {
-            val node = composeRule.onNodeWithTag(tag)
-            val _ = node.assertIsDisplayed()
-            val bounds = node.getUnclippedBoundsInRoot()
-            assertTrue(
-                "Winamp desktop $tag must have width >= 48.dp, got ${bounds.width}",
-                bounds.width >= 48.dp,
-            )
-            assertTrue(
-                "Winamp desktop $tag must have height >= 48.dp, got ${bounds.height}",
-                bounds.height >= 48.dp,
-            )
-        }
+        composeRule.onNodeWithTag("topbar_sound_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_notifications_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_account_hub_button").assertDoesNotExist()
 
         // Single L$ balance and Theme Studio controls live in the desktop menu telemetry strip.
         composeRule.onAllNodesWithTag("desktop_status_balance").assertCountEquals(1)
@@ -1151,11 +1140,11 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(1, balanceClicks)
         assertEquals(1, themeClicks)
 
-        // Desktop LED strip with standard 48dp touch targets keeps total Winamp top bar within 128dp at 1x font scale with 48dp menu bar.
-        val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
+        // Desktop top chrome stays within a single DesktopMenuBar row (48..54dp at 1x font scale).
+        val topBarBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Winamp desktop top bar with titlebar must be <= 128.dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height <= 128.dp,
+            "Winamp desktop menu bar must stay within 48..54dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height in 47.dp..54.dp,
         )
 
         // ThemedDropdownMenu opens from View header with dynamic floater checkmarks.
@@ -1190,23 +1179,6 @@ class DesktopChromeComposeRobolectricTest {
         var balanceClicks = 0
         var themeClicks = 0
 
-        assertTrue(
-            shouldShowWinampTitlebar(
-                isWide = true,
-                isCompactHeight = false,
-                selectedDestination = NavDestination.WORLD,
-                isDesktopMode = true,
-            ),
-        )
-        assertFalse(
-            shouldShowWinampTitlebar(
-                isWide = true,
-                isCompactHeight = true,
-                selectedDestination = NavDestination.WORLD,
-                isDesktopMode = true,
-            ),
-        )
-
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.byKey("winamp_classic"),
@@ -1230,15 +1202,16 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("shell_winamp_root").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_led_strip").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_sound_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_notifications_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
 
@@ -1249,10 +1222,68 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(1, balanceClicks)
         assertEquals(1, themeClicks)
 
-        val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
+        val topBarBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Compact-height Winamp desktop top bar without titlebar must be <= 106.dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height <= 106.dp,
+            "Compact-height Winamp desktop menu bar must stay within 48..54dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height in 47.dp..54.dp,
+        )
+    }
+
+    @Test
+    fun win95ClassicShell_compactHeightDesktopModeRoutesThroughDesktopWorkspaceShell() {
+        var balanceClicks = 0
+        var themeClicks = 0
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 420.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            isCompactHeight = true,
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = { selectedDestination = it },
+                            desktopChrome = DesktopChromeState(enabled = true, clockText = "14:25"),
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenAppearance = { themeClicks++ },
+                        ),
+                    ) {
+                        Text("Compact Win95 Desktop Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_win95_root").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_top_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_titlebar_icon").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_compact_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selectedDestination)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").performClick()
+        assertEquals(1, balanceClicks)
+        assertEquals(1, themeClicks)
+
+        val topBarBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact-height Win95 desktop menu bar must stay within 48..54dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height in 47.dp..54.dp,
         )
     }
 
@@ -1297,6 +1328,7 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("topbar_appearance_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertDoesNotExist()
 
         composeRule.runOnIdle { useOverflowOptOut = true }
@@ -1821,19 +1853,28 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
 
-        // 2. WinampClassicShell
+        // 2. WINAMP_CLASSIC routed through DesktopWorkspaceShell
         composeRule.runOnIdle { activeShell = NavChrome.WINAMP_CLASSIC }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_led_strip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
 
-        // 3. Win95ClassicShell
+        // 3. WIN95_CLASSIC routed through DesktopWorkspaceShell
         composeRule.runOnIdle { activeShell = NavChrome.WIN95_CLASSIC }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("shell_win95_compact_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_top_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_titlebar_icon").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed()
     }
 
     @Test
@@ -2065,11 +2106,7 @@ class DesktopChromeComposeRobolectricTest {
                 }
                 composeRule.waitForIdle()
 
-                val barTag = when (chrome) {
-                    NavChrome.WINAMP_CLASSIC -> "shell_winamp_desktop_menu_bar"
-                    NavChrome.WIN95_CLASSIC -> "desktop_menu_buttons_row"
-                    else -> "desktop_menu_bar"
-                }
+                val barTag = "desktop_menu_bar"
                 val minFloor = DESKTOP_MENU_BAR_HEIGHT
                 val barBounds = composeRule.onNodeWithTag(barTag).getUnclippedBoundsInRoot()
                 assertTrue(
@@ -2655,7 +2692,7 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val menuBar1x = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").getUnclippedBoundsInRoot()
+        val menuBar1x = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
             "Winamp desktop menu bar height at 1.0x must be 48..54dp, got ${menuBar1x.height}",
             menuBar1x.height in 47.dp..54.dp,
@@ -2664,7 +2701,7 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.runOnIdle { fontScale = 2.0f }
         composeRule.waitForIdle()
 
-        val menuBar20x = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").getUnclippedBoundsInRoot()
+        val menuBar20x = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
             "Winamp desktop menu bar must remain >= 48.dp at 2.0x font scale, got ${menuBar20x.height}",
             menuBar20x.height >= 48.dp - 1.dp,
@@ -4826,10 +4863,15 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selectedDestination)
 
-        // Win95ClassicShell desktop mode renders DesktopMenuTelemetryStrip beside menu buttons
-        // without duplicate HeaderActionIcons (Balance / Theme Studio / Mute) stealing horizontal width.
+        // Win95 desktop mode routes through DesktopWorkspaceShell with a single DesktopMenuBar,
+        // DesktopTaskbar + win95_start_button, and no outer Win95 titlebar.
+        composeRule.onNodeWithTag("shell_win95_root").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_top_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_titlebar_icon").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertTextContains("L$ 2,500")
         val _ = composeRule.onNodeWithTag("desktop_status_region").assertTextContains("Ahern [G]")
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertTextContains("60 FPS")
@@ -5274,7 +5316,7 @@ class DesktopChromeComposeRobolectricTest {
             resolveDesktopDropdownMenuItemShape(cyberpunkLook),
         )
 
-        // Win95ClassicShell desktop mode renders desktop_menu_status_strip alongside desktop_menu_buttons_row
+        // Win95 desktop mode routes through DesktopWorkspaceShell and renders desktop_menu_bar + desktop_menu_status_strip
         var desktopModeEnabled by mutableStateOf(true)
         composeRule.setContent {
             LinkpointTheme(
@@ -5299,6 +5341,8 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("shell_win95_top_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
@@ -5306,11 +5350,14 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed()
 
-        // Compact / non-desktop mode omits desktop_menu_status_strip so Win95MenuBarStrip behavior stays unchanged
+        // Compact / non-desktop mode omits desktop_menu_bar and desktop_menu_status_strip so Win95MenuBarStrip behavior stays unchanged
         composeRule.runOnIdle { desktopModeEnabled = false }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_menu_status_strip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_win95_top_bar").assertIsDisplayed()
     }
 
     @Test

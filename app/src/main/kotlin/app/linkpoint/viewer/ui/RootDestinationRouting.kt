@@ -924,11 +924,7 @@ internal fun LinkpointNavChromeShell(
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val effectiveNavChrome = resolveEffectiveNavChrome(requested = navChrome, keypadActive = keypadActive)
     val effectiveState = if (keypadActive && state.isWide) state.copy(isWide = false) else state
-    if (
-        effectiveState.isDesktopMode &&
-        effectiveNavChrome != NavChrome.WIN95_CLASSIC &&
-        effectiveNavChrome != NavChrome.WINAMP_CLASSIC
-    ) {
+    if (effectiveState.isDesktopMode) {
         DesktopWorkspaceShell(state = effectiveState, content = content)
         return
     }
