@@ -2136,6 +2136,7 @@ internal fun rememberBuildStudioColorSamplerState(
 
     var cameraPermissionGranted by remember(ctx) { mutableStateOf(hasCameraPermission(ctx)) }
     var cameraPermissionDenied by remember { mutableStateOf(false) }
+    var cameraPermissionPermanentlyDenied by remember { mutableStateOf(false) }
     var localCameraPermissionRequested by remember { mutableStateOf(false) }
     var activeViewportBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var activeViewportRequest by remember { mutableStateOf<ActiveColorSampleRequest?>(null) }
@@ -2160,6 +2161,7 @@ internal fun rememberBuildStudioColorSamplerState(
                 cameraPermissionGranted = grantedNow
                 if (grantedNow) {
                     cameraPermissionDenied = false
+                    cameraPermissionPermanentlyDenied = false
                 }
             }
         }
@@ -2172,11 +2174,16 @@ internal fun rememberBuildStudioColorSamplerState(
             onGranted = {
                 cameraPermissionGranted = true
                 cameraPermissionDenied = false
+                cameraPermissionPermanentlyDenied = false
                 pendingRequest?.let { activeCameraRequest = it }
             },
             onDenied = {
                 cameraPermissionGranted = false
                 cameraPermissionDenied = true
+                cameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
+                    granted = false,
+                    shouldShowRationale = shouldShowCameraRationale(ctx),
+                )
                 pendingRequest?.let { activeCameraRequest = it }
             },
         )
@@ -2185,6 +2192,7 @@ internal fun rememberBuildStudioColorSamplerState(
     fun closeCameraEyedropper() {
         cameraPermissionRequester.dismissRecovery()
         activeCameraRequest = null
+        cameraPermissionPermanentlyDenied = false
     }
 
     fun launchViewportCapture(onPicked: (SampledSrgbColor) -> Unit) {
@@ -2223,9 +2231,11 @@ internal fun rememberBuildStudioColorSamplerState(
         if (!hasCameraHardware || currentlyGranted) {
             if (currentlyGranted) {
                 cameraPermissionDenied = false
+                cameraPermissionPermanentlyDenied = false
             }
             activeCameraRequest = request
         } else {
+            cameraPermissionPermanentlyDenied = false
             requestCameraPermissionForEyedropper(request)
         }
     }
@@ -2251,11 +2261,6 @@ internal fun rememberBuildStudioColorSamplerState(
 
     val cameraReq = activeCameraRequest
     if (cameraReq != null) {
-        val isCameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
-            isGranted = cameraPermissionGranted,
-            alreadyRequested = hasRequestedCameraPermission(),
-            shouldShowRationale = shouldShowCameraRationale(ctx),
-        )
         CameraColorEyedropperDialog(
             hasCameraHardware = hasCameraHardware,
             cameraPermissionGranted = cameraPermissionGranted,
@@ -2275,7 +2280,7 @@ internal fun rememberBuildStudioColorSamplerState(
                 }
             },
             cameraSessionBinder = cameraSessionBinder,
-            isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
+            isCameraPermissionPermanentlyDenied = cameraPermissionPermanentlyDenied,
             onOpenAppSettings = {
                 cameraPermissionRequester.dismissRecovery()
                 val _ = launchAppDetailsSettings(ctx)

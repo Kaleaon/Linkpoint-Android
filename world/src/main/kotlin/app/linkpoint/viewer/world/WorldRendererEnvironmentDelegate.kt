@@ -603,12 +603,15 @@ internal class WorldRendererEnvironmentDelegate(
                     (swapChainCoordinator.windowSwapChain != null || swapChainCoordinator.hasPendingWindowCreate)
                 ) {
                     val _ = swapChainCoordinator.onSurfaceCreated {
-                        if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
-                            null
-                        } else {
-                            engine.createSwapChain(holder.surface, desiredFlags).also {
-                                appliedWindowSwapChainFlags = desiredFlags
-                            }
+                        createSwapChainGuarded(
+                            isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                            isSurfaceValid = holder.surface?.isValid == true,
+                            create = { engine.createSwapChain(holder.surface, desiredFlags) },
+                            onFailure = { t ->
+                                android.util.Log.w("WorldRenderer", "Failed to recreate window Filament SwapChain for studio backdrop", t)
+                            },
+                        )?.also {
+                            appliedWindowSwapChainFlags = desiredFlags
                         }
                     }
                 }

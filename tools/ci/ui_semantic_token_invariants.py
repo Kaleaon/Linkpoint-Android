@@ -138,7 +138,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_dropdown_menu_exempt_files=frozenset({"components/ThemedDialogsAndMenus.kt"}),
         raw_material3_control_exempt_files=frozenset(
             {
-                "components/SkinNativeControls.kt",
+                "components/SkinSliderControl.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/ThemedControls.kt",
                 "components/ThemedDialogsAndMenus.kt",
@@ -150,7 +150,10 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_snackbar_host_exempt_files=frozenset({"components/UndoSnackbar.kt"}),
         core_chrome_wrapper_files=frozenset(
             {
-                "components/SkinNativeControls.kt",
+                "components/SkinCheckboxControl.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/SkinSwitchControl.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/ThemedControlStateTokens.kt",
                 "components/ThemedControls.kt",
@@ -164,7 +167,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_font_scale_allowed_files=frozenset(
             {
                 "VoiceUi.kt",
-                "components/AccessibleControls.kt",
+                "components/AccessibleToggleAndMenuControls.kt",
                 "components/ConfirmDestructiveDialog.kt",
             }
         ),
@@ -221,13 +224,15 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ),
         raw_disabled_modifier_alpha_exempt_files=frozenset(
             {
-                "components/SkinNativeControls.kt",
+                "components/SkinCheckboxControl.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSwitchControl.kt",
                 "components/ThemedControlStateTokens.kt",
             }
         ),
         self_tinted_semantic_fill_helper_exempt_files=frozenset(
             {
-                "components/AccessibleControls.kt",
+                "components/AccessibleControlDefaults.kt",
                 "components/ThemedInlineStatusBanner.kt",
             }
         ),
@@ -240,7 +245,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         decorative_or_glass_gated_surface_fill_counts={
             "ControllerMappingDiagram.kt": 1,
             "WorldPhototoolsOverlay.kt": 1,
-            "components/SkinNativeControls.kt": 6,
+            "components/SkinNativeControlPalettes.kt": 3,
         },
         tracked_live_regression_budgets={},
         window_container_size_breakpoint_exempt_files=frozenset(
@@ -3346,12 +3351,21 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_unshaped_modal_violations(source, display))
 
         # 6 & 7. CircleShape inside shared badge/audio mute and icon button wrappers
-        if rel_ui == "components/AccessibleControls.kt":
+        if rel_ui == "components/AccessibleToggleAndMenuControls.kt":
             violations.extend(
                 find_function_circle_shape_violations(
                     source,
                     display,
-                    ("fun MasterAudioMuteButton(", "fun ThemedStatusBadge("),
+                    ("fun MasterAudioMuteButton(",),
+                    require_functions=strict_manifest_checks,
+                )
+            )
+        if rel_ui == "components/AccessibleEntityStatusControls.kt":
+            violations.extend(
+                find_function_circle_shape_violations(
+                    source,
+                    display,
+                    ("fun ThemedStatusBadge(",),
                     require_functions=strict_manifest_checks,
                 )
             )
@@ -3913,7 +3927,8 @@ def check_ui_semantic_token_invariants(
                     f"{_UI_PREFIX}{rel}:1: missing expected viewport overlay file"
                 )
         for req_ui in (
-            "components/AccessibleControls.kt",
+            "components/AccessibleToggleAndMenuControls.kt",
+            "components/AccessibleEntityStatusControls.kt",
             "components/ThemedControls.kt",
             "components/LcarsPrimitives.kt",
             "ShellChromePrimitives.kt",

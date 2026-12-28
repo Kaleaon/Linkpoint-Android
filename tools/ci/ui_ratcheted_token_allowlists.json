@@ -360,7 +360,7 @@
     "ControllerMappingDiagram.kt": 1,
     "HudOverlayLayoutControls.kt": 1,
     "components/SegmentedMeter.kt": 1,
-    "components/SkinNativeControls.kt": 10,
+    "components/SkinSliderControl.kt": 10,
     "components/ThemedSurfacesAndCards.kt": 1
   },
   "legacy_ad_hoc_max_width_breakpoint_allowlist": {},
@@ -433,7 +433,7 @@
     "WorldWornHudSheets.kt": 1,
     "components/PipBoyHudPrimitives.kt": 1,
     "components/PoseStandControlCard.kt": 1,
-    "components/SkinNativeControls.kt": 2,
+    "components/SkinSwitchControl.kt": 2,
     "components/ThemedDateTimePickers.kt": 1,
     "components/ThemedResponsiveContainers.kt": 1,
     "components/UndoSnackbar.kt": 1,

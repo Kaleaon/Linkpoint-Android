@@ -99,6 +99,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             if (state == ConnectionState.CONNECTED) {
                 syncFavoriteLandmarkOrderFromPrefs()
                 syncUserProtectedFoldersFromPrefs()
+                uiSounds.preloadConfiguredSounds()
             } else {
                 inventorySoundPreview.stop()
                 spokenReadout.clearQueue()

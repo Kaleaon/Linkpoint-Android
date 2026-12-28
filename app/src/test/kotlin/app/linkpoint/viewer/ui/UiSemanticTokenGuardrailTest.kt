@@ -578,7 +578,7 @@ class UiSemanticTokenGuardrailTest {
      *   `maxIntrinsicWidth` measurement rather than a raw `LocalDensity.current.fontScale` breakpoint.
      */
     private val rawFontScaleAllowedFiles = setOf(
-        "components/AccessibleControls.kt",
+        "components/AccessibleToggleAndMenuControls.kt",
         "components/ConfirmDestructiveDialog.kt",
         "VoiceUi.kt",
     )
@@ -642,7 +642,10 @@ class UiSemanticTokenGuardrailTest {
         "components/ThemedControlStateTokens.kt",
         "components/ThemedSurfacesAndCards.kt",
         "components/ThemedTextFields.kt",
-        "components/SkinNativeControls.kt",
+        "components/SkinCheckboxControl.kt",
+        "components/SkinRadioControl.kt",
+        "components/SkinSliderControl.kt",
+        "components/SkinSwitchControl.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
         "components/ThemedDialog.kt",
@@ -722,7 +725,7 @@ class UiSemanticTokenGuardrailTest {
         "components/ThemedDialogsAndMenus.kt",
         "components/ThemedSelectionControls.kt",
         "components/ThemedTextFields.kt",
-        "components/SkinNativeControls.kt",
+        "components/SkinSliderControl.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
     )
@@ -752,13 +755,15 @@ class UiSemanticTokenGuardrailTest {
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
         "components/LiquidGlassShaders.kt" to 1,
-        "components/SkinNativeControls.kt" to 12,
+        "components/SkinRadioControl.kt" to 9,
+        "components/SkinSliderControl.kt" to 1,
+        "components/SkinSwitchControl.kt" to 2,
     )
 
     /**
      * Narrow allowlist for any non-comment, non-import [CircleShape] reference (including helper
      * functions and property assignments outside direct composable arguments). Restricted strictly
-     * to the 3 geometric optics files and 4 shell / skin-native / core shape-inspection files.
+     * to the 3 geometric optics files and shell / skin-native / core shape-inspection files.
      */
     private val circleShapeExpressionAllowlist = setOf(
         // Geometric viewport optics
@@ -768,7 +773,9 @@ class UiSemanticTokenGuardrailTest {
         // Shell & skin-native circular controls / core shape-inspection utilities
         "WorldChatBarSupport.kt",
         "components/LiquidGlassShaders.kt",
-        "components/SkinNativeControls.kt",
+        "components/SkinRadioControl.kt",
+        "components/SkinSliderControl.kt",
+        "components/SkinSwitchControl.kt",
         "components/ThemedSurfacesAndCards.kt",
     )
 
@@ -1832,7 +1839,7 @@ class UiSemanticTokenGuardrailTest {
         assertEquals(
             "Shared contrast helper file should be exempt",
             emptyList<String>(),
-            findSelfTintedSemanticFillViolations("components/AccessibleControls.kt", sampleLines),
+            findSelfTintedSemanticFillViolations("components/AccessibleControlDefaults.kt", sampleLines),
         )
     }
 

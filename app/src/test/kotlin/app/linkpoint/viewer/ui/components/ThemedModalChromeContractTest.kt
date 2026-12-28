@@ -782,7 +782,10 @@ class ThemedModalChromeContractTest {
     )
 
     private val coreThemeChromeAllowlist = setOf(
-        "components/SkinNativeControls.kt",
+        "components/SkinCheckboxControl.kt",
+        "components/SkinRadioControl.kt",
+        "components/SkinSliderControl.kt",
+        "components/SkinSwitchControl.kt",
         "components/ThemedBottomSheet.kt",
         "components/ThemedControls.kt",
         "components/ThemedDialog.kt",

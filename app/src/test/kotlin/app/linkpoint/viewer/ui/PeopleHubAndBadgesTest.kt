@@ -146,6 +146,7 @@ class PeopleHubAndBadgesTest {
         val shellChromeSrc = listOf(
             "ui/ShellChromePrimitives.kt",
             "ui/ShellTabLabelsAndBadges.kt",
+            "ui/ShellMetroCompactChrome.kt",
         ).joinToString("\n") { File(uiDir(), it).readText() }
         assertTrue("fun ShellBadgedTabIcon" in shellChromeSrc)
         assertTrue("LinkpointBadge(" in shellChromeSrc)

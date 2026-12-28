@@ -1091,7 +1091,7 @@ class ShellErgonomicsAndA11yContractTest {
 
         // 10. OrbitalHudShell propagates capsule cornerRadius and uses a WCAG-clamped primary border without
         //     unreachable chromeBorder fallbacks, while DecoratedChromeSurface suppresses shader rim when border != null.
-        val decoratedChromeBody = sliceFunction(primitivesSrc, "private fun DecoratedChromeSurface(")
+        val decoratedChromeBody = sliceFunction(primitivesSrc, "internal fun DecoratedChromeSurface(")
         assertTrue(
             "DecoratedChromeSurface must forward cornerRadius, clamp RectangleShape to 0.dp, suppress shader rim when border != null or rectangular, and opt out of ThemedSurface default borders and surface treatment",
             "val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius" in decoratedChromeBody &&

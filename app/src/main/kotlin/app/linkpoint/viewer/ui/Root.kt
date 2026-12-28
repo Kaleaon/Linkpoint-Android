@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +79,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -106,7 +106,6 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 @Composable
@@ -1374,21 +1373,22 @@ internal fun Main(
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
-        PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
-            try {
-                progressFlow.collect { event ->
-                    zenBackPreviewState.onEvent(
-                        event = event,
-                        reducedMotion = zenReducedMotion,
-                    )
-                }
+        AudioPredictiveBackHandler(
+            enabled = zenMode && destination == NavDestination.WORLD,
+            onProgress = { event ->
+                zenBackPreviewState.onEvent(
+                    event = event,
+                    reducedMotion = zenReducedMotion,
+                )
+            },
+            onCancel = {
+                zenBackPreviewState.onCancelled(reducedMotion = zenReducedMotion)
+            },
+            onCommit = {
                 zenMode = false
                 zenBackPreviewState.onCompleted()
-            } catch (e: CancellationException) {
-                zenBackPreviewState.onCancelled(reducedMotion = zenReducedMotion)
-                throw e
-            }
-        }
+            },
+        )
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
         var moreSubscreenHeader by remember { mutableStateOf<ShellSubscreenHeader?>(null) }
