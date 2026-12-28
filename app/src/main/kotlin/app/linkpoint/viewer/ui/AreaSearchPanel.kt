@@ -474,6 +474,15 @@ fun AreaSearchPanel(
     val debouncedObjectProperties by rememberCoalescedState(session.objectProperties, AREA_SEARCH_DEBOUNCE_MS)
     val groups by session.groups.collectAsStateWithLifecycle()
     val isSeated by session.isSeated.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val canShowNames = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
+        !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowNames())
+    }
+    val canShowLocation = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
+        !privacyShield.effectiveHideLocation(rlvaEnabled && !session.rlva.canShowLocation())
+    }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OBJECTS] ?: "nearby"
     val showInlineInspect = onClose == null && activeSubView == "inspect"
@@ -567,8 +576,8 @@ fun AreaSearchPanel(
     }
 
     // Hydrate full ObjectProperties (which includes creatorId) in bounded batches when creatorQuery is active.
-    LaunchedEffect(filterDraft.creatorQuery, filterDraft.onlyAttachments, structuralRevision, isConnected) {
-        if (filterDraft.creatorQuery.isBlank() || !isConnected) {
+    LaunchedEffect(filterDraft.creatorQuery, filterDraft.onlyAttachments, structuralRevision, isConnected, canShowNames) {
+        if (!canShowNames || filterDraft.creatorQuery.isBlank() || !isConnected) {
             hydratingCreatorCount = 0
             return@LaunchedEffect
         }
@@ -639,6 +648,8 @@ fun AreaSearchPanel(
         filterDraft,
         customMinDistanceMeters,
         customMaxDistanceMeters,
+        canShowNames,
+        canShowLocation,
     ) {
         AreaSearchQuery(
             text = debouncedQueryText,
@@ -653,15 +664,15 @@ fun AreaSearchPanel(
             onlyPhantom = filterDraft.onlyPhantom,
             onlyLocked = filterDraft.onlyLocked,
             clickActionFilter = filterDraft.clickActionFilter,
-            minDistanceMeters = customMinDistanceMeters ?: 0f,
-            maxDistanceMeters = customMaxDistanceMeters ?: selectedRange.maxDistanceMeters,
+            minDistanceMeters = if (canShowLocation) customMinDistanceMeters ?: 0f else 0f,
+            maxDistanceMeters = if (canShowLocation) customMaxDistanceMeters ?: selectedRange.maxDistanceMeters else Float.POSITIVE_INFINITY,
             excludePhysical = filterDraft.excludePhysical,
             excludeTemporary = filterDraft.excludeTemporary,
             excludeAttachments = filterDraft.excludeAttachments,
-            sortByDistance = filterDraft.sortByDistance,
+            sortByDistance = canShowLocation && filterDraft.sortByDistance,
             descriptionQuery = filterDraft.descriptionQuery,
-            ownerQuery = filterDraft.ownerQuery,
-            creatorQuery = filterDraft.creatorQuery,
+            ownerQuery = if (canShowNames) filterDraft.ownerQuery else "",
+            creatorQuery = if (canShowNames) filterDraft.creatorQuery else "",
             groupQuery = filterDraft.groupQuery,
             onlyMine = filterDraft.onlyMine,
             requireCopy = filterDraft.requireCopy,
@@ -673,7 +684,7 @@ fun AreaSearchPanel(
         )
     }
     val activeFilterCount = activeQuery.activeStructuredFilterCount() -
-        if (customMaxDistanceMeters == null && selectedRange.maxDistanceMeters.isFinite()) 1 else 0
+        if (canShowLocation && customMaxDistanceMeters == null && selectedRange.maxDistanceMeters.isFinite()) 1 else 0
 
     val results by produceState<List<AreaSearchItem>>(
         initialValue = emptyList(),
@@ -686,6 +697,8 @@ fun AreaSearchPanel(
             debouncedKnownGroupNames,
             debouncedObjectProperties,
             groups,
+            canShowNames,
+            canShowLocation,
         ),
     ) {
         observedSceneVersion = session.scene.version
@@ -694,7 +707,13 @@ fun AreaSearchPanel(
                 scene = session.scene,
                 referencePos = refPos,
                 query = activeQuery,
-                nameLookup = { session.knownName(it) },
+                nameLookup = { id ->
+                    if (canShowNames || (session.selfId != null && id == session.selfId)) {
+                        session.knownName(id)
+                    } else {
+                        null
+                    }
+                },
                 inspectLookup = { localId, fullId ->
                     resolvedActions.inspectLookupOverride?.invoke(localId, fullId)
                         ?: (fullId?.let { debouncedObjectProperties[it] })
@@ -738,7 +757,11 @@ fun AreaSearchPanel(
         resolveSeatedObjectLocalId(session.scene, session.selfId, isSeated)
     }
 
-    val effectiveCapMeters = customMaxDistanceMeters?.roundToInt() ?: selectedRange.capMeters
+    val effectiveCapMeters = if (canShowLocation) {
+        customMaxDistanceMeters?.roundToInt() ?: selectedRange.capMeters
+    } else {
+        null
+    }
     val matchSummary = effectiveCapMeters?.let { cap ->
         pluralStringResource(R.plurals.world_area_search_matches_within, displayedResults.size, displayedResults.size, cap)
     } ?: pluralStringResource(R.plurals.world_area_search_matches_in_region, displayedResults.size, displayedResults.size)
@@ -752,11 +775,16 @@ fun AreaSearchPanel(
     )
     val panelSubtitle = if (showInlineInspect) {
         detailsHit?.let { hit ->
-            resolveObjectDisplayName(
-                hit.obj,
-                session.objectPropertiesFor(hit.obj.localId, hit.fullId ?: hit.obj.fullId),
-                debouncedKnownNames,
-            )
+            val targetId = hit.fullId ?: hit.obj.fullId
+            if (hit.isAvatar && !canShowNames && targetId != session.selfId) {
+                residentFallbackLabel
+            } else {
+                resolveObjectDisplayName(
+                    hit.obj,
+                    session.objectPropertiesFor(hit.obj.localId, targetId),
+                    debouncedKnownNames,
+                )
+            }
         } ?: stringResource(R.string.world_area_search_inspector_subtitle_empty)
     } else {
         listOfNotNull(
@@ -834,6 +862,8 @@ fun AreaSearchPanel(
                     disconnectedMsg = disconnectedMsg,
                     teleportStatus = teleportStatus,
                     sitStandStatus = sitStandStatus,
+                    canShowNames = canShowNames,
+                    residentFallback = residentFallbackLabel,
                     onUpdateStatus = { sitStandStatus = it },
                     onPerformLocalTeleport = performLocalTeleport,
                     onFocusTarget = onFocusTarget,
@@ -1189,19 +1219,34 @@ fun AreaSearchPanel(
                         val isSelected = isSelectableObject && item.localId in selectedLocalIds
                         val canPay = item.fullId != null && !isSelfAvatar
                         val sceneOwnerId = session.scene.get(item.localId)?.ownerId?.takeUnless { it == Messages.NULL_UUID }
+                        val isOwnerSelf = !item.isAvatar && session.selfId != null && (item.ownerId ?: sceneOwnerId) == session.selfId
+                        val displayName = if (item.isAvatar && !isSelfAvatar && !canShowNames) {
+                            residentFallbackLabel
+                        } else {
+                            item.name
+                        }
                         val profileTarget = when {
                             item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID ->
-                                item.fullId!! to item.name
+                                item.fullId!! to displayName
 
-                            !item.isAvatar && sceneOwnerId != null ->
-                                sceneOwnerId to (item.ownerName ?: session.knownName(sceneOwnerId) ?: residentFallbackLabel)
+                            !item.isAvatar && sceneOwnerId != null -> {
+                                val resolvedOwnerLabel = if (canShowNames || isOwnerSelf) {
+                                    item.ownerName ?: session.knownName(sceneOwnerId) ?: residentFallbackLabel
+                                } else {
+                                    residentFallbackLabel
+                                }
+                                sceneOwnerId to resolvedOwnerLabel
+                            }
 
                             else -> null
                         }
-                        val isOwnerSelf = !item.isAvatar && session.selfId != null && (item.ownerId ?: sceneOwnerId) == session.selfId
                         AreaSearchResultRow(
                             item = item,
                             isBeaconActive = activeBeacon?.localId == item.localId,
+                            canShowNames = canShowNames,
+                            canShowLocation = canShowLocation,
+                            selfId = session.selfId,
+                            residentFallback = residentFallbackLabel,
                             selectMode = selectMode,
                             isSelectable = isSelectableObject,
                             isSelected = isSelected,
@@ -1220,7 +1265,7 @@ fun AreaSearchPanel(
                                 if (activeBeacon?.localId == item.localId) {
                                     host.setActiveBeacon(null)
                                 } else {
-                                    host.setActiveBeacon(WorldBeacon(item.name, item.worldPos, item.localId))
+                                    host.setActiveBeacon(WorldBeacon(displayName, item.worldPos, item.localId))
                                 }
                             },
                             onFocus = {
@@ -1229,7 +1274,7 @@ fun AreaSearchPanel(
                                         fallbackPosition = item.worldPos,
                                         localId = item.localId,
                                         fullId = item.fullId,
-                                        displayName = item.name,
+                                        displayName = displayName,
                                     ),
                                 )
                             },
@@ -1321,11 +1366,11 @@ fun AreaSearchPanel(
                                 {
                                     val fid = item.fullId ?: return@AreaSearchResultRow
                                     val target = if (item.isAvatar) {
-                                        PaymentTarget.Resident(fid, item.name)
+                                        PaymentTarget.Resident(fid, displayName)
                                     } else {
                                         PaymentTarget.InWorldObject(
                                             id = fid,
-                                            name = item.name,
+                                            name = displayName,
                                             localId = item.localId,
                                             ownerId = sceneOwnerId,
                                         )

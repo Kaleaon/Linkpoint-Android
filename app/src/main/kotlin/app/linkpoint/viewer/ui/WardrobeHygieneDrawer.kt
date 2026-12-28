@@ -297,7 +297,7 @@ internal fun WardrobeHygieneDrawer(
                         } else {
                             for (folder in report.emptyFolders.take(8)) {
                                 Text(
-                                    text = folder.name,
+                                    text = report.displayLabel(folder),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -346,7 +346,7 @@ internal fun WardrobeHygieneDrawer(
                             )
                         } else {
                             for (group in report.duplicateGroups.take(6)) {
-                                val names = group.folders.joinToString(", ") { it.name }
+                                val names = group.folders.joinToString(", ") { report.displayLabel(it) }
                                 val summary = pluralStringResource(R.plurals.outfits_hygiene_duplicate_summary, group.targetItemCount, group.targetItemCount)
                                 Text(
                                     text = "$names ($summary)",
@@ -392,7 +392,7 @@ internal fun WardrobeHygieneDrawer(
                                     stringResource(R.string.outfits_hygiene_unworn_days, days)
                                 } ?: stringResource(R.string.outfits_hygiene_unworn_never)
                                 Text(
-                                    text = "${entry.folder.name} — $detail",
+                                    text = "${report.displayLabel(entry.folder)} — $detail",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,

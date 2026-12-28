@@ -471,6 +471,7 @@ internal fun Main(
     isInPictureInPictureMode: Boolean = false,
     onFirstViewportFrameReady: () -> Unit = {},
     worldViewportOverride: (@Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit)? = null,
+    onViewportFocusReturnNonceChanged: ((Int) -> Unit)? = null,
 ) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
@@ -505,6 +506,11 @@ internal fun Main(
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
     val rootFocusManager = LocalFocusManager.current
+    val returnFocusToViewport: () -> Unit = {
+        rootFocusManager.clearFocus(force = true)
+        viewportFocusReturnNonce++
+        onViewportFocusReturnNonceChanged?.invoke(viewportFocusReturnNonce)
+    }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
@@ -1071,7 +1077,8 @@ internal fun Main(
                 val backdropBlurAllowed = LocalBackdropBlurEnabled.current
                 val backdropBlurActive = (LocalBackdropBlurController.current?.hasActiveOverlay == true || hasOpenModalState.value) &&
                     currentDestination != NavDestination.WORLD
-                Box(Modifier.fillMaxSize()) {
+                var subViewLeadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+                Box(Modifier.fillMaxSize().trackLeadingWindowOffset { if (subViewLeadingOffsetDp != it) subViewLeadingOffsetDp = it }) {
                     Column(
                         Modifier
                             .fillMaxSize()
@@ -1099,6 +1106,7 @@ internal fun Main(
                         )
                         val shellNavChrome = LocalLinkpointLayout.current.navChrome
                         val shellUseStartRail = LocalShellCompactHeightPolicy.current.useStartRail
+                        val subViewBookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(shellUseStartRail, subViewLeadingOffsetDp)
                         val shellInSplitPane = LocalInSplitCockpitPane.current
                         val shellImeVisible = rememberImeVisible()
                         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
@@ -1108,10 +1116,7 @@ internal fun Main(
                             inSplitPane = shellInSplitPane,
                         )
                         if (!isZen && !suppressTopSubViewBar) {
-                            SubViewBarHost(
-                                host = host,
-                                screenKey = shellSubViewKey,
-                            )
+                            SubViewBarHost(host = host, screenKey = shellSubViewKey, bookMaxWidthDp = subViewBookMaxWidthDp)
                         }
                         var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
                         BoxWithConstraints(
@@ -1199,10 +1204,7 @@ internal fun Main(
                                     onDesktopModalOverlayOpenChanged = { open ->
                                         desktopModalOverlayOpen = open
                                     },
-                                    onReturnFocusToViewport = {
-                                        rootFocusManager.clearFocus(force = true)
-                                        viewportFocusReturnNonce++
-                                    },
+                                    onReturnFocusToViewport = returnFocusToViewport,
                                 )
                             } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(
@@ -1217,10 +1219,7 @@ internal fun Main(
                                     mountWorldViewport = mountWorldViewport,
                                     splitPaneTab = splitPaneTab,
                                     focusRequestNonce = splitCockpitFocusNonce,
-                                    onReturnFocusToViewport = {
-                                        rootFocusManager.clearFocus(force = true)
-                                        viewportFocusReturnNonce++
-                                    },
+                                    onReturnFocusToViewport = returnFocusToViewport,
                                     onSelectSplitPaneTab = { splitPaneTab = it },
                                     onCollapseSplitCockpit = { splitCockpitEnabled = false },
                                     onNavigateToDestination = { destination = it },
@@ -1324,14 +1323,11 @@ internal fun Main(
                         )
                         if (!isZen && dockBottomSubViewBar && !shellImeVisible) {
                             Box(
-                                modifier = Modifier
+                                modifier = (subViewBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
                                     .fillMaxWidth()
                                     .testTag("shell_pipboy_bottom_subview_bar"),
                             ) {
-                                SubViewBarHost(
-                                    host = host,
-                                    screenKey = shellSubViewKey,
-                                )
+                                SubViewBarHost(host = host, screenKey = shellSubViewKey, bookMaxWidthDp = subViewBookMaxWidthDp)
                             }
                         }
                         ErrorRecoveryModal(
@@ -1619,10 +1615,8 @@ internal fun Main(
                         hasOpenModal = { hasOpenModalState.value },
                         hasOpenWorldOverlay = { host.worldInput.overlayOpen },
                         menuBarActivationNonce = desktopMenuBarActivationNonce,
-                        onReleaseMenuFocus = {
-                            rootFocusManager.clearFocus(force = true)
-                            viewportFocusReturnNonce++
-                        },
+                        onReleaseMenuFocus = returnFocusToViewport,
+                        onReturnFocusToViewport = returnFocusToViewport,
                     )
                     val effectiveNavChrome = resolveEffectiveNavChrome(
                         requested = layout.navChrome,
