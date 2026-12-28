@@ -359,6 +359,7 @@ internal fun ShellTopBarFrame(
     glassAlpha: Float = 0.82f,
     cornerRadius: Dp? = null,
     clampToBookLeadingPane: Boolean = true,
+    availableWidthDpOverride: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val windowWidthDp = rememberWindowWidthDp()
@@ -386,6 +387,7 @@ internal fun ShellTopBarFrame(
     } else {
         null
     }
+    val resolvedTopBarMaxWidthDp = availableWidthDpOverride?.coerceAtLeast(0.dp) ?: bookTopBarMaxWidthDp
     val bookClampModifier = if (bookTopBarMaxWidthDp != null) {
         Modifier.widthIn(max = bookTopBarMaxWidthDp)
     } else {
@@ -487,7 +489,7 @@ internal fun ShellTopBarFrame(
         }
     }
     if (bookTopBarMaxWidthDp != null) {
-        CompositionLocalProvider(LocalShellTopBarMaxWidthDp provides bookTopBarMaxWidthDp) {
+        CompositionLocalProvider(LocalShellTopBarMaxWidthDp provides resolvedTopBarMaxWidthDp) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -496,6 +498,10 @@ internal fun ShellTopBarFrame(
             ) {
                 topBarContent()
             }
+        }
+    } else if (resolvedTopBarMaxWidthDp != null) {
+        CompositionLocalProvider(LocalShellTopBarMaxWidthDp provides resolvedTopBarMaxWidthDp) {
+            topBarContent()
         }
     } else {
         topBarContent()

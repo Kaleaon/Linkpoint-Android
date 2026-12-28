@@ -127,14 +127,25 @@ internal fun resolveSkeuomorphRecessedLighting(
     scrim: Color,
     surfaceContainerLowest: Color = Color.Unspecified,
     specularHighlight: Color,
-): SkeuomorphRecessedLighting = SkeuomorphRecessedLighting(
-    topShadowColor = scrim.copy(alpha = if (isLight) 0.26f else 0.38f),
-    bottomCatchlightColor = resolveSkeuomorphHighlightColor(
-        isLight = isLight,
-        surfaceContainerLowest = if (surfaceContainerLowest == Color.Unspecified) specularHighlight else surfaceContainerLowest,
-        specularHighlight = specularHighlight,
-    ).copy(alpha = if (isLight) 0.24f else 0.18f),
-)
+    highContrast: Boolean = false,
+    enabled: Boolean = true,
+): SkeuomorphRecessedLighting {
+    if (highContrast) {
+        return SkeuomorphRecessedLighting(
+            topShadowColor = Color.Transparent,
+            bottomCatchlightColor = Color.Transparent,
+        )
+    }
+    val alphaScale = if (enabled) 1f else 0.38f
+    return SkeuomorphRecessedLighting(
+        topShadowColor = scrim.copy(alpha = (if (isLight) 0.26f else 0.38f) * alphaScale),
+        bottomCatchlightColor = resolveSkeuomorphHighlightColor(
+            isLight = isLight,
+            surfaceContainerLowest = if (surfaceContainerLowest == Color.Unspecified) specularHighlight else surfaceContainerLowest,
+            specularHighlight = specularHighlight,
+        ).copy(alpha = (if (isLight) 0.24f else 0.18f) * alphaScale),
+    )
+}
 
 internal fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): Brush = Brush.verticalGradient(
     colorStops = arrayOf(
