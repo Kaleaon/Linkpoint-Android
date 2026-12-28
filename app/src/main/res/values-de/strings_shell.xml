@@ -1507,7 +1507,16 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_running">Läuft (%1$s)</string>
     <string name="shell_dest_local_grid_starting">Startet</string>
     <string name="shell_dest_local_grid_stopped">Gestoppt</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="one">%1$d Eltern-Zyklus aufgelöst</item>
+        <item quantity="other">%1$d Eltern-Zyklen aufgelöst</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">OAR-Export fehlgeschlagen: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="one">%1$d verschachteltes Prim abgeflacht</item>
+        <item quantity="other">%1$d verschachtelte Prims abgeflacht</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">Linksets normalisiert: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">%1$d Prim exportiert (%2$s).</item>
         <item quantity="other">%1$d Prims exportiert (%2$s).</item>
