@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -308,9 +309,9 @@ internal fun OutfitsWornSubView(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
-        maxWidth = 840.dp,
+        maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
         lookMeasure = look.measure,
-        respectLookMeasure = false,
+        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
     )
     Box(
         modifier = Modifier.fillMaxSize(),
