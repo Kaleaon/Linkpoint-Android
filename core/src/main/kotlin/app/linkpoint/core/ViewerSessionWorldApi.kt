@@ -8,6 +8,7 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
+import app.linkpoint.core.model.ParcelOverlayGrid
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.*
 import app.linkpoint.core.scene.FollowCamParams

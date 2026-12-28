@@ -84,6 +84,7 @@ internal class LegacyBakeTracker {
         forcedRebakeIndices: Set<Int>,
         allowEmptyFastPath: Boolean,
         hasUploadCap: Boolean,
+        hasPopulatedAppearance: Boolean = false,
         deferDuringWearableSave: Boolean = true,
         createBake: (effectiveForcedIndices: Set<Int>) -> ActiveBakeContext,
     ): ScheduleOutcome = synchronized(lock) {
@@ -102,7 +103,7 @@ internal class LegacyBakeTracker {
         } else {
             forcedRebakeIndices
         }
-        if (allowEmptyFastPath && (effectiveForced.isEmpty() || !hasUploadCap)) {
+        if (allowEmptyFastPath && hasPopulatedAppearance && (effectiveForced.isEmpty() || !hasUploadCap)) {
             val previous = active?.job
             active = null
             return@synchronized ScheduleOutcome.EmptyFastPath(previous)

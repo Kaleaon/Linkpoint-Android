@@ -828,7 +828,7 @@ class ArSpatialInspectorModelsTest {
     }
 
     @Test
-    fun executeArSpatialInspectorTrimReclaimsRetiredMaterialsAfterTrimWhileProtectingGridAndBoundsHandles() {
+    fun drainTrimReclaimsRetiredMaterialsAfterTrimWhileProtectingGridAndBoundsHandles() {
         data class FakeMaterial(val name: String, val nativeHandle: Long)
 
         val subjectMaterial = FakeMaterial("subject", nativeHandle = 0x1001L)
@@ -898,35 +898,39 @@ class ArSpatialInspectorModelsTest {
             onDrainStopped = {},
         )
 
-        val result = executeArSpatialInspectorTrim(
-            tier = MemoryTrimTier.AGGRESSIVE,
-            fromStoppedHandler = false,
-            hasVisibleActiveSurface = true,
-            trimCoordinator = trimCoordinator,
-            textureBudgetController = textureBudgetController,
-            textureLoadQueue = textureLoadQueue,
-            trimDispatcher = trimDispatcher,
-            cancelTextureLoad = {},
-            clearSubjectGeometry = {
+        val trimHost = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() = Unit
+
+            override fun clearSceneGeometry() {
                 val _ = callOrder.add("clearSubjectGeometry")
                 subjectEntities.clear()
-            },
-            flushAndWait = { true },
-            onBeforeDestroyTexture = {},
-            destroyTexture = {},
-            trimMaterials = { aggressive ->
+            }
+
+            override fun flushAndWait(reason: String): Boolean = true
+            override fun onBeforeDestroyTexture(texture: String) = Unit
+            override fun destroyTexture(texture: String) = Unit
+
+            override fun trimMaterials(aggressive: Boolean) {
                 val _ = callOrder.add("trimMaterials:$aggressive")
                 val _ = retired.addAll(listOf(subjectMaterial, gridMaterial, boundsMaterial))
-            },
-            reclaimRetiredMaterials = {
+            }
+
+            override fun reclaimRetiredMaterials() {
                 val _ = callOrder.add("reclaimRetiredMaterials")
                 reclaimUnusedRetiredMaterialsLikeRenderer()
-            },
-            clearStagingPool = {},
-            releaseScratchBuffers = {},
-            onAggressiveTrimCompleted = {},
-            markSceneGeometryDirty = {},
-            requestActiveFrame = {},
+            }
+
+            override fun clearStagingPool() = Unit
+            override fun markSceneGeometryDirty() = Unit
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) = Unit
+        }
+
+        val result = trimCoordinator.drainTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            host = trimHost,
+            textureLoadQueue = textureLoadQueue,
+            trimDispatcher = trimDispatcher,
+            fromStoppedHandler = false,
         )
 
         assertTrue(result.completed)
@@ -971,22 +975,24 @@ class ArSpatialInspectorModelsTest {
         val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
         val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
 
-        val result = trimCoordinator.executeGpuCacheFlush(
-            flushTextures = true,
-            flushGeometry = true,
-            cancelTextureLoad = {},
-            clearPrimScene = {
+        val trimHost = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() = Unit
+
+            override fun clearSceneGeometry() {
                 val _ = callOrder.add("clearSubjectGeometry")
                 subjectEntities.clear()
-            },
-            flushAndWait = { true },
-            onBeforeDestroyTexture = {},
-            destroyTexture = {},
-            trimMaterials = {
+            }
+
+            override fun flushAndWait(reason: String): Boolean = true
+            override fun onBeforeDestroyTexture(texture: String) = Unit
+            override fun destroyTexture(texture: String) = Unit
+
+            override fun trimMaterials(aggressive: Boolean) {
                 val _ = callOrder.add("trimMaterials")
                 val _ = retired.addAll(listOf(subjectMaterial, gridMaterial, boundsMaterial))
-            },
-            reclaimRetiredMaterials = {
+            }
+
+            override fun reclaimRetiredMaterials() {
                 val _ = callOrder.add("reclaimRetiredMaterials")
                 val activeNativeObjects = HashSet<Long>()
                 collectActiveRenderableMaterialHandles(
@@ -1021,12 +1027,17 @@ class ArSpatialInspectorModelsTest {
                         true
                     },
                 )
-            },
-            clearStagingPool = {},
-            clearSessionCaches = {},
-            releaseScratchBuffers = {},
-            markSceneGeometryDirty = {},
-            requestActiveFrameIfVisible = {},
+            }
+
+            override fun clearStagingPool() = Unit
+            override fun markSceneGeometryDirty() = Unit
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) = Unit
+        }
+
+        val result = trimCoordinator.executeGpuCacheFlush(
+            flushTextures = true,
+            flushGeometry = true,
+            host = trimHost,
         )
 
         assertTrue(result.completed)
