@@ -2575,6 +2575,7 @@
     <string name="phototools_show_ui_summary">Включать элементы интерфейса и баланс L$ в 2D-снимки</string>
     <string name="phototools_status_capturing_2d">Съёмка 2D-снимка…</string>
     <string name="phototools_status_saved_2d">Сохранено %1$s в Pictures/Linkpoint</string>
+    <string name="phototools_status_saved_2d_clamped">Сохранено %1$s (%2$d×%3$d, ограничено устройством)</string>
     <string name="phototools_status_snapshot_failed">Ошибка снимка</string>
     <string name="phototools_status_upload_failed">Ошибка загрузки: %1$s</string>
     <string name="phototools_turnaround_action_cancel">Отменить лист</string>

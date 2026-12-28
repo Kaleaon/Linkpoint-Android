@@ -7,6 +7,9 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.data.OfflineOutboxItemStatus
@@ -304,5 +307,55 @@ class McpAndImRlvaGateRegressionTest {
         )
         assertFalse("Expected MCP IM to Linden staff to succeed, got ${mcpLinden.text}", mcpLinden.isError)
         assertTrue("Expected MCP IM to non-staff to be blocked", mcpResident.isError)
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun mcpInventorySummaryEnforcesShowInvRestriction() = runTest {
+        val host = newHost("mcp_inventory_summary_showinv")
+        val rootId = UUID.randomUUID()
+        val texturesId = UUID.randomUUID()
+        val secretItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = texturesId,
+            name = "TopSecretTexture",
+            assetType = 0,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+        (invField.get(host.session) as MutableStateFlow<InventoryState>).value = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                texturesId to InventoryFolder(texturesId, rootId, "SecretTextures", 0, 1),
+            ),
+            items = mapOf(texturesId to listOf(secretItem)),
+            loaded = setOf(rootId, texturesId),
+        )
+
+        host.setRlvaEnabled(true)
+        val collarId = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@showinv=n")
+        val bridge = McpSessionBridgeImpl(host)
+
+        val blocked = bridge.executeTool(
+            "get_inventory_summary",
+            buildJsonObject { put("query", "TopSecret") },
+        )
+        assertTrue("Expected isError=true for get_inventory_summary under @showinv=n", blocked.isError)
+        assertFalse("Blocked response must not leak folder names", blocked.text.contains("SecretTextures"))
+        assertFalse("Blocked response must not leak item names", blocked.text.contains("TopSecretTexture"))
+
+        // Clearing @showinv=n restores normal inventory summaries.
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@showinv=y")
+        val allowed = bridge.executeTool(
+            "get_inventory_summary",
+            buildJsonObject { put("query", "TopSecret") },
+        )
+        assertFalse("Expected get_inventory_summary to succeed after @showinv=y, got ${allowed.text}", allowed.isError)
+        assertTrue("Expected topFolders in unlocked summary", allowed.text.contains("SecretTextures"))
+        assertTrue("Expected matching item in unlocked summary", allowed.text.contains("TopSecretTexture"))
     }
 }

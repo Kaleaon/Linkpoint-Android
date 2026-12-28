@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class SnapshotPreviewFlowTest {
 
     private fun readAppSource(relativePath: String): String {
-        if (File(relativePath).name == "WorldScreen.kt") {
+        if (File(relativePath).name in setOf("WorldScreen.kt", "SnapshotPreviewSheet.kt")) {
             return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
         return KotlinPackageSourceLookup.readAppSource(relativePath)

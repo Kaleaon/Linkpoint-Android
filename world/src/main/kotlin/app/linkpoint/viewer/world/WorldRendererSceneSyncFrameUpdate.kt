@@ -73,7 +73,20 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             allowCameraUnlock = session.rlva.canUnlockCamera(),
             minZoomFactor = session.rlva.minCameraZoomFactor(),
             maxZoomFactor = session.rlva.maxCameraZoomFactor(),
+            minFovRadians = session.rlva.minCameraFovRadians(),
+            maxFovRadians = session.rlva.maxCameraFovRadians(),
         )
+        val nextCamAvDist = session.rlva.maxAvatarVisibleDistanceMeters()
+        val nextCamTextures = session.rlva.cameraTextureOverride()
+        if (nextCamAvDist != rlvaMaxAvatarDistanceMeters) {
+            rlvaMaxAvatarDistanceMeters = nextCamAvDist
+            forceSync = true
+        }
+        if (nextCamTextures != rlvaCameraTextureOverride) {
+            rlvaCameraTextureOverride = nextCamTextures
+            staticInstancePool.destroyAll()
+            forceSync = true
+        }
         val seatTransform = cameraRig.updateSitFrame(
             scene = session.scene,
             fallbackParentLocalId = own?.parentId ?: 0L,
@@ -803,6 +816,7 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion.get(),
+            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         )
     }
 }

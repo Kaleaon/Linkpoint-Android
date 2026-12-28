@@ -1299,6 +1299,8 @@ class WorldRenderer(
 
     internal val pendingHdrCapture = AtomicReference<PendingHdrCaptureRequest?>(null)
     internal val inFlightHdrResources = HdrCaptureResourceTracker<HdrCaptureGpuResources>()
+    internal val pendingHiResSnapshotCapture = AtomicReference<PendingHiResSnapshotRequest?>(null)
+    internal val inFlightOffscreenSnapshotResources = HdrCaptureResourceTracker<OffscreenSnapshotGpuResources>()
     internal var cachedRgba16fRenderable: Boolean? = null
 
     /** True when the live viewport color grading is currently outputting Display P3. */
@@ -1313,6 +1315,22 @@ class WorldRenderer(
         maxEdgePx: Int,
         timeoutMs: Long,
     ): HdrLinearFrame? = hudDelegate.captureHdrLinearFrame(maxEdgePx, timeoutMs)
+
+    override fun isOffscreenSnapshotEligible(): Boolean = hudDelegate.isOffscreenSnapshotEligible()
+
+    override fun resolveMaxOffscreenSnapshotDimensionPx(): Int = hudDelegate.resolveMaxOffscreenSnapshotDimensionPx()
+
+    override suspend fun captureOffscreenSnapshotBitmap(
+        width: Int,
+        height: Int,
+        preferredColorSpace: android.graphics.ColorSpace?,
+        timeoutMs: Long,
+    ): android.graphics.Bitmap? = hudDelegate.captureOffscreenSnapshotBitmap(
+        width = width,
+        height = height,
+        preferredColorSpace = preferredColorSpace,
+        timeoutMs = timeoutMs,
+    )
 
     internal val currentVSyncDecision: VSyncDecision get() = framePacing.currentVSyncDecision
     internal val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
@@ -1485,6 +1503,8 @@ class WorldRenderer(
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
     internal var lastSyncedMouselook: Boolean = false
+    internal var rlvaMaxAvatarDistanceMeters: Float? = null
+    internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
 
     @Volatile internal var nearbyInteractiveTargets: List<VirtualAccessibilityTarget> = emptyList()
     internal var lastA11yTargetsSyncNs: Long = 0L

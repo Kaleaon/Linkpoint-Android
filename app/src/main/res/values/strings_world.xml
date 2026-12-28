@@ -5028,6 +5028,7 @@
     <string name="world_rlva_location_locked_message">Region location details are currently hidden by an active RLVa session.</string>
     <string name="world_rlva_location_locked_title">Location Hidden</string>
     <string name="world_rlva_locked_state">Locked by RLVa</string>
+    <string name="world_rlva_texture_view_locked_message">Texture previews are currently restricted by an active RLVa session.</string>
     <string name="world_rlva_world_map_locked_message">World Map access is currently restricted by an active RLVa session.</string>
     <string name="world_rlva_world_map_locked_title">World Map</string>
     <string name="world_screen_banner_focused_on">Focused on %1$s</string>

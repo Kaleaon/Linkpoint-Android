@@ -55,6 +55,7 @@ class BackgroundFramePrepWorker(
         val localProbeLocalId: Long? = null,
         val planarMirrorLocalId: Long? = null,
         val friendIdsVersion: Long = 0L,
+        val maxAvatarDistanceMeters: Float? = null,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -81,6 +82,7 @@ class BackgroundFramePrepWorker(
             localProbeLocalId: Long? = null,
             planarMirrorLocalId: Long? = null,
             friendIdsVersion: Long = 0L,
+            maxAvatarDistanceMeters: Float? = null,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -104,6 +106,7 @@ class BackgroundFramePrepWorker(
             cachedLocalProbeLocalId = this.localProbeLocalId,
             cachedPlanarMirrorLocalId = this.planarMirrorLocalId,
             cachedFriendIdsVersion = this.friendIdsVersion,
+            cachedMaxAvatarDistanceMeters = this.maxAvatarDistanceMeters,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -128,6 +131,7 @@ class BackgroundFramePrepWorker(
             localProbeLocalId = localProbeLocalId,
             planarMirrorLocalId = planarMirrorLocalId,
             friendIdsVersion = friendIdsVersion,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         )
     }
 
@@ -154,6 +158,7 @@ class BackgroundFramePrepWorker(
         val localProbeLocalId: Long? = null,
         val planarMirrorLocalId: Long? = null,
         val friendIdsVersion: Long = 0L,
+        val maxAvatarDistanceMeters: Float? = null,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -178,6 +183,7 @@ class BackgroundFramePrepWorker(
             localProbeLocalId: Long? = null,
             planarMirrorLocalId: Long? = null,
             friendIdsVersion: Long = 0L,
+            maxAvatarDistanceMeters: Float? = null,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -201,6 +207,7 @@ class BackgroundFramePrepWorker(
             cachedLocalProbeLocalId = this.localProbeLocalId,
             cachedPlanarMirrorLocalId = this.planarMirrorLocalId,
             cachedFriendIdsVersion = this.friendIdsVersion,
+            cachedMaxAvatarDistanceMeters = this.maxAvatarDistanceMeters,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -225,6 +232,7 @@ class BackgroundFramePrepWorker(
             localProbeLocalId = localProbeLocalId,
             planarMirrorLocalId = planarMirrorLocalId,
             friendIdsVersion = friendIdsVersion,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         )
     }
 
@@ -318,6 +326,7 @@ class BackgroundFramePrepWorker(
         localProbeLocalId: Long? = null,
         planarMirrorLocalId: Long? = null,
         friendIdsVersion: Long = 0L,
+        maxAvatarDistanceMeters: Float? = null,
     ): Boolean {
         if (closed) return false
         val targetKey: CullingKey? =
@@ -348,6 +357,7 @@ class BackgroundFramePrepWorker(
                 localProbeLocalId = localProbeLocalId,
                 planarMirrorLocalId = planarMirrorLocalId,
                 friendIdsVersion = friendIdsVersion,
+                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             )
         }
         val snap = latest ?: return false
@@ -375,6 +385,7 @@ class BackgroundFramePrepWorker(
             localProbeLocalId = localProbeLocalId,
             planarMirrorLocalId = planarMirrorLocalId,
             friendIdsVersion = friendIdsVersion,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         )
     }
 
@@ -411,6 +422,7 @@ class BackgroundFramePrepWorker(
         occlusionConfig: OcclusionCullingConfig? = null,
         friendAvatarIds: Set<UUID> = emptySet(),
         friendIdsVersion: Long = 0L,
+        maxAvatarDistanceMeters: Float? = null,
     ) {
         if (closed || cullingParams.bypassBackgroundPrepCache) return
         if (hasFreshOrInFlight(
@@ -436,6 +448,7 @@ class BackgroundFramePrepWorker(
                 localProbeLocalId = localProbeVolume?.probeLocalId,
                 planarMirrorLocalId = if (planarMirrorCuller != null) planarMirrorLocalId else null,
                 friendIdsVersion = friendIdsVersion,
+                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             )
         ) {
             return
@@ -477,6 +490,7 @@ class BackgroundFramePrepWorker(
             occlusionConfig = occlusionConfig,
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         )
     }
 
@@ -518,6 +532,7 @@ class BackgroundFramePrepWorker(
         occlusionConfig: OcclusionCullingConfig? = null,
         friendAvatarIds: Set<UUID> = emptySet(),
         friendIdsVersion: Long = 0L,
+        maxAvatarDistanceMeters: Float? = null,
     ) {
         if (closed) return
         val versionAtSchedule = scene.structuralVersion
@@ -558,6 +573,7 @@ class BackgroundFramePrepWorker(
                     localProbeLocalId = localProbeVolume?.probeLocalId,
                     planarMirrorLocalId = effectiveMirrorId,
                     friendIdsVersion = friendIdsVersion,
+                    maxAvatarDistanceMeters = maxAvatarDistanceMeters,
                 ),
                 scene = scene,
                 culler = culler,
@@ -639,6 +655,7 @@ class BackgroundFramePrepWorker(
                     scratch = sceneCullerScratch,
                     occlusionConfig = request.occlusionConfig,
                     friendAvatarIds = request.friendAvatarIds,
+                    maxAvatarDistanceMeters = key.maxAvatarDistanceMeters,
                 )
             val prepared =
                 PreparedScene(
@@ -665,6 +682,7 @@ class BackgroundFramePrepWorker(
                     localProbeLocalId = key.localProbeLocalId,
                     planarMirrorLocalId = key.planarMirrorLocalId,
                     friendIdsVersion = key.friendIdsVersion,
+                    maxAvatarDistanceMeters = key.maxAvatarDistanceMeters,
                 )
             synchronized(cullLock) {
                 if (!closed && generation == cullGeneration) {
@@ -715,6 +733,7 @@ class BackgroundFramePrepWorker(
         localProbeLocalId: Long? = null,
         planarMirrorLocalId: Long? = null,
         friendIdsVersion: Long = 0L,
+        maxAvatarDistanceMeters: Float? = null,
     ): SceneCullingResult? {
         val snap = latest ?: return null
         if (!snap.matches(
@@ -740,6 +759,7 @@ class BackgroundFramePrepWorker(
                 localProbeLocalId = localProbeLocalId,
                 planarMirrorLocalId = planarMirrorLocalId,
                 friendIdsVersion = friendIdsVersion,
+                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             )
         ) {
             return null
@@ -974,6 +994,7 @@ class BackgroundFramePrepWorker(
             cachedLocalProbeLocalId: Long?,
             cachedPlanarMirrorLocalId: Long?,
             cachedFriendIdsVersion: Long,
+            cachedMaxAvatarDistanceMeters: Float?,
             sceneVersion: Long,
             camPos: Vec3,
             drawDistanceMeters: Float,
@@ -998,10 +1019,12 @@ class BackgroundFramePrepWorker(
             localProbeLocalId: Long?,
             planarMirrorLocalId: Long?,
             friendIdsVersion: Long,
+            maxAvatarDistanceMeters: Float?,
         ): Boolean {
             if (cachedSceneVersion != sceneVersion) return false
             if (cachedBlacklistVersion != blacklistVersion) return false
             if (cachedFriendIdsVersion != friendIdsVersion) return false
+            if (cachedMaxAvatarDistanceMeters != maxAvatarDistanceMeters) return false
             if (cachedMeshDecodeVersion != meshDecodeVersion) return false
             if (cachedJellyDollStateVersion != jellyDollStateVersion) return false
             if (cachedCullWorldAnimeshByScreenSize != cullWorldAnimeshByScreenSize) return false

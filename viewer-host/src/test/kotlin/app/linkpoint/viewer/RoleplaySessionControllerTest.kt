@@ -85,7 +85,7 @@ class RoleplaySessionControllerTest {
         clearedListObserver.join()
         advanceUntilIdle()
 
-        assertTrue("Pending switch job must be cancelled on reset", pendingJob.isCancelled)
+        assertTrue("Pending switch job must be cancelled on reset", pendingJob?.isCancelled == true)
         assertFalse(controller.switchCoordinator.isActive)
         assertEquals(0, publishedOutcomes)
         assertTrue(controller.roleplayPersonas.value.isEmpty())

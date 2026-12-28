@@ -60,6 +60,7 @@ class RlvaSafetyHubTest {
         assertEquals(RlvaCommandCategory.OUTFIT_AND_INVENTORY, RlvaEngine.classifyCommand("detach"))
         assertEquals(RlvaCommandCategory.OUTFIT_AND_INVENTORY, RlvaEngine.classifyCommand("remoutfit"))
         assertEquals(RlvaCommandCategory.OUTFIT_AND_INVENTORY, RlvaEngine.classifyCommand("showinv"))
+        assertEquals(RlvaCommandCategory.OUTFIT_AND_INVENTORY, RlvaEngine.classifyCommand("viewtexture"))
 
         assertEquals(RlvaCommandCategory.CHAT_AND_IM, RlvaEngine.classifyCommand("sendchat"))
         assertEquals(RlvaCommandCategory.CHAT_AND_IM, RlvaEngine.classifyCommand("sendim"))
@@ -83,30 +84,34 @@ class RlvaSafetyHubTest {
         rlva.trustPolicy = RlvaTrustPolicy.forPreset(RlvaTrustPreset.FURNITURE_SAFE)
 
         // @unsit=n belongs to MOVEMENT_AND_SIT (allowed in Furniture Safe),
-        // while @detach=force, @remoutfit=force, and @showinv=n belong to OUTFIT_AND_INVENTORY (blocked).
+        // while @detach=force, @remoutfit=force, @showinv=n, and @viewtexture=n belong to OUTFIT_AND_INVENTORY (blocked).
         val effects = rlva.processCommand(
             objectId = chairId,
             objectName = "Velvet Chair",
-            rawMessage = "@unsit=n,detach=force,remoutfit=force,showinv=n",
+            rawMessage = "@unsit=n,detach=force,remoutfit=force,showinv=n,viewtexture=n",
             ownerId = ownerId,
             timestampMs = 1_000L,
         )
 
         assertFalse("Expected @unsit=n to apply under Furniture Safe", rlva.canUnsit())
         assertTrue("Expected @showinv=n to be blocked under Furniture Safe", rlva.canOpenInventory())
+        assertTrue("Expected @viewtexture=n to be blocked under Furniture Safe", rlva.canViewTexture())
         assertTrue("Expected @detach=force and @remoutfit=force effects to be blocked", effects.isEmpty())
 
         val log = rlva.auditLog()
-        assertEquals(4, log.size)
+        assertEquals(5, log.size)
         assertEquals(RlvaAuditOutcome.BLOCKED_BY_POLICY, log[0].outcome)
-        assertEquals("@showinv=n", log[0].rawCommand)
+        assertEquals("@viewtexture=n", log[0].rawCommand)
         assertEquals(RlvaCommandCategory.OUTFIT_AND_INVENTORY, log[0].category)
         assertEquals(RlvaAuditOutcome.BLOCKED_BY_POLICY, log[1].outcome)
-        assertEquals("@remoutfit=force", log[1].rawCommand)
+        assertEquals("@showinv=n", log[1].rawCommand)
+        assertEquals(RlvaCommandCategory.OUTFIT_AND_INVENTORY, log[1].category)
         assertEquals(RlvaAuditOutcome.BLOCKED_BY_POLICY, log[2].outcome)
-        assertEquals("@detach=force", log[2].rawCommand)
-        assertEquals(RlvaAuditOutcome.APPLIED, log[3].outcome)
-        assertEquals("@unsit=n", log[3].rawCommand)
+        assertEquals("@remoutfit=force", log[2].rawCommand)
+        assertEquals(RlvaAuditOutcome.BLOCKED_BY_POLICY, log[3].outcome)
+        assertEquals("@detach=force", log[3].rawCommand)
+        assertEquals(RlvaAuditOutcome.APPLIED, log[4].outcome)
+        assertEquals("@unsit=n", log[4].rawCommand)
 
         // Even if MOVEMENT_AND_SIT is later disabled, releasing with =y or @clear must still succeed.
         rlva.trustPolicy = rlva.trustPolicy.withCategoryAllowed(RlvaCommandCategory.MOVEMENT_AND_SIT, false)

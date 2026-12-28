@@ -4708,6 +4708,7 @@
     <string name="world_rlva_location_locked_message">활성 RLVa 세션으로 인해 현재 지역 위치 정보가 숨겨져 있습니다.</string>
     <string name="world_rlva_location_locked_title">위치 숨겨짐</string>
     <string name="world_rlva_locked_state">RLVa에 의해 잠김</string>
+    <string name="world_rlva_texture_view_locked_message">활성 RLVa 세션으로 인해 현재 텍스처 미리보기가 제한되어 있습니다.</string>
     <string name="world_rlva_world_map_locked_message">활성 RLVa 세션으로 인해 현재 월드 맵 접근이 제한되어 있습니다.</string>
     <string name="world_rlva_world_map_locked_title">월드 맵</string>
     <string name="world_screen_banner_focused_on">%1$s에 초점 맞춤</string>

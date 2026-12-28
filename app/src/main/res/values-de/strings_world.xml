@@ -4895,6 +4895,7 @@
     <string name="world_rlva_location_locked_message">Details zum Regionsstandort sind derzeit durch eine aktive RLVa-Sitzung ausgeblendet.</string>
     <string name="world_rlva_location_locked_title">Standort verborgen</string>
     <string name="world_rlva_locked_state">Durch RLVa gesperrt</string>
+    <string name="world_rlva_texture_view_locked_message">Die Texturvorschau ist derzeit durch eine aktive RLVa-Sitzung eingeschränkt.</string>
     <string name="world_rlva_world_map_locked_message">Der Zugriff auf die Weltkarte ist derzeit durch eine aktive RLVa-Sitzung eingeschränkt.</string>
     <string name="world_rlva_world_map_locked_title">Weltkarte</string>
     <string name="world_screen_banner_focused_on">Fokussiert auf %1$s</string>

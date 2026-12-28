@@ -114,6 +114,13 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             scene.skybox = null
             studioSkybox?.let { engine.destroySkybox(it) }
             studioSkybox = null
+            pendingHiResSnapshotCapture.getAndSet(null)?.let { req ->
+                req.cancelled.set(true)
+                req.finish(null)
+            }
+            inFlightOffscreenSnapshotResources.drainAndReleaseAll { res ->
+                res.release(engine, textureDestroyer)
+            }
             view.colorGrading = null
             secondaryViews.forEachActive { _, secondaryView ->
                 secondaryView.colorGrading = null
@@ -211,6 +218,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             teardownAbandoned = true
             secondaryViews.abandonAll()
             inFlightHdrResources.abandonAll()
+            inFlightOffscreenSnapshotResources.abandonAll()
             android.util.Log.e(
                 "WorldRenderer",
                 "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
@@ -278,6 +286,11 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
         req.finish(null)
     }
     inFlightHdrResources.abandonAll()
+    pendingHiResSnapshotCapture.getAndSet(null)?.let { req ->
+        req.cancelled.set(true)
+        req.finish(null)
+    }
+    inFlightOffscreenSnapshotResources.abandonAll()
     arCoreSceneLayer = null
     arCoreEglBridge?.release()
     arCoreEglBridge = null

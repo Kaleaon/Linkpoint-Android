@@ -5643,6 +5643,7 @@
     <string name="world_rlva_location_locked_message">تفاصيل موقع المنطقة مخفية حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_title">الموقع مخفي</string>
     <string name="world_rlva_locked_state">مقفل بواسطة RLVa</string>
+    <string name="world_rlva_texture_view_locked_message">معاينة الخامات مقيدة حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_world_map_locked_message">الوصول إلى خريطة العالم مقيد حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_world_map_locked_title">خريطة العالم</string>
     <string name="world_screen_banner_focused_on">تم التركيز على %1$s</string>

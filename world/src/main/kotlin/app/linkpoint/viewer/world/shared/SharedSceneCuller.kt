@@ -332,8 +332,10 @@ object SharedSceneCuller {
         scratch: Scratch? = null,
         occlusionConfig: OcclusionCullingConfig? = null,
         friendAvatarIds: Set<UUID> = emptySet(),
+        maxAvatarDistanceMeters: Float? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
+        val maxAvatarDistSq = maxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }?.let { it * it }
         val s = scratch ?: Scratch()
         s.configureSizeCull(minScreenSizePx, viewportHeightPx, fovYDegrees)
         val posBuf = s.pos
@@ -364,7 +366,8 @@ object SharedSceneCuller {
             val dz = pz - camZ
             val d2 = dx * dx + dy * dy + dz * dz
             val isIsolated = filter.isolatedLocalId == o.localId
-            if (!isIsolated && d2 > maxDistSq) {
+            val exceedsAvatarLimit = maxAvatarDistSq != null && o.localId != selfLocalId && d2 > maxAvatarDistSq
+            if (!isIsolated && (d2 > maxDistSq || exceedsAvatarLimit)) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += o.localId
                 continue
@@ -703,8 +706,10 @@ object SharedSceneCuller {
         scratch: Scratch? = null,
         occlusionConfig: OcclusionCullingConfig? = null,
         friendAvatarIds: Set<UUID> = emptySet(),
+        maxAvatarDistanceMeters: Float? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
+        val maxAvatarDistSq = maxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }?.let { it * it }
         val isolatedId = filter.isolatedLocalId
         if (isolatedId != null) {
             val single = scene.get(isolatedId) ?: return SceneCullingResult(emptyList(), 0, 0, 0, emptySet())
@@ -762,7 +767,8 @@ object SharedSceneCuller {
             val dy = py - camY
             val dz = pz - camZ
             val d2 = dx * dx + dy * dy + dz * dz
-            if (d2 > maxDistSq) {
+            val exceedsAvatarLimit = maxAvatarDistSq != null && av.localId != selfLocalId && d2 > maxAvatarDistSq
+            if (d2 > maxDistSq || exceedsAvatarLimit) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += av.localId
                 continue

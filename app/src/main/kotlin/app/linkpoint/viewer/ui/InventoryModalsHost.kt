@@ -1207,6 +1207,8 @@ private fun InventoryPreviewAndEditorModalsHost(
         !rlvaEnabled || host.session.rlva.canViewNote()
     }
     with(uiState) {
+        val rlvaTextureViewLocked = rememberRlvaTextureViewLocked(host)
+
         // About Landmark Inspector Bottom Sheet
         confirmLandmarkTeleport?.let { landmark ->
             InventoryLandmarkInspectorSheet(
@@ -1269,8 +1271,14 @@ private fun InventoryPreviewAndEditorModalsHost(
                 onTeleportLandmark = { embeddedItem ->
                     confirmLandmarkTeleport = embeddedAsInventoryItem(embeddedItem)
                 },
-                onPreviewTexture = { embeddedItem ->
-                    previewingTexture = embeddedAsInventoryItem(embeddedItem)
+                onPreviewTexture = if (rlvaTextureViewLocked) {
+                    null
+                } else {
+                    { embeddedItem ->
+                        if (!host.rlvaEnabled.value || host.session.rlva.canViewTexture()) {
+                            previewingTexture = embeddedAsInventoryItem(embeddedItem)
+                        }
+                    }
                 },
                 onPreviewSound = { embeddedItem ->
                     previewingMedia = embeddedAsInventoryItem(embeddedItem)
