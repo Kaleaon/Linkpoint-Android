@@ -433,6 +433,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">Restrição RLVa ativa: não é possível teleportar sentado</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrição RLVa ativa: o objeto está além do alcance de toque de %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Tocar neste objeto está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_viewnote_restricted">Ver ou editar notas está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_viewscript_restricted">Ver ou editar scripts está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Não foi possível salvar a nova forma.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Não foi possível salvar o traje %1$s: todo o %2$d link falhou.</item>
@@ -1319,7 +1321,7 @@
         <item quantity="other">%1$d itens copiados — abra uma pasta e escolha Colar.</item>
     </plurals>
     <plurals name="inventory_clipboard_count">
-        <item quantity="one">%1$d item</item>
+        <item quantity="one">%1$d objeto</item>
         <item quantity="many">%1$d itens</item>
         <item quantity="other">%1$d itens</item>
     </plurals>
@@ -1375,6 +1377,154 @@
     <string name="inventory_folder_meta_folder">Pasta · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">Biblioteca (somente leitura) · %1$s</string>
     <string name="inventory_folder_meta_system">Pasta do sistema · %1$s</string>
+    <string name="inventory_hygiene_action_failed">Algumas ações falharam. Tente novamente após sincronizar.</string>
+    <string name="inventory_hygiene_badge_folder_protected">Pasta protegida</string>
+    <string name="inventory_hygiene_badge_keep">Manter</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">Sem cópia · Protegido</string>
+    <string name="inventory_hygiene_badge_worn_protected">Vestido · Protegido</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">Ainda não há pastas pessoais com itens para classificar.</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">Link circular</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="one">%1$d link quebrado removido.</item>
+        <item quantity="many">%1$d links quebrados removidos.</item>
+        <item quantity="other">%1$d links quebrados removidos.</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">Nenhum link quebrado encontrado no inventário.</string>
+    <string name="inventory_hygiene_broken_links_caption">Links quebrados são removidos diretamente</string>
+    <string name="inventory_hygiene_broken_null_target">ID de destino ausente</string>
+    <string name="inventory_hygiene_broken_target_missing">Destino ausente</string>
+    <string name="inventory_hygiene_clean_badge">Limpo</string>
+    <string name="inventory_hygiene_confirm_action">Confirmar</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="one">Excluir permanentemente %1$d link quebrado?</item>
+        <item quantity="many">Excluir permanentemente %1$d links quebrados?</item>
+        <item quantity="other">Excluir permanentemente %1$d links quebrados?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="one">Mover %1$d item demo para a Lixeira?</item>
+        <item quantity="many">Mover %1$d itens demo para a Lixeira?</item>
+        <item quantity="other">Mover %1$d itens demo para a Lixeira?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="one">Mover %1$d cópia duplicada para a Lixeira? Você pode restaurar ou desfazer.</item>
+        <item quantity="many">Mover %1$d cópias duplicadas para a Lixeira? Você pode restaurar ou desfazer.</item>
+        <item quantity="other">Mover %1$d cópias duplicadas para a Lixeira? Você pode restaurar ou desfazer.</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="one">Mover %1$d pasta vazia para a Lixeira?</item>
+        <item quantity="many">Mover %1$d pastas vazias para a Lixeira?</item>
+        <item quantity="other">Mover %1$d pastas vazias para a Lixeira?</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">Confirmar limpeza</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="one">%1$d cópia</item>
+        <item quantity="many">%1$d cópias</item>
+        <item quantity="other">%1$d cópias</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="one">%1$d link · Cópia</item>
+        <item quantity="many">%1$d links · Cópia</item>
+        <item quantity="other">%1$d links · Cópia</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">%1$d de %2$d pastas pessoais verificadas. Verifique o restante para resultados completos.</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="one">Excluir %1$d link quebrado</item>
+        <item quantity="many">Excluir %1$d links quebrados</item>
+        <item quantity="other">Excluir %1$d links quebrados</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">Nenhum item ou pasta demo encontrado.</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">Nenhum ativo duplicado encontrado nas pastas carregadas.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">Verifique as pastas restantes antes de limpar para evitar falsos positivos em pastas não carregadas.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">Varredura de pastas vazias pausada</string>
+    <string name="inventory_hygiene_empty_folders_none">Nenhuma pasta vazia encontrada.</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="one">%1$d item encontrado</item>
+        <item quantity="many">%1$d itens encontrados</item>
+        <item quantity="other">%1$d itens encontrados</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="one">%1$d pasta pessoal verificada</item>
+        <item quantity="many">Todas as %1$d pastas pessoais verificadas</item>
+        <item quantity="other">Todas as %1$d pastas pessoais verificadas</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="one">%1$d objeto</item>
+        <item quantity="many">%1$d itens</item>
+        <item quantity="other">%1$d itens</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">Abrir pasta no inventário</string>
+    <string name="inventory_hygiene_jump_to_item_cd">Ir para o item no inventário</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="one">Manter · %1$d link</item>
+        <item quantity="many">Manter · %1$d links</item>
+        <item quantity="other">Manter · %1$d links</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="one">Manter · %1$d link de traje</item>
+        <item quantity="many">Manter · %1$d links de traje</item>
+        <item quantity="other">Manter · %1$d links de traje</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">Item protegido</string>
+    <string name="inventory_hygiene_menu_item">Higiene do inventário…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="one">Mover %1$d cópia para a Lixeira</item>
+        <item quantity="many">Mover %1$d cópias para a Lixeira</item>
+        <item quantity="other">Mover %1$d cópias para a Lixeira</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="one">Mover %1$d demo para a Lixeira</item>
+        <item quantity="many">Mover %1$d demos para a Lixeira</item>
+        <item quantity="other">Mover %1$d demos para a Lixeira</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="one">Mover %1$d pasta para a Lixeira</item>
+        <item quantity="many">Mover %1$d pastas para a Lixeira</item>
+        <item quantity="other">Mover %1$d pastas para a Lixeira</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="one">Inclui %1$d subpasta vazia</item>
+        <item quantity="many">Inclui %1$d subpastas vazias</item>
+        <item quantity="other">Inclui %1$d subpastas vazias</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">Abrir higiene completa do inventário</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="one">Redirecionar %1$d link para a cópia mantida antes de mover</item>
+        <item quantity="many">Redirecionar %1$d links para a cópia mantida antes de mover</item>
+        <item quantity="other">Redirecionar %1$d links para a cópia mantida antes de mover</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">Reversível — itens vão para a Lixeira</string>
+    <string name="inventory_hygiene_scanning">Verificando inventário…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="one">%1$d subpasta</item>
+        <item quantity="many">%1$d subpastas</item>
+        <item quantity="other">%1$d subpastas</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="one">%1$d excedente selecionado</item>
+        <item quantity="many">%1$d excedentes selecionados</item>
+        <item quantity="other">%1$d excedentes selecionados</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">Volume</string>
+    <string name="inventory_hygiene_tab_broken">Quebrados</string>
+    <string name="inventory_hygiene_tab_demos">Amostras</string>
+    <string name="inventory_hygiene_tab_duplicates">Duplicados</string>
+    <string name="inventory_hygiene_tab_empty">Vazias</string>
+    <string name="inventory_hygiene_title">Higiene do inventário</string>
+    <string name="inventory_hygiene_type_animation">Animação</string>
+    <string name="inventory_hygiene_type_body_part">Parte do corpo</string>
+    <string name="inventory_hygiene_type_clothing">Roupa</string>
+    <string name="inventory_hygiene_type_gesture">Gesto</string>
+    <string name="inventory_hygiene_type_item">Artigo</string>
+    <string name="inventory_hygiene_type_landmark">Marco</string>
+    <string name="inventory_hygiene_type_mesh">Malha</string>
+    <string name="inventory_hygiene_type_notecard">Nota</string>
+    <string name="inventory_hygiene_type_object">Objeto</string>
+    <string name="inventory_hygiene_type_script">Roteiro LSL</string>
+    <string name="inventory_hygiene_type_sound">Som</string>
+    <string name="inventory_hygiene_type_texture">Textura</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">O item %1$d indexado.</item>
         <item quantity="many">Itens %1$d indexados</item>
@@ -2822,6 +2972,7 @@
     <string name="spatial_pin_delete_cd">Excluir pin</string>
     <string name="spatial_pin_delete_confirm_body">Remover \"%1$s\" das suas notas de campo locais?</string>
     <string name="spatial_pin_delete_confirm_title">Excluir pin espacial?</string>
+    <string name="spatial_pin_drop_cd">Colocar marcador espacial aqui</string>
     <string name="spatial_pin_drop_chip">Pin</string>
     <string name="spatial_pin_edit_cd">Editar pin</string>
     <string name="spatial_pin_edit_title">Editar pin espacial</string>

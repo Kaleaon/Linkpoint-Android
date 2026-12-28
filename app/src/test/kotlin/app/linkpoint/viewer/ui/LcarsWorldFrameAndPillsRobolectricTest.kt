@@ -2182,7 +2182,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
 
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
-            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
             val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
 
             assertTrue(

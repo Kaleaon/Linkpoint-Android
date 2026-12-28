@@ -484,4 +484,70 @@ class ParcelBudgetInspectorTest {
             ),
         )
     }
+    @Test
+    fun parcelScopeRejectsHolesUnverifiedBitmapsAndStaleReturnTargets() = runBlocking {
+        val bitmap = ByteArray(512)
+        bitmap[0] = 5 // cells (0,0) and (2,0), with a neighboring hole
+        val footprint = app.linkpoint.core.model.ParcelBudgetFootprint.fromBitmap(bitmap)!!
+        bitmap[0] = 0
+        assertTrue(footprint.contains(Vec3(1f, 1f, 30f)))
+        assertTrue(footprint.contains(Vec3(9f, 1f, 30f)))
+        assertTrue(!footprint.contains(Vec3(5f, 1f, 30f)))
+        assertTrue(!footprint.contains(Vec3(-0.1f, 1f, 30f)))
+        assertTrue(!footprint.contains(Vec3(256f, 1f, 30f)))
+        assertNull(app.linkpoint.core.model.ParcelBudgetFootprint.fromBitmap(ByteArray(511)))
+        assertNull(app.linkpoint.core.model.ParcelBudgetFootprint.fromBitmap(ByteArray(512)))
+
+        FakeSim().use { sim ->
+            val sc = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, seedCap = ""))
+                session._agentPosition.value = Vec3(1f, 1f, 30f)
+                val info = app.linkpoint.core.model.ParcelInfo(
+                    localId = 7,
+                    name = "Parcel",
+                    description = "",
+                    areaSqm = 32,
+                    ownerId = sim.agent,
+                    maxPrims = 20,
+                    totalPrims = 2,
+                    musicUrl = "",
+                    mediaUrl = "",
+                    budgetFootprint = footprint,
+                )
+                session._parcel.value = info
+                val scope = checkNotNull(session.currentParcelBudgetScope())
+                val objectId = UUID.randomUUID()
+                val member = SimObject(localId = 10L, fullId = objectId, position = Vec3(1f, 1f, 30f))
+                val neighbor = SimObject(localId = 20L, fullId = UUID.randomUUID(), position = Vec3(5f, 1f, 30f))
+                session.scene.putForTest(member)
+                session.scene.putForTest(neighbor)
+                val snapshot = ParcelBudgetAggregator.buildSnapshot(scene = session.scene, referencePos = null, includeRoot = scope::containsRoot)
+                assertTrue(snapshot.rows.any { it.localId == 10L })
+                assertTrue(snapshot.rows.none { it.localId == 20L })
+                assertTrue(snapshot.rows.all { row -> row.worldPos?.let(footprint::contains) == true })
+                assertTrue(!session.returnParcelBudgetObject(scope, 20L, checkNotNull(neighbor.fullId)))
+                assertTrue(!session.returnParcelBudgetObject(scope, 999L, objectId))
+                assertTrue(!session.returnParcelBudgetObject(scope, 10L, UUID.randomUUID()))
+                session._parcel.value = info.copy(ownerId = UUID.randomUUID())
+                assertTrue(!session.returnParcelBudgetObject(scope, 10L, objectId))
+                session._parcel.value = info
+                session._parcelPropertiesRevision.value += 1
+                assertTrue(!session.returnParcelBudgetObject(scope, 10L, objectId))
+                session._agentPosition.value = Vec3(5f, 1f, 30f)
+                assertNull(session.currentParcelBudgetScope())
+                assertTrue(!session.returnParcelBudgetObject(scope, 10L, objectId))
+                assertTrue(sim.receivedPackets.none { it.first == app.linkpoint.core.net.Msg.DeRezObject })
+                session._agentPosition.value = Vec3(1f, 1f, 30f)
+                val current = checkNotNull(session.currentParcelBudgetScope())
+                assertTrue(session.returnParcelBudgetObject(current, 10L, objectId))
+                val _ = sim.awaitPacket(app.linkpoint.core.net.Msg.DeRezObject)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
 }

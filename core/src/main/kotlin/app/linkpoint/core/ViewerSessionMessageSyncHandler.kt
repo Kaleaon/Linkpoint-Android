@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.put
 import java.util.UUID
 
-internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean = true) {
+internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean = true, sourceCircuit: Circuit? = null) {
     _raw.tryEmit(rx)
     if (rx.id in ObjectDecoder.MESSAGE_IDS) {
         // Objects announced by id only (we keep no cache) must be requested in full.
@@ -165,7 +165,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 }
                 return
             }
-            if (RlvaChatFilter.evaluateIncoming(rlva, m.sourceType, m.sourceId, m.message) == RlvaIncomingChatDecision.DROP) return
+            if (RlvaChatFilter.evaluateIncoming(rlva, m.sourceType, m.sourceId, m.message, fromName = m.fromName) == RlvaIncomingChatDecision.DROP) return
             if (m.sourceType == 1) noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
             val _ = appendLiveChat { chatEntryId ->
                 val chatTimestampMs = clock()
@@ -876,7 +876,12 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 } else {
                     m.animations.map { it to 0 }
                 }
-                localOneShotAnimationCoordinator.onLocalAnimationsUpdated(sequencedAnims)
+                localOneShotAnimationCoordinator.onLocalAnimationsUpdated(
+                    sequencedAnims,
+                    sourcesUnambiguous = m.animationSourcesComplete && m.animationSources.isEmpty() &&
+                        (m.animationSequences.isNotEmpty() || m.animations.isEmpty()),
+                    packetCurrent = { sourceCircuit != null && circuit === sourceCircuit },
+                )
                 reconcileOwnAvatarAnimations(m.animations)
                 followOwnAvatar()
             }

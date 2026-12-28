@@ -235,6 +235,7 @@ object ParcelBudgetAggregator {
         nameLookup: (UUID) -> String? = { null },
         inspectLookup: (Long, UUID?) -> ObjectInspectInfo? = { _, _ -> null },
         sortMetric: ParcelBudgetMetric = ParcelBudgetMetric.LAND_IMPACT,
+        includeRoot: (SimObject) -> Boolean = { true },
     ): ParcelBudgetSnapshot {
         val scriptByObjectId = HashMap<UUID, LandScriptObjectEntry>()
         if (landResourcesReport != null) {
@@ -262,7 +263,7 @@ object ParcelBudgetAggregator {
             if (obj.isAvatar) return@forEachObject
             val attachRoot = scene.attachmentRoot(obj)
             if (attachRoot != null) return@forEachObject
-            if (obj.parentId != 0L) return@forEachObject
+            if (obj.parentId != 0L || !includeRoot(obj)) return@forEachObject
 
             val wt = scene.worldTransform(obj)
             val worldPos = wt?.first ?: obj.position
@@ -297,7 +298,7 @@ object ParcelBudgetAggregator {
                 ?: inspectInfo?.name?.takeIf { it.isNotBlank() }
                 ?: scriptEntry?.name?.takeIf { it.isNotBlank() }
                 ?: obj.text?.lineSequence()?.firstOrNull()?.take(48)?.takeIf { it.isNotBlank() }
-                ?: ""
+                ?: "Object #${obj.localId}"
 
             val costData = obj.costData
             val landImpact = costData?.landImpact

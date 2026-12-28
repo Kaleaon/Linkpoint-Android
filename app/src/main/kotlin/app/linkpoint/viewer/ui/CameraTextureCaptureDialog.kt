@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material3.Icon
@@ -981,7 +980,7 @@ internal fun CameraTextureCaptureDialog(
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_flip_btn"),
                     ) {
-                        Icon(Icons.Filled.Cameraswitch, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Media.CameraSwitch, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_flip))
                     }
@@ -1543,7 +1542,7 @@ internal fun CameraColorEyedropperDialog(
                             .testTag("camera_eyedropper_switch_camera"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Cameraswitch,
+                            imageVector = LinkpointIcons.Media.CameraSwitch,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

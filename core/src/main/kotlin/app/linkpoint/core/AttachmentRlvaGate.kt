@@ -644,7 +644,10 @@ internal class AttachmentRlvaGate(
     )
 
     /** Partition [layers] into `#RLV`-locked / `@unsharedunwear`-locked vs detachable wearables in a single pass. */
-    fun partitionDetachableWearables(layers: List<WornWearable>): WearableDetachPartition {
+    fun partitionDetachableWearables(
+        layers: List<WornWearable>,
+        checkUnshared: Boolean = true,
+    ): WearableDetachPartition {
         if (!rlva.enabled || layers.isEmpty()) {
             return WearableDetachPartition(emptyList(), layers, null)
         }
@@ -653,7 +656,7 @@ internal class AttachmentRlvaGate(
         var firstBlocked: Decision.Blocked? = null
         for (worn in layers) {
             val sharedDecision = canDetachSharedFolderItem(listOf(worn.itemId))
-            val decision = if (sharedDecision.isAllowed) {
+            val decision = if (sharedDecision.isAllowed && checkUnshared) {
                 canDetachUnsharedItem(listOf(worn.itemId), slot = worn.wearableType)
             } else {
                 sharedDecision
@@ -730,12 +733,7 @@ internal class AttachmentRlvaGate(
 
     private fun resolveSharedFolderPathsForItems(itemIds: Collection<UUID>): List<String> {
         if (itemIds.isEmpty()) return emptyList()
-        val inv = inventoryProvider()
-        val paths = LinkedHashSet<String>()
-        for (id in itemIds) {
-            rlva.resolveSharedFolderPathForItem(inv, id)?.let { paths += it }
-        }
-        return paths.toList()
+        return rlva.findSharedFolderPathsForItemIds(inventoryProvider(), itemIds)
     }
 
     /**

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
@@ -10,8 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,6 +32,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
@@ -35,7 +41,10 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.NavigationLayoutPreset
 import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.data.navigationLayoutSettings
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -387,30 +396,235 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             .assertTextEquals(app.getString(R.string.settings_nav_layout_announce_reset_restored))
     }
 
-    private fun setPanelContent(host: app.linkpoint.viewer.ViewerHost) {
+    @Test
+    fun wideRailModeShowsWidePreviewHidesCompactSlotsAndUpdatesRowStatus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        setPanelContent(
+            host = host,
+            effectiveNavChrome = NavChrome.COMPACT_DOCK,
+            useWideRail = true,
+        )
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_wide_rail_preview_title))
+            .assertIsDisplayed()
+        assertEquals(
+            "Compact slot chips must not render when wide rail is active",
+            0,
+            composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4").fetchSemanticsNodes().size,
+        )
+
+        val previewRowNode = composeRule.onNodeWithTag("settings_nav_layout_compact_preview_row")
+            .fetchSemanticsNode()
+        assertNotNull(
+            "Wide rail preview with 13 destinations must enable horizontal overflow scrolling",
+            previewRowNode.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange),
+        )
+
+        for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            assertEquals(
+                "Wide rail preview must include visible destination $key",
+                1,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
+                    .fetchSemanticsNodes().size,
+            )
+        }
+
+        val wideRailStatus = app.getString(R.string.settings_nav_layout_status_wide_rail)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_radar")
+            .performScrollTo()
+            .assertTextEquals(wideRailStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(wideRailStatus)
+    }
+
+    @Test
+    fun pivotChromeShowsPivotPreviewHidesCompactSlotsAndDistinguishesOverflowRows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        setPanelContent(
+            host = host,
+            effectiveNavChrome = NavChrome.TOP_PIVOT,
+            useWideRail = false,
+        )
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_pivot_preview_title))
+            .assertIsDisplayed()
+        assertEquals(
+            "Compact slot chips must not render when pivot chrome is active",
+            0,
+            composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4").fetchSemanticsNodes().size,
+        )
+
+        val expectedPivotKeys = NavDestination.COMPACT_PIVOT_ITEMS
+            .map { NavigationLayoutSettings.normalizeKey(it.name) }
+            .toSet()
+        for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            val expectedCount = if (key in expectedPivotKeys) 1 else 0
+            assertEquals(
+                "Pivot preview presence mismatch for $key",
+                expectedCount,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
+                    .fetchSemanticsNodes().size,
+            )
+        }
+
+        val pivotStatus = app.getString(R.string.settings_nav_layout_status_pivot_bar)
+        val pivotOverflowStatus = app.getString(R.string.settings_nav_layout_status_pivot_overflow)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_radar")
+            .performScrollTo()
+            .assertTextEquals(pivotStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(pivotOverflowStatus)
+    }
+
+    @Test
+    fun narrowCompactPreviewUsesShortLabelsWithFullTalkBackSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        // Default w411dp viewport inside panel padding yields < 400dp preview width,
+        // where compactShortLabelRes ("Inv") fits without clipping while exposing full "Inventory".
+        setPanelContent(
+            host = host,
+            effectiveNavChrome = NavChrome.COMPACT_DOCK,
+            useWideRail = false,
+            containerWidthDp = 390.dp,
+        )
+
+        val inventoryShortLabel = app.getString(NavDestination.INVENTORY.compactShortLabelRes)
+        val inventoryFullLabel = app.getString(NavDestination.INVENTORY.labelRes)
+        val previewItem = composeRule.onNodeWithTag("settings_nav_layout_compact_preview_item_inventory")
+        val _ = previewItem.assertTextEquals(inventoryShortLabel)
+
+        val itemNode = previewItem.fetchSemanticsNode()
+        val contentDescriptions = itemNode.config.getOrNull(SemanticsProperties.ContentDescription)
+        assertTrue(
+            "Abbreviated compact preview item must expose full destination name for TalkBack (got $contentDescriptions)",
+            contentDescriptions?.any { it == inventoryFullLabel } == true,
+        )
+    }
+
+    @Test
+    fun highFontScaleAndMonospacePackEnableHorizontalScrollWithFullLabels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        val monospaceLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+        setPanelContent(
+            host = host,
+            effectiveNavChrome = NavChrome.BOTTOM_TERMINAL,
+            useWideRail = false,
+            layoutPack = monospaceLayout,
+            fontScale = 1.75f,
+        )
+
+        val previewRowNode = composeRule.onNodeWithTag("settings_nav_layout_compact_preview_row")
+            .fetchSemanticsNode()
+        assertNotNull(
+            "High font scale and monospace layout pack must trigger horizontal overflow scrolling",
+            previewRowNode.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange),
+        )
+
+        val inventoryFullLabel = app.getString(NavDestination.INVENTORY.labelRes)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_compact_preview_item_inventory")
+            .assertTextEquals(inventoryFullLabel)
+    }
+
+    @Test
+    fun liveAnnouncementKeepsSinglePersistentPoliteNodeAcrossFirstEdit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        setPanelContent(host)
+
+        val initialNode = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
+            .fetchSemanticsNode()
+        assertEquals(
+            "Initial live announcement node must declare LiveRegionMode.Polite",
+            LiveRegionMode.Polite,
+            initialNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        val radarMoveUp = composeRule.onNodeWithTag("settings_nav_layout_move_up_radar")
+        val _ = radarMoveUp.performScrollTo()
+        val _ = radarMoveUp.performClick()
+        composeRule.waitForIdle()
+
+        val afterFirstEditNode = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
+            .fetchSemanticsNode()
+        assertEquals(
+            "First edit must update the same mounted polite live-region semantics node in place",
+            initialNode.id,
+            afterFirstEditNode.id,
+        )
+        assertEquals(
+            "Live announcement node must retain LiveRegionMode.Polite after edit",
+            LiveRegionMode.Polite,
+            afterFirstEditNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        val descriptions = afterFirstEditNode.config.getOrNull(SemanticsProperties.ContentDescription)
+        assertTrue(
+            "Live announcement contentDescription must update on first edit (got $descriptions)",
+            descriptions?.any { it.contains("Radar") } == true,
+        )
+    }
+
+    private fun setPanelContent(
+        host: app.linkpoint.viewer.ViewerHost,
+        effectiveNavChrome: NavChrome = NavChrome.COMPACT_DOCK,
+        useWideRail: Boolean = false,
+        layoutPack: LayoutPack = LayoutPacks.DEFAULT,
+        fontScale: Float? = null,
+        containerWidthDp: Dp? = null,
+    ) {
         composeRule.setContent {
             val snackbarHost = remember { SnackbarHostState() }
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHost) {
-                    Box(Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            SettingsNavigationLayoutPanel(
-                                host = host,
-                                accentColor = Color(0xFF3399FF),
-                                collapsible = true,
-                                expanded = true,
-                                onToggleExpanded = {},
-                                collapseToggleTestTag = "settings_nav_layout_header",
+            val baseDensity = LocalDensity.current
+            val resolvedDensity = if (fontScale != null) {
+                Density(density = baseDensity.density, fontScale = fontScale)
+            } else {
+                baseDensity
+            }
+            CompositionLocalProvider(LocalDensity provides resolvedDensity) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layoutPack) {
+                    CompositionLocalProvider(LocalSnackbarHostState provides snackbarHost) {
+                        val rootModifier = if (containerWidthDp != null) {
+                            Modifier.width(containerWidthDp)
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                        Box(rootModifier) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                SettingsNavigationLayoutPanel(
+                                    host = host,
+                                    accentColor = Color(0xFF3399FF),
+                                    collapsible = true,
+                                    expanded = true,
+                                    onToggleExpanded = {},
+                                    collapseToggleTestTag = "settings_nav_layout_header",
+                                    effectiveNavChrome = effectiveNavChrome,
+                                    useWideRail = useWideRail,
+                                )
+                            }
+                            LinkpointSnackbarHost(
+                                hostState = snackbarHost,
+                                modifier = Modifier.align(Alignment.BottomCenter),
                             )
                         }
-                        LinkpointSnackbarHost(
-                            hostState = snackbarHost,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
                     }
                 }
             }

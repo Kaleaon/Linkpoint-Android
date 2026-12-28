@@ -163,14 +163,27 @@ class MlKitChatTranslationEngine internal constructor(
         data object Unavailable : LanguageDetection
     }
 
-    override suspend fun identifyLanguage(text: String): String? = withContext(ioDispatcher) {
-        (detectLanguage(text) as? LanguageDetection.Detected)?.code
+    override suspend fun identifyLanguage(text: String): String? = identifyLanguage(
+        text = text,
+        excludeSlashCommands = true,
+    )
+
+    override suspend fun identifyLanguage(
+        text: String,
+        excludeSlashCommands: Boolean,
+    ): String? = withContext(ioDispatcher) {
+        (detectLanguage(text, excludeSlashCommands = excludeSlashCommands) as? LanguageDetection.Detected)?.code
     }
 
     // Called only on ioDispatcher; preserve the public nullable probe API, but distinguish
     // an unavailable detector from genuinely undetermined text for explicit translation.
-    private suspend fun detectLanguage(text: String): LanguageDetection {
-        if (TranslationExclusionPolicy.shouldExclude(text)) return LanguageDetection.Undetermined
+    private suspend fun detectLanguage(
+        text: String,
+        excludeSlashCommands: Boolean = true,
+    ): LanguageDetection {
+        if (TranslationExclusionPolicy.shouldExclude(text, excludeSlashCommands = excludeSlashCommands)) {
+            return LanguageDetection.Undetermined
+        }
         val protected = TranslationExclusionPolicy.protectUris(text)
         val probe = protected.sanitizedText.trim()
         if (probe.isEmpty()) return LanguageDetection.Undetermined
@@ -203,12 +216,28 @@ class MlKitChatTranslationEngine internal constructor(
         sourceLanguageHint: String?,
         allowDownload: Boolean,
         requireWifi: Boolean,
+    ): TranslationResult = translate(
+        text = text,
+        targetLanguage = targetLanguage,
+        sourceLanguageHint = sourceLanguageHint,
+        allowDownload = allowDownload,
+        requireWifi = requireWifi,
+        excludeSlashCommands = true,
+    )
+
+    override suspend fun translate(
+        text: String,
+        targetLanguage: String,
+        sourceLanguageHint: String?,
+        allowDownload: Boolean,
+        requireWifi: Boolean,
+        excludeSlashCommands: Boolean,
     ): TranslationResult = withContext(ioDispatcher) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
             return@withContext TranslationResult.Skipped(TranslationSkipReason.BLANK)
         }
-        if (TranslationExclusionPolicy.shouldExclude(trimmed)) {
+        if (TranslationExclusionPolicy.shouldExclude(trimmed, excludeSlashCommands = excludeSlashCommands)) {
             return@withContext TranslationResult.Skipped(TranslationSkipReason.EXCLUDED_CONTENT)
         }
         val normalizedTarget = SupportedTranslationLanguages.normalizeCode(targetLanguage)
@@ -222,7 +251,9 @@ class MlKitChatTranslationEngine internal constructor(
             return@withContext cached
         }
 
-        val sourceCode = normalizedHint ?: when (val detection = detectLanguage(trimmed)) {
+        val sourceCode = normalizedHint ?: when (
+            val detection = detectLanguage(trimmed, excludeSlashCommands = excludeSlashCommands)
+        ) {
             is LanguageDetection.Detected -> detection.code
 
             LanguageDetection.Undetermined ->

@@ -1231,4 +1231,107 @@ class RlvaWornOutfitPipelineTest {
             }
         }
     }
+
+    @Test
+    fun `scripted remoutfit force strips unshared wearables under unsharedunwear=n and reindexes surviving stackable COF layers`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 91)
+        val lockedFolderId = UUID(0, 92)
+        val unsharedFolderId = UUID(0, 93)
+
+        val unsharedBaseShirtId = UUID(65, 1)
+        val lockedTopShirtId = UUID(65, 2)
+        val unsharedPantsId = UUID(65, 3)
+
+        val unsharedBaseShirtLinkId = UUID(66, 1)
+        val lockedTopShirtLinkId = UUID(66, 2)
+        val unsharedPantsLinkId = UUID(66, 3)
+
+        val shirtLayer0Desc = requireNotNull(app.linkpoint.core.model.WearableLayerOrderCodec.format(WearableType.SHIRT, 0))
+        val shirtLayer1Desc = requireNotNull(app.linkpoint.core.model.WearableLayerOrderCodec.format(WearableType.SHIRT, 1))
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(lockedFolderId, rlvRootId, "Restraints", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(unsharedFolderId, MockGrid.INV_ROOT, "Regular Clothes", typeDefault = -1)
+            extraFolderItems[unsharedFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(unsharedBaseShirtId, unsharedFolderId, "Unshared Base Shirt", assetType = 5, invType = 18, assetId = UUID(67, 1), flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(unsharedPantsId, unsharedFolderId, "Unshared Pants", assetType = 5, invType = 18, assetId = UUID(67, 3), flags = WearableType.PANTS.code),
+            )
+            extraFolderItems[lockedFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(lockedTopShirtId, lockedFolderId, "Locked Top Shirt", assetType = 5, invType = 18, assetId = UUID(67, 2), flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(unsharedBaseShirtLinkId, cofId, "Unshared Base Shirt", assetType = 24, invType = 18, assetId = unsharedBaseShirtId, flags = WearableType.SHIRT.code, desc = shirtLayer0Desc),
+                MockGrid.MockInventoryItemSpec(lockedTopShirtLinkId, cofId, "Locked Top Shirt", assetType = 24, invType = 18, assetId = lockedTopShirtId, flags = WearableType.SHIRT.code, desc = shirtLayer1Desc),
+                MockGrid.MockInventoryItemSpec(unsharedPantsLinkId, cofId, "Unshared Pants", assetType = 24, invType = 18, assetId = unsharedPantsId, flags = WearableType.PANTS.code),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-remoutfit-unshared-reindex-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(rlvRootId)
+                session.fetchInventoryFolder(lockedFolderId)
+                session.fetchInventoryFolder(unsharedFolderId)
+
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHIRT to listOf(
+                            WornWearable(WearableType.SHIRT, unsharedBaseShirtId, UUID(67, 1), "Unshared Base Shirt"),
+                            WornWearable(WearableType.SHIRT, lockedTopShirtId, UUID(67, 2), "Locked Top Shirt"),
+                        ),
+                        WearableType.PANTS to listOf(
+                            WornWearable(WearableType.PANTS, unsharedPantsId, UUID(67, 3), "Unshared Pants"),
+                        ),
+                    ),
+                    syncedFromServer = true,
+                )
+
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Collar", "@unsharedunwear=n,detach:Restraints=n")
+                val _ = session.rlvaRestrictions.awaitState(timeoutMs = 3_000L, what = "unsharedunwear and Restraints lock active") {
+                    !session.rlva.canDetachUnshared() && !session.rlva.canDetachSharedFolder("Restraints")
+                }
+
+                // Scripted @remoutfit=force must strip unshared wearables despite @unsharedunwear=n,
+                // keep the #RLV folder-locked shirt, and re-index its surviving COF link from @401 to @400.
+                grid.sendOwnerSay(controllerId, "Collar", "@remoutfit=force,getoutfit:shirt=6301,getoutfit:pants=6302")
+                val shirtReply = grid.awaitState(timeoutMs = 5_000L, what = "shirt reply on 6301") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6301 }?.second
+                }
+                val pantsReply = grid.awaitState(timeoutMs = 5_000L, what = "pants reply on 6302") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6302 }?.second
+                }
+                assertEquals("1", shirtReply)
+                assertEquals("0", pantsReply)
+                assertEquals(listOf(lockedTopShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+                assertTrue(session.wornWearables.value[WearableType.PANTS].isNullOrEmpty())
+
+                // Verify surviving locked shirt COF link was re-indexed to layer 0 (@400) with no gap.
+                val updatedGridCof = grid.awaitState(timeoutMs = 5_000L, what = "surviving COF link re-indexed to $shirtLayer0Desc") { g ->
+                    val items = g.extraFolderItems[cofId].orEmpty()
+                    items.firstOrNull { it.id == lockedTopShirtLinkId && it.desc == shirtLayer0Desc }
+                }
+                assertEquals(shirtLayer0Desc, updatedGridCof.desc)
+                val localSurvivingLink = session.inventory.value.items[cofId].orEmpty().firstOrNull { it.id == lockedTopShirtLinkId }
+                assertEquals(shirtLayer0Desc, localSurvivingLink?.description)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }
