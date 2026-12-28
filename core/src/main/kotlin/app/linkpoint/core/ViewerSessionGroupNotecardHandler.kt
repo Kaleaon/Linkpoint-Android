@@ -1646,6 +1646,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
 
             is SceneStore.AttachmentLifecycleEvent.Detached -> {
                 if (event.isTemporary) {
+                    if (_state.value != ConnectionState.CONNECTED || teleportOrHandoffInFlight()) continue
                     val stillWornBySelf = event.fullId?.let { fullId ->
                         scene.findByFullId(fullId)?.let { it.parentId == ownerLocalId && it.attachmentPoint > 0 }
                     } == true
