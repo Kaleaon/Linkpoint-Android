@@ -1,11 +1,17 @@
 package app.linkpoint.viewer
 
 import android.app.Application
+import android.content.ContentProvider
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.UriPermission
+import android.content.pm.ProviderInfo
+import android.content.res.AssetFileDescriptor
+import android.database.Cursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
@@ -20,6 +26,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.putObjectLocal
 import app.linkpoint.viewer.data.DebugSettingResetResult
 import app.linkpoint.viewer.data.DebugSettingWriteResult
+import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
@@ -49,6 +56,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
+import java.io.File
 import java.lang.reflect.Proxy
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
@@ -104,6 +113,38 @@ class SafUriGrantReleaserRobolectricTest {
 
     private fun hasPersistedReadGrant(uri: Uri): Boolean = app.contentResolver.persistedUriPermissions.any { perm ->
         perm.uri == uri && perm.isReadPermission
+    }
+
+    private fun registerPersistedGrantToneProvider(authority: String = "app.linkpoint.test.saf"): File {
+        val toneFile = File.createTempFile("saf_tone_test_", ".ogg", app.cacheDir).apply {
+            writeBytes(byteArrayOf(0x4F, 0x67, 0x67, 0x53))
+        }
+        val provider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?,
+            ): Cursor? = null
+
+            override fun getType(uri: Uri): String = "audio/ogg"
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+            override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+            override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor {
+                if (!hasPersistedReadGrant(uri)) {
+                    throw SecurityException("Missing persisted read grant for $uri")
+                }
+                val pfd = ParcelFileDescriptor.open(toneFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                return AssetFileDescriptor(pfd, 0L, AssetFileDescriptor.UNKNOWN_LENGTH)
+            }
+        }
+        provider.attachInfo(app, ProviderInfo().apply { this.authority = authority })
+        ShadowContentResolver.registerProviderInternal(authority, provider)
+        return toneFile
     }
 
     private fun minimalColladaBytes(): ByteArray = """
@@ -380,142 +421,205 @@ class SafUriGrantReleaserRobolectricTest {
     }
 
     @Test
-    fun settingsBackupImportReleasesReplacedToneGrantsAcrossAllFourBranches() = runBlocking {
+    fun settingsBackupImportRetainsGrantsUntilUndoOrFinalizeAcrossAllFourBranches() = runBlocking {
         val host = createHost("saf_backup_import_tones_test")
-        val oldImUri = "content://app.linkpoint.test.saf/backup/old_im.ogg".toUri()
-        val newImUri = "content://app.linkpoint.test.saf/backup/new_im.ogg".toUri()
-        val oldIncomingUri = "content://app.linkpoint.test.saf/backup/old_incoming.ogg".toUri()
-        val newIncomingUri = "content://app.linkpoint.test.saf/backup/new_incoming.ogg".toUri()
-        val oldMissedUri = "content://app.linkpoint.test.saf/backup/old_missed.ogg".toUri()
-        val newMissedUri = "content://app.linkpoint.test.saf/backup/new_missed.ogg".toUri()
-        val oldUpdatesUri = "content://app.linkpoint.test.saf/backup/old_updates.ogg".toUri()
-        val newUpdatesUri = "content://app.linkpoint.test.saf/backup/new_updates.ogg".toUri()
-        listOf(
-            oldImUri,
-            newImUri,
-            oldIncomingUri,
-            newIncomingUri,
-            oldMissedUri,
-            newMissedUri,
-            oldUpdatesUri,
-            newUpdatesUri,
-        ).forEach(::persistReadGrant)
+        val toneFile = registerPersistedGrantToneProvider()
+        try {
+            val oldImUri = "content://app.linkpoint.test.saf/backup/old_im.ogg".toUri()
+            val newImUri = "content://app.linkpoint.test.saf/backup/new_im.ogg".toUri()
+            val oldIncomingUri = "content://app.linkpoint.test.saf/backup/old_incoming.ogg".toUri()
+            val newIncomingUri = "content://app.linkpoint.test.saf/backup/new_incoming.ogg".toUri()
+            val oldMissedUri = "content://app.linkpoint.test.saf/backup/old_missed.ogg".toUri()
+            val newMissedUri = "content://app.linkpoint.test.saf/backup/new_missed.ogg".toUri()
+            val oldUpdatesUri = "content://app.linkpoint.test.saf/backup/old_updates.ogg".toUri()
+            val newUpdatesUri = "content://app.linkpoint.test.saf/backup/new_updates.ogg".toUri()
+            listOf(
+                oldImUri,
+                newImUri,
+                oldIncomingUri,
+                newIncomingUri,
+                oldMissedUri,
+                newMissedUri,
+                oldUpdatesUri,
+                newUpdatesUri,
+            ).forEach(::persistReadGrant)
 
-        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, oldImUri.toString())
-        host.setIncomingVoiceCallRingtone(oldIncomingUri.toString())
-        host.setMissedVoiceCallTone(oldMissedUri.toString())
-        host.setAppUpdatesTone(oldUpdatesUri.toString())
-        host.awaitPendingToneRotations()
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, oldImUri.toString())
+            host.setIncomingVoiceCallRingtone(oldIncomingUri.toString())
+            host.setMissedVoiceCallTone(oldMissedUri.toString())
+            host.setAppUpdatesTone(oldUpdatesUri.toString())
+            host.awaitPendingToneRotations()
 
-        val document = SettingsBackupDocument(
-            schemaVersion = SettingsBackupCodec.CURRENT_SCHEMA_VERSION,
-            exportedAtUtc = "2026-12-26T00:00:00Z",
-            appVersion = "1.0.0-test",
-            categories = mapOf(
-                SettingsCategory.SOCIAL_AO to mapOf(
-                    "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}" to
-                        TypedPrefValue.StringVal(newImUri.toString()),
-                    "notify_tone_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}" to
-                        TypedPrefValue.StringVal(newIncomingUri.toString()),
-                    "notify_tone_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}" to
-                        TypedPrefValue.StringVal(newMissedUri.toString()),
-                    "notify_tone_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}" to
-                        TypedPrefValue.StringVal(newUpdatesUri.toString()),
+            val document = SettingsBackupDocument(
+                schemaVersion = SettingsBackupCodec.CURRENT_SCHEMA_VERSION,
+                exportedAtUtc = "2026-12-26T00:00:00Z",
+                appVersion = "1.0.0-test",
+                categories = mapOf(
+                    SettingsCategory.SOCIAL_AO to mapOf(
+                        "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}" to
+                            TypedPrefValue.StringVal(newImUri.toString()),
+                        "notify_tone_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}" to
+                            TypedPrefValue.StringVal(newIncomingUri.toString()),
+                        "notify_tone_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}" to
+                            TypedPrefValue.StringVal(newMissedUri.toString()),
+                        "notify_tone_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}" to
+                            TypedPrefValue.StringVal(newUpdatesUri.toString()),
+                    ),
                 ),
-            ),
-        )
-        val _ = host.importSettingsBackup(document, setOf(SettingsCategory.SOCIAL_AO))
-        host.awaitPendingToneRotations()
+            )
+            val importResult = host.importSettingsBackup(document, setOf(SettingsCategory.SOCIAL_AO))
+            host.awaitPendingToneRotations()
 
-        assertFalse("Replaced IM tone grant must be released after backup import", hasPersistedReadGrant(oldImUri))
-        assertFalse("Replaced incoming call tone grant must be released after backup import", hasPersistedReadGrant(oldIncomingUri))
-        assertFalse("Replaced missed call tone grant must be released after backup import", hasPersistedReadGrant(oldMissedUri))
-        assertFalse("Replaced app updates tone grant must be released after backup import", hasPersistedReadGrant(oldUpdatesUri))
+            // During the open Undo window, all four replaced grants must stay persisted.
+            assertTrue("Replaced IM tone grant must be retained during Undo window", hasPersistedReadGrant(oldImUri))
+            assertTrue("Replaced incoming call tone grant must be retained during Undo window", hasPersistedReadGrant(oldIncomingUri))
+            assertTrue("Replaced missed call tone grant must be retained during Undo window", hasPersistedReadGrant(oldMissedUri))
+            assertTrue("Replaced app updates tone grant must be retained during Undo window", hasPersistedReadGrant(oldUpdatesUri))
+            assertTrue("Imported IM tone grant must remain persisted", hasPersistedReadGrant(newImUri))
+            assertTrue("Imported incoming call tone grant must remain persisted", hasPersistedReadGrant(newIncomingUri))
+            assertTrue("Imported missed call tone grant must remain persisted", hasPersistedReadGrant(newMissedUri))
+            assertTrue("Imported app updates tone grant must remain persisted", hasPersistedReadGrant(newUpdatesUri))
 
-        assertTrue("Imported IM tone grant must remain persisted", hasPersistedReadGrant(newImUri))
-        assertTrue("Imported incoming call tone grant must remain persisted", hasPersistedReadGrant(newIncomingUri))
-        assertTrue("Imported missed call tone grant must remain persisted", hasPersistedReadGrant(newMissedUri))
-        assertTrue("Imported app updates tone grant must remain persisted", hasPersistedReadGrant(newUpdatesUri))
+            // Undo restores all four original tones with readable persisted grants and releases imported grants.
+            host.restoreSettingsRollback(importResult.rollbackSnapshot)
+            host.awaitPendingToneRotations()
+
+            for (restoredUri in listOf(oldImUri, oldIncomingUri, oldMissedUri, oldUpdatesUri)) {
+                assertTrue("Restored grant must remain persisted for $restoredUri", hasPersistedReadGrant(restoredUri))
+                assertTrue("Restored tone URI must remain readable for $restoredUri", NotificationToneUriValidator.isReadable(app, restoredUri))
+            }
+            assertFalse("Imported IM tone grant must be released on rollback", hasPersistedReadGrant(newImUri))
+            assertFalse("Imported incoming call tone grant must be released on rollback", hasPersistedReadGrant(newIncomingUri))
+            assertFalse("Imported missed call tone grant must be released on rollback", hasPersistedReadGrant(newMissedUri))
+            assertFalse("Imported app updates tone grant must be released on rollback", hasPersistedReadGrant(newUpdatesUri))
+
+            // Re-import and finalize once Undo closes -> replaced grants must be released.
+            listOf(newImUri, newIncomingUri, newMissedUri, newUpdatesUri).forEach(::persistReadGrant)
+            val secondImport = host.importSettingsBackup(document, setOf(SettingsCategory.SOCIAL_AO))
+            host.awaitPendingToneRotations()
+            host.finalizeSettingsRollback(secondImport.rollbackSnapshot)
+
+            assertFalse("Replaced IM tone grant must be released after finalize", hasPersistedReadGrant(oldImUri))
+            assertFalse("Replaced incoming call tone grant must be released after finalize", hasPersistedReadGrant(oldIncomingUri))
+            assertFalse("Replaced missed call tone grant must be released after finalize", hasPersistedReadGrant(oldMissedUri))
+            assertFalse("Replaced app updates tone grant must be released after finalize", hasPersistedReadGrant(oldUpdatesUri))
+            assertTrue("Imported IM tone grant must remain persisted after finalize", hasPersistedReadGrant(newImUri))
+            assertTrue("Imported incoming call tone grant must remain persisted after finalize", hasPersistedReadGrant(newIncomingUri))
+            assertTrue("Imported missed call tone grant must remain persisted after finalize", hasPersistedReadGrant(newMissedUri))
+            assertTrue("Imported app updates tone grant must remain persisted after finalize", hasPersistedReadGrant(newUpdatesUri))
+        } finally {
+            val _ = toneFile.delete()
+        }
     }
 
     @Test
-    fun resetSettingsCategoriesAndRollbackReleaseReplacedToneGrants() = runBlocking {
+    fun resetSettingsCategoriesAndRollbackRetainRestoredGrantsAndReleaseOnFinalize() = runBlocking {
         val host = createHost("saf_reset_rollback_tones_test")
-        val initialImUri = "content://app.linkpoint.test.saf/reset/im_initial.ogg".toUri()
-        val initialIncomingUri = "content://app.linkpoint.test.saf/reset/incoming_initial.ogg".toUri()
-        val initialMissedUri = "content://app.linkpoint.test.saf/reset/missed_initial.ogg".toUri()
-        val initialUpdatesUri = "content://app.linkpoint.test.saf/reset/updates_initial.ogg".toUri()
-        val afterResetImUri = "content://app.linkpoint.test.saf/reset/im_after_reset.ogg".toUri()
-        val afterResetUpdatesUri = "content://app.linkpoint.test.saf/reset/updates_after_reset.ogg".toUri()
-        listOf(
-            initialImUri,
-            initialIncomingUri,
-            initialMissedUri,
-            initialUpdatesUri,
-            afterResetImUri,
-            afterResetUpdatesUri,
-        ).forEach(::persistReadGrant)
+        val toneFile = registerPersistedGrantToneProvider()
+        try {
+            val initialImUri = "content://app.linkpoint.test.saf/reset/im_initial.ogg".toUri()
+            val initialIncomingUri = "content://app.linkpoint.test.saf/reset/incoming_initial.ogg".toUri()
+            val initialMissedUri = "content://app.linkpoint.test.saf/reset/missed_initial.ogg".toUri()
+            val initialUpdatesUri = "content://app.linkpoint.test.saf/reset/updates_initial.ogg".toUri()
+            val afterResetImUri = "content://app.linkpoint.test.saf/reset/im_after_reset.ogg".toUri()
+            val afterResetUpdatesUri = "content://app.linkpoint.test.saf/reset/updates_after_reset.ogg".toUri()
+            listOf(
+                initialImUri,
+                initialIncomingUri,
+                initialMissedUri,
+                initialUpdatesUri,
+                afterResetImUri,
+                afterResetUpdatesUri,
+            ).forEach(::persistReadGrant)
 
-        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, initialImUri.toString())
-        host.setIncomingVoiceCallRingtone(initialIncomingUri.toString())
-        host.setMissedVoiceCallTone(initialMissedUri.toString())
-        host.setAppUpdatesTone(initialUpdatesUri.toString())
-        host.awaitPendingToneRotations()
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, initialImUri.toString())
+            host.setIncomingVoiceCallRingtone(initialIncomingUri.toString())
+            host.setMissedVoiceCallTone(initialMissedUri.toString())
+            host.setAppUpdatesTone(initialUpdatesUri.toString())
+            host.awaitPendingToneRotations()
 
-        val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
-        host.awaitPendingToneRotations()
+            val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+            host.awaitPendingToneRotations()
 
-        assertFalse("IM tone grant must be released on category reset", hasPersistedReadGrant(initialImUri))
-        assertFalse("Incoming call tone grant must be released on category reset", hasPersistedReadGrant(initialIncomingUri))
-        assertFalse("Missed call tone grant must be released on category reset", hasPersistedReadGrant(initialMissedUri))
-        assertFalse("App updates tone grant must be released on category reset", hasPersistedReadGrant(initialUpdatesUri))
+            assertTrue("IM tone grant must be retained during category reset Undo window", hasPersistedReadGrant(initialImUri))
+            assertTrue("Incoming call tone grant must be retained during category reset Undo window", hasPersistedReadGrant(initialIncomingUri))
+            assertTrue("Missed call tone grant must be retained during category reset Undo window", hasPersistedReadGrant(initialMissedUri))
+            assertTrue("App updates tone grant must be retained during category reset Undo window", hasPersistedReadGrant(initialUpdatesUri))
 
-        // Set new custom tones, then restore the rollback snapshot; the replaced post-reset grants must be released.
-        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, afterResetImUri.toString())
-        host.setAppUpdatesTone(afterResetUpdatesUri.toString())
-        host.awaitPendingToneRotations()
-        assertTrue(hasPersistedReadGrant(afterResetImUri))
-        assertTrue(hasPersistedReadGrant(afterResetUpdatesUri))
+            // Set new custom tones, then restore the rollback snapshot; restored grants stay readable and post-reset grants release.
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, afterResetImUri.toString())
+            host.setAppUpdatesTone(afterResetUpdatesUri.toString())
+            host.awaitPendingToneRotations()
+            assertTrue(hasPersistedReadGrant(afterResetImUri))
+            assertTrue(hasPersistedReadGrant(afterResetUpdatesUri))
 
-        host.restoreSettingsRollback(rollback)
-        host.awaitPendingToneRotations()
+            host.restoreSettingsRollback(rollback)
+            host.awaitPendingToneRotations()
 
-        assertFalse("Post-reset IM tone grant must be released on rollback", hasPersistedReadGrant(afterResetImUri))
-        assertFalse("Post-reset app updates tone grant must be released on rollback", hasPersistedReadGrant(afterResetUpdatesUri))
+            for (restoredUri in listOf(initialImUri, initialIncomingUri, initialMissedUri, initialUpdatesUri)) {
+                assertTrue("Restored grant must remain persisted for $restoredUri", hasPersistedReadGrant(restoredUri))
+                assertTrue("Restored tone URI must remain readable for $restoredUri", NotificationToneUriValidator.isReadable(app, restoredUri))
+            }
+            assertFalse("Post-reset IM tone grant must be released on rollback", hasPersistedReadGrant(afterResetImUri))
+            assertFalse("Post-reset app updates tone grant must be released on rollback", hasPersistedReadGrant(afterResetUpdatesUri))
+
+            // Reset again and finalize once Undo expires -> all four grants must be released.
+            val secondRollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+            host.awaitPendingToneRotations()
+            host.finalizeSettingsRollback(secondRollback)
+
+            assertFalse("IM tone grant must be released on finalize", hasPersistedReadGrant(initialImUri))
+            assertFalse("Incoming call tone grant must be released on finalize", hasPersistedReadGrant(initialIncomingUri))
+            assertFalse("Missed call tone grant must be released on finalize", hasPersistedReadGrant(initialMissedUri))
+            assertFalse("App updates tone grant must be released on finalize", hasPersistedReadGrant(initialUpdatesUri))
+        } finally {
+            val _ = toneFile.delete()
+        }
     }
 
     @Test
-    fun debugSettingWriteResetAndRollbackReleaseReplacedToneGrants() = runBlocking {
+    fun debugSettingWriteResetAndRollbackRetainRestoredGrantsAndReleaseOnFinalize() = runBlocking {
         val host = createHost("saf_debug_setting_tones_test")
-        val uri1 = "content://app.linkpoint.test.saf/debug/tone_1.ogg".toUri()
-        val uri2 = "content://app.linkpoint.test.saf/debug/tone_2.ogg".toUri()
-        val missedUri = "content://app.linkpoint.test.saf/debug/missed.ogg".toUri()
-        listOf(uri1, uri2, missedUri).forEach(::persistReadGrant)
+        val toneFile = registerPersistedGrantToneProvider()
+        try {
+            val uri1 = "content://app.linkpoint.test.saf/debug/tone_1.ogg".toUri()
+            val uri2 = "content://app.linkpoint.test.saf/debug/tone_2.ogg".toUri()
+            val missedUri = "content://app.linkpoint.test.saf/debug/missed.ogg".toUri()
+            listOf(uri1, uri2, missedUri).forEach(::persistReadGrant)
 
-        val imKey = "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}"
-        val missedKey = "notify_tone_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}"
+            val imKey = "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}"
+            val missedKey = "notify_tone_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}"
 
-        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, uri1.toString())
-        host.setMissedVoiceCallTone(missedUri.toString())
-        host.awaitPendingToneRotations()
-        assertTrue(hasPersistedReadGrant(uri1))
-        assertTrue(hasPersistedReadGrant(missedUri))
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, uri1.toString())
+            host.setMissedVoiceCallTone(missedUri.toString())
+            host.awaitPendingToneRotations()
+            assertTrue(hasPersistedReadGrant(uri1))
+            assertTrue(hasPersistedReadGrant(missedUri))
 
-        val writeResult = host.writeDebugSetting(imKey, TypedPrefValue.StringVal(uri2.toString()))
-        assertTrue(writeResult is DebugSettingWriteResult.Success)
-        host.awaitPendingToneRotations()
-        assertFalse("Replaced IM tone grant must be released on writeDebugSetting", hasPersistedReadGrant(uri1))
-        assertTrue("Newly written IM tone grant must remain persisted", hasPersistedReadGrant(uri2))
+            val writeResult = host.writeDebugSetting(imKey, TypedPrefValue.StringVal(uri2.toString()))
+            assertTrue(writeResult is DebugSettingWriteResult.Success)
+            host.awaitPendingToneRotations()
+            assertTrue("Replaced IM tone grant must be retained during debug edit Undo window", hasPersistedReadGrant(uri1))
+            assertTrue("Newly written IM tone grant must remain persisted", hasPersistedReadGrant(uri2))
 
-        val rollback = (writeResult as DebugSettingWriteResult.Success).rollback
-        assertTrue(host.restoreDebugSettingRollback(rollback))
-        host.awaitPendingToneRotations()
-        assertFalse("Written IM tone grant must be released on restoreDebugSettingRollback", hasPersistedReadGrant(uri2))
+            val rollback = (writeResult as DebugSettingWriteResult.Success).rollback
+            assertTrue(host.restoreDebugSettingRollback(rollback))
+            host.awaitPendingToneRotations()
+            assertTrue("Restored IM tone grant must remain persisted after debug rollback", hasPersistedReadGrant(uri1))
+            assertTrue("Restored IM tone URI must remain readable after debug rollback", NotificationToneUriValidator.isReadable(app, uri1))
+            assertFalse("Written IM tone grant must be released on restoreDebugSettingRollback", hasPersistedReadGrant(uri2))
 
-        val resetResult = host.resetDebugSetting(missedKey)
-        assertTrue(resetResult is DebugSettingResetResult.Success)
-        host.awaitPendingToneRotations()
-        assertFalse("Missed call tone grant must be released on resetDebugSetting", hasPersistedReadGrant(missedUri))
+            val resetResult = host.resetDebugSetting(missedKey)
+            assertTrue(resetResult is DebugSettingResetResult.Success)
+            host.awaitPendingToneRotations()
+            assertTrue("Missed call tone grant must be retained during debug reset Undo window", hasPersistedReadGrant(missedUri))
+
+            val resetRollback = (resetResult as DebugSettingResetResult.Success).rollback
+            host.finalizeDebugSettingRollback(resetRollback)
+            assertFalse("Missed call tone grant must be released once debug reset Undo finalizes", hasPersistedReadGrant(missedUri))
+        } finally {
+            val _ = toneFile.delete()
+        }
     }
 
     @Test
@@ -538,17 +642,23 @@ class SafUriGrantReleaserRobolectricTest {
             sourceUriString = sharedMeshUri.toString(),
         )
 
-        // Replace PRIVATE_IM via debug setting write; missed call still references sharedSlotsUri.
+        // Replace PRIVATE_IM via debug setting write; missed call still references sharedSlotsUri even after finalize.
         val imKey = "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}"
-        assertTrue(host.writeDebugSetting(imKey, TypedPrefValue.StringVal(replacementUri.toString())) is DebugSettingWriteResult.Success)
+        val writeResult = host.writeDebugSetting(imKey, TypedPrefValue.StringVal(replacementUri.toString()))
+        assertTrue(writeResult is DebugSettingWriteResult.Success)
         host.awaitPendingToneRotations()
+        host.finalizeDebugSettingRollback((writeResult as DebugSettingWriteResult.Success).rollback)
         assertTrue("Shared tone URI must stay persisted while another tone slot references it", hasPersistedReadGrant(sharedSlotsUri))
 
-        // Reset SOCIAL_AO category: clears missed call (releasing sharedSlotsUri) and clears app updates (retaining sharedMeshUri due to Local Mesh).
-        val _ = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+        // Reset SOCIAL_AO category and finalize: clears missed call (releasing sharedSlotsUri) and clears app updates (retaining sharedMeshUri due to Local Mesh).
+        val resetRollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
         host.awaitPendingToneRotations()
-        assertFalse("Shared tone URI must be released once all tone slots are cleared", hasPersistedReadGrant(sharedSlotsUri))
-        assertFalse("Replacement tone URI must be released on category reset", hasPersistedReadGrant(replacementUri))
+        assertTrue("Reset rollback must retain sharedSlotsUri during Undo window", hasPersistedReadGrant(sharedSlotsUri))
+        assertTrue("Reset rollback must retain replacementUri during Undo window", hasPersistedReadGrant(replacementUri))
+
+        host.finalizeSettingsRollback(resetRollback)
+        assertFalse("Shared tone URI must be released once all tone slots are cleared and finalized", hasPersistedReadGrant(sharedSlotsUri))
+        assertFalse("Replacement tone URI must be released on finalized category reset", hasPersistedReadGrant(replacementUri))
         assertTrue("Tone URI still referenced by an active Local Mesh must be retained", hasPersistedReadGrant(sharedMeshUri))
 
         // Finalizing Local Mesh removal releases the last reference to sharedMeshUri.
@@ -558,7 +668,7 @@ class SafUriGrantReleaserRobolectricTest {
     }
 
     @Test
-    fun supersededPrefsSyncRotationReleasesBothPreviousAndSupersededToneGrants() = runBlocking {
+    fun supersededPrefsSyncRotationReleasesBothPreviousAndSupersededToneGrantsOnFinalize() = runBlocking {
         val host = createHost("saf_superseded_prefs_sync_test")
         val uriA = "content://app.linkpoint.test.saf/superseded/a.ogg".toUri()
         val uriB = "content://app.linkpoint.test.saf/superseded/b.ogg".toUri()
@@ -578,17 +688,64 @@ class SafUriGrantReleaserRobolectricTest {
         }
 
         // First prefs-sync queues rotation A -> B, then a second prefs-sync immediately supersedes it with B -> C.
-        assertTrue(host.writeDebugSetting(imKey, TypedPrefValue.StringVal(uriB.toString())) is DebugSettingWriteResult.Success)
-        assertTrue(host.writeDebugSetting(imKey, TypedPrefValue.StringVal(uriC.toString())) is DebugSettingWriteResult.Success)
+        val writeB = host.writeDebugSetting(imKey, TypedPrefValue.StringVal(uriB.toString())) as DebugSettingWriteResult.Success
+        val writeC = host.writeDebugSetting(imKey, TypedPrefValue.StringVal(uriC.toString())) as DebugSettingWriteResult.Success
 
         while (queued.isNotEmpty()) {
             queued.removeFirst().run()
         }
         host.awaitPendingToneRotations()
 
-        assertFalse("Original tone grant A must be released even when first rotation is superseded", hasPersistedReadGrant(uriA))
-        assertFalse("Superseded intermediate tone grant B must be released", hasPersistedReadGrant(uriB))
+        host.finalizeDebugSettingRollback(writeB.rollback)
+        host.finalizeDebugSettingRollback(writeC.rollback)
+
+        assertFalse("Original tone grant A must be released once its rollback is finalized", hasPersistedReadGrant(uriA))
+        assertFalse("Superseded intermediate tone grant B must be released once its rollback is finalized", hasPersistedReadGrant(uriB))
         assertTrue("Latest tone grant C must remain persisted", hasPersistedReadGrant(uriC))
+    }
+
+    @Test
+    fun concurrentToneChangesAndLocalMeshRemovalDoNotRevokeActiveRollbackHold() = runBlocking {
+        val host = createHost("saf_concurrent_rollback_hold_test")
+        val sharedUri = "content://app.linkpoint.test.saf/concurrent/shared.ogg".toUri()
+        val tempUri = "content://app.linkpoint.test.saf/concurrent/temp.ogg".toUri()
+        val lslSharedUri = "content://app.linkpoint.test.saf/concurrent/lsl_shared.ogg".toUri()
+        listOf(sharedUri, tempUri, lslSharedUri).forEach(::persistReadGrant)
+
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, sharedUri.toString())
+        host.setAppUpdatesTone(lslSharedUri.toString())
+        host.awaitPendingToneRotations()
+
+        val meshEntry = host.localMeshController.registerLocalMesh(
+            displayName = "ConcurrentMesh",
+            sourceBytes = minimalColladaBytes(),
+            sourceFileName = "concurrent.dae",
+            sourceUriString = sharedUri.toString(),
+        )
+        host.updateLslPreprocessorConfig {
+            LslPreprocessorConfig(enabled = true, localIncludeFolderUri = lslSharedUri.toString())
+        }
+
+        val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+        host.awaitPendingToneRotations()
+
+        // Removing and finalizing the Local Mesh while Undo is open must NOT revoke sharedUri.
+        val _ = host.localMeshController.removeLocalMesh(meshEntry.id)
+        host.localMeshController.finalizeLocalMeshRemoval(meshEntry.sourceUri)
+        assertTrue("LocalMesh finalize during open Undo window must not revoke held tone URI", hasPersistedReadGrant(sharedUri))
+
+        // Concurrent tone edits during open Undo window must NOT revoke sharedUri.
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, tempUri.toString())
+        host.awaitPendingToneRotations()
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, null)
+        host.awaitPendingToneRotations()
+        assertFalse("Temporary tone URI not in rollback hold must be released", hasPersistedReadGrant(tempUri))
+        assertTrue("Active rollback hold must retain sharedUri across concurrent tone edits", hasPersistedReadGrant(sharedUri))
+
+        // Finalizing rollback releases sharedUri (no longer referenced anywhere) while retaining lslSharedUri (LSL folder).
+        host.finalizeSettingsRollback(rollback)
+        assertFalse("Unreferenced held URI must be released on finalize", hasPersistedReadGrant(sharedUri))
+        assertTrue("URI still referenced by LSL include folder must remain persisted on finalize", hasPersistedReadGrant(lslSharedUri))
     }
 
     private fun registerEvictionRecordingEngine(
@@ -651,8 +808,16 @@ class SafUriGrantReleaserRobolectricTest {
 
             host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
 
+            val expectedConstrainedBytes = minOf(
+                LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+                host.memoryBudgetProfile.localMeshCacheBytes,
+            )
             assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, host.session.localMeshes.maxEntries)
-            assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES, host.session.localMeshes.maxTotalBytes)
+            assertEquals(expectedConstrainedBytes, host.session.localMeshes.maxTotalBytes)
+            assertTrue(
+                "Reclassified constrained local mesh budget must stay <= 16 MiB",
+                host.session.localMeshes.maxTotalBytes <= LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+            )
             assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, host.session.localMeshes.size)
             assertEquals(listOf(entries[0].id, entries[1].id), evictedGpuMeshes)
             assertEquals(originalSculpt, host.session.scene.get(500L)?.sculpt)
@@ -751,5 +916,41 @@ class SafUriGrantReleaserRobolectricTest {
             )
         }
         assertEquals(1024L, reloadEx.maxBytes)
+    }
+
+    @Test
+    fun startupAndApplyRenderMemoryBudgetClampLocalMeshesToMemoryBudgetProfile() {
+        val host = createHost("saf_mesh_budget_sync_test")
+        val initialTierBudget = LocalMeshRegistry.budgetForTier(host.deviceTier)
+        val expectedStartupBytes = minOf(
+            initialTierBudget.maxTotalBytes,
+            host.memoryBudgetProfile.localMeshCacheBytes,
+        )
+        assertEquals(expectedStartupBytes, host.session.localMeshes.maxTotalBytes)
+
+        // Manually inflate localMeshes beyond the profile and verify applyRenderMemoryBudget clamps it back.
+        val _ = host.session.localMeshes.updateBudget(
+            maxEntries = LocalMeshRegistry.DEFAULT_MAX_ENTRIES,
+            maxTotalBytes = LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES * 2L,
+        )
+        host.applyRenderMemoryBudget(host.vramBudgetMb.value)
+        val expectedAfterBudgetBytes = minOf(
+            LocalMeshRegistry.budgetForTier(host.deviceTier).maxTotalBytes,
+            host.memoryBudgetProfile.localMeshCacheBytes,
+        )
+        assertEquals(expectedAfterBudgetBytes, host.session.localMeshes.maxTotalBytes)
+
+        // Reclassifying to CONSTRAINED must recompute memoryBudgetProfile before syncing localMeshes.
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        val expectedAfterReclassifyBytes = minOf(
+            LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+            host.memoryBudgetProfile.localMeshCacheBytes,
+        )
+        assertEquals(DeviceTier.CONSTRAINED, host.memoryBudgetProfile.deviceTier)
+        assertEquals(expectedAfterReclassifyBytes, host.session.localMeshes.maxTotalBytes)
+        assertTrue(
+            "CONSTRAINED profile localMeshCacheBytes must scale below legacy 16 MiB hardcoded cap",
+            host.memoryBudgetProfile.localMeshCacheBytes < LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+        )
     }
 }

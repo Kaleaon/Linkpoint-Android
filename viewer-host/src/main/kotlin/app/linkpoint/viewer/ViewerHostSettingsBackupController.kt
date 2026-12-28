@@ -84,6 +84,7 @@ import app.linkpoint.viewer.data.gpuSkinningEnabled
 import app.linkpoint.viewer.data.handheldGyroEnabled
 import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.highlightFriendsNameplates
+import app.linkpoint.viewer.data.hudToolbarLayoutSettings
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
@@ -116,6 +117,7 @@ import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.data.notificationChannelRevision
+import app.linkpoint.viewer.data.notificationToneContentUris
 import app.linkpoint.viewer.data.notificationToneUri
 import app.linkpoint.viewer.data.notifyAppUpdates
 import app.linkpoint.viewer.data.notifyEventReminders
@@ -367,6 +369,7 @@ class ViewerHostSettingsBackupController(
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
         host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
         host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings
+        host.hudToolbarLayoutSettings.value = prefs.hudToolbarLayoutSettings
         val _ = host.multiHudState.setGlobalLayout(
             globalScale = reloadedHudLayout.globalScale,
             paddingH = reloadedHudLayout.horizontalPadding,
@@ -893,6 +896,10 @@ class ViewerHostSettingsBackupController(
             selectedCategories = selectedCategories,
             syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
         )
+        host.safUriGrantReleaser.registerRollbackHold(
+            token = result.rollbackSnapshot,
+            uris = result.rollbackSnapshot.notificationToneContentUris(),
+        )
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in result.appliedCategories,
         )
@@ -908,6 +915,10 @@ class ViewerHostSettingsBackupController(
         val rollback = host.prefs.resetSettingsCategories(
             categories = categories,
             syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
+        )
+        host.safUriGrantReleaser.registerRollbackHold(
+            token = rollback,
+            uris = rollback.notificationToneContentUris(),
         )
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in categories,
@@ -928,10 +939,15 @@ class ViewerHostSettingsBackupController(
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in snapshot.categories,
         )
+        host.safUriGrantReleaser.releaseRollbackHold(snapshot)
         host.bugReporter.recordBreadcrumb(
             "settings",
             "Undid settings change across ${snapshot.categories.size} categories",
         )
+    }
+
+    fun finalizeSettingsRollback(snapshot: SettingsRollbackSnapshot) {
+        host.safUriGrantReleaser.releaseRollbackHold(snapshot)
     }
 
     fun inspectDebugSettings(): List<DebugSettingEntry> = host.prefs.inspectDebugSettings()
@@ -949,6 +965,10 @@ class ViewerHostSettingsBackupController(
             syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
         )
         if (result is DebugSettingWriteResult.Success) {
+            host.safUriGrantReleaser.registerRollbackHold(
+                token = result.rollback,
+                uris = result.rollback.notificationToneContentUris(),
+            )
             reloadPreferencesFromStore(
                 syncActiveGrid = result.category == SettingsCategory.GRIDS_NAVIGATION && result.key == "grid",
             )
@@ -967,6 +987,10 @@ class ViewerHostSettingsBackupController(
             syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
         )
         if (result is DebugSettingResetResult.Success) {
+            host.safUriGrantReleaser.registerRollbackHold(
+                token = result.rollback,
+                uris = result.rollback.notificationToneContentUris(),
+            )
             reloadPreferencesFromStore(
                 syncActiveGrid = result.category == SettingsCategory.GRIDS_NAVIGATION && result.key == "grid",
             )
@@ -993,7 +1017,12 @@ class ViewerHostSettingsBackupController(
                 "Undid debug setting change for ${rollback.key}",
             )
         }
+        host.safUriGrantReleaser.releaseRollbackHold(rollback)
         return restored
+    }
+
+    fun finalizeDebugSettingRollback(rollback: DebugSettingRollback) {
+        host.safUriGrantReleaser.releaseRollbackHold(rollback)
     }
 }
 
@@ -1014,3 +1043,6 @@ fun ViewerHost.resetDebugSetting(key: String): DebugSettingResetResult = setting
 
 /** Reverts a single-key Debug Settings edit or reset using [rollback] and resyncs live flows. */
 fun ViewerHost.restoreDebugSettingRollback(rollback: DebugSettingRollback): Boolean = settingsBackupController.restoreDebugSettingRollback(rollback)
+
+/** Releases any unreferenced SAF tone read grants retained for [rollback] once Undo closes. */
+fun ViewerHost.finalizeDebugSettingRollback(rollback: DebugSettingRollback) = settingsBackupController.finalizeDebugSettingRollback(rollback)

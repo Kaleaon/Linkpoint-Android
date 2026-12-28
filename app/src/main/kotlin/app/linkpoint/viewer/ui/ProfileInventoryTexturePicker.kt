@@ -36,8 +36,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -391,15 +392,9 @@ internal fun InventoryTexturePickerDialog(
                         .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    LinkpointLoadingState(
+                    SkeletonCardList(
                         modifier = Modifier.fillMaxWidth(),
-                        layout = LinkpointLoadingLayout.Block,
-                        label = stringResource(R.string.social_texture_picker_loading),
-                        // Bounded: this loader sits beside the interactive search field while
-                        // filtering runs on a background dispatcher; an unbounded crystal loop
-                        // recomposes every frame indefinitely (and never lets Compose idle)
-                        // until the result lands.
-                        boundedAnimation = true,
+                        contentDescription = stringResource(R.string.social_texture_picker_loading),
                     )
                 }
             }
@@ -709,6 +704,7 @@ internal fun ProfileGroupInspectorDialog(
                 modifier = Modifier.fillMaxWidth(),
                 loadingLabel = loadingLabel,
                 loadingLayout = LinkpointLoadingLayout.Block,
+                loadingPlaceholder = LinkpointLoadingPlaceholder.Detail,
                 errorMessage = unavailableMsg,
                 onRetry = { groupLoadAttempt++ },
                 testTagPrefix = "profile_group_inspector",

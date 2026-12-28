@@ -210,6 +210,10 @@ class AppearanceDraftController(
         layerOrder: List<UUID?>? = null,
     ): BodyShapeEditorState = updateAndReturnLocked { it.onActiveLayerSelected(slot, itemId, layerOrder) }
 
+    fun onWornLayerOrdersChanged(
+        updatedOrders: Map<WearableType, List<UUID?>>,
+    ): BodyShapeEditorState = updateAndReturnLocked { it.onWornLayerOrdersChanged(updatedOrders) }
+
     fun onWearableLoading(slot: WearableType, itemId: UUID? = null) {
         updateLocked { it.onWearableLoading(slot, itemId) }
     }

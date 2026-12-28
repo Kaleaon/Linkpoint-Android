@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import android.content.ClipboardManager
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -433,6 +436,167 @@ class SnapshotFlickrComposeTest {
             }
             assertNotNull(FlickrAccountStore.loadAccount(app.host.prefs))
             val _ = composeRule.onNodeWithTag("snapshot_preview_post_flickr").performScrollTo().assertIsEnabled()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun pipUnmountAndRemountRecoversPendingRequestTokenForManualAndDeepLinkAuth() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bitmap = createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        val bridge = FakeFlickrBridge()
+        var isInPip by mutableStateOf(false)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalSnapshotFlickrBridge provides bridge) {
+                        if (!isInPip) {
+                            SnapshotPreviewSheet(
+                                host = app.host,
+                                rawBitmap = bitmap,
+                                selectedFormat = SnapshotFormat.PNG,
+                                selectedResolution = SnapshotResolution.NATIVE,
+                                hideHudBeforeCapture = false,
+                                retaking = false,
+                                onSelectFormat = {},
+                                onSelectResolution = {},
+                                onHideHudBeforeCaptureChange = {},
+                                onRetake = {},
+                                onDismiss = {},
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("snapshot_preview_dest_flickr").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertTrue(FlickrOAuthCallbackBus.hasActiveObserver())
+
+            // Start OAuth flow -> pending token is persisted before launching browser
+            val _ = composeRule.onNodeWithTag("snapshot_preview_flickr_connect").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) { bridge.launchedUrl != null }
+            assertEquals("req-token-1", FlickrAccountStore.loadPendingRequestToken(app.host.prefs)?.token)
+
+            // Simulate PiP entry unmounting SnapshotPreviewSheet
+            isInPip = true
+            composeRule.waitForIdle()
+            assertFalse(FlickrOAuthCallbackBus.hasActiveObserver())
+
+            // Exit PiP and remount SnapshotPreviewSheet -> manual verifier UI is hydrated from persisted token
+            isInPip = false
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("snapshot_preview_dest_flickr").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertTrue(FlickrOAuthCallbackBus.hasActiveObserver())
+            val _ = composeRule.onNodeWithTag("snapshot_preview_flickr_verifier_input")
+                .performScrollTo()
+                .assertIsDisplayed()
+
+            // Deep-link callback completes auth cleanly after remount
+            FlickrOAuthCallbackBus.deliver(
+                FlickrOAuthCallback(oauthToken = "req-token-1", oauthVerifier = "555-666-777"),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                FlickrAccountStore.loadAccount(app.host.prefs) != null
+            }
+            assertEquals("555-666-777", bridge.lastVerifier)
+            assertNull(FlickrAccountStore.loadPendingRequestToken(app.host.prefs))
+            assertNull(FlickrOAuthCallbackBus.pendingCallback.value)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun cancelAuthClearsPersistedPendingRequestToken() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bitmap = createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        val bridge = FakeFlickrBridge()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalSnapshotFlickrBridge provides bridge) {
+                        SnapshotPreviewSheet(
+                            host = app.host,
+                            rawBitmap = bitmap,
+                            selectedFormat = SnapshotFormat.PNG,
+                            selectedResolution = SnapshotResolution.NATIVE,
+                            hideHudBeforeCapture = false,
+                            retaking = false,
+                            onSelectFormat = {},
+                            onSelectResolution = {},
+                            onHideHudBeforeCaptureChange = {},
+                            onRetake = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("snapshot_preview_dest_flickr").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("snapshot_preview_flickr_connect").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) { bridge.launchedUrl != null }
+            assertNotNull(FlickrAccountStore.loadPendingRequestToken(app.host.prefs))
+
+            val _ = composeRule.onNodeWithTag("snapshot_preview_flickr_cancel_auth").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertNull(FlickrAccountStore.loadPendingRequestToken(app.host.prefs))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun staleOrUnmatchedCallbackConsumesEventAndDisplaysError() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bitmap = createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        val bridge = FakeFlickrBridge()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalSnapshotFlickrBridge provides bridge) {
+                        SnapshotPreviewSheet(
+                            host = app.host,
+                            rawBitmap = bitmap,
+                            selectedFormat = SnapshotFormat.PNG,
+                            selectedResolution = SnapshotResolution.NATIVE,
+                            hideHudBeforeCapture = false,
+                            retaking = false,
+                            onSelectFormat = {},
+                            onSelectResolution = {},
+                            onHideHudBeforeCaptureChange = {},
+                            onRetake = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("snapshot_preview_dest_flickr").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            // Deliver callback when no pending request token exists
+            FlickrOAuthCallbackBus.deliver(
+                FlickrOAuthCallback(oauthToken = "stale-token-999", oauthVerifier = "999-888-777"),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                FlickrOAuthCallbackBus.pendingCallback.value == null
+            }
+            val _ = composeRule.onNodeWithTag("snapshot_preview_status")
+                .performScrollTo()
+                .assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Flickr authorization expired", substring = true)
+                .assertIsDisplayed()
+            assertNull(bridge.lastVerifier)
         } finally {
             bitmap.recycle()
         }

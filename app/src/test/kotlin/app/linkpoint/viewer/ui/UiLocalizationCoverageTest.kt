@@ -832,15 +832,13 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun coreSurfacesUseStringResourcesAndDebugEnablesPseudoLocales() {
-        val navModelSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        assertTrue("NavDestination enum must expose @StringRes labelRes", navModelSrc.contains("val labelRes: Int"))
-        assertTrue("Root must resolve strings via stringResource", rootSrc.contains("stringResource("))
+        val uiPackageSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        assertTrue("NavDestination enum must expose @StringRes labelRes", uiPackageSrc.contains("val labelRes: Int"))
+        assertTrue("Root must resolve strings via stringResource", uiPackageSrc.contains("stringResource("))
 
-        val graphicsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        assertTrue("GraphicsSettingsSection must resolve engine.displayNameRes", graphicsSrc.contains("stringResource(engine.displayNameRes)"))
-        assertTrue("GraphicsSettingsSection must resolve engine.subtitleRes", graphicsSrc.contains("stringResource(engine.subtitleRes)"))
-        assertTrue("GraphicsSettingsSection must format RenderFallbackReason via formatLocalized", graphicsSrc.contains("fallbackReason.formatLocalized()"))
+        assertTrue("GraphicsSettingsSection must resolve engine.displayNameRes", uiPackageSrc.contains("stringResource(engine.displayNameRes)"))
+        assertTrue("GraphicsSettingsSection must resolve engine.subtitleRes", uiPackageSrc.contains("stringResource(engine.subtitleRes)"))
+        assertTrue("GraphicsSettingsSection must format RenderFallbackReason via formatLocalized", uiPackageSrc.contains("fallbackReason.formatLocalized()"))
 
         val worldSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
@@ -882,7 +880,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
         )) {
             val file = resolveAppFile(surfacePath)
@@ -3811,6 +3809,76 @@ class UiLocalizationCoverageTest {
         )
     }
 
+    @Test
+    fun viewerUiDoesNotIntroduceLocaleRootDecimalFormattingOrRawFloatParsing() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+
+        // Strict, minimal allowlist with explicit rationale per file.
+        // Do NOT add new UI editors here — use LocaleFormatters.formatTrimmedDecimal /
+        // LocaleFormatters.parseDecimalFloat / LocaleFormatters.parseDecimalDouble instead.
+        val allowlistedFiles = mapOf(
+            "WorldChatBar.kt" to "ASCII slash-command, chat coordinate, and calculator parser/formatter",
+            "ParcelAdminScreen.kt" to "Tracked legacy parcel auto-return hours input parser",
+            "AreaSearchPanel.kt" to "Tracked legacy distance filter input parser",
+            "OfflineLinearArrayDialog.kt" to "Tracked legacy metre input parser",
+        )
+        assertNull(
+            "QuickPrefsEditMode.kt must remain migrated to LocaleFormatters and never be allowlisted",
+            allowlistedFiles["QuickPrefsEditMode.kt"],
+        )
+        assertNull(
+            "MaterialEditorDialog.kt must remain migrated to LocaleFormatters and never be allowlisted",
+            allowlistedFiles["MaterialEditorDialog.kt"],
+        )
+        allowlistedFiles.forEach { (file, rationale) ->
+            assertTrue("Allowlist entry '$file' must document a non-blank rationale", rationale.isNotBlank())
+        }
+
+        val forbiddenPatterns = listOf(
+            "locale_root_decimal_format" to Regex("""String\.format\s*\(\s*Locale\.ROOT\s*,\s*"%\."""),
+            "raw_float_or_double_parse" to Regex("""\.to(?:Float|Double)OrNull\s*\(\s*\)"""),
+        )
+        val violations = mutableListOf<String>()
+        val matchedAllowlistedFiles = mutableSetOf<String>()
+
+        for (file in uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
+            val relative = file.relativeTo(uiDir).path.replace('\\', '/')
+            val codeOnly = readKotlinSourceWithoutComments(file)
+            for ((ruleName, regex) in forbiddenPatterns) {
+                var match = regex.find(codeOnly)
+                while (match != null) {
+                    if (allowlistedFiles[relative] != null) {
+                        matchedAllowlistedFiles += relative
+                    } else {
+                        val offset = match.range.first
+                        var lineNumber = 1
+                        for (i in 0 until offset) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        val snippet = match.value.trim().replace('\n', ' ')
+                        violations += "$relative:$lineNumber [$ruleName]: $snippet"
+                    }
+                    match = match.next()
+                }
+            }
+        }
+
+        assertTrue(
+            "Found unallowlisted Locale.ROOT decimal formatting or raw .toFloatOrNull()/.toDoubleOrNull() " +
+                "in viewer/ui. Use LocaleFormatters.formatTrimmedDecimal and " +
+                "LocaleFormatters.parseDecimalFloat/parseDecimalDouble with the active Compose locale instead. " +
+                "Violations: $violations",
+            violations.isEmpty(),
+        )
+        val staleAllowlistEntries = (allowlistedFiles.keys - matchedAllowlistedFiles).sorted()
+        assertTrue(
+            "Remove stale entries from viewerUiDoesNotIntroduceLocaleRootDecimalFormattingOrRawFloatParsing " +
+                "allowlist once migrated: $staleAllowlistEntries",
+            staleAllowlistEntries.isEmpty(),
+        )
+    }
+
     private fun readKotlinSourceWithoutComments(file: File): String = stripKotlinCommentsPreservingLines(readUtf8(file))
 
     @Test
@@ -4196,7 +4264,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/QuickPrefsEditMode.kt" to setOf("locale_root"),
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
-            "viewer/ui/WorldChatBar.kt" to setOf("locale_root"),
+            "viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
             "viewer/ui/WorldScreenStateHost.kt" to setOf("locale_root"),
             "viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
         )
@@ -5817,7 +5885,7 @@ class UiLocalizationCoverageTest {
             "R.string.settings_estate_tools_parcel_fallback" in buyLandSrc,
         )
 
-        val parcelAdminSrc = readUtf8(File(uiDir, "ParcelAdminScreen.kt"))
+        val parcelAdminSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ParcelAdminScreenState")
         assertFalse(
             "ParcelAdminScreen.kt must not hardcode English \"Parcel #id\" fallback",
             "\"Parcel #\${liveParcel.localId}\"" in parcelAdminSrc,

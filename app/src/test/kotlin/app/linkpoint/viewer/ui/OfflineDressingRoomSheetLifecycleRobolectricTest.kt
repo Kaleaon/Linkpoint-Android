@@ -6,6 +6,7 @@ import android.view.SurfaceView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -67,7 +68,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
         val gpuCacheInvalidations = ArrayList<Triple<Boolean, Boolean, Boolean>>()
-        val updatedCameras = ArrayList<DressingRoomCameraState>()
+        val cameraUpdates = ArrayList<DressingRoomCameraState>()
         val appliedPosePresets = ArrayList<DressingRoomPosePreset>()
         val appliedLightingPresets = ArrayList<DressingRoomLightingPreset>()
         var destroyCount: Int = 0
@@ -80,7 +81,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
         override fun updateSettings(settings: DressingRoomRenderSettings) = Unit
 
         override fun updateCamera(next: DressingRoomCameraState) {
-            val _ = updatedCameras.add(next)
+            val _ = cameraUpdates.add(next)
         }
 
         override fun setPosePreset(preset: DressingRoomPosePreset) {
@@ -485,7 +486,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
                 .performClick()
             composeRule.waitForIdle()
 
-            val expectedCamera = firstRenderer.updatedCameras.last()
+            val expectedCamera = firstRenderer.cameraUpdates.last()
             assertNotEquals(
                 "Camera orbit gesture must move camera away from default state",
                 DressingRoomCameraState.reset(),
@@ -511,7 +512,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             composeRule.waitForIdle()
 
             val afterToggleRenderer = createdRenderers[1].second
-            assertEquals(expectedCamera, afterToggleRenderer.updatedCameras.last())
+            assertEquals(expectedCamera, afterToggleRenderer.cameraUpdates.last())
             assertEquals(DressingRoomPosePreset.HEROIC, afterToggleRenderer.appliedPosePresets.last())
             assertEquals(DressingRoomLightingPreset.RIM_DRAMA, afterToggleRenderer.appliedLightingPresets.last())
 
@@ -527,7 +528,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             assertEquals(1, afterToggleRenderer.destroyCount)
             assertEquals(FilamentBackendApi.OPENGL_ES, createdRenderers[2].first)
             val afterApiSwitchRenderer = createdRenderers[2].second
-            assertEquals(expectedCamera, afterApiSwitchRenderer.updatedCameras.last())
+            assertEquals(expectedCamera, afterApiSwitchRenderer.cameraUpdates.last())
             assertEquals(DressingRoomPosePreset.HEROIC, afterApiSwitchRenderer.appliedPosePresets.last())
             assertEquals(DressingRoomLightingPreset.RIM_DRAMA, afterApiSwitchRenderer.appliedLightingPresets.last())
         } finally {
@@ -614,7 +615,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
                 .performClick()
             composeRule.waitForIdle()
 
-            assertNotEquals(DressingRoomCameraState.reset(), firstRenderer.updatedCameras.last())
+            assertNotEquals(DressingRoomCameraState.reset(), firstRenderer.cameraUpdates.last())
             assertEquals(DressingRoomPosePreset.HEROIC, firstRenderer.appliedPosePresets.last())
             assertEquals(DressingRoomLightingPreset.RIM_DRAMA, firstRenderer.appliedLightingPresets.last())
 
@@ -628,9 +629,234 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             composeRule.waitForIdle()
 
             val secondRenderer = createdRenderers[1]
-            assertEquals(DressingRoomCameraState.reset(), secondRenderer.updatedCameras.last())
+            assertEquals(DressingRoomCameraState.reset(), secondRenderer.cameraUpdates.last())
             assertEquals(DressingRoomPosePreset.NEUTRAL, secondRenderer.appliedPosePresets.last())
             assertEquals(DressingRoomLightingPreset.SOFT_STUDIO, secondRenderer.appliedLightingPresets.last())
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    private fun mountDressingRoomForGestureTest(): Pair<FakeDressingRoomRenderer, RenderEngineBackend> {
+        val folderId = UUID.randomUUID()
+        saveTestSnapshot(folderId)
+        val entry = OfflineOutfitEntry(
+            folderId = folderId,
+            name = "Gesture Outfit",
+            itemCount = 3,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val createdRenderers = ArrayList<FakeDressingRoomRenderer>()
+        val previousBackend = host.renderEngineBackend.value
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+
+        val supportedPreFlight: (Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision =
+            { _, backend, _ ->
+                DressingRoomPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    fallbackReason = null,
+                )
+            }
+
+        val rendererFactory: (
+            Context,
+            OutfitAppearanceSnapshot,
+            DressingRoomPreFlightDecision,
+            (DressingRoomAssetAudit) -> Unit,
+        ) -> DressingRoomViewportRenderer = { _, _, _, _ ->
+            FakeDressingRoomRenderer().also { val _ = createdRenderers.add(it) }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineDressingRoomSheet(
+                    host = host,
+                    account = account,
+                    entry = entry,
+                    fallbackTitle = "Outfit",
+                    isQueuedForNextLogin = false,
+                    onQueueForNextLogin = {},
+                    onThumbnailSaved = {},
+                    onDismiss = {},
+                    preFlightEvaluator = supportedPreFlight,
+                    rendererFactory = rendererFactory,
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            createdRenderers.size == 1 && createdRenderers[0].attachedSurfaces.isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        return createdRenderers[0] to previousBackend
+    }
+
+    @Test
+    fun continuousMultiStepDragOrbitAccumulatesAcrossRecompositions() {
+        val (renderer, previousBackend) = mountDressingRoomForGestureTest()
+        try {
+            val surface = composeRule.onNodeWithTag("offline_dressing_room_3d_surface")
+            val _ = surface.assertIsDisplayed()
+
+            val _ = surface.performTouchInput {
+                down(pointerId = 0, position = center)
+                moveBy(pointerId = 0, delta = Offset(60f, 0f))
+            }
+            composeRule.waitForIdle()
+            val afterFirstStepCount = renderer.cameraUpdates.size
+            assertTrue(
+                "First drag step past touch slop should emit at least one camera update",
+                afterFirstStepCount >= 1,
+            )
+            val afterFirstStep = renderer.cameraUpdates.last()
+
+            val _ = surface.performTouchInput {
+                moveBy(pointerId = 0, delta = Offset(60f, 20f))
+            }
+            composeRule.waitForIdle()
+            val afterSecondStepCount = renderer.cameraUpdates.size
+            assertTrue(
+                "Second drag step without lifting finger must continue emitting updates after recomposition",
+                afterSecondStepCount > afterFirstStepCount,
+            )
+            val afterSecondStep = renderer.cameraUpdates.last()
+
+            val _ = surface.performTouchInput {
+                moveBy(pointerId = 0, delta = Offset(60f, 20f))
+                up(pointerId = 0)
+            }
+            composeRule.waitForIdle()
+            val afterThirdStepCount = renderer.cameraUpdates.size
+            assertTrue(
+                "Third drag step without lifting finger must continue emitting updates",
+                afterThirdStepCount > afterSecondStepCount,
+            )
+            val finalState = renderer.cameraUpdates.last()
+
+            assertTrue(
+                "Continuous positive X drag should decrease yaw progressively (first=${afterFirstStep.yawDeg}, second=${afterSecondStep.yawDeg}, final=${finalState.yawDeg})",
+                finalState.yawDeg < afterSecondStep.yawDeg && afterSecondStep.yawDeg < afterFirstStep.yawDeg,
+            )
+            assertTrue(
+                "Continuous positive Y drag should increase pitch progressively (first=${afterFirstStep.pitchDeg}, second=${afterSecondStep.pitchDeg}, final=${finalState.pitchDeg})",
+                finalState.pitchDeg > afterSecondStep.pitchDeg && afterSecondStep.pitchDeg > afterFirstStep.pitchDeg,
+            )
+            assertEquals(
+                "Single-finger drag must preserve camera distance",
+                DressingRoomCameraState.DEFAULT_DISTANCE_METERS,
+                finalState.distanceMeters,
+                0.001f,
+            )
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun continuousMultiStepPinchZoomAccumulatesAcrossRecompositions() {
+        val (renderer, previousBackend) = mountDressingRoomForGestureTest()
+        try {
+            val surface = composeRule.onNodeWithTag("offline_dressing_room_3d_surface")
+            val _ = surface.assertIsDisplayed()
+
+            val _ = surface.performTouchInput {
+                down(pointerId = 0, position = center - Offset(40f, 0f))
+                down(pointerId = 1, position = center + Offset(40f, 0f))
+                moveTo(pointerId = 0, position = center - Offset(80f, 0f))
+                moveTo(pointerId = 1, position = center + Offset(80f, 0f))
+            }
+            composeRule.waitForIdle()
+            val afterFirstPinchCount = renderer.cameraUpdates.size
+            assertTrue(
+                "First pinch step should emit a camera update",
+                afterFirstPinchCount >= 1,
+            )
+            val afterFirstPinch = renderer.cameraUpdates.last()
+
+            val _ = surface.performTouchInput {
+                moveTo(pointerId = 0, position = center - Offset(120f, 0f))
+                moveTo(pointerId = 1, position = center + Offset(120f, 0f))
+            }
+            composeRule.waitForIdle()
+            val afterSecondPinchCount = renderer.cameraUpdates.size
+            assertTrue(
+                "Second pinch step without lifting fingers must continue emitting updates after recomposition",
+                afterSecondPinchCount > afterFirstPinchCount,
+            )
+            val afterSecondPinch = renderer.cameraUpdates.last()
+
+            val _ = surface.performTouchInput {
+                moveTo(pointerId = 0, position = center - Offset(160f, 0f))
+                moveTo(pointerId = 1, position = center + Offset(160f, 0f))
+                up(pointerId = 0)
+                up(pointerId = 1)
+            }
+            composeRule.waitForIdle()
+            val afterThirdPinchCount = renderer.cameraUpdates.size
+            assertTrue(
+                "Third pinch step without lifting fingers must continue emitting updates",
+                afterThirdPinchCount > afterSecondPinchCount,
+            )
+            val finalState = renderer.cameraUpdates.last()
+
+            assertTrue(
+                "Pinch-out should zoom closer across steps (default=${DressingRoomCameraState.DEFAULT_DISTANCE_METERS}, first=${afterFirstPinch.distanceMeters}, second=${afterSecondPinch.distanceMeters}, final=${finalState.distanceMeters})",
+                finalState.distanceMeters < afterSecondPinch.distanceMeters &&
+                    afterSecondPinch.distanceMeters < afterFirstPinch.distanceMeters &&
+                    afterFirstPinch.distanceMeters < DressingRoomCameraState.DEFAULT_DISTANCE_METERS,
+            )
+            assertTrue(
+                "Pinch zoom distance must remain clamped at or above MIN_DISTANCE_METERS",
+                finalState.distanceMeters >= DressingRoomCameraState.MIN_DISTANCE_METERS,
+            )
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun resetCameraButtonRestoresDefaultStateAfterOrbitAndZoom() {
+        val (renderer, previousBackend) = mountDressingRoomForGestureTest()
+        try {
+            val surface = composeRule.onNodeWithTag("offline_dressing_room_3d_surface")
+            val _ = surface.assertIsDisplayed()
+
+            val _ = surface.performTouchInput {
+                down(pointerId = 0, position = center)
+                moveBy(pointerId = 0, delta = Offset(80f, 30f))
+                up(pointerId = 0)
+            }
+            composeRule.waitForIdle()
+            val _ = surface.performTouchInput {
+                down(pointerId = 0, position = center - Offset(40f, 0f))
+                down(pointerId = 1, position = center + Offset(40f, 0f))
+                moveTo(pointerId = 0, position = center - Offset(100f, 0f))
+                moveTo(pointerId = 1, position = center + Offset(100f, 0f))
+                up(pointerId = 0)
+                up(pointerId = 1)
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "Orbit and zoom should move camera away from default state",
+                renderer.cameraUpdates.isNotEmpty() && renderer.cameraUpdates.last() != DressingRoomCameraState.reset(),
+            )
+
+            val countBeforeReset = renderer.cameraUpdates.size
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_reset_camera").performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "Clicking reset camera must emit a camera update",
+                renderer.cameraUpdates.size > countBeforeReset,
+            )
+            assertEquals(
+                "Reset camera must restore DressingRoomCameraState.reset()",
+                DressingRoomCameraState.reset(),
+                renderer.cameraUpdates.last(),
+            )
         } finally {
             host.renderEngineBackend.value = previousBackend
         }

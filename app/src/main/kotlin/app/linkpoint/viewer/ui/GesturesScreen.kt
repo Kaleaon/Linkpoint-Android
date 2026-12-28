@@ -35,6 +35,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -337,10 +339,11 @@ internal fun GesturesScreenContent(
             subtitle = pluralStringResource(R.plurals.world_gestures_subtitle, activeGestures.size, activeGestures.size),
             modifier = Modifier.fillMaxSize().testTag("gestures_screen"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            Column(modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
                 LazyColumn(
                     modifier = Modifier
-                        .weight(1f)
+                        .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                         .fillMaxWidth()
                         .testTag("gestures_list"),
                     contentPadding = PaddingValues().withShellOverlayBottom(),
@@ -391,6 +394,7 @@ internal fun GesturesScreenContent(
                                         Text(
                                             text = stringResource(R.string.world_gestures_disabled_banner),
                                             style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.linkpointPoliteStatus(mergeDescendants = true),
                                         )
                                         ThemedButton(
                                             onClick = { onSetGesturesEnabled(true) },

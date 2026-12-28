@@ -38,8 +38,8 @@ internal class AdaptiveCompactNavBarInitialScrollSnapState(
     val hasCompletedInitialScrollSnap: Boolean,
     private val onSelectedBoundsChanged: (IntRange) -> Unit,
 ) {
-    fun trackSelected(isSelected: Boolean): Modifier = if (isSelected) {
-        Modifier.onPlaced { coordinates ->
+    fun Modifier.trackSelected(isSelected: Boolean): Modifier = if (isSelected) {
+        onPlaced { coordinates ->
             onSelectedBoundsChanged(
                 computeAdaptiveNavSelectedBoundsPx(
                     coordinates = coordinates,
@@ -50,7 +50,7 @@ internal class AdaptiveCompactNavBarInitialScrollSnapState(
             )
         }
     } else {
-        Modifier
+        this
     }
 }
 

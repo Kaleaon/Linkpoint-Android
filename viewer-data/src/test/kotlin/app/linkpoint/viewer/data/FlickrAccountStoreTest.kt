@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.net.FlickrConsumerCredentials
 import app.linkpoint.core.net.FlickrOAuthToken
+import app.linkpoint.core.net.FlickrRequestToken
 import app.linkpoint.core.net.FlickrSafetyLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -106,6 +107,9 @@ class FlickrAccountStoreTest {
         val excluded = listOf(
             FlickrAccountStore.KEY_ACCESS_TOKEN,
             FlickrAccountStore.KEY_ACCESS_TOKEN_SECRET,
+            FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN,
+            FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_SECRET,
+            FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_TS,
             FlickrAccountStore.KEY_CONSUMER_KEY,
             FlickrAccountStore.KEY_CONSUMER_SECRET,
             FlickrAccountStore.KEY_USERNAME,
@@ -118,5 +122,126 @@ class FlickrAccountStoreTest {
 
         assertNotNull(PrefsKeyRegistry.resolve(FlickrAccountStore.KEY_DEFAULT_SAFETY_LEVEL))
         assertNotNull(PrefsKeyRegistry.resolve(FlickrAccountStore.KEY_DEFAULT_INCLUDE_LOCATION))
+    }
+
+    @Test
+    fun pendingRequestTokenPersistsEncryptedAndClearsOnSaveAccountDisconnectAndClear() {
+        val prefs = testPrefs()
+        val nowMs = 1_700_000_000_000L
+        assertNull(FlickrAccountStore.loadPendingRequestToken(prefs, nowMs = nowMs))
+
+        val pending = FlickrRequestToken(
+            token = "pending-req-tok-123",
+            tokenSecret = "pending-req-sec-456",
+            authorizeUrl = "https://www.flickr.com/services/oauth/authorize?oauth_token=pending-req-tok-123&perms=write",
+        )
+        FlickrAccountStore.savePendingRequestToken(prefs, pending, nowMs = nowMs)
+
+        val loaded = FlickrAccountStore.loadPendingRequestToken(prefs, nowMs = nowMs + 1_000L)
+        assertNotNull(loaded)
+        assertEquals("pending-req-tok-123", loaded?.token)
+        assertEquals("pending-req-sec-456", loaded?.tokenSecret)
+        assertTrue(loaded?.authorizeUrl.orEmpty().contains("oauth_token=pending-req-tok-123"))
+
+        // Pending token & secret must live strictly in SecretStore, never plaintext SharedPreferences
+        assertFalse(prefs.sp.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN))
+        assertFalse(prefs.sp.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_SECRET))
+        assertTrue(prefs.sp.all.values.none { it.toString().contains("pending-req-tok-123") })
+        assertTrue(prefs.sp.all.values.none { it.toString().contains("pending-req-sec-456") })
+        assertTrue(prefs.secrets.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN))
+        assertTrue(prefs.secrets.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_SECRET))
+        assertEquals(nowMs, prefs.sp.getLong(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_TS, 0L))
+
+        // saveAccount clears pending request token
+        val _ = FlickrAccountStore.saveAccount(
+            prefs = prefs,
+            token = FlickrOAuthToken(
+                accessToken = "acc-tok",
+                accessTokenSecret = "acc-sec",
+                username = "AriaLens",
+            ),
+        )
+        assertNull(FlickrAccountStore.loadPendingRequestToken(prefs, nowMs = nowMs + 2_000L))
+        assertFalse(prefs.secrets.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN))
+        assertFalse(prefs.secrets.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_SECRET))
+        assertFalse(prefs.sp.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_TS))
+
+        // disconnect clears pending request token
+        FlickrAccountStore.savePendingRequestToken(prefs, pending, nowMs = nowMs)
+        assertNotNull(FlickrAccountStore.loadPendingRequestToken(prefs, nowMs = nowMs))
+        FlickrAccountStore.disconnect(prefs)
+        assertNull(FlickrAccountStore.loadPendingRequestToken(prefs, nowMs = nowMs))
+        assertFalse(prefs.secrets.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN))
+        assertFalse(prefs.secrets.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_SECRET))
+        assertFalse(prefs.sp.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_TS))
+
+        // clearPendingRequestToken clears all pending keys
+        FlickrAccountStore.savePendingRequestToken(prefs, pending, nowMs = nowMs)
+        FlickrAccountStore.clearPendingRequestToken(prefs)
+        assertNull(FlickrAccountStore.loadPendingRequestToken(prefs, nowMs = nowMs))
+        assertFalse(prefs.secrets.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN))
+        assertFalse(prefs.secrets.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_SECRET))
+        assertFalse(prefs.sp.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_TS))
+    }
+
+    @Test
+    fun pendingRequestTokenExpiresAfterThirtyMinuteTtl() {
+        val prefs = testPrefs()
+        val savedAt = 1_700_000_000_000L
+        FlickrAccountStore.savePendingRequestToken(
+            prefs = prefs,
+            requestToken = FlickrRequestToken(
+                token = "ttl-tok",
+                tokenSecret = "ttl-sec",
+                authorizeUrl = "https://www.flickr.com/services/oauth/authorize?oauth_token=ttl-tok&perms=write",
+            ),
+            nowMs = savedAt,
+        )
+
+        // Exactly at 30 minutes is still valid
+        assertNotNull(
+            FlickrAccountStore.loadPendingRequestToken(
+                prefs = prefs,
+                nowMs = savedAt + FlickrAccountStore.PENDING_REQUEST_TOKEN_TTL_MS,
+            ),
+        )
+
+        // Past 30 minutes expires and clears persisted keys
+        assertNull(
+            FlickrAccountStore.loadPendingRequestToken(
+                prefs = prefs,
+                nowMs = savedAt + FlickrAccountStore.PENDING_REQUEST_TOKEN_TTL_MS + 1L,
+            ),
+        )
+        assertFalse(prefs.secrets.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN))
+        assertFalse(prefs.secrets.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_SECRET))
+        assertFalse(prefs.sp.contains(FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_TS))
+    }
+
+    @Test
+    fun claimPendingRequestTokenAtomicallyConsumesMatchingTokenOnly() {
+        val prefs = testPrefs()
+        val nowMs = 1_700_000_000_000L
+        FlickrAccountStore.savePendingRequestToken(
+            prefs = prefs,
+            requestToken = FlickrRequestToken(
+                token = "claim-tok-1",
+                tokenSecret = "claim-sec-1",
+                authorizeUrl = "https://www.flickr.com/services/oauth/authorize?oauth_token=claim-tok-1&perms=write",
+            ),
+            nowMs = nowMs,
+        )
+
+        // Mismatched token does not consume the pending request token
+        assertNull(FlickrAccountStore.claimPendingRequestToken(prefs, expectedToken = "other-tok", nowMs = nowMs))
+        assertNotNull(FlickrAccountStore.loadPendingRequestToken(prefs, nowMs = nowMs))
+
+        // Matching token claims and clears atomically
+        val claimed = FlickrAccountStore.claimPendingRequestToken(prefs, expectedToken = "claim-tok-1", nowMs = nowMs)
+        assertNotNull(claimed)
+        assertEquals("claim-tok-1", claimed?.token)
+        assertEquals("claim-sec-1", claimed?.tokenSecret)
+        assertNull(FlickrAccountStore.loadPendingRequestToken(prefs, nowMs = nowMs))
+        assertNull(FlickrAccountStore.claimPendingRequestToken(prefs, expectedToken = "claim-tok-1", nowMs = nowMs))
     }
 }

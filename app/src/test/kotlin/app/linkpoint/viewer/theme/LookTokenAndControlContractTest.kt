@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -144,7 +145,8 @@ class LookTokenAndControlContractTest {
     }
 
     private fun readAppSource(relPath: String): String {
-        val file = File(resolveAppDir(), relPath)
+        val appDir = resolveAppDir()
+        val file = File(appDir, relPath)
         val files = when (file.name) {
             "WorldScreen.kt" -> listOf(
                 file,
@@ -154,7 +156,9 @@ class LookTokenAndControlContractTest {
 
             else -> listOf(file)
         }
-        return files.joinToString("\n") { it.readText() }
+        return files.joinToString("\n") {
+            KotlinPackageSourceLookup.readAppSource(it.relativeTo(appDir).invariantSeparatorsPath)
+        }
     }
 
     private fun loadSkinContractsRoot(): JsonObject {
@@ -943,7 +947,15 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun skinNativeControlsHaveZeroMaterial3FallbackBranches() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val skinControlFiles = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinProgressControl.kt",
+        )
+        val src = skinControlFiles.joinToString("\n") { readAppSource(it) }
         assertFalse("SkinNativeControls must not import Material 3 Switch", src.contains("import androidx.compose.material3.Switch"))
         assertFalse("SkinNativeControls must not import Material 3 Checkbox", src.contains("import androidx.compose.material3.Checkbox"))
         assertFalse("SkinNativeControls must not import Material 3 RadioButton", src.contains("import androidx.compose.material3.RadioButton"))
@@ -985,13 +997,13 @@ class LookTokenAndControlContractTest {
             "Tab",
         )
         val importPattern = Regex("""^\s*import\s+androidx\.compose\.material3\.(${forbiddenWidgets.joinToString("|")})\s*$""", RegexOption.MULTILINE)
-        val callPattern = Regex("""(?<![A-Za-z0-9_.])(${forbiddenWidgets.joinToString("|")})\s*\(""")
+        val callPattern = Regex("""(?<!\bclass\s)(?<![A-Za-z0-9_.])(${forbiddenWidgets.joinToString("|")})\s*\(""")
         val allowedComponentWrapperFiles = setOf(
             "components${File.separator}ThemedControls.kt",
             "components${File.separator}ThemedTextFields.kt",
             "components${File.separator}ThemedSelectionControls.kt",
             "components${File.separator}ThemedDialogsAndMenus.kt",
-            "components${File.separator}SkinNativeControls.kt",
+            "components${File.separator}SkinSliderControl.kt",
         )
 
         val matchedWrapperFiles = mutableSetOf<String>()
@@ -1261,7 +1273,7 @@ class LookTokenAndControlContractTest {
         val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
         assertTrue("MoreScreens must use LocalLinkpointLook", more.contains("LocalLinkpointLook"))
 
-        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val chatBar = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "WorldChatBar")
         assertTrue("WorldChatBar must use LocalLinkpointLook", chatBar.contains("LocalLinkpointLook"))
 
         val settingsStyle = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt")
@@ -1294,7 +1306,12 @@ class LookTokenAndControlContractTest {
         assertTrue("AppearancePicker must consume LocalLinkpointLook", picker.contains("LocalLinkpointLook"))
         assertTrue("AppearancePicker must consume previewCardChrome", picker.contains("previewCardChrome"))
 
-        val controls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val controls = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+        ).joinToString("\n") { readAppSource(it) }
         assertTrue("SkinNativeControls must consume resolved.controlTrackShape", controls.contains("resolved.controlTrackShape"))
         assertTrue("SkinNativeControls must consume resolved.controlThumbShape", controls.contains("resolved.controlThumbShape"))
         assertTrue("SkinNativeControls must consume resolved.checkboxShape", controls.contains("resolved.checkboxShape"))
@@ -1809,7 +1826,12 @@ class LookTokenAndControlContractTest {
         assertTrue("WorldScreen must use look.buttonShape on HUD buttons", worldScreen.contains("shape = look.buttonShape"))
         assertTrue("WorldScreen must use ThemedDockedSheetSurface on docked tool host", worldScreen.contains("ThemedDockedSheetSurface("))
 
-        val skinControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val skinControls = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+        ).joinToString("\n") { readAppSource(it) }
         for (prop in listOf("switchStyle", "checkboxStyle", "radioStyle", "sliderThumbStyle")) {
             assertTrue("SkinNativeControls must dispatch exhaustively on profile.$prop", skinControls.contains("when (profile.$prop)"))
         }
@@ -2732,7 +2754,7 @@ class LookTokenAndControlContractTest {
                 } else {
                     val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || look.cardSurface == Color.Transparent) 0.dp else 6.dp
                     assertEquals("$tag non-shader card shadowElevation", expectedShadow, defaultPolicy.shadowElevation)
-                    if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
+                    if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} card suppresses 4-sided solid caller border", explicitBorderPolicy.surfaceBorder)
                     } else {
                         assertEquals("$tag non-shader card preserves caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
@@ -2781,7 +2803,7 @@ class LookTokenAndControlContractTest {
                     shadowElevation = 4.dp,
                 )
                 assertFalse("$tag glassEnabled=false must disable useShaderBackdrop", fallbackPolicy.useShaderBackdrop)
-                if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
+                if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                     assertNull("$tag ${pack.look.card} glassEnabled=false suppresses 4-sided solid caller border", fallbackPolicy.surfaceBorder)
                 } else {
                     assertEquals("$tag glassEnabled=false must restore caller border on Surface", callerBorder, fallbackPolicy.surfaceBorder)
@@ -2851,6 +2873,7 @@ class LookTokenAndControlContractTest {
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
                         val suppressesSolidSurfaceBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
+                            (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                             LookResolver.isSharpBevel(look)
                         if (suppressesSolidSurfaceBorder) {
                             assertNull("$tag ${pack.look.card} ThemedSurface($role) suppresses 4-sided solid caller border", explicitSurfacePolicy.surfaceBorder)
@@ -2881,6 +2904,7 @@ class LookTokenAndControlContractTest {
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
                     val suppressesSolidFallbackBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                         ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
+                        (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                         LookResolver.isSharpBevel(look)
                     if (suppressesSolidFallbackBorder) {
                         assertNull("$tag ${pack.look.card} ThemedSurface($role) glassEnabled=false suppresses 4-sided solid caller border", fallbackSurfacePolicy.surfaceBorder)
@@ -3960,7 +3984,7 @@ class LookTokenAndControlContractTest {
                     borderColor = scheme.error,
                     useDefaultBorder = true,
                 )
-                val suppressesCardBorderColor = isRuleCard || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)
+                val suppressesCardBorderColor = isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)
                 if (suppressesCardBorderColor) {
                     assertNull("$tag ThemedSurface(CARD) with borderColor must omit 4-sided style border", tintedCardStyle.border)
                     assertNull("$tag ThemedSurface(CARD) with borderColor must omit 4-sided surfaceBorder", tintedCardSurfacePolicy.surfaceBorder)
@@ -3991,7 +4015,7 @@ class LookTokenAndControlContractTest {
                     borderColor = scheme.error,
                     useDefaultBorder = true,
                 )
-                if (isRuleCard || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
+                if (isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                     assertNull("$tag ${pack.look.card} ThemedSurface(CARD) must suppress SolidColor explicit border", explicitCardSurfacePolicy.surfaceBorder)
                     assertNull("$tag ${pack.look.card} ThemedCard must suppress SolidColor explicit border", explicitThemedCardPolicy.surfaceBorder)
                 } else {
@@ -4041,7 +4065,7 @@ class LookTokenAndControlContractTest {
                         borderColor = scheme.error,
                         useDefaultBorder = true,
                     )
-                    if ((pack.look.card == CardStyle.FLAT && nonCardRole == ThemedSurfaceRole.TILE) || LookResolver.isSharpBevel(look)) {
+                    if ((pack.look.card == CardStyle.FLAT && nonCardRole == ThemedSurfaceRole.TILE) || (nonCardRole != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided borderColor stroke", nonCardStyle.border)
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided surfaceBorder", nonCardPolicy.surfaceBorder)
                     } else {

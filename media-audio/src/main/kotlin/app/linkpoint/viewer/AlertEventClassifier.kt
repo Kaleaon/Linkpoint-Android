@@ -264,29 +264,49 @@ object AlertEventClassifier {
         cooldownBucket = UiSoundCooldownBucket.MCP_APPROVAL,
     )
 
-    fun classifyPaymentNotice(notice: PaymentNotice): AlertClassification? = when (notice.status) {
-        PaymentStatus.RECEIVED -> AlertClassification(
-            soundEffect = UiSoundEffect.PAYMENT,
-            backgroundChannel = AlertBackgroundChannel.INVENTORY_OFFERS,
-            senderId = if (notice.direction == PaymentDirection.INCOMING) notice.targetId else null,
-            respectDoNotDisturb = true,
-            priority = AlertPriority.NORMAL,
-            cooldownBucket = UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
-        )
+    fun classifyPaymentNotice(
+        notice: PaymentNotice,
+        moneyChangeThreshold: Int = app.linkpoint.viewer.audio.AudioSettings.DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD,
+    ): AlertClassification? {
+        val minAmount = moneyChangeThreshold.coerceAtLeast(0)
+        if (minAmount > 0 && kotlin.math.abs(notice.amount) < minAmount) {
+            return null
+        }
+        val soundEffect = when (notice.direction) {
+            PaymentDirection.INCOMING -> UiSoundEffect.MONEY_INCREASE
 
-        PaymentStatus.CONFIRMED -> AlertClassification(
-            soundEffect = UiSoundEffect.PAYMENT,
-            backgroundChannel = AlertBackgroundChannel.INVENTORY_OFFERS,
-            senderId = null,
-            respectDoNotDisturb = false,
-            bypassSystemDnd = false,
-            priority = AlertPriority.NORMAL,
-            cooldownBucket = UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
-        )
+            PaymentDirection.OUTGOING -> UiSoundEffect.MONEY_DECREASE
 
-        PaymentStatus.SENT,
-        PaymentStatus.FAILED,
-        -> null
+            PaymentDirection.SYSTEM -> if (notice.amount >= 0) {
+                UiSoundEffect.MONEY_INCREASE
+            } else {
+                UiSoundEffect.MONEY_DECREASE
+            }
+        }
+        return when (notice.status) {
+            PaymentStatus.RECEIVED -> AlertClassification(
+                soundEffect = soundEffect,
+                backgroundChannel = AlertBackgroundChannel.INVENTORY_OFFERS,
+                senderId = if (notice.direction == PaymentDirection.INCOMING) notice.targetId else null,
+                respectDoNotDisturb = true,
+                priority = AlertPriority.NORMAL,
+                cooldownBucket = UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
+            )
+
+            PaymentStatus.CONFIRMED -> AlertClassification(
+                soundEffect = soundEffect,
+                backgroundChannel = AlertBackgroundChannel.INVENTORY_OFFERS,
+                senderId = null,
+                respectDoNotDisturb = false,
+                bypassSystemDnd = false,
+                priority = AlertPriority.NORMAL,
+                cooldownBucket = UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
+            )
+
+            PaymentStatus.SENT,
+            PaymentStatus.FAILED,
+            -> null
+        }
     }
 
     /**

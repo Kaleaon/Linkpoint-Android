@@ -1314,6 +1314,7 @@ class RlvaSharedFolderAndVisionTest {
                         it.packetsReceived.count { p -> p == Msg.RegionHandshakeReply } > handshakesBeforeInitialTp
                 }
                 assertTrue(session.teleportHistory.value.backStack.isNotEmpty())
+                val _ = session.teleportSession.awaitState(timeoutMs = 5_000L, what = "initial teleport settled") { it == null }
 
                 val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
                 val noticeCollector = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -3019,6 +3020,7 @@ class RlvaSharedFolderAndVisionTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
+                val _ = session.agentPosition.awaitStateValue(timeoutMs = 5_000L, what = "agent position") { it }
                 grid.sendAgentWearablesUpdate(
                     listOf(WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape")),
                 )

@@ -843,6 +843,7 @@
     <string name="social_chat_group_roster_block_personally">Block Personally</string>
     <string name="social_chat_group_roster_block_personally_cd">Block %1$s personally</string>
     <string name="social_chat_group_roster_dismiss_error_cd">Dismiss error</string>
+    <string name="social_chat_group_roster_dismiss_status_cd">Dismiss status</string>
     <string name="social_chat_group_roster_empty">No active speakers in this group session yet.</string>
     <string name="social_chat_group_roster_empty_moderators">No moderators in this group session.</string>
     <string name="social_chat_group_roster_empty_muted">No muted participants in this group session.</string>
@@ -888,6 +889,7 @@
     <string name="social_chat_history_prev_cd">Previous sent message</string>
     <string name="social_chat_history_recalling">Recalling sent message</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
+    <string name="social_chat_im_pending_tp_badge" translatable="false">TP</string>
     <string name="social_chat_is_typing">%1$s is typing…</string>
     <plurals name="social_chat_landmark_avatars">
         <item quantity="one">%1$d avatar</item>
@@ -1050,6 +1052,8 @@
     <string name="social_group_tab_overview">Overview</string>
     <string name="social_group_tab_roles">Roles</string>
     <string name="social_groups_grid_sent_no_groups">The grid has not sent your groups (yet).</string>
+    <string name="social_identity_private_note_cleared_notice">Private note cleared</string>
+    <string name="social_identity_unlinked_alt_notice">Unlinked %1$s from alt group</string>
     <string name="social_info_activate_gesture">Activate Gesture</string>
     <string name="social_info_active_group_title_none">No active group title</string>
     <string name="social_info_active_group_title_tag">Active Group Title Tag</string>
@@ -1559,6 +1563,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Group profile unavailable for %1$s.</string>
     <string name="social_profile_groups_empty">No public groups listed.</string>
+    <string name="social_profile_groups_empty_title">No public groups</string>
     <string name="social_profile_groups_header">Public Groups (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">Tap to inspect group</string>
     <string name="social_profile_hidden_from_search">Hidden from search</string>

@@ -569,6 +569,7 @@
     <string name="land_watchdog_dismiss_cd">Скрыть предупреждение о квоте земли</string>
     <string name="land_watchdog_edit_lease_title">Редактировать аренду</string>
     <string name="land_watchdog_empty_state">Отслеживаемых аренд пока нет. Оплатите терминал аренды, получите IM об истечении или нажмите «Добавить аренду».</string>
+    <string name="land_watchdog_empty_title">Нет отслеживаемых аренд</string>
     <string name="land_watchdog_error_expiry_format">Используйте формат YYYY-MM-DD HH:MM для срока истечения.</string>
     <string name="land_watchdog_error_name_required">Введите название терминала аренды или участка.</string>
     <string name="land_watchdog_field_box_name">Название терминала аренды</string>
@@ -1044,14 +1045,13 @@
     <string name="texture_console_state_stream">ПОТОК</string>
     <string name="texture_console_subtitle_format">%1$s в памяти · %2$s в очереди</string>
     <string name="texture_console_title">Консоль текстур</string>
-    <string name="texture_console_truncated_notice">Показаны первые %1$d из %2$d текстур</string>
-    <string name="texture_console_vram_summary">Видеопамять %1$s / %2$s МБ (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Принято от %1$s (%2$d объект); доставка ещё не подтверждена — проверьте инвентарь.</item>
-        <item quantity="few">Принято от %1$s (%2$d объекта); доставка ещё не подтверждена — проверьте инвентарь.</item>
-        <item quantity="many">Принято от %1$s (%2$d объектов); доставка ещё не подтверждена — проверьте инвентарь.</item>
-        <item quantity="other">Принято от %1$s (%2$d объекта); доставка ещё не подтверждена — проверьте инвентарь.</item>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Показаны первые %1$d из %2$d текстуры</item>
+        <item quantity="few">Показаны первые %1$d из %2$d текстур</item>
+        <item quantity="many">Показаны первые %1$d из %2$d текстур</item>
+        <item quantity="other">Показаны первые %1$d из %2$d текстур</item>
     </plurals>
+    <string name="texture_console_vram_summary">Видеопамять %1$s / %2$s МБ (%3$s)</string>
     <string name="unpack_banner_done_title">Распаковано: %1$s</string>
     <string name="unpack_banner_error_title">Не удалось распаковать %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Копирование не подтверждено — коробка оставлена в мире</string>
@@ -1089,12 +1089,6 @@
         <item quantity="few">Создание папки и копирование %1$d объектов…</item>
         <item quantity="many">Создание папки и копирование %1$d объектов…</item>
         <item quantity="other">Создание папки и копирование %1$d объекта…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Доставлено от %1$s (%2$d объект).</item>
-        <item quantity="few">Доставлено от %1$s (%2$d объекта).</item>
-        <item quantity="many">Доставлено от %1$s (%2$d объектов).</item>
-        <item quantity="other">Доставлено от %1$s (%2$d объекта).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Коробка возвращена в инвентарь.</string>
     <string name="unpack_fallback_item">Распакованный предмет</string>
@@ -2013,7 +2007,12 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Недопустимый или нечитаемый архив проекта студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Некорректный JSON в плане студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">В записи локальной текстуры отсутствует корректный UUID localTextureId.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">План студии содержит %1$d примов, что превышает максимально допустимый лимит в %2$d примов.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">План студии содержит %1$d прим, что превышает максимально допустимый лимит в %2$d примов.</item>
+        <item quantity="few">План студии содержит %1$d прима, что превышает максимально допустимый лимит в %2$d примов.</item>
+        <item quantity="many">План студии содержит %1$d примов, что превышает максимально допустимый лимит в %2$d примов.</item>
+        <item quantity="other">План студии содержит %1$d прима, что превышает максимально допустимый лимит в %2$d примов.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">Индекс корневого прима %1$d вне диапазона для %2$d прима.</item>
         <item quantity="few">Индекс корневого прима %1$d вне диапазона для %2$d примов.</item>
@@ -2166,7 +2165,12 @@
         <item quantity="other">%1$d изменяемого прима</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Права доступа</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Обновление %1$d из %2$d подходящих элементов · пропущено %3$d</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Обновление %1$d из %2$d подходящего элемента · пропущено %3$d</item>
+        <item quantity="few">Обновление %1$d из %2$d подходящих элементов · пропущено %3$d</item>
+        <item quantity="many">Обновление %1$d из %2$d подходящих элементов · пропущено %3$d</item>
+        <item quantity="other">Обновление %1$d из %2$d подходящих элементов · пропущено %3$d</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Область</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Весь линксе́т</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Выбранный прим</string>
@@ -3323,6 +3327,10 @@
     <string name="world_gestures_deactivate_cd">Деактивировать %1$s</string>
     <string name="world_gestures_disabled_banner">Жесты приостановлены. Триггеры в чате и воспроизведение отключены, но активные жесты сохранены.</string>
     <string name="world_gestures_done_selecting">Готово</string>
+    <string name="world_gestures_empty_active_title">Нет активных жестов</string>
+    <string name="world_gestures_empty_inventory_search_title">Нет совпадений в инвентаре</string>
+    <string name="world_gestures_empty_inventory_title">В инвентаре нет жестов</string>
+    <string name="world_gestures_empty_search_title">Подходящие жесты не найдены</string>
     <string name="world_gestures_enable_action">Включить жесты</string>
     <string name="world_gestures_enabled_label">Жесты включены</string>
     <string name="world_gestures_fallback_name">Жест %1$s</string>
@@ -3611,6 +3619,7 @@
     <string name="world_inspect_attachments_creator_profile">Профиль создателя</string>
     <string name="world_inspect_attachments_derender_cd">Скрыть %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Скрыть временно</string>
+    <string name="world_inspect_attachments_empty_title">Нет надетых вложений</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d вложение</item>
         <item quantity="few">%1$s · %2$s ARC · %3$d вложения</item>
@@ -3622,6 +3631,7 @@
     <string name="world_inspect_attachments_mesh_badge">Меш</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s треуг.</string>
     <string name="world_inspect_attachments_no_matches">Подходящих вложений нет.</string>
+    <string name="world_inspect_attachments_no_matches_title">Подходящие вложения не найдены</string>
     <string name="world_inspect_attachments_owner_profile">Профиль владельца</string>
     <string name="world_inspect_attachments_search_placeholder">Поиск вложений или создателей</string>
     <string name="world_inspect_attachments_sort_attach_point">Точка крепления</string>
@@ -4097,7 +4107,10 @@
     <string name="world_map_landmark_saved_pinned">Закладка сохранена и закреплена в Избранном</string>
     <string name="world_map_landmarks_all">Все</string>
     <string name="world_map_landmarks_empty">Закладки пока не загружены. Сохраните текущее место или откройте «Закладки» в Инвентаре.</string>
+    <string name="world_map_landmarks_empty_favorites">Избранных закладок пока нет.</string>
     <string name="world_map_landmarks_empty_filtered">Нет закладок, соответствующих «%1$s».</string>
+    <string name="world_map_landmarks_empty_filtered_title">Подходящие закладки не найдены</string>
+    <string name="world_map_landmarks_empty_title">Закладок пока нет</string>
     <string name="world_map_landmarks_favorites">Избранное</string>
     <string name="world_map_landmarks_filter">Фильтр закладок…</string>
     <string name="world_map_landmarks_locate">Показать</string>

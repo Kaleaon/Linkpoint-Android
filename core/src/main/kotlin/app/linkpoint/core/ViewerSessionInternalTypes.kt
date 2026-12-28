@@ -33,6 +33,9 @@ internal data class PendingInventoryCreation(
     val syntheticItemId: UUID,
     val folderId: UUID,
     val deferred: CompletableDeferred<InventoryItem>? = null,
+    val assetType: Int = -1,
+    val wearableType: Int = 0,
+    val name: String = "",
 )
 
 internal data class PreparedRlvaSharedFolder(

@@ -563,6 +563,7 @@
     <string name="land_watchdog_dismiss_cd">Descartar aviso de cuota de terreno</string>
     <string name="land_watchdog_edit_lease_title">Editar contrato de alquiler</string>
     <string name="land_watchdog_empty_state">Aún no hay alquileres registrados. Paga una caja de alquiler, recibe un MI de vencimiento o toca Añadir alquiler.</string>
+    <string name="land_watchdog_empty_title">No hay alquileres registrados</string>
     <string name="land_watchdog_error_expiry_format">Usa YYYY-MM-DD HH:MM para la fecha de vencimiento.</string>
     <string name="land_watchdog_error_name_required">Introduce un nombre de caja de alquiler o parcela.</string>
     <string name="land_watchdog_field_box_name">Nombre de caja de alquiler</string>
@@ -1031,13 +1032,12 @@
     <string name="texture_console_state_stream">FLUJO</string>
     <string name="texture_console_subtitle_format">%1$s residentes · %2$s en cola</string>
     <string name="texture_console_title">Consola de texturas</string>
-    <string name="texture_console_truncated_notice">Mostrando las primeras %1$d de %2$d texturas</string>
-    <string name="texture_console_vram_summary">Memoria de video %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Aceptado de %1$s (%2$d objeto); entrega aún no confirmada — revisa tu inventario.</item>
-        <item quantity="many">Aceptado de %1$s (%2$d objetos); entrega aún no confirmada — revisa tu inventario.</item>
-        <item quantity="other">Aceptado de %1$s (%2$d objetos); entrega aún no confirmada — revisa tu inventario.</item>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Mostrando las primeras %1$d de %2$d textura</item>
+        <item quantity="many">Mostrando las primeras %1$d de %2$d texturas</item>
+        <item quantity="other">Mostrando las primeras %1$d de %2$d texturas</item>
     </plurals>
+    <string name="texture_console_vram_summary">Memoria de video %1$s / %2$s MB (%3$s)</string>
     <string name="unpack_banner_done_title">%1$s desempaquetado</string>
     <string name="unpack_banner_error_title">No se pudo desempaquetar %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copia sin confirmar — caja conservada en el mundo</string>
@@ -1071,11 +1071,6 @@
         <item quantity="one">Creando carpeta y copiando %1$d objeto…</item>
         <item quantity="many">Creando carpeta y copiando %1$d objetos…</item>
         <item quantity="other">Creando carpeta y copiando %1$d objetos…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Entregado por %1$s (%2$d objeto).</item>
-        <item quantity="many">Entregado por %1$s (%2$d objetos).</item>
-        <item quantity="other">Entregado por %1$s (%2$d objetos).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Caja devuelta al inventario.</string>
     <string name="unpack_fallback_item">Elemento desempaquetado</string>
@@ -1926,7 +1921,11 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archivo de proyecto de estudio .pfs no válido o ilegible.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON no válido en el plan de estudio .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A una entrada de textura local le falta un UUID localTextureId válido.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">El plan de estudio contiene %1$d prims y supera el límite máximo permitido de %2$d prims.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">El plan de estudio contiene %1$d prim y supera el límite máximo permitido de %2$d prims.</item>
+        <item quantity="many">El plan de estudio contiene %1$d prims y supera el límite máximo permitido de %2$d prims.</item>
+        <item quantity="other">El plan de estudio contiene %1$d prims y supera el límite máximo permitido de %2$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">El índice de prim raíz %1$d está fuera de rango para %2$d prim.</item>
         <item quantity="many">El índice de prim raíz %1$d está fuera de rango para %2$d prims.</item>
@@ -2067,7 +2066,11 @@
         <item quantity="other">%1$d prims modificables</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Permisos</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Actualizando %1$d de %2$d elementos coincidentes · %3$d omitidos</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Actualizando %1$d de %2$d elemento coincidente · %3$d omitidos</item>
+        <item quantity="many">Actualizando %1$d de %2$d elementos coincidentes · %3$d omitidos</item>
+        <item quantity="other">Actualizando %1$d de %2$d elementos coincidentes · %3$d omitidos</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Alcance</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Todo el enlace</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Prim seleccionado</string>
@@ -3199,6 +3202,10 @@
     <string name="world_gestures_deactivate_cd">Desactivar %1$s</string>
     <string name="world_gestures_disabled_banner">Los gestos están silenciados. Los disparadores de chat y la reproducción están pausados mientras tus gestos activos siguen guardados.</string>
     <string name="world_gestures_done_selecting">Listo</string>
+    <string name="world_gestures_empty_active_title">Sin gestos activos</string>
+    <string name="world_gestures_empty_inventory_search_title">Sin coincidencias en el inventario</string>
+    <string name="world_gestures_empty_inventory_title">Sin gestos en el inventario</string>
+    <string name="world_gestures_empty_search_title">No hay gestos coincidentes</string>
     <string name="world_gestures_enable_action">Activar gestos</string>
     <string name="world_gestures_enabled_label">Gestos activados</string>
     <string name="world_gestures_fallback_name">Gesto %1$s</string>
@@ -3471,6 +3478,7 @@
     <string name="world_inspect_attachments_creator_profile">Perfil del creador</string>
     <string name="world_inspect_attachments_derender_cd">Ocultar %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Ocultar temporalmente</string>
+    <string name="world_inspect_attachments_empty_title">Sin accesorios equipados</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d adjunto</item>
         <item quantity="many">%1$s · %2$s ARC · %3$d adjuntos</item>
@@ -3481,6 +3489,7 @@
     <string name="world_inspect_attachments_mesh_badge">Malla</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triángulos</string>
     <string name="world_inspect_attachments_no_matches">No hay adjuntos que coincidan.</string>
+    <string name="world_inspect_attachments_no_matches_title">No hay accesorios coincidentes</string>
     <string name="world_inspect_attachments_owner_profile">Perfil del propietario</string>
     <string name="world_inspect_attachments_search_placeholder">Buscar adjuntos o creadores</string>
     <string name="world_inspect_attachments_sort_attach_point">Punto de anclaje</string>
@@ -3943,7 +3952,10 @@
     <string name="world_map_landmark_saved_pinned">Hito guardado y fijado en Favoritos</string>
     <string name="world_map_landmarks_all">Todos</string>
     <string name="world_map_landmarks_empty">Aún no se cargaron hitos. Guarda tu ubicación actual o abre Hitos en el inventario.</string>
+    <string name="world_map_landmarks_empty_favorites">Aún no hay hitos favoritos.</string>
     <string name="world_map_landmarks_empty_filtered">Ningún hito coincide con \"%1$s\".</string>
+    <string name="world_map_landmarks_empty_filtered_title">No hay hitos coincidentes</string>
+    <string name="world_map_landmarks_empty_title">Aún no hay hitos</string>
     <string name="world_map_landmarks_favorites">Favoritos</string>
     <string name="world_map_landmarks_filter">Filtrar hitos…</string>
     <string name="world_map_landmarks_locate">Ubicar</string>
