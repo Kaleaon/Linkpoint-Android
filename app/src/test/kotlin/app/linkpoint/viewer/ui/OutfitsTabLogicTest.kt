@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -15,7 +16,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class OutfitsTabLogicTest {
@@ -244,23 +244,7 @@ class OutfitsTabLogicTest {
 
     @Test
     fun outfitsScreenWiresSearchActiveSaveExpandableContentsAndConfirmedQuickStrip() {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt"),
-        )
-        val cardCandidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt"),
-        )
-        val heroCandidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt"),
-        )
-        val src = listOf(
-            candidates.first { it.exists() },
-            cardCandidates.first { it.exists() },
-            heroCandidates.first { it.exists() },
-        ).joinToString("\n") { it.readText() }
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(src.contains("outfits_search_field"))
         assertTrue(src.contains("outfits_save_in_place_button"))
         assertTrue(src.contains("outfits_save_as_button"))
