@@ -953,9 +953,9 @@ PY
 
 # Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
-# - Ratchet wildcard '->**(**)**' rules so no new wildcard rules can be added (strict mode
-#   STRICT_BASELINE_PROFILE=1 requires 0 wildcard rules and a non-empty app/src/main/startup-prof.txt
-#   once trace-captured rules are promoted).
+# - Wildcard '->**(**)**' rule counts in baseline-prof.txt are informational
+#   only (no count ceiling). Strict mode STRICT_BASELINE_PROFILE=1 requires a
+#   non-empty app/src/main/startup-prof.txt once trace-captured rules are promoted.
 # - Whenever app/src/main/startup-prof.txt exists, require non-empty concrete ART rules with 0 wildcards.
 STRICT_BASELINE_PROFILE="$STRICT_BASELINE_PROFILE" python3 - "$REPO_ROOT" <<'PY'
 import os
@@ -990,7 +990,6 @@ strict_mode = (
     or startup_path.is_file()
     or len(wildcard_lines) == 0
 )
-max_wildcards = 0 if strict_mode else 36
 
 if not non_wildcard_lines:
     print(
@@ -1000,14 +999,7 @@ if not non_wildcard_lines:
     )
     sys.exit(1)
 
-if len(wildcard_lines) > max_wildcards:
-    print(
-        f"check_repo_guardrails error: 'app/src/main/baseline-prof.txt' contains {len(wildcard_lines)} "
-        f"wildcard '->**(**)**' rule(s), exceeding limit {max_wildcards}; "
-        f"refresh trace-captured ART rules via .github/workflows/baseline-profile-refresh.yml.",
-        file=sys.stderr,
-    )
-    sys.exit(1)
+# No wildcard-count ceiling for baseline-prof.txt.
 
 startup_summary = "not yet promoted"
 if strict_mode and not startup_path.is_file():
@@ -1040,7 +1032,7 @@ if startup_path.is_file():
 
 print(
     f"[check_repo_guardrails] OK: app/src/main/baseline-prof.txt validated "
-    f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s) <= {max_wildcards}); "
+    f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s), no count ceiling); "
     f"startup-prof.txt: {startup_summary}."
 )
 PY

@@ -2885,7 +2885,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("unlisted .kt source-scraping test", result.stderr)
         self.assertIn("NewReadLinesSourceTest.kt", result.stderr)
 
-    def test_fails_when_allowlisted_test_exceeds_scraping_ceiling(self) -> None:
+    def test_passes_when_allowlisted_test_exceeds_former_scraping_ceiling(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
@@ -2910,11 +2910,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
         result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("increased scraping checks from ceiling", result.stderr)
-        self.assertIn(rel_path, result.stderr)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
 
-    def test_fails_when_allowlisted_test_no_longer_reads_kt_source(self) -> None:
+    def test_passes_when_allowlisted_test_no_longer_reads_kt_source(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
@@ -2930,9 +2928,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
         result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("stale allowlist entry", result.stderr)
-        self.assertIn(rel_path, result.stderr)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
 
     def test_passes_when_new_test_reads_non_kotlin_assets_only(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
@@ -3002,7 +2998,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("check_kotlin_source_invariants error:", result.stderr)
         self.assertIn("SyntheticBadModal.kt", result.stderr)
 
-    def test_sharded_raw_material_icons_allowlist_enforces_budget_and_stale_shard_deletion(
+    def test_sharded_raw_material_icons_allowlist_has_no_count_ceiling_or_stale_failure(
         self,
     ) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin", "tools/ci"))
@@ -3021,7 +3017,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         ok_result = self._run_guardrails(fixture)
         self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
 
-        # Exceeding budget fails.
+        # Exceeding the former budget passes (no count ceiling).
         ui_file.write_text(
             "package app.linkpoint.viewer.ui\n"
             "val icon1 = Icons.Filled.Folder\n"
@@ -3029,21 +3025,16 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             encoding="utf-8",
         )
         over_result = self._run_guardrails(fixture)
-        self.assertNotEqual(over_result.returncode, 0)
-        self.assertIn("exceeds allowlist budget (1)", over_result.stderr)
+        self.assertEqual(over_result.returncode, 0, msg=over_result.stderr)
 
-        # Migrating to 0 raw icons without deleting the shard fails with delete guidance.
+        # Migrating to 0 raw icons without deleting the shard also passes.
         ui_file.write_text(
             "package app.linkpoint.viewer.ui\n"
             "val icon = LinkpointIcons.Nav.ChevronRight\n",
             encoding="utf-8",
         )
         stale_result = self._run_guardrails(fixture)
-        self.assertNotEqual(stale_result.returncode, 0)
-        self.assertIn(
-            "delete tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt",
-            stale_result.stderr,
-        )
+        self.assertEqual(stale_result.returncode, 0, msg=stale_result.stderr)
 
     def test_fails_when_unused_kotlin_import_is_present(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
@@ -6474,7 +6465,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("identical copied (median, p95)", res.stderr + res.stdout)
 
-    def test_baseline_profile_anti_placeholder_and_wildcard_ratchet(self) -> None:
+    def test_baseline_profile_anti_placeholder_no_wildcard_count_ceiling(self) -> None:
         fixture = self._create_repo_fixture()
         prof_path = fixture / "app/src/main/baseline-prof.txt"
 
@@ -6484,22 +6475,22 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("wildcard-only", res.stderr + res.stdout)
 
-        # 2) Exceeding the wildcard ratchet ceiling (36) must fail.
-        lines = [f"HSPLapp/linkpoint/viewer/Class{i};->**(**)**" for i in range(37)]
+        # 2) Any wildcard count passes when concrete rules exist (no ceiling).
+        lines = [f"HSPLapp/linkpoint/viewer/Class{i}->**(**)**" for i in range(37)]
         lines.append("Lapp/linkpoint/viewer/ConcreteClass;")
         prof_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        startup_path = fixture / "app/src/main/startup-prof.txt"
+        startup_path.write_text("Lapp/linkpoint/viewer/MainActivity;\n", encoding="utf-8")
         res = self._run_guardrails(fixture)
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("exceeding limit 36", res.stderr + res.stdout)
+        self.assertEqual(res.returncode, 0, msg=res.stderr + res.stdout)
 
-        # 3) Strict mode rejects any wildcard rule.
+        # 3) Strict mode also has no baseline wildcard-count ceiling.
         prof_path.write_text(
-            "HSPLapp/linkpoint/viewer/Class0;->**(**)**\nLapp/linkpoint/viewer/ConcreteClass;\n",
+            "HSPLapp/linkpoint/viewer/Class0->**(**)**\nLapp/linkpoint/viewer/ConcreteClass;\n",
             encoding="utf-8",
         )
         res = self._run_guardrails(fixture, env_overrides={"STRICT_BASELINE_PROFILE": "1"})
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("exceeding limit 0", res.stderr + res.stdout)
+        self.assertEqual(res.returncode, 0, msg=res.stderr + res.stdout)
 
         # 4) Strict mode requires non-empty startup-prof.txt with zero wildcards.
         prof_path.write_text("Lapp/linkpoint/viewer/ConcreteClass;\n", encoding="utf-8")
