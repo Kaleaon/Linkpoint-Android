@@ -497,6 +497,7 @@ sealed interface SessionNoticeReason {
     data object RlvaRezRestricted : SessionNoticeReason
     data object RlvaShareRestricted : SessionNoticeReason
     data object TemporaryAttachmentCannotBeDropped : SessionNoticeReason
+    data class AttachmentLimitReached(val currentCount: Int, val maxCount: Int) : SessionNoticeReason
     data object TeleportTimedOut : SessionNoticeReason
     data class TeleportFailed(val detail: String? = null) : SessionNoticeReason
     data object CircuitRequestUnanswered : SessionNoticeReason

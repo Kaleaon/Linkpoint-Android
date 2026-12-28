@@ -407,6 +407,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.TemporaryAttachmentCannotBeDropped ->
         LocalizedStringSpec(R.string.core_notice_temp_attachment_cannot_drop)
 
+    is SessionNoticeReason.AttachmentLimitReached ->
+        LocalizedStringSpec(R.string.core_notice_attachment_limit_reached, listOf(currentCount, maxCount))
+
     SessionNoticeReason.TeleportTimedOut ->
         LocalizedStringSpec(R.string.core_notice_teleport_timed_out)
 

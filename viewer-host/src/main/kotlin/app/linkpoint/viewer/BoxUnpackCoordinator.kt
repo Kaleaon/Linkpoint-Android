@@ -660,6 +660,7 @@ class BoxUnpackCoordinator(
                         is OutfitActionResult.MandatoryBodyPart,
                         is OutfitActionResult.UnsupportedItem,
                         is OutfitActionResult.NotWorn,
+                        is OutfitActionResult.AttachmentLimitReached,
                         -> {
                             _unpackProgress.value = UnpackProgressState.Error(
                                 boxName,
@@ -998,6 +999,7 @@ class BoxUnpackCoordinator(
                 is OutfitActionResult.MandatoryBodyPart,
                 is OutfitActionResult.UnsupportedItem,
                 is OutfitActionResult.NotWorn,
+                is OutfitActionResult.AttachmentLimitReached,
                 -> {
                     _unpackProgress.value = UnpackProgressState.Error(
                         boxName,

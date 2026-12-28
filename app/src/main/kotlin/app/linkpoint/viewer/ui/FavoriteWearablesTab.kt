@@ -276,6 +276,11 @@ internal fun FavoriteWearablesTab(
                 statusIsError = true
             }
 
+            is OutfitActionResult.AttachmentLimitReached -> {
+                statusMessage = result.toUserMessage()
+                statusIsError = true
+            }
+
             is OutfitActionResult.Failed -> {
                 statusMessage = result.reason.ifBlank { ctx.getString(R.string.inventory_favorite_wearable_failed) }
                 statusIsError = true

@@ -334,6 +334,7 @@ internal suspend fun ViewerSession.restoreInventoryItemsToWorldResultImpl(
 
             is OutfitActionResult.MandatoryBodyPart,
             is OutfitActionResult.NotWorn,
+            is OutfitActionResult.AttachmentLimitReached,
             -> {
                 failed++
                 val _ = failedIds.add(item.id)

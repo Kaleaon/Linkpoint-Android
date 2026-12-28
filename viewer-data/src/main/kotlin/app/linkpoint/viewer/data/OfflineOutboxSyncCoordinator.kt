@@ -220,6 +220,7 @@ class OfflineOutboxSyncCoordinator(
         is OutfitActionResult.MandatoryBodyPart -> OfflineOutboxSyncFailureCode.OUTFIT_MANDATORY_BODY_PART
         is OutfitActionResult.UnsupportedItem -> OfflineOutboxSyncFailureCode.OUTFIT_UNSUPPORTED_ITEM
         is OutfitActionResult.NotWorn -> OfflineOutboxSyncFailureCode.OUTFIT_NOT_WORN
+        is OutfitActionResult.AttachmentLimitReached -> OfflineOutboxSyncFailureCode.OUTFIT_EQUIP_FAILED
         is OutfitActionResult.Failed -> OfflineOutboxSyncFailureCode.OUTFIT_EQUIP_FAILED
         is OutfitActionResult.Success -> OfflineOutboxSyncFailureCode.SYNC_FAILED
     }

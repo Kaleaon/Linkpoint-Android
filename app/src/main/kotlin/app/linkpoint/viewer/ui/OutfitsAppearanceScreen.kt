@@ -42,11 +42,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.attachmentOccupancySnapshot
+import app.linkpoint.core.model.AttachConflictPreview
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -1280,9 +1282,12 @@ private fun OutfitsWornSubView(
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     var sortWornByArc by rememberSaveable { mutableStateOf(false) }
+    var attachmentsViewMode by rememberSaveable { mutableStateOf(WornAttachmentsViewMode.LIST) }
     var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
     var actionSheetAttachmentKey by remember { mutableStateOf<String?>(null) }
     var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var attachPickerInitialFilter by remember { mutableStateOf(AttachmentPointFilter.ALL) }
+    var pendingAttachConflict by remember { mutableStateOf<AttachConflictPreview?>(null) }
     var pendingDropHudTarget by remember { mutableStateOf<Pair<MergedWornAttachment, String>?>(null) }
     val attachmentFallbackLabel = stringResource(R.string.settings_outfits_appearance_attachment)
 
@@ -1347,6 +1352,16 @@ private fun OutfitsWornSubView(
             )
         }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
+    val occupancySnapshot =
+        remember(
+            wornItems,
+            outfitsSnapshot.linkTargetRevision,
+            wornAttachmentIds,
+            selfAttachmentRevision,
+            meObj,
+        ) {
+            host.session.attachmentOccupancySnapshot()
+        }
     val filteredWornWearables =
         remember(wornWearablesList, searchQuery) {
             InventoryActionLogic.filterWornWearables(wornWearablesList, searchQuery)
@@ -1536,6 +1551,8 @@ private fun OutfitsWornSubView(
                     isSearchActive = isSearchActive,
                     filteredCurrentlyWornCount = filteredCurrentlyWornCount,
                     totalCurrentlyWorn = totalCurrentlyWorn,
+                    wornAttachmentCount = occupancySnapshot.totalWorn,
+                    maxAttachments = occupancySnapshot.maxAttachments,
                     selfComplexity = selfComplexity,
                     maxAvatarComplexity = maxAvatarComplexity,
                     sortWornByArc = sortWornByArc,
@@ -1628,68 +1645,90 @@ private fun OutfitsWornSubView(
                     title = stringResource(R.string.settings_outfits_group_attachments_huds),
                     count = wornGroups.attachmentsAndHuds.size,
                     testTag = "worn_group_attachments_huds",
-                ) {
-                    wornGroups.attachmentsAndHuds.forEach { entry ->
-                        val fallbackLabel = attachmentFallbackLabel
-                        val resolvedSlotLabel =
-                            remember(entry, fallbackLabel, selfAttachmentRevision, meObj, activeLocaleTags) {
-                                resolveMergedWornAttachmentLabel(
-                                    entry = entry,
-                                    scene = host.session.scene,
-                                    fallback = fallbackLabel,
-                                    resolveTrackedPointId = host.session::resolveAttachmentPointId,
-                                    ownerLocalId = meObj?.localId,
-                                    pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
-                                )
-                            }
-                        val resolvedPointId =
-                            remember(entry, selfAttachmentRevision, meObj) {
-                                resolveWornAttachmentPointId(
-                                    entry = entry,
-                                    scene = host.session.scene,
-                                    resolveTrackedPointId = host.session::resolveAttachmentPointId,
-                                    ownerLocalId = meObj?.localId,
-                                )
-                            }
-                        val resolvedPointName =
-                            remember(resolvedPointId) {
-                                if (resolvedPointId > 0) {
-                                    AttachmentPoints.ALL.firstOrNull { it.first == resolvedPointId }?.second?.lowercase().orEmpty()
-                                } else {
-                                    ""
-                                }
-                            }
-                        val matchedComplexity = remember(entry, selfComplexity) {
-                            matchAttachmentComplexity(entry, selfComplexity)
-                        }
-                        val isHud = remember(entry, selfAttachmentRevision, meObj) {
-                            isWornHudAttachment(
-                                entry = entry,
-                                scene = host.session.scene,
-                                resolveTrackedPointId = host.session::resolveAttachmentPointId,
-                                ownerLocalId = meObj?.localId,
-                            )
-                        }
-                        val liveLocalId = remember(entry, selfAttachmentRevision, meObj) {
-                            resolveLiveWornAttachmentLocalId(
-                                entry = entry,
-                                scene = host.session.scene,
-                                ownerLocalId = meObj?.localId,
-                            )
-                        }
-                        WornAttachmentRowCard(
-                            entry = entry,
-                            resolvedSlotLabel = resolvedSlotLabel,
-                            matchedComplexity = matchedComplexity,
-                            maxAvatarComplexity = maxAvatarComplexity,
-                            isHud = isHud,
-                            liveLocalId = liveLocalId,
-                            canTouch = isConnected && !isOutfitMutationBusy,
-                            onTouch = { localId -> onTouchWornAttachment(entry, localId) },
-                            canDetach = isConnected && !isOutfitMutationBusy,
-                            onDetach = { onDetachWornAttachment(entry, resolvedPointName) },
-                            onOpenActions = { actionSheetAttachmentKey = entry.key },
+                    headerTrailing = {
+                        WornAttachmentsModeToggle(
+                            selectedMode = attachmentsViewMode,
+                            onSelectMode = { attachmentsViewMode = it },
                         )
+                    },
+                ) {
+                    if (attachmentsViewMode == WornAttachmentsViewMode.SLOTS) {
+                        OutfitsWornSlotsContent(
+                            host = host,
+                            ctx = ctx,
+                            occupancySnapshot = occupancySnapshot,
+                            wornAttachments = wornAttachments,
+                            canMutate = isConnected && !isOutfitMutationBusy,
+                            onOpenAttachPickerForFreeSlot = { invItem ->
+                                attachPickerInitialFilter = AttachmentPointFilter.FREE_ONLY
+                                attachPickerItem = invItem
+                            },
+                            onInspectAttachmentKey = { key -> actionSheetAttachmentKey = key },
+                            onStatus = onStatus,
+                        )
+                    } else {
+                        wornGroups.attachmentsAndHuds.forEach { entry ->
+                            val fallbackLabel = attachmentFallbackLabel
+                            val resolvedSlotLabel =
+                                remember(entry, fallbackLabel, selfAttachmentRevision, meObj, activeLocaleTags) {
+                                    resolveMergedWornAttachmentLabel(
+                                        entry = entry,
+                                        scene = host.session.scene,
+                                        fallback = fallbackLabel,
+                                        resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                                        ownerLocalId = meObj?.localId,
+                                        pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
+                                    )
+                                }
+                            val resolvedPointId =
+                                remember(entry, selfAttachmentRevision, meObj) {
+                                    resolveWornAttachmentPointId(
+                                        entry = entry,
+                                        scene = host.session.scene,
+                                        resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                                        ownerLocalId = meObj?.localId,
+                                    )
+                                }
+                            val resolvedPointName =
+                                remember(resolvedPointId) {
+                                    if (resolvedPointId > 0) {
+                                        AttachmentPoints.ALL.firstOrNull { it.first == resolvedPointId }?.second?.lowercase().orEmpty()
+                                    } else {
+                                        ""
+                                    }
+                                }
+                            val matchedComplexity = remember(entry, selfComplexity) {
+                                matchAttachmentComplexity(entry, selfComplexity)
+                            }
+                            val isHud = remember(entry, selfAttachmentRevision, meObj) {
+                                isWornHudAttachment(
+                                    entry = entry,
+                                    scene = host.session.scene,
+                                    resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                                    ownerLocalId = meObj?.localId,
+                                )
+                            }
+                            val liveLocalId = remember(entry, selfAttachmentRevision, meObj) {
+                                resolveLiveWornAttachmentLocalId(
+                                    entry = entry,
+                                    scene = host.session.scene,
+                                    ownerLocalId = meObj?.localId,
+                                )
+                            }
+                            WornAttachmentRowCard(
+                                entry = entry,
+                                resolvedSlotLabel = resolvedSlotLabel,
+                                matchedComplexity = matchedComplexity,
+                                maxAvatarComplexity = maxAvatarComplexity,
+                                isHud = isHud,
+                                liveLocalId = liveLocalId,
+                                canTouch = isConnected && !isOutfitMutationBusy,
+                                onTouch = { localId -> onTouchWornAttachment(entry, localId) },
+                                canDetach = isConnected && !isOutfitMutationBusy,
+                                onDetach = { onDetachWornAttachment(entry, resolvedPointName) },
+                                onOpenActions = { actionSheetAttachmentKey = entry.key },
+                            )
+                        }
                     }
                 }
             }
@@ -1871,6 +1910,7 @@ private fun OutfitsWornSubView(
             },
             onAttachTo = { invItem ->
                 actionSheetAttachmentKey = null
+                attachPickerInitialFilter = AttachmentPointFilter.ALL
                 attachPickerItem = invItem
             },
             onFindOriginal = { revealId ->
@@ -1909,42 +1949,28 @@ private fun OutfitsWornSubView(
         )
     }
 
-    attachPickerItem?.let { pendingAttach ->
-        val pointBlockReason = remember(
-            pendingAttach,
-            rlvaEnabled,
-            rlvaRestrictions,
-            wornAttachmentIds,
-            selfAttachmentRevision,
-            activeLocaleTags,
-        ) {
-            { ptId: Int, add: Boolean ->
-                host.session.queryRlvaAttachInventoryItemBlockReason(
-                    item = pendingAttach,
-                    attachmentPt = ptId,
-                    add = add,
-                )?.formatLocalized(ctx)
-            }
-        }
-        AttachmentPointPickerDialog(
-            itemName = pendingAttach.name,
-            onDismiss = { attachPickerItem = null },
-            pointBlockReason = pointBlockReason,
-            selectionEnabled = isConnected && !isOutfitMutationBusy,
-            onSelect = { encodedPt, ptName, add ->
-                if (!isConnected || isOutfitMutationBusy) return@AttachmentPointPickerDialog
-                val invNow = host.session.inventory.value
-                val isLibraryItem = invNow.isLibraryItem(invNow.resolveItem(pendingAttach))
-                val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
-                val message = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() }
-                        ?: formatAttachToPointMessage(ctx, add, pendingAttach.name, ptName)
-                }
-                onStatus(OutfitStatusMessage(text = message, isError = !result.isSuccess))
-                attachPickerItem = null
-            },
-        )
-    }
+    OutfitsWornAttachPickerAndConflictHost(
+        host = host,
+        ctx = ctx,
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        rlvaEnabled = rlvaEnabled,
+        rlvaRestrictions = rlvaRestrictions,
+        wornAttachmentIds = wornAttachmentIds,
+        selfAttachmentRevision = selfAttachmentRevision,
+        activeLocaleTags = activeLocaleTags,
+        occupancySnapshot = occupancySnapshot,
+        attachPickerItem = attachPickerItem,
+        attachPickerInitialFilter = attachPickerInitialFilter,
+        pendingAttachConflict = pendingAttachConflict,
+        onDismissAttachPicker = { attachPickerItem = null },
+        onShowAttachPickerForFreeSlot = { invItem ->
+            attachPickerInitialFilter = AttachmentPointFilter.FREE_ONLY
+            attachPickerItem = invItem
+        },
+        onSetPendingAttachConflict = { pendingAttachConflict = it },
+        onStatus = onStatus,
+    )
 }
 
 @Composable
@@ -2120,6 +2146,8 @@ private fun CurrentlyWornHeaderSection(
     isSearchActive: Boolean,
     filteredCurrentlyWornCount: Int,
     totalCurrentlyWorn: Int,
+    wornAttachmentCount: Int,
+    maxAttachments: Int = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
     selfComplexity: AvatarComplexityReport?,
     maxAvatarComplexity: Int,
     sortWornByArc: Boolean,
@@ -2137,6 +2165,10 @@ private fun CurrentlyWornHeaderSection(
         }
     Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
         ThemedSectionTitle(wornTitle)
+        AttachmentBudgetMeter(
+            wornCount = wornAttachmentCount,
+            maxCount = maxAttachments,
+        )
         SelfAvatarComplexitySummaryCard(
             report = selfComplexity,
             maxAvatarComplexity = maxAvatarComplexity,
@@ -2166,47 +2198,6 @@ private fun CurrentlyWornHeaderSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("outfits_remove_all_clothes_button"),
             )
-        }
-    }
-}
-
-@Composable
-private fun WornGroupPanel(
-    title: String,
-    count: Int,
-    testTag: String,
-    content: @Composable () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
-        shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerLowest,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(testTag),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "$title ($count)",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    modifier = Modifier.testTag("${testTag}_header"),
-                )
-            }
-            content()
         }
     }
 }

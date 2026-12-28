@@ -10,6 +10,7 @@ import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -725,6 +726,41 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
         findDisplacedAttachmentItemIds(effectiveReplacePt, excludeIds = setOf(targetId, item.id, sourceItemId))
     } else {
         emptySet()
+    }
+    val occupancy = attachmentOccupancySnapshot()
+    val alreadyWorn = occupancy.slots.any { slot ->
+        slot.items.any { it.itemId == targetId || it.itemId == item.id || it.itemId == sourceItemId }
+    } || occupancy.unknownPointItems.any {
+        it.itemId == targetId || it.itemId == item.id || it.itemId == sourceItemId
+    }
+    val displacedCount = if (!add && effectiveReplacePt > 0) {
+        occupancy.slotsByPointId[effectiveReplacePt]?.items.orEmpty().count {
+            it.itemId != targetId && it.itemId != item.id && it.itemId != sourceItemId
+        }
+    } else {
+        0
+    }
+    val projectedCount = if (alreadyWorn) {
+        occupancy.totalWorn - displacedCount
+    } else {
+        occupancy.totalWorn - displacedCount + 1
+    }
+    if (!alreadyWorn && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
+        val msg = "Attachment limit reached (${occupancy.totalWorn} / ${AttachmentOccupancySnapshot.MAX_ATTACHMENTS}). Detach an item before adding \"${resolved.name}\"."
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                msg,
+                typedReason = SessionNoticeReason.AttachmentLimitReached(
+                    currentCount = occupancy.totalWorn,
+                    maxCount = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
+                ),
+            ),
+        )
+        return OutfitActionResult.AttachmentLimitReached(
+            currentCount = occupancy.totalWorn,
+            maxCount = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
+            detail = msg,
+        ).withNoticeAlreadyEmitted()
     }
     circuit!!.send(
         buildSingleAttachmentRezPacket(
@@ -1489,6 +1525,160 @@ internal fun ViewerSession.findDisplacedAttachmentItemIds(pointId: Int, excludeI
     val expandedExclude = expandAttachmentItemIds(excludeIds)
     val expanded = expandAttachmentItemIds(raw)
     return expanded.filterNotTo(LinkedHashSet()) { it in expandedExclude }
+}
+
+/** Read-only snapshot of local avatar attachment occupancy across all 55 positive points (47 body + 8 HUD). */
+fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
+    val inv = _inventory.value
+    val cofId = currentOutfitFolderId()
+    val cofTargetByLinkId = HashMap<UUID, UUID>()
+    val cofNameByTargetId = HashMap<UUID, String>()
+    if (cofId != null) {
+        for (entry in inv.items[cofId].orEmpty()) {
+            if (entry.assetType == AT_LINK) {
+                val target = entry.assetId
+                if (target != null && target != Messages.NULL_UUID) {
+                    cofTargetByLinkId[entry.id] = target
+                    if (entry.name.isNotBlank() && target !in cofNameByTargetId) {
+                        cofNameByTargetId[target] = entry.name
+                    }
+                }
+            }
+        }
+    }
+
+    fun canonicalId(id: UUID): UUID = cofTargetByLinkId[id]
+        ?: inv.findItem(id)?.let { inv.linkTargetId(it) }
+        ?: id
+
+    val myLocalId = WornAttachmentTracker.selfAvatarLocalId(scene, selfId)
+    val liveObjByCanonicalId = HashMap<UUID, SimObject>()
+    val temporaryCanonicalIds = HashSet<UUID>()
+    if (myLocalId != null) {
+        for (obj in scene.bodyAttachmentsOf(myLocalId)) {
+            val rawAttachId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
+            val cid = canonicalId(rawAttachId)
+            if (obj.isTemporaryOnRez) {
+                val _ = temporaryCanonicalIds.add(cid)
+            } else {
+                liveObjByCanonicalId[cid] = obj
+            }
+        }
+        for (obj in scene.wornHudCandidates(myLocalId)) {
+            val rawAttachId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
+            val cid = canonicalId(rawAttachId)
+            if (obj.isTemporaryOnRez) {
+                val _ = temporaryCanonicalIds.add(cid)
+            } else {
+                liveObjByCanonicalId[cid] = obj
+            }
+        }
+    }
+
+    fun resolveEntry(cid: UUID): OccupiedAttachmentEntry {
+        val liveObj = liveObjByCanonicalId[cid]
+        val name = inv.findItem(cid)?.name?.takeIf { it.isNotBlank() }
+            ?: cofNameByTargetId[cid]?.takeIf { it.isNotBlank() }
+            ?: "Attachment"
+        return OccupiedAttachmentEntry(
+            itemId = cid,
+            name = name,
+            localId = liveObj?.localId,
+            isTemporary = false,
+        )
+    }
+
+    val placedCanonicalIds = LinkedHashSet<UUID>()
+    val slots = ArrayList<AttachmentSlotOccupancy>(AttachmentPoint.ALL.size)
+    for (pt in AttachmentPoint.ALL) {
+        val rawIds = attachmentStateReconciler.itemIdsAtPoint(pt.id, scene, selfId)
+        val entriesByCanonicalId = LinkedHashMap<UUID, OccupiedAttachmentEntry>()
+        for (rawId in rawIds) {
+            if (rawId == Messages.NULL_UUID) continue
+            val cid = canonicalId(rawId)
+            if (cid == Messages.NULL_UUID || cid in temporaryCanonicalIds) continue
+            if (cid !in entriesByCanonicalId) {
+                entriesByCanonicalId[cid] = resolveEntry(cid)
+                val _ = placedCanonicalIds.add(cid)
+            }
+        }
+        val _ = slots.add(
+            AttachmentSlotOccupancy(
+                pointId = pt.id,
+                pointName = AttachmentPoints.nameOf(pt.id),
+                isHud = pt.isHud,
+                region = AttachmentBodyRegion.forPointId(pt.id),
+                items = entriesByCanonicalId.values.toList(),
+            ),
+        )
+    }
+
+    val unknownByCanonicalId = LinkedHashMap<UUID, OccupiedAttachmentEntry>()
+    for (rawId in attachmentStateReconciler.snapshotAttachedItemIds()) {
+        if (rawId == Messages.NULL_UUID) continue
+        val cid = canonicalId(rawId)
+        if (cid == Messages.NULL_UUID || cid in placedCanonicalIds || cid in temporaryCanonicalIds) continue
+        if (cid !in unknownByCanonicalId) {
+            unknownByCanonicalId[cid] = resolveEntry(cid)
+            val _ = placedCanonicalIds.add(cid)
+        }
+    }
+
+    return AttachmentOccupancySnapshot(
+        totalWorn = placedCanonicalIds.size,
+        maxAttachments = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
+        slots = slots,
+        unknownPointItems = unknownByCanonicalId.values.toList(),
+    )
+}
+
+/** Preflight conflict and 38-item cap preview for attaching [item] at [attachmentPt] in Add or Replace mode. */
+fun ViewerSession.previewAttachConflict(
+    item: InventoryItem,
+    attachmentPt: Int = 0,
+    add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
+): AttachConflictPreview {
+    val inv = _inventory.value
+    val resolvedTargetId = inv.linkTargetId(item)
+    val snapshot = attachmentOccupancySnapshot()
+    val alreadyWorn = snapshot.slots.any { slot ->
+        slot.items.any { it.itemId == resolvedTargetId || it.itemId == item.id }
+    } || snapshot.unknownPointItems.any {
+        it.itemId == resolvedTargetId || it.itemId == item.id
+    }
+    val basePt = attachmentPt and 0x7F
+    val effectivePointId = if (basePt > 0) {
+        basePt
+    } else {
+        attachmentStateReconciler.resolveKnownPointId(setOf(resolvedTargetId, item.id), scene, selfId) ?: 0
+    }
+    val targetPointName = effectivePointId.takeIf { it > 0 }?.let(AttachmentPoints::nameOf)
+    val displacedItems = if (!add && effectivePointId > 0) {
+        snapshot.slotsByPointId[effectivePointId]?.items.orEmpty().filterNot {
+            it.itemId == resolvedTargetId || it.itemId == item.id
+        }
+    } else {
+        emptyList()
+    }
+    val projectedWornCount = if (alreadyWorn) {
+        (snapshot.totalWorn - displacedItems.size).coerceAtLeast(1)
+    } else {
+        (snapshot.totalWorn - displacedItems.size + 1).coerceAtLeast(1)
+    }
+    val exceedsAttachmentCap = !alreadyWorn && projectedWornCount > snapshot.maxAttachments
+    return AttachConflictPreview(
+        item = item,
+        resolvedTargetId = resolvedTargetId,
+        targetPointId = effectivePointId,
+        targetPointName = targetPointName,
+        add = add,
+        currentWornCount = snapshot.totalWorn,
+        maxAttachments = snapshot.maxAttachments,
+        projectedWornCount = projectedWornCount,
+        alreadyWorn = alreadyWorn,
+        displacedItems = displacedItems,
+        exceedsAttachmentCap = exceedsAttachmentCap,
+    )
 }
 
 private fun ViewerSession.canProcessSimulatorAttachmentLifecycle(): Boolean = run {

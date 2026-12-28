@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.attachmentOccupancySnapshot
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
@@ -25,6 +26,7 @@ import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.previewAttachConflict
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -1351,6 +1353,9 @@ private fun InventoryPreviewAndEditorModalsHost(
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
             val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
             val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+            val occupancySnapshot = remember(wornAttachmentIds, sceneStructuralRevision, inv) {
+                host.session.attachmentOccupancySnapshot()
+            }
             val pointBlockReason = remember(
                 pendingAttach,
                 rlvaEnabled,
@@ -1371,8 +1376,20 @@ private fun InventoryPreviewAndEditorModalsHost(
                 onDismiss = { attachPickerItem = null },
                 pointBlockReason = pointBlockReason,
                 selectionEnabled = canAttach,
+                occupancySnapshot = occupancySnapshot,
+                initialFilter = attachPickerInitialFilter,
                 onSelect = { encodedPt, ptName, add ->
                     if (!canAttach) return@AttachmentPointPickerDialog
+                    val preview = host.session.previewAttachConflict(
+                        item = pendingAttach,
+                        attachmentPt = encodedPt and 0x7F,
+                        add = add,
+                    )
+                    if (preview.exceedsAttachmentCap) {
+                        attachPickerItem = null
+                        pendingAttachConflict = preview
+                        return@AttachmentPointPickerDialog
+                    }
                     val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                     val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
                     val noticeRes = if (add) R.string.social_info_notice_added_to_point else R.string.social_info_notice_attached_to_point
@@ -1385,6 +1402,141 @@ private fun InventoryPreviewAndEditorModalsHost(
                         onError = ::showOutfitError,
                     )
                     attachPickerItem = null
+                },
+            )
+        }
+
+        // Conditional Attachment Conflict & 38-Item Cap Resolver Sheet
+        pendingAttachConflict?.let { conflict ->
+            val canAttach = isConnected && !isOutfitSwapBusy
+            val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+            val occupancySnapshot = remember(wornAttachmentIds, sceneStructuralRevision, inv) {
+                host.session.attachmentOccupancySnapshot()
+            }
+            val addStackBlockReason = remember(
+                conflict,
+                rlvaEnabled,
+                rlvaRestrictions,
+                wornAttachmentIds,
+                sceneStructuralRevision,
+            ) {
+                host.session.queryRlvaAttachInventoryItemBlockReason(
+                    item = conflict.item,
+                    attachmentPt = conflict.targetPointId,
+                    add = true,
+                )?.formatLocalized(ctx)
+            }
+            val replaceBlockReason = remember(
+                conflict,
+                rlvaEnabled,
+                rlvaRestrictions,
+                wornAttachmentIds,
+                sceneStructuralRevision,
+            ) {
+                host.session.queryRlvaAttachInventoryItemBlockReason(
+                    item = conflict.item,
+                    attachmentPt = conflict.targetPointId,
+                    add = false,
+                )?.formatLocalized(ctx)
+            }
+            val detachBlockReasonForItem = remember(
+                rlvaEnabled,
+                rlvaRestrictions,
+                wornAttachmentIds,
+                sceneStructuralRevision,
+            ) {
+                { itemId: UUID, pointName: String ->
+                    host.session.queryRlvaDetachBlockReason(
+                        itemId = itemId,
+                        rawPointName = pointName,
+                    )?.formatLocalized(ctx)
+                }
+            }
+            AttachmentConflictResolverSheet(
+                preview = conflict,
+                currentSnapshot = occupancySnapshot,
+                canMutate = canAttach,
+                addStackBlockReason = addStackBlockReason,
+                replaceBlockReason = replaceBlockReason,
+                detachBlockReasonForItem = detachBlockReasonForItem,
+                onDismiss = { pendingAttachConflict = null },
+                onAddStack = {
+                    pendingAttachConflict = null
+                    val isLibraryItem = inv.isLibraryItem(inv.resolveItem(conflict.item))
+                    val result = host.session.attachInventoryItemResult(
+                        item = conflict.item,
+                        attachmentPt = conflict.targetPointId,
+                        add = true,
+                    )
+                    val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
+                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() }
+                            ?: ctx.getString(R.string.social_info_notice_added_item, conflict.item.name)
+                    }
+                    InventoryActionLogic.dispatchOutfitActionOutcome(
+                        outcome = outcome,
+                        onNotice = ::showOutfitNotice,
+                        onError = ::showOutfitError,
+                    )
+                },
+                onPickFreeSlot = {
+                    pendingAttachConflict = null
+                    attachPickerInitialFilter = AttachmentPointFilter.FREE_ONLY
+                    attachPickerItem = conflict.item
+                },
+                onConfirmReplace = {
+                    pendingAttachConflict = null
+                    val isLibraryItem = inv.isLibraryItem(inv.resolveItem(conflict.item))
+                    val result = host.session.attachInventoryItemResult(
+                        item = conflict.item,
+                        attachmentPt = conflict.targetPointId,
+                        add = false,
+                    )
+                    val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
+                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() }
+                            ?: ctx.getString(R.string.social_info_notice_attached_item, conflict.item.name)
+                    }
+                    InventoryActionLogic.dispatchOutfitActionOutcome(
+                        outcome = outcome,
+                        onNotice = ::showOutfitNotice,
+                        onError = ::showOutfitError,
+                    )
+                },
+                onDetachWornItem = { entry, pointName ->
+                    val res = if (entry.localId != null && inv.findItem(entry.itemId) == null) {
+                        host.session.detachWornObjectResult(entry.localId!!, pointName)
+                    } else {
+                        host.session.detachInventoryItemResult(entry.itemId, pointName)
+                    }
+                    val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, res) {
+                        ctx.getString(R.string.outfits_item_detached, entry.name)
+                    }
+                    InventoryActionLogic.dispatchOutfitActionOutcome(
+                        outcome = outcome,
+                        onNotice = ::showOutfitNotice,
+                        onError = ::showOutfitError,
+                    )
+                },
+                onRetryAttach = {
+                    pendingAttachConflict = null
+                    val isLibraryItem = inv.isLibraryItem(inv.resolveItem(conflict.item))
+                    val result = host.session.attachInventoryItemResult(
+                        item = conflict.item,
+                        attachmentPt = conflict.targetPointId,
+                        add = conflict.add,
+                    )
+                    val noticeRes = if (conflict.add) R.string.social_info_notice_added_item else R.string.social_info_notice_attached_item
+                    val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
+                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() }
+                            ?: ctx.getString(noticeRes, conflict.item.name)
+                    }
+                    InventoryActionLogic.dispatchOutfitActionOutcome(
+                        outcome = outcome,
+                        onNotice = ::showOutfitNotice,
+                        onError = ::showOutfitError,
+                    )
                 },
             )
         }
