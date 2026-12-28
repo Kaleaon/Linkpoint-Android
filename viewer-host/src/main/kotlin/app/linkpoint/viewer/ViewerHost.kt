@@ -2400,6 +2400,10 @@ class ViewerHost(
 
     @Volatile internal var activeSessionResidentName: String = prefs.rememberedName
 
+    /** Bumps even when two consecutive logins reach the same named region/grid. */
+    val spatialPinAccountEpoch = MutableStateFlow(0L)
+    @Volatile internal var spatialPinLoginResidentId: UUID? = null
+
     internal val sessionPersistenceScopeTracker = SessionPersistenceScopeTracker()
 
     /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
@@ -9367,6 +9371,18 @@ class ViewerHost(
     fun activeScriptDialogAccountScope(): String = activeSpatialPinAccountScope()
 
     fun activeSpatialPinAccountScope(): String = resolveActiveSpatialPinAccountScope()
+
+    /** Only a currently connected account and matching grid namespace may publish world pins. */
+    fun currentSpatialPinRenderScope(): SpatialPinRenderScope? = resolveSpatialPinRenderScope(
+        connected = session.state.value == ConnectionState.CONNECTED,
+        expectedResidentId = spatialPinLoginResidentId,
+        residentId = session.selfId,
+        accountScope = resolveActiveAccountScopeOrNull(),
+        sessionGrid = prefs.canonicalGridCacheKey(activeSessionGridKey, prefs.loadCustomGrids()),
+        activeGrid = activeGridCacheKey.value,
+        region = session.region.value,
+        accountEpoch = spatialPinAccountEpoch.value,
+    )
 
     fun updateMiniMapRegionPins(pins: List<SpatialPin>) {
         val mapped = pins.map { pin ->
