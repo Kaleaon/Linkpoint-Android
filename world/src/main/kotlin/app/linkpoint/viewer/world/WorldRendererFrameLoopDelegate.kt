@@ -224,9 +224,7 @@ internal class WorldRendererFrameLoopDelegate(
 
     private fun setScreenOverlayLayerEnabled(enabled: Boolean) {
         with(host) {
-            if (!enabled) {
-                _visionSphere3dDepthActive.value = false
-            }
+            if (!enabled) _visionSphere3dDepthActive.value = false
             if (screenOverlayLayerEnabled == enabled) return
             screenOverlayLayerEnabled = enabled
             view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, enabled)
@@ -909,21 +907,12 @@ internal class WorldRendererFrameLoopDelegate(
                     moderateLoad = moderateLoad,
                 )
 
-            val visionSphereActiveNow = visionSphereOverlay.update(
-                active = isVisionSphereRenderActive(),
-                state = rlvaVisionSphere,
-                avatarHeadWorld = lastAvatarHeadWorld,
+            val particleSoftDepthAllowed = visionSphereOverlay.resolveSoftDepthAllowed(
+                host = host,
+                hasActiveParticles = hasActiveParticlesThisFrame,
+                effectiveBatterySaver = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
+                conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
             )
-            val optionalDepthAllowed = (hasActiveParticlesThisFrame || environmentRenderer.isGodRaysActive) &&
-                shouldEnableParticleSoftDepthFade(
-                    deviceTier = deviceTier,
-                    batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
-                    conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
-                    hasSceneDepthTexture = true,
-                )
-            val particleSoftDepthAllowed = (visionSphereActiveNow || optionalDepthAllowed) &&
-                postProcessingSupported &&
-                sceneDepthPass.hasViewportSize
             // Reserve no duplicate depth pass when refraction can redraw. If its optional
             // budget is deferred, the main-view binding below rejects incompatible cached depth.
             val refractionSuppliesParticleDepth = runRefraction &&
@@ -1423,8 +1412,7 @@ internal class WorldRendererFrameLoopDelegate(
                         releaseSceneDepthTarget()
                     }
                     if (particleDepthDecision.shouldRunSceneDepthPass) {
-                        bindParticleSceneDepthMap(null)
-                        bindGodRaysSceneDepthMap(null)
+                        visionSphereOverlay.unbindAllSceneDepthConsumers(host)
                         renderSceneDepthPassWithDepthOnlyOverride(renderer)
                         sceneDepthTargetValid = sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
                         sceneDepthWasActive = true
@@ -1442,15 +1430,7 @@ internal class WorldRendererFrameLoopDelegate(
                         refractionDepthTexture = refractionPass.depthTexture,
                         sceneDepthTexture = sceneDepthPass.depthTexture,
                     )
-                    bindParticleSceneDepthMap(nextParticleDepth)
-                    bindGodRaysSceneDepthMap(if (environmentRenderer.isGodRaysActive) nextParticleDepth else null)
-                    visionSphereOverlay.bindSceneDepthMap(
-                        depthTexture = if (visionSphereOverlay.isActive) nextParticleDepth else null,
-                        near = CAMERA_NEAR,
-                        far = CAMERA_FAR,
-                    )
-                    _visionSphere3dDepthActive.value =
-                        visionSphereOverlay.isActive && nextParticleDepth != null && visionSphereOverlay.isReady
+                    visionSphereOverlay.syncMainViewSceneDepth(host, nextParticleDepth)
                     if (arCoreSessionActive) {
                         arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)
                     }

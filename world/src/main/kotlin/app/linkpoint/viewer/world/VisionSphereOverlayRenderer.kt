@@ -104,6 +104,53 @@ internal class VisionSphereOverlayRenderer(
     }
 
     /**
+     * Evaluate whether the mono scene depth pass is allowed this frame for either the active
+     * RLVa vision sphere (which overrides battery saver / conserve throttling) or optional
+     * depth consumers (particles / god rays).
+     */
+    fun resolveSoftDepthAllowed(
+        host: WorldRenderer,
+        hasActiveParticles: Boolean,
+        effectiveBatterySaver: Boolean,
+        conserveBudget: Boolean,
+    ): Boolean {
+        val visionSphereActiveNow = update(
+            active = host.isVisionSphereRenderActive(),
+            state = host.rlvaVisionSphere,
+            avatarHeadWorld = host.lastAvatarHeadWorld,
+        )
+        val optionalDepthAllowed = (hasActiveParticles || host.environmentRenderer.isGodRaysActive) &&
+            shouldEnableParticleSoftDepthFade(
+                deviceTier = host.deviceTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                conserveBudget = conserveBudget,
+                hasSceneDepthTexture = true,
+            )
+        return (visionSphereActiveNow || optionalDepthAllowed) &&
+            host.postProcessingSupported &&
+            host.sceneDepthPass.hasViewportSize
+    }
+
+    /** Unbind all main-view scene depth consumers before redrawing [SceneDepthPass]. */
+    fun unbindAllSceneDepthConsumers(host: WorldRenderer) {
+        host.bindParticleSceneDepthMap(null)
+        host.bindGodRaysSceneDepthMap(null)
+        bindSceneDepthMap(null)
+    }
+
+    /** Bind [depthTexture] across main-view depth consumers and update the 2D fallback gate. */
+    fun syncMainViewSceneDepth(host: WorldRenderer, depthTexture: Texture?) {
+        host.bindParticleSceneDepthMap(depthTexture)
+        host.bindGodRaysSceneDepthMap(if (host.environmentRenderer.isGodRaysActive) depthTexture else null)
+        bindSceneDepthMap(
+            depthTexture = if (isActive) depthTexture else null,
+            near = WorldRenderer.CAMERA_NEAR,
+            far = WorldRenderer.CAMERA_FAR,
+        )
+        host._visionSphere3dDepthActive.value = isActive && depthTexture != null && isReady
+    }
+
+    /**
      * Bind or unbind the shared mono scene depth map on the vision sphere material instance.
      * Passing `null` binds the white placeholder with `uUseSceneDepth = 0` so no offscreen pass
      * or target release encounters a depth read-write feedback hazard.
