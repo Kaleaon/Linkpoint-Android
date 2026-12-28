@@ -156,6 +156,9 @@ internal fun InventoryActionBottomSheet(
     val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
     }
+    val rlvaAllowsViewTexture = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewTexture()
+    }
     val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canViewNote()
     }
@@ -380,10 +383,20 @@ internal fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_TEXTURE -> {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_preview_texture)) },
+                                supportingContent = if (!rlvaAllowsViewTexture) {
+                                    { Text(stringResource(R.string.world_rlva_texture_view_locked_message)) }
+                                } else {
+                                    null
+                                },
                                 leadingContent = { Icon(LinkpointIcons.Inventory.Texture, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onPreviewTexture(resolved) }
+                                    .themedEnabledState(rlvaAllowsViewTexture)
+                                    .audioClickable(enabled = rlvaAllowsViewTexture, role = Role.Button) {
+                                        if (rlvaAllowsViewTexture) {
+                                            onPreviewTexture(resolved)
+                                        }
+                                    }
                                     .testTag("inventory_sheet_preview_texture"),
                             )
                         }

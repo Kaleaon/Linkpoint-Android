@@ -5269,6 +5269,7 @@
     <string name="world_rlva_location_locked_message">Сведения о местоположении региона сейчас скрыты активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_title">Местоположение скрыто</string>
     <string name="world_rlva_locked_state">Заблокировано RLVa</string>
+    <string name="world_rlva_texture_view_locked_message">Просмотр текстур сейчас ограничен активным сеансом RLVa.</string>
     <string name="world_rlva_world_map_locked_message">Доступ к карте мира сейчас ограничен активным сеансом RLVa.</string>
     <string name="world_rlva_world_map_locked_title">Карта мира</string>
     <string name="world_screen_banner_focused_on">Фокус на %1$s</string>

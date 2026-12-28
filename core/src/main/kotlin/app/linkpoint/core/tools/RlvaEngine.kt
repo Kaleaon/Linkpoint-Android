@@ -863,6 +863,7 @@ class RlvaEngine(
     fun canStartIm(targetId: UUID? = null): Boolean = canPerformExceptable("startim", targetId, directionalDenyBehaviour = "startimto")
     fun canFly(): Boolean = !isRestricted("fly")
     fun canOpenInventory(): Boolean = !isRestricted("showinv")
+    fun canViewTexture(): Boolean = !isRestricted("viewtexture")
     fun canOpenWorldMap(): Boolean = !isRestricted("showworldmap")
     fun canShowMinimap(): Boolean = !isRestricted("showminimap")
     fun canShowNames(): Boolean = !isRestricted("shownames")

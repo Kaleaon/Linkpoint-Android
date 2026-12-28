@@ -5082,6 +5082,7 @@
     <string name="world_rlva_location_locked_message">Los detalles de ubicación de la región están ocultos actualmente por una sesión activa de RLVa.</string>
     <string name="world_rlva_location_locked_title">Ubicación oculta</string>
     <string name="world_rlva_locked_state">Bloqueado por RLVa</string>
+    <string name="world_rlva_texture_view_locked_message">Las vistas previas de texturas están restringidas actualmente por una sesión activa de RLVa.</string>
     <string name="world_rlva_world_map_locked_message">El acceso al mapa mundial está restringido actualmente por una sesión activa de RLVa.</string>
     <string name="world_rlva_world_map_locked_title">Mapa mundial</string>
     <string name="world_screen_banner_focused_on">Enfocado en %1$s</string>

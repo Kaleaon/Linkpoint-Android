@@ -3116,6 +3116,40 @@ class RlvaSharedFolderAndVisionTest {
     }
 
     @Test
+    fun `viewtexture restriction toggles canViewTexture reports in getstatus and respects enabled state`() {
+        val rlva = RlvaEngine(enabled = true)
+        val controllerId = UUID.randomUUID()
+
+        assertTrue("Expected canViewTexture() to default to true", rlva.canViewTexture())
+
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@viewtexture=n", timestampMs = 1_000L)
+        assertFalse("Expected @viewtexture=n to block texture viewing", rlva.canViewTexture())
+        assertEquals(RlvaAuditOutcome.APPLIED, rlva.auditLog().first().outcome)
+        assertEquals("@viewtexture=n", rlva.auditLog().first().rawCommand)
+
+        val statusEffects = rlva.processCommand(controllerId, "Blindfold", "@getstatus=4242", timestampMs = 1_500L)
+        val statusReply = statusEffects.filterIsInstance<RlvaEffect.ReplyOnChannel>().single()
+        assertEquals(4242, statusReply.channel)
+        assertTrue("Expected @getstatus to include viewtexture, got ${statusReply.message}", statusReply.message.contains("viewtexture"))
+
+        // Disabling RLVa restores texture viewing immediately without mutating restrictions.
+        rlva.enabled = false
+        assertTrue("Expected disabled RLVa engine to allow texture viewing", rlva.canViewTexture())
+        rlva.enabled = true
+        assertFalse("Expected re-enabled RLVa engine to restore @viewtexture=n lock", rlva.canViewTexture())
+
+        // @viewtexture=y releases the restriction.
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@viewtexture=y", timestampMs = 2_000L)
+        assertTrue("Expected @viewtexture=y to release texture viewing", rlva.canViewTexture())
+
+        // Re-apply and verify @clear also releases it.
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@viewtexture=n", timestampMs = 2_500L)
+        assertFalse(rlva.canViewTexture())
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@clear", timestampMs = 3_000L)
+        assertTrue("Expected @clear to release @viewtexture=n", rlva.canViewTexture())
+    }
+
+    @Test
     fun `filtered clear multi-value sphere releases and multi-object tint mode merges preserve expected state`() {
         val rlva = RlvaEngine(enabled = true)
 

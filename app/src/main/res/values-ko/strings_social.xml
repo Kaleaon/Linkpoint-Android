@@ -1720,6 +1720,7 @@
     <string name="social_rlva_desc_unsit">일어서기 방지</string>
     <string name="social_rlva_desc_viewnote">노트카드 읽기 또는 편집 차단</string>
     <string name="social_rlva_desc_viewscript">스크립트 보기 또는 편집 차단</string>
+    <string name="social_rlva_desc_viewtexture">텍스처 미리보기 차단</string>
     <string name="social_rlva_disable">RLVa 비활성화</string>
     <string name="social_rlva_emergency_clear_all">긴급: 모든 제한 해제</string>
     <string name="social_rlva_flag_always_run_locked">항상 달리기 잠김</string>
