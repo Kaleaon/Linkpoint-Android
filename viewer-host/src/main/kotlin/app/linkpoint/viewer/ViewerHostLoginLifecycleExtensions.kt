@@ -272,9 +272,12 @@ internal fun ViewerHost.loginImpl(
                 effectivePassword = target.password
             }
             val targetCompanionScope = SavedAccountProfile.normalizedIdentity(grid.key, name)
-            if (companionSessionManager.isMonitoring(targetCompanionScope)) {
-                companionSessionManager.disconnectCompanion(targetCompanionScope)
-            }
+            val targetCanonicalScope = companionCanonicalAccountScope(grid, name)
+            // Cancel and await every matching canonical or legacy companion session before primary login.
+            companionSessionManager.disconnectCompanionForPrimaryAccount(
+                canonicalScope = targetCanonicalScope,
+                accountScope = targetCompanionScope,
+            )
             val handoff = _pendingHandoffSession.value
             if (!isLocalGrid &&
                 !isAutoReconnect &&
