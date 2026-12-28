@@ -454,6 +454,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">受 RLVa 限制，无法替换 %1$s 上已锁定的附件。</string>
     <string name="core_notice_rlva_replace_point_restricted">替换 %1$s 上的附件已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_rez_restricted">放置对象已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_setgroup_restricted">更改当前激活的群组或头衔已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_shape_restricted">编辑体型已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_share_restricted">共享库存已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">距离太远无法坐下（RLVa 限制：%1$s）。</string>
@@ -463,6 +464,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">传送到地标已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa 限制生效中：传送至指定位置已被阻止</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 限制生效中：传送邀请已被阻止</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa 限制生效中：传送请求已被阻止</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 限制生效中：坐着时无法传送</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 限制生效中：物体超出了 %1$s 的触碰距离</string>
     <string name="core_notice_rlva_touch_restricted">触碰此对象已被 RLVa 限制阻止。</string>
