@@ -39,6 +39,62 @@ import org.junit.Test
  */
 class GlesConstrainedShaderProfileTest {
 
+    @Test
+    fun tierTransitionDefersGpuMutationUntilContextCurrentAndPreservesNewerRequest() {
+        for (status in listOf(GlesEglStatus.NOT_READY, GlesEglStatus.SURFACE_ERROR, GlesEglStatus.CONTEXT_LOST)) {
+            val signal = PendingDeviceTierSignal()
+            var nonGlApplied = false
+            var glApplied = false
+            var recovered = false
+            val _ = runGlesDeviceTierSwitch(
+                nextTier = DeviceTier.CONSTRAINED,
+                glInitialized = true,
+                makeCurrentStatus = {
+                    signal.request(DeviceTier.STANDARD)
+                    status
+                },
+                applyNonGlState = { nonGlApplied = true },
+                applyGlCleanup = { glApplied = true },
+                onContextLost = { recovered = true },
+                requeueTier = { tier ->
+                    val _ = signal.requestIfAbsent(tier)
+                },
+            )
+            assertFalse(glApplied)
+            // Main coordinator applies non-GL state on CONTEXT_LOST so recovery
+            // initGl picks up the new tier; NOT_READY/SURFACE_ERROR defer all.
+            assertEquals(status == GlesEglStatus.CONTEXT_LOST, nonGlApplied)
+            assertEquals(DeviceTier.STANDARD, signal.consume())
+            assertEquals(status == GlesEglStatus.CONTEXT_LOST, recovered)
+        }
+
+        val signal = PendingDeviceTierSignal()
+        var glApplied = false
+        val _ = runGlesDeviceTierSwitch(
+            nextTier = DeviceTier.CONSTRAINED,
+            glInitialized = true,
+            makeCurrentStatus = { GlesEglStatus.NOT_READY },
+            applyNonGlState = { error("Unexpected non-GL apply") },
+            applyGlCleanup = { glApplied = true },
+            onContextLost = { error("Unexpected context loss") },
+            requeueTier = { tier ->
+                val _ = signal.requestIfAbsent(tier)
+            },
+        )
+        assertFalse(glApplied)
+        assertEquals(DeviceTier.CONSTRAINED, signal.consume())
+        val _ = runGlesDeviceTierSwitch(
+            nextTier = DeviceTier.CONSTRAINED,
+            glInitialized = true,
+            makeCurrentStatus = { GlesEglStatus.OK },
+            applyNonGlState = {},
+            applyGlCleanup = { glApplied = true },
+            onContextLost = { error("Unexpected context loss") },
+            requeueTier = { error("Unexpected retry") },
+        )
+        assertTrue(glApplied)
+    }
+
     private fun sampleLayeredPbr(): ResolvedPbr = ResolvedPbr(
         baseColor = floatArrayOf(1f, 1f, 1f, 1f),
         metallic = 0.25f,

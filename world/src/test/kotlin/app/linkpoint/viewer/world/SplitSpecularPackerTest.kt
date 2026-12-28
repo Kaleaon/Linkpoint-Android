@@ -29,6 +29,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -347,6 +348,7 @@ class SplitSpecularPackerTest {
             assertTrue(cache.readyGeneration >= 1L)
         } finally {
             cache.close()
+            cacheScope.cancel()
         }
     }
 
@@ -471,6 +473,7 @@ class SplitSpecularPackerTest {
             assertNotNull(cache.get(key3))
         } finally {
             cache.close()
+            cacheScope.cancel()
         }
     }
 
@@ -567,6 +570,7 @@ class SplitSpecularPackerTest {
             assertEquals(generationBeforeClear + 1L, cache.readyGeneration)
         } finally {
             cache.close()
+            cacheScope.cancel()
         }
     }
 

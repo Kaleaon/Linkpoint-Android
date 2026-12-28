@@ -1,0 +1,83 @@
+name: CodeQL
+
+# Concurrency-controlled, path-filtered CodeQL security scanning workflow
+# replacing GitHub Default Setup (`dynamic/github-code-scanning/codeql`).
+#
+# - Cancels superseded runs immediately so merge bursts never saturate runners.
+# - No push-to-main trigger: pull_request scans cover merged code and the
+#   weekly schedule re-scans main (CI trim, Dec 27, 2026).
+# - Skips draft pull requests with zero runner allocation until marked ready
+#   for review (`ready_for_review`).
+# - Uses build-mode: none across `java-kotlin`, `python`, and `actions` so
+#   CodeQL runs without invoking Gradle or writing any Gradle Actions caches.
+#   Native C/C++ sources under `app/src/main/cpp/` require the Android NDK and
+#   Filament headers and are verified separately by host C++17 unit tests in
+#   `ci.yml`.
+# - A repository administrator must disable CodeQL Default Setup (switch to
+#   Advanced Setup) in GitHub Settings after merging; see
+#   `docs/CI-DEFAULT-SETUP-CUTOVER.md`.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '**/*.kt'
+      - '**/*.kts'
+      - '**/*.java'
+      - '**/*.py'
+      - '.github/workflows/**'
+      - '.github/actions/**'
+      - 'gradle/libs.versions.toml'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+  merge_group:
+  schedule:
+    # Weekly on Monday at 05:37 UTC (staggered from opensim-live.yml and publish.yml).
+    - cron: '37 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: none
+          - language: python
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
