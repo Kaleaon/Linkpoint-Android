@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -66,6 +67,10 @@ import java.util.Locale
  */
 @Composable
 fun PerformanceDeckScreen(host: ViewerHost) {
+    DisposableEffect(host) {
+        host.onPerformanceDeckPanelOpened()
+        onDispose { host.onPerformanceDeckPanelClosed() }
+    }
     val deckState by host.performanceDeckState.collectAsStateWithLifecycle()
     val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val bookmarks by host.parcelAudio.bookmarks.collectAsStateWithLifecycle()
