@@ -1,1 +1,0 @@
-calendar|catalog_snapshot_foldable_book_font_scale_1.5x|text_visual_overflow|text='Watchdog'

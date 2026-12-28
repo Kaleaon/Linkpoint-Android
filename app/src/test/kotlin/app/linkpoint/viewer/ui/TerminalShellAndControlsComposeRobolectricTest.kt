@@ -294,7 +294,7 @@ class TerminalShellAndControlsComposeRobolectricTest {
         composeRule.onNodeWithText("Execute diagnostic probe").assertIsDisplayed()
         composeRule.onNodeWithText("Confirm").assertIsDisplayed().performClick()
         assertTrue(confirmed)
-        composeRule.onNodeWithTag("tool_panel_close").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("terminal_dialog_close").assertIsDisplayed().performClick()
         assertTrue(dismissed)
     }
 

@@ -1,0 +1,37 @@
+# Audited allowlist for non-English Wear OS localized strings and plural items
+# whose valid translation is byte-identical to the English base text or uses a
+# short unit/acronym without non-Latin script characters.
+#
+# Enforced by WearLocalizationParityTest and tools/ci/check_xml_localization_guardrails.py.
+# Do NOT add untranslated English prose here. Only universal format templates,
+# short units/acronyms ([global]), and genuine per-locale dictionary
+# cognates/loanwords ([values-*]) belong in this file.
+
+[global]
+string:wear_complication_im_short
+string:wear_complication_im_title
+string:wear_nav_im_reply
+string:wear_nav_radar
+string:wear_radar_distance_m
+string:wear_unread_im_count
+
+[values-de]
+string:wear_action_online
+string:wear_complication_offline_cd
+string:wear_complication_offline_long
+string:wear_presence_offline
+string:wear_presence_online
+
+[values-fr]
+string:wear_nav_routines
+
+[values-it]
+string:wear_action_online
+string:wear_complication_offline_cd
+string:wear_complication_offline_long
+string:wear_complication_offline_short
+string:wear_presence_offline
+string:wear_presence_online
+
+[values-pt-rBR]
+string:wear_complication_offline_short

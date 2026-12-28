@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarMirrorBindingState
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.REFLECTION_PROBE_MAX_AMBIANCE
 import app.linkpoint.core.scene.ReflectionProbeEvaluator
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
@@ -377,6 +378,18 @@ class ReflectionProbeRenderingTest {
             "prim_mirror.mat must apply Lagarde specular AO and Jimenez multi-bounce AO",
             "pbrSpecularAo(mirrorNdotV, surfaceAo, mirrorRoughness * mirrorRoughness)" in rawMirrorMat &&
                 "pbrGtaoMultiBounce(mirrorSpecAo, mirrorF0)" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must decouple legacy gloss from specPeak so dark tints keep crisp mirror LOD",
+            "float gloss = clamp(materialParams.uSpecExp * normalAlpha, 0.0, 1.0);" in rawMirrorMat,
+        )
+        assertFalse(
+            "prim_mirror.mat must not multiply legacy gloss by specPeak",
+            "materialParams.uSpecExp * normalAlpha * specPeak" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must keep specPeak in legacy reflectance",
+            "material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);" in rawMirrorMat,
         )
         assertTrue(
             "prim_mirror.mat must restore dielectric diffuse IBL via 2-band SH",
@@ -1199,6 +1212,162 @@ class ReflectionProbeRenderingTest {
             localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
         )
         assertTrue("Non-transition environment sync must rebuild immediately without cadence delay", envSync is IndirectLightState.UpdateDecision.Rebuild)
+    }
+
+    @Test
+    fun indirectLightStateKeepsBlendedShSynchronizedAcrossCadenceGatedNoOpAndAmbianceUpdates() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val outdoorSh = FloatArray(DynamicSH.SH_COEFFS) { i ->
+            if (i < 3) floatArrayOf(0.10f, 0.20f, 0.40f)[i] else 0.0f
+        }
+        val roomASh = FloatArray(DynamicSH.SH_COEFFS) { i ->
+            if (i < 3) floatArrayOf(0.60f, 0.35f, 0.05f)[i] else 0.04f
+        }
+
+        val init = state.planEnvironmentUpdate(
+            sh = outdoorSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        val startDecision = state.planReflectionsUpdate(
+            reflections = "roomACube",
+            shOverride = roomASh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        assertTrue(startDecision is IndirectLightState.UpdateDecision.NoOp)
+
+        var lastInstalledSh = outdoorSh.copyOf()
+        var lastInstalledIntensity = init.intensity
+        val diffuseOut = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
+        val dt = 1f / 60f
+        var cadenceNoOpFrames = 0
+        var ambianceUpdates = 0
+        var rebuildFrames = 0
+
+        fun assertDiffuseShMatchesInstalled(label: String) {
+            val activeSh = state.effectiveSh()
+            assertNotNull("$label: effectiveSh must be non-null", activeSh)
+            for (i in 0 until DynamicSH.SH_COEFFS) {
+                assertEquals("$label: effectiveSh[$i]", lastInstalledSh[i], activeSh!![i], 1e-6f)
+            }
+            state.copyActiveDiffuseShIrradiance(diffuseOut)
+            val scale = lastInstalledIntensity * kotlin.math.PI.toFloat()
+            for (i in 0 until IblDiffuseShBindingLogic.COEFF_COUNT) {
+                assertEquals("$label: diffuseSh[$i]", lastInstalledSh[i] * scale, diffuseOut[i], 1e-5f)
+            }
+        }
+
+        for (frame in 1..21) {
+            // Mirror WorldRendererSceneSyncDelegate: update local probe ambiance BEFORE stepTransition.
+            val nextAmbiance = 1f - frame * 0.02f
+            val updatedIntensity = state.planLocalProbeAmbianceUpdate(nextAmbiance)
+            if (updatedIntensity != null) {
+                state.onIntensityUpdated(updatedIntensity)
+                lastInstalledIntensity = updatedIntensity
+                ambianceUpdates++
+            }
+            assertDiffuseShMatchesInstalled("frame $frame pre-step ambiance update")
+
+            when (val decision = state.stepTransition(dt)) {
+                IndirectLightState.UpdateDecision.NoOp -> {
+                    cadenceNoOpFrames++
+                    assertDiffuseShMatchesInstalled("frame $frame cadence-gated NoOp")
+                }
+
+                is IndirectLightState.UpdateDecision.UpdateIntensityOnly -> {
+                    state.onIntensityUpdated(decision.intensity)
+                    lastInstalledIntensity = decision.intensity
+                    assertDiffuseShMatchesInstalled("frame $frame intensity-only step")
+                }
+
+                is IndirectLightState.UpdateDecision.Rebuild -> {
+                    rebuildFrames++
+                    state.onLightBuilt(decision.shFingerprint, decision.reflections, decision.intensity)
+                    lastInstalledSh = decision.sh.copyOf()
+                    lastInstalledIntensity = decision.intensity
+                    assertDiffuseShMatchesInstalled("frame $frame rebuild")
+                }
+            }
+        }
+
+        assertTrue("Expected cadence-gated NoOp frames during transition", cadenceNoOpFrames > 0)
+        assertTrue("Expected mid-transition ambiance updates", ambianceUpdates > 0)
+        assertTrue("Expected at least one transition rebuild", rebuildFrames > 0)
+        assertFalse("Transition must complete by frame 21", state.isTransitioning)
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Final settled SH[$i] must match roomASh", roomASh[i], lastInstalledSh[i], 1e-5f)
+        }
+    }
+
+    @Test
+    fun indirectLightStateKeepsBlendedShUnchangedOnSubQuantumSkipAndSettlesOnCompletion() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val baseSh = FloatArray(DynamicSH.SH_COEFFS) { i ->
+            if (i < 3) floatArrayOf(0.20f, 0.25f, 0.30f)[i] else 0.01f
+        }
+        val tinyDeltaSh = baseSh.copyOf().also {
+            it[0] += DynamicSH.SH_FINGERPRINT_QUANTUM * 0.2f
+        }
+
+        val init = state.planEnvironmentUpdate(
+            sh = baseSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        val startDecision = state.planReflectionsUpdate(
+            reflections = "skyCube",
+            shOverride = tinyDeltaSh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, startDecision)
+        assertTrue(state.isTransitioning)
+
+        // Advance past the 75 ms cadence gate so decide() runs, but delta stays below SH_FINGERPRINT_QUANTUM.
+        val subQuantumDecision = state.stepTransition(
+            IndirectLightState.MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS + 0.02f,
+        )
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, subQuantumDecision)
+        assertTrue("Transition remains active after sub-quantum skip", state.isTransitioning)
+
+        val activeDuringSkip = state.effectiveSh()!!
+        val diffuseDuringSkip = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
+        state.copyActiveDiffuseShIrradiance(diffuseDuringSkip)
+        val scale = init.intensity * kotlin.math.PI.toFloat()
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Sub-quantum skip must not advance effectiveSh[$i]", baseSh[i], activeDuringSkip[i], 1e-6f)
+        }
+        for (i in 0 until IblDiffuseShBindingLogic.COEFF_COUNT) {
+            assertEquals("Sub-quantum skip must not advance diffuseSh[$i]", baseSh[i] * scale, diffuseDuringSkip[i], 1e-5f)
+        }
+
+        // 1 Hz environment sync during transition also sees the last installed SH, not unapplied candidate SH.
+        val midEnvSync = state.planEnvironmentUpdate(
+            sh = baseSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        )
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, midEnvSync)
+
+        // Complete the transition: even when decide() returns NoOp, blendedSh settles on targetSh.
+        val completionDecision = state.stepTransition(IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS)
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, completionDecision)
+        assertFalse("Transition must clear on completion", state.isTransitioning)
+        val settledSh = state.effectiveSh()!!
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Completed transition must settle on targetSh[$i]", tinyDeltaSh[i], settledSh[i], 1e-6f)
+        }
     }
 
     @Test
@@ -2603,5 +2772,551 @@ class ReflectionProbeRenderingTest {
             assertEquals(0, unbound)
         }
         assertEquals(0, guardedSteadyStateWrites)
+    }
+
+    @Test
+    fun boxProbeUniformsPropagatesIsSphereFlagAndTracksParamDelta() {
+        val allCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+        val defaultBox = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(10f, 20f, 30f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(5f, 4f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+        assertFalse("BoxProbeUniforms must default isSphere to false", defaultBox.isSphere)
+
+        val sphere = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(10f, 20f, 30f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(5f, 4f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+            isSphere = true,
+        )
+        assertTrue("BoxProbeUniforms must propagate isSphere = true", sphere.isSphere)
+
+        val writtenFloat4 = mutableMapOf<String, FloatArray>()
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = "probeCube",
+            fallbackCubemap = "whiteCubemap",
+            uniforms = defaultBox,
+            caps = allCaps,
+            setFloat = { _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { k, x, y, z, w -> writtenFloat4[k] = floatArrayOf(x, y, z, w) },
+            setCubemap = { _, _ -> },
+        )
+        assertEquals(0f, writtenFloat4[LocalBoxProbeBindingLogic.PARAM_PARAMS]!![2], 0f)
+
+        writtenFloat4.clear()
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = "probeCube",
+            fallbackCubemap = "whiteCubemap",
+            uniforms = sphere,
+            caps = allCaps,
+            setFloat = { _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { k, x, y, z, w -> writtenFloat4[k] = floatArrayOf(x, y, z, w) },
+            setCubemap = { _, _ -> },
+        )
+        assertEquals(1f, writtenFloat4[LocalBoxProbeBindingLogic.PARAM_PARAMS]!![2], 0f)
+
+        // LocalBoxProbeBindingState tracks isSphere transitions under writeParams only.
+        val state = LocalBoxProbeBindingState<String>()
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL, state.update("probeCube", defaultBox))
+        assertFalse(state.currentUniforms!!.isSphere)
+
+        val shapeChangeDelta = state.update("probeCube", sphere)
+        assertTrue(shapeChangeDelta.writeParams)
+        assertFalse(shapeChangeDelta.writeMap)
+        assertFalse(shapeChangeDelta.writeGeometry)
+        assertFalse(shapeChangeDelta.writeWeight)
+        assertTrue(state.currentUniforms!!.isSphere)
+
+        // Scalar updateFromTransform deduplicates steady-state sphere probe and detects box switch.
+        val steadyDelta = state.updateFromTransform(
+            texture = "probeCube",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 30f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+            isSphere = true,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE, steadyDelta)
+
+        val revertToBoxDelta = state.updateFromTransform(
+            texture = "probeCube",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 30f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+            isSphere = false,
+        )
+        assertTrue(revertToBoxDelta.writeParams)
+        assertFalse(state.currentUniforms!!.isSphere)
+    }
+
+    @Test
+    fun probeBucketsMaintainIndependentDiffuseShAndPreserveItAcrossGlobalShBroadcast() {
+        val coordinator = LocalBoxProbeBucketCoordinator<String, String>()
+        val globalShState = IblDiffuseShBindingState()
+        val boxCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+        val shCaps = IblDiffuseShBindingLogic.IblDiffuseShParamCaps.resolve { true }
+
+        val roomAObj = "roomA_chair"
+        val roomBObj = "roomB_table"
+        val pendingProbeObj = "roomC_pending"
+        val outdoorObj = "outdoor_tree"
+        val mirrorObj = "planar_mirror"
+        val allLitInstances = listOf(roomAObj, roomBObj, pendingProbeObj, outdoorObj)
+        val mirrorInstances = listOf(mirrorObj)
+
+        coordinator.register(101L, roomAObj)
+        coordinator.register(202L, roomBObj)
+        coordinator.register(303L, pendingProbeObj)
+
+        val shWrites = HashMap<String, MutableMap<String, FloatArray>>()
+        val boxWrites = HashMap<String, Int>()
+        fun writeSh(mi: String, coeffs: FloatArray) {
+            val map = shWrites.getOrPut(mi) { LinkedHashMap() }
+            IblDiffuseShBindingLogic.applyIblDiffuseShParams(
+                coeffs = coeffs,
+                caps = shCaps,
+                setFloat3 = { name, x, y, z -> map[name] = floatArrayOf(x, y, z) },
+            )
+        }
+        fun applyBucketUpdate(
+            probeId: Long,
+            mi: String,
+            tex: String?,
+            uni: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+            delta: LocalBoxProbeBindingLogic.BoxProbeUpdateDelta,
+        ) {
+            LocalBoxProbeBindingLogic.applyBoxProbeParams(
+                probeTexture = tex,
+                fallbackCubemap = "whiteCubemap",
+                uniforms = uni,
+                caps = boxCaps,
+                delta = delta,
+                setFloat = { _, _ -> boxWrites[mi] = (boxWrites[mi] ?: 0) + 1 },
+                setFloat3 = { _, _, _, _ -> boxWrites[mi] = (boxWrites[mi] ?: 0) + 1 },
+                setFloat4 = { _, _, _, _, _ -> boxWrites[mi] = (boxWrites[mi] ?: 0) + 1 },
+                setCubemap = { _, _ -> boxWrites[mi] = (boxWrites[mi] ?: 0) + 1 },
+            )
+            if (delta.writeDiffuseSh) {
+                val coeffs = coordinator.currentDiffuseSh(probeId)
+                    ?: if (globalShState.ready) globalShState.coeffs else null
+                if (coeffs != null) writeSh(mi, coeffs)
+            }
+        }
+
+        // Seed initial global outdoor sky SH.
+        val outdoorSh = FloatArray(12) { idx -> 0.10f + idx * 0.01f }
+        assertTrue(
+            IblDiffuseShBindingLogic.broadcastGlobalDiffuseSh(
+                sh12 = outdoorSh,
+                globalState = globalShState,
+                forEachActiveLitPrim = { action -> allLitInstances.forEach(action) },
+                forEachMirror = { action -> mirrorInstances.forEach(action) },
+                isInstanceAlive = { true },
+                hasPerProbeDiffuseSh = { mi -> coordinator.hasBoundDiffuseShForInstance(mi) },
+                applyGlobalToInstance = { mi -> writeSh(mi, globalShState.coeffs) },
+            ),
+        )
+
+        val roomAUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(10f, 10f, 25f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(4f, 4f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 0.8f,
+            weight = 1f,
+        )
+        val roomBUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(30f, 10f, 25f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(5f, 5f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 0.4f,
+            weight = 1f,
+        )
+        val roomASh = FloatArray(12) { idx -> 0.80f + idx * 0.02f }
+        val roomBSh = FloatArray(12) { idx -> 0.20f + idx * 0.03f }
+
+        // Bind Room A with warm SH, Room B with cool SH, and Room C with pending SH (null).
+        assertEquals(
+            1,
+            coordinator.updateProbe(
+                probeLocalId = 101L,
+                texture = "cubeA",
+                uniforms = roomAUniforms,
+                diffuseSh12 = roomASh,
+                isInstanceAlive = { true },
+                applyToInstance = { mi, tex, uni, delta -> applyBucketUpdate(101L, mi, tex, uni, delta) },
+            ),
+        )
+        assertEquals(
+            1,
+            coordinator.updateProbe(
+                probeLocalId = 202L,
+                texture = "cubeB",
+                uniforms = roomBUniforms,
+                diffuseSh12 = roomBSh,
+                isInstanceAlive = { true },
+                applyToInstance = { mi, tex, uni, delta -> applyBucketUpdate(202L, mi, tex, uni, delta) },
+            ),
+        )
+        assertEquals(
+            1,
+            coordinator.updateProbe(
+                probeLocalId = 303L,
+                texture = "cubeC",
+                uniforms = roomBUniforms,
+                diffuseSh12 = null,
+                isInstanceAlive = { true },
+                applyToInstance = { mi, tex, uni, delta -> applyBucketUpdate(303L, mi, tex, uni, delta) },
+            ),
+        )
+
+        assertTrue(coordinator.hasBoundDiffuseShForInstance(roomAObj))
+        assertTrue(coordinator.hasBoundDiffuseShForInstance(roomBObj))
+        assertFalse("Pending-SH bucket must not report bound diffuse SH", coordinator.hasBoundDiffuseShForInstance(pendingProbeObj))
+        assertFalse(coordinator.hasBoundDiffuseShForInstance(outdoorObj))
+        assertEquals(roomASh[0], shWrites[roomAObj]!![IblDiffuseShBindingLogic.PARAM_SH0]!![0], 1e-6f)
+        assertEquals(roomBSh[0], shWrites[roomBObj]!![IblDiffuseShBindingLogic.PARAM_SH0]!![0], 1e-6f)
+        assertEquals(outdoorSh[0], shWrites[pendingProbeObj]!![IblDiffuseShBindingLogic.PARAM_SH0]!![0], 1e-6f)
+
+        // Global SH rebroadcast must NOT overwrite Room A or Room B, while updating pending bucket, outdoor, and mirror.
+        val updatedGlobalSh = FloatArray(12) { idx -> 0.50f + idx * 0.01f }
+        assertTrue(
+            IblDiffuseShBindingLogic.broadcastGlobalDiffuseSh(
+                sh12 = updatedGlobalSh,
+                globalState = globalShState,
+                forEachActiveLitPrim = { action -> allLitInstances.forEach(action) },
+                forEachMirror = { action -> mirrorInstances.forEach(action) },
+                isInstanceAlive = { true },
+                hasPerProbeDiffuseSh = { mi -> coordinator.hasBoundDiffuseShForInstance(mi) },
+                applyGlobalToInstance = { mi -> writeSh(mi, globalShState.coeffs) },
+            ),
+        )
+        assertEquals(roomASh[0], shWrites[roomAObj]!![IblDiffuseShBindingLogic.PARAM_SH0]!![0], 1e-6f)
+        assertEquals(roomBSh[0], shWrites[roomBObj]!![IblDiffuseShBindingLogic.PARAM_SH0]!![0], 1e-6f)
+        assertEquals(updatedGlobalSh[0], shWrites[pendingProbeObj]!![IblDiffuseShBindingLogic.PARAM_SH0]!![0], 1e-6f)
+        assertEquals(updatedGlobalSh[0], shWrites[outdoorObj]!![IblDiffuseShBindingLogic.PARAM_SH0]!![0], 1e-6f)
+        assertEquals(updatedGlobalSh[0], shWrites[mirrorObj]!![IblDiffuseShBindingLogic.PARAM_SH0]!![0], 1e-6f)
+
+        // Updating only Room A's SH emits DIFFUSE_SH_ONLY with zero box-probe uniform writes and leaves Room B untouched.
+        val boxWritesBeforeShOnly = boxWrites[roomAObj] ?: 0
+        val roomAUpdatedSh = FloatArray(12) { idx -> 0.95f + idx * 0.02f }
+        var observedDelta: LocalBoxProbeBindingLogic.BoxProbeUpdateDelta? = null
+        assertEquals(
+            1,
+            coordinator.updateProbe(
+                probeLocalId = 101L,
+                texture = "cubeA",
+                uniforms = roomAUniforms,
+                diffuseSh12 = roomAUpdatedSh,
+                isInstanceAlive = { true },
+                applyToInstance = { mi, tex, uni, delta ->
+                    observedDelta = delta
+                    applyBucketUpdate(101L, mi, tex, uni, delta)
+                },
+            ),
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.DIFFUSE_SH_ONLY, observedDelta)
+        assertEquals(boxWritesBeforeShOnly, boxWrites[roomAObj] ?: 0)
+        assertEquals(roomAUpdatedSh[0], shWrites[roomAObj]!![IblDiffuseShBindingLogic.PARAM_SH0]!![0], 1e-6f)
+        assertEquals(roomBSh[0], shWrites[roomBObj]!![IblDiffuseShBindingLogic.PARAM_SH0]!![0], 1e-6f)
+    }
+
+    @Test
+    fun newlyCreatedBucketedInstancesInheritBucketShAndUnbindOrRetireRestoresGlobalSh() {
+        val coordinator = LocalBoxProbeBucketCoordinator<String, String>()
+        val globalShState = IblDiffuseShBindingState()
+        val boxCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+        val globalSh = FloatArray(12) { idx -> 0.15f + idx * 0.01f }
+        assertTrue(globalShState.updateIfChanged(globalSh))
+
+        val probeASh = FloatArray(12) { idx -> 0.75f + idx * 0.02f }
+        val probeBSh = FloatArray(12) { idx -> 0.35f + idx * 0.02f }
+        val uniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(10f, 10f, 20f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(5f, 5f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 0.9f,
+            weight = 1f,
+        )
+
+        val instA = "inst_a"
+        val instB = "inst_b"
+        val instC = "inst_c"
+        coordinator.register(10L, instA)
+        coordinator.register(20L, instB)
+        coordinator.register(30L, instC)
+
+        val instanceSh = HashMap<String, FloatArray>()
+        fun bindBucket(probeId: Long, tex: String, sh: FloatArray?) {
+            val _ = coordinator.updateProbe(
+                probeLocalId = probeId,
+                texture = tex,
+                uniforms = uniforms,
+                diffuseSh12 = sh,
+                isInstanceAlive = { true },
+                applyToInstance = { mi, _, _, delta ->
+                    if (delta.writeDiffuseSh) {
+                        val coeffs = coordinator.currentDiffuseSh(probeId) ?: globalShState.coeffs
+                        instanceSh[mi] = coeffs.copyOf()
+                    }
+                },
+            )
+        }
+        bindBucket(10L, "cubeA", probeASh)
+        bindBucket(20L, "cubeB", probeBSh)
+        bindBucket(30L, "cubeC", null)
+
+        // Newly created instance in bound bucket 10 inherits bucket SH; pending bucket 30 and unbucketed inherit global SH.
+        val inheritedBound = IblDiffuseShBindingLogic.resolveInitialDiffuseSh(
+            localProbeId = 10L,
+            bucketDiffuseSh = coordinator.currentDiffuseSh(10L),
+            globalState = globalShState,
+        )
+        assertNotNull(inheritedBound)
+        assertEquals(probeASh[0], inheritedBound!![0], 1e-6f)
+
+        val inheritedPending = IblDiffuseShBindingLogic.resolveInitialDiffuseSh(
+            localProbeId = 30L,
+            bucketDiffuseSh = coordinator.currentDiffuseSh(30L),
+            globalState = globalShState,
+        )
+        assertNotNull(inheritedPending)
+        assertEquals(globalSh[0], inheritedPending!![0], 1e-6f)
+
+        val inheritedUnbucketed = IblDiffuseShBindingLogic.resolveInitialDiffuseSh(
+            localProbeId = 0L,
+            bucketDiffuseSh = null,
+            globalState = globalShState,
+        )
+        assertNotNull(inheritedUnbucketed)
+        assertEquals(globalSh[0], inheritedUnbucketed!![0], 1e-6f)
+
+        // Deactivating bucket 10 via unbindInactiveProbes restores global SH on instA without affecting instB.
+        assertEquals(
+            1,
+            coordinator.unbindInactiveProbes(
+                activeProbeIds = setOf(20L, 30L),
+                isInstanceAlive = { true },
+                applyToInstance = { mi, _, _, delta ->
+                    assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND_WITH_SH, delta)
+                    if (delta.writeDiffuseSh) {
+                        instanceSh[mi] = globalShState.coeffs.copyOf()
+                    }
+                },
+            ),
+        )
+        assertEquals(globalSh[0], instanceSh[instA]!![0], 1e-6f)
+        assertEquals(probeBSh[0], instanceSh[instB]!![0], 1e-6f)
+        assertFalse(coordinator.hasBoundDiffuseSh(10L))
+        assertTrue(coordinator.hasBoundDiffuseSh(20L))
+
+        // Retiring cubeB via unbindRetiringProbeInstances restores global SH on instB.
+        val unbound = LocalBoxProbeBindingLogic.unbindRetiringProbeInstances(
+            retiringTextures = listOf("cubeB"),
+            bucketCoordinator = coordinator,
+            forEachRetired = {},
+            fallbackCubemap = "whiteCubemap",
+            isInstanceAlive = { true },
+            capsFor = { boxCaps },
+            setFloat = { _, _, _ -> },
+            setCubemap = { _, _, _ -> },
+            onRestoreDiffuseSh = { mi -> instanceSh[mi] = globalShState.coeffs.copyOf() },
+        )
+        assertEquals(1, unbound)
+        assertEquals(globalSh[0], instanceSh[instB]!![0], 1e-6f)
+        assertFalse(coordinator.hasBoundDiffuseSh(20L))
+
+        // Global clear via unbindAllInstancesIfBound also restores global SH when a bucket had bound SH.
+        bindBucket(10L, "cubeA", probeASh)
+        assertEquals(probeASh[0], instanceSh[instA]!![0], 1e-6f)
+        val globalBoxState = LocalBoxProbeBindingState<String>()
+        val cleared = LocalBoxProbeBindingLogic.unbindAllInstancesIfBound(
+            globalState = globalBoxState,
+            bucketCoordinator = coordinator,
+            activeInstances = { listOf(instA) },
+            retiredInstances = { emptyList() },
+            fallbackCubemap = "whiteCubemap",
+            isInstanceAlive = { true },
+            capsFor = { boxCaps },
+            setFloat = { _, _, _ -> },
+            setCubemap = { _, _, _ -> },
+            onRestoreDiffuseSh = { mi -> instanceSh[mi] = globalShState.coeffs.copyOf() },
+        )
+        assertEquals(1, cleared)
+        assertEquals(globalSh[0], instanceSh[instA]!![0], 1e-6f)
+        assertFalse(coordinator.hasAnyBoundDiffuseSh())
+    }
+
+    @Test
+    fun perProbeAmbianceIndependentlyScalesSpecularRadianceAndDiffuseShAndSanitizesNonFinite() {
+        val iblState = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val outdoorSh = FloatArray(DynamicSH.SH_COEFFS) { idx -> if (idx < 3) 0.25f else 0f }
+
+        // Camera is inside a dim probe (ambiance = 0.2), while another visible probe has bright ambiance = 1.5
+        // and a third enclosed dark probe has ambiance = 0.0.
+        val init = iblState.planEnvironmentUpdate(
+            sh = outdoorSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = 0.2f,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        iblState.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        val dimRadiance = LocalBoxProbeBindingLogic.resolveRadianceScale(iblState.skyProbeScale, localProbeAmbiance = 0.2f)
+        val brightRadiance = LocalBoxProbeBindingLogic.resolveRadianceScale(iblState.skyProbeScale, localProbeAmbiance = 1.5f)
+        val darkRadiance = LocalBoxProbeBindingLogic.resolveRadianceScale(iblState.skyProbeScale, localProbeAmbiance = 0f)
+        val clampedHighRadiance = LocalBoxProbeBindingLogic.resolveRadianceScale(
+            iblState.skyProbeScale,
+            localProbeAmbiance = REFLECTION_PROBE_MAX_AMBIANCE + 50f,
+        )
+        val clampedLowRadiance = LocalBoxProbeBindingLogic.resolveRadianceScale(
+            iblState.skyProbeScale,
+            localProbeAmbiance = -5f,
+        )
+        assertTrue("Bright probe radiance must exceed dim camera probe radiance", brightRadiance > dimRadiance)
+        assertEquals(0f, darkRadiance, 1e-6f)
+        assertEquals(0f, clampedLowRadiance, 1e-6f)
+        assertEquals(
+            LocalBoxProbeBindingLogic.resolveRadianceScale(iblState.skyProbeScale, REFLECTION_PROBE_MAX_AMBIANCE),
+            clampedHighRadiance,
+            1e-5f,
+        )
+
+        val rawProbeSh = FloatArray(DynamicSH.SH_COEFFS) { idx ->
+            when (idx) {
+                0 -> 0.60f
+                1 -> 0.40f
+                2 -> 0.20f
+                5 -> Float.NaN
+                8 -> Float.POSITIVE_INFINITY
+                else -> 0.05f
+            }
+        }
+        val scratch = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
+
+        // Pending null SH returns false so bucket falls back to global SH.
+        assertFalse(LocalBoxProbeBindingLogic.scaleProbeDiffuseSh(null, 1000f, scratch))
+
+        // Bright probe SH scales independently of camera probe's 0.2 ambiance.
+        val brightIntensity = iblState.resolveEffectiveIblIntensityForProbe(1.5f, fallbackAmbient = floatArrayOf(0f, 0f, 0f))
+        val dimIntensity = iblState.resolveEffectiveIblIntensityForProbe(0.2f, fallbackAmbient = floatArrayOf(0f, 0f, 0f))
+        assertTrue("Bright probe effective IBL intensity must exceed dim camera probe intensity", brightIntensity > dimIntensity)
+        assertTrue(LocalBoxProbeBindingLogic.scaleProbeDiffuseSh(rawProbeSh, brightIntensity, scratch))
+        val expectedBrightScale = brightIntensity * kotlin.math.PI.toFloat()
+        assertEquals(rawProbeSh[0] * expectedBrightScale, scratch[0], 1e-3f)
+        assertEquals(rawProbeSh[1] * expectedBrightScale, scratch[1], 1e-3f)
+        assertEquals(0f, scratch[5], 0f)
+        assertEquals(0f, scratch[8], 0f)
+
+        // Dark enclosed probe (ambiance = 0f) returns true with all-zero SH instead of falling back to outdoor sky SH.
+        val darkIntensity = iblState.resolveEffectiveIblIntensityForProbe(0f, fallbackAmbient = ambient)
+        assertEquals(0f, darkIntensity, 0f)
+        assertTrue(LocalBoxProbeBindingLogic.scaleProbeDiffuseSh(rawProbeSh, darkIntensity, scratch))
+        assertTrue("Dark enclosed probe must bind all-zero diffuse SH", scratch.all { it == 0f })
+    }
+
+    @Test
+    fun steadyStateBucketUpdateWithUnchangedShEmitsNoneAndZeroUniformRebuilds() {
+        val state = LocalBoxProbeBindingState<String>()
+        val sh = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT) { idx -> 0.30f + idx * 0.02f }
+
+        val initialDelta = state.updateFromTransform(
+            texture = "probeCube",
+            centerX = 12f,
+            centerY = 24f,
+            centerZ = 36f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 0.75f,
+            weight = 1f,
+            diffuseSh12 = sh,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL_WITH_SH, initialDelta)
+        assertEquals(1, state.uniformRebuildCount)
+
+        // Repeated steady-state frames (including sub-epsilon SH drift) return NONE with zero uniform rebuilds.
+        val subEpsilonSh = sh.copyOf().apply { this[0] += 1e-5f }
+        repeat(10) {
+            val steadyDelta = state.updateFromTransform(
+                texture = "probeCube",
+                centerX = 12f,
+                centerY = 24f,
+                centerZ = 36f,
+                rotX = 0f,
+                rotY = 0f,
+                rotZ = 0f,
+                rotW = 1f,
+                halfExtentX = 5f,
+                halfExtentY = 4f,
+                halfExtentZ = 3f,
+                maxMipLevel = 6f,
+                iblIntensity = 0.75f,
+                weight = 1f,
+                diffuseSh12 = subEpsilonSh,
+            )
+            assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE, steadyDelta)
+        }
+        assertEquals(1, state.uniformRebuildCount)
+
+        // SH-only change above epsilon returns DIFFUSE_SH_ONLY without rebuilding BoxProbeUniforms.
+        val movedSh = sh.copyOf().apply { this[2] += 0.05f }
+        val shOnlyDelta = state.updateFromTransform(
+            texture = "probeCube",
+            centerX = 12f,
+            centerY = 24f,
+            centerZ = 36f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 0.75f,
+            weight = 1f,
+            diffuseSh12 = movedSh,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.DIFFUSE_SH_ONLY, shOnlyDelta)
+        assertEquals("SH-only update must not allocate or rebuild BoxProbeUniforms", 1, state.uniformRebuildCount)
+        assertEquals(movedSh[2], state.currentDiffuseSh!![2], 1e-6f)
     }
 }

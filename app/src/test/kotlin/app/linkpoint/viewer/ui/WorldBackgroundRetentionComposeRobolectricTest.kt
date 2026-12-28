@@ -255,14 +255,56 @@ class WorldBackgroundRetentionComposeRobolectricTest {
         assertTrue("Active resumed world viewport must enable worldActive input", host.worldInput.worldActive)
         assertEquals("Active viewport must not destroy renderer", 0, renderer.destroyCount)
 
+        // Paused-visible non-PiP transition (e.g. translucent permission dialog or split-screen pause):
+        // renderer stays running without calling stop(), while inputs and diagnosticPickMode halt.
+        val startCountBeforePause = renderer.startCount
+        val stopCountBeforePause = renderer.stopCount
+        composeRule.runOnIdle {
+            val current = checkNotNull(stateRef)
+            current.stepFwd = 1
+            current.touchFirePressed = true
+            current.touchJoystickState = TouchJoystickState(active = true, forwardDir = 1)
+            current.diagnosticPickMode = true
+            renderer.diagnosticPickMode = true
+            current.syncWorldRenderState(false, true, false)
+        }
+        assertTrue("A paused-visible non-PiP viewport must keep rendering", renderer.startCount > startCountBeforePause)
+        assertEquals("A paused-visible non-PiP viewport must not stop renderer", stopCountBeforePause, renderer.stopCount)
+        assertFalse("Paused non-PiP rendering must disable worldActive input", host.worldInput.worldActive)
+        assertFalse("Paused non-PiP transition must set isLifecycleResumed to false", checkNotNull(stateRef).isLifecycleResumed)
+        assertEquals("Paused non-PiP transition must reset step movement", 0, checkNotNull(stateRef).stepFwd)
+        assertFalse("Paused non-PiP transition must clear touchFirePressed", checkNotNull(stateRef).touchFirePressed)
+        assertEquals(TouchJoystickState.NEUTRAL, checkNotNull(stateRef).touchJoystickState)
+        assertFalse("Paused non-PiP transition must clear state diagnosticPickMode", checkNotNull(stateRef).diagnosticPickMode)
+        assertFalse("Paused non-PiP transition must clear renderer diagnosticPickMode", renderer.diagnosticPickMode)
+        assertEquals(0, renderer.destroyCount)
+
         // Exercise the actual lifecycle callback for a started, non-resumed PiP viewport.
         val startCountBeforePip = renderer.startCount
-        composeRule.runOnIdle { checkNotNull(stateRef).syncWorldRenderState(false, true, true) }
+        val stopCountBeforePip = renderer.stopCount
+        composeRule.runOnIdle {
+            val current = checkNotNull(stateRef)
+            current.diagnosticPickMode = true
+            renderer.diagnosticPickMode = true
+            current.syncWorldRenderState(false, true, true)
+        }
         assertTrue("A visible PiP viewport must keep rendering", renderer.startCount > startCountBeforePip)
+        assertEquals("A visible PiP viewport must not stop renderer", stopCountBeforePip, renderer.stopCount)
         assertFalse("PiP rendering must not enable world input", host.worldInput.worldActive)
+        assertFalse("PiP rendering must clear state diagnosticPickMode", checkNotNull(stateRef).diagnosticPickMode)
+        assertFalse("PiP rendering must clear renderer diagnosticPickMode", renderer.diagnosticPickMode)
         assertEquals(0, renderer.destroyCount)
+
+        // ON_STOP outside PiP must stop the renderer and keep worldActive disabled without destroying it.
+        val stopCountBeforeLifecycleStop = renderer.stopCount
+        composeRule.runOnIdle { checkNotNull(stateRef).syncWorldRenderState(false, false, false) }
+        assertTrue("ON_STOP must stop the renderer", renderer.stopCount > stopCountBeforeLifecycleStop)
+        assertFalse("ON_STOP must keep worldActive disabled", host.worldInput.worldActive)
+        assertEquals("ON_STOP must not destroy the retained renderer", 0, renderer.destroyCount)
+
         composeRule.runOnIdle { checkNotNull(stateRef).syncWorldRenderState(true, true, false) }
         assertTrue(host.worldInput.worldActive)
+        assertTrue(checkNotNull(stateRef).isLifecycleResumed)
 
         val stopCountBeforePark = renderer.stopCount
         active = false

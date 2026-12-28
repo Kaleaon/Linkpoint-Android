@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -114,11 +115,7 @@ class SafeListItemLayoutTest {
         }
     }
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun measureDoesNotCrashWhenLeadingAndTrailingExceedPhoneWidth() {
@@ -258,17 +255,17 @@ class SafeListItemLayoutTest {
 
     @Test
     fun vulnerableScreensUseSafeListItemAndPreserveTestTags() {
-        val peopleSrc = listOf("PeopleScreens.kt", "FriendDetailSheet.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val peopleSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertFalse("PeopleScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(peopleSrc))
         assertTrue("PeopleScreens.kt must use SafeListItem", peopleSrc.contains("SafeListItem("))
         for (tag in listOf(
-            "friend_row_",
+            "testTagForPersonId(\"friend_row\"",
             "friend_detail_sheet",
-            "friend_offer_tp_",
-            "friend_request_tp_",
-            "friend_remove_",
-            "friend_block_",
-            "radar_row_",
+            "testTagForPersonId(\"friend_offer_tp\"",
+            "testTagForPersonId(\"friend_request_tp\"",
+            "testTagForPersonId(\"friend_remove\"",
+            "testTagForPersonId(\"friend_block\"",
+            "testTagForPersonId(\"radar_row\"",
             "radar_selected_action_bar",
             "radar_action_teleport",
             "radar_action_block",
@@ -276,8 +273,7 @@ class SafeListItemLayoutTest {
             assertTrue("PeopleScreens.kt must preserve testTag $tag", peopleSrc.contains(tag))
         }
 
-        val chatSrc = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
-            .joinToString("\n") { resolveAppFile(it).readText() }
+        val chatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertFalse("ChatScreen.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(chatSrc))
         assertTrue("ChatScreen.kt must use SafeListItem", chatSrc.contains("SafeListItem("))
         assertTrue(
@@ -285,27 +281,17 @@ class SafeListItemLayoutTest {
             chatSrc.contains(".testTagForGroupId(\"group_chat_item\", g.id)"),
         )
 
-        val moreSrc = listOf(
-            "MoreScreens.kt",
-            "ContactsScreen.kt",
-            "CalendarScreen.kt",
-            "SettingsScreen.kt",
-            "BlockedListScreen.kt",
-            "ProfileScreen.kt",
-        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val moreSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertFalse("MoreScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(moreSrc))
         assertTrue("MoreScreens.kt must use SafeListItem", moreSrc.contains("SafeListItem("))
-        assertTrue("MoreScreens.kt must preserve contact_open_profile_ tag", moreSrc.contains("contact_open_profile_"))
+        assertTrue("MoreScreens.kt must preserve contact_open_profile_ tag", moreSrc.contains(".testTagForContactId(\"contact_open_profile\", c.id)"))
         assertTrue("MoreScreens.kt must preserve blocked_unblock_ tag", moreSrc.contains("blocked_unblock_"))
 
-        val infoSrc = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
-        ).joinToString("\n") { resolveAppFile(it).readText() }
+        val infoSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertFalse("InfoScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(infoSrc))
         assertTrue("InfoScreens.kt must use SafeListItem", infoSrc.contains("SafeListItem("))
 
-        val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()
+        val areaSearchSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         for (tag in listOf("area_search_row_", "area_search_touch_", "area_search_stand_", "area_search_sit_", "area_search_inspect_")) {
             assertTrue("AreaSearchPanel.kt must preserve testTag $tag", areaSearchSrc.contains(tag))
         }

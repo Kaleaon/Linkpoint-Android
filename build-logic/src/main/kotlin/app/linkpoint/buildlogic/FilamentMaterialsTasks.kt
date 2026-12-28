@@ -10,7 +10,7 @@ import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
-import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -38,9 +38,7 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val compileScript: RegularFileProperty
 
-    @get:Optional
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.RELATIVE)
+    @get:Internal
     abstract val setupScript: RegularFileProperty
 
     @get:InputFile
@@ -50,7 +48,7 @@ constructor(
     @get:Input
     abstract val filamentVersion: Property<String>
 
-    @get:Input
+    @get:Internal
     abstract val autoInstallMatc: Property<Boolean>
 
     @get:OutputDirectory

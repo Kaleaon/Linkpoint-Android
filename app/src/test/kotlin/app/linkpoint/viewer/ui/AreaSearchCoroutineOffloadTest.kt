@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -20,6 +19,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -50,7 +52,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -94,14 +95,7 @@ class AreaSearchCoroutineOffloadTest {
         advanceUntilIdle()
     }
 
-    private fun readUiSource(fileName: String): String {
-        val file = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-        ).firstOrNull { it.exists() }
-            ?: error("Could not locate $fileName from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun quantizePosition1mDeduplicatesSubMeterMovementAndNormalizesZero() = runTest {
@@ -166,7 +160,7 @@ class AreaSearchCoroutineOffloadTest {
                     lastParentRefPos = refPos
 
                     // Mirrors radarPlot's local collector for smooth 2D scope rendering without reading in parent.
-                    val smoothState = agentPositionFlow.collectAsState()
+                    val smoothState = agentPositionFlow.collectAsStateWithLifecycle()
                     capturedSmoothPosState = smoothState
                 }
             }
@@ -295,7 +289,7 @@ class AreaSearchCoroutineOffloadTest {
 
         val callerThread = Thread.currentThread().name
         val searchThread = AtomicReference<String?>(null)
-        val results = withContext(Dispatchers.Default) {
+        val results = withContext(liveIoTestDispatcher()) {
             searchThread.set(Thread.currentThread().name)
             AreaSearchEngine.search(
                 scene = scene,
@@ -318,8 +312,8 @@ class AreaSearchCoroutineOffloadTest {
 
     @Test
     fun allThreeCallersOffloadAreaSearchToDispatchersDefaultAndFollowGuardrails() {
-        // 1. RadarScreen (PeopleScreens.kt)
-        val peopleSrc = readUiSource("PeopleScreens.kt")
+        // 1. RadarScreen (PeopleRadarTab.kt)
+        val peopleSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val radarSection = peopleSrc.substringAfter("fun RadarScreen(").substringBefore("val radarPlot:")
         assertTrue(
             "RadarScreen must quantize top-level agentPosition to 1.0 m",
@@ -345,14 +339,14 @@ class AreaSearchCoroutineOffloadTest {
             "RadarScreen must not run redundant sortedBy { it.distanceMeters }",
             radarSection.contains(".sortedBy { it.distanceMeters }"),
         )
-        val radarPlotSection = peopleSrc.substringAfter("private fun RadarPlotPanel(").take(1500)
+        val radarPlotSection = peopleSrc.substringAfter("internal fun RadarPlotPanel(").take(1500)
         assertTrue(
             "radarPlot must keep local smooth agentPosition.collectAsStateWithLifecycle()",
             radarPlotSection.contains("host.session.agentPosition.collectAsStateWithLifecycle()"),
         )
 
         // 2. AreaSearchPanel (AreaSearchPanel.kt)
-        val areaSearchSrc = readUiSource("AreaSearchPanel.kt")
+        val areaSearchSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val areaPanelSection = areaSearchSrc.substringAfter("fun AreaSearchPanel(").substringBefore("ThemedToolPanel(")
         assertTrue(
             "AreaSearchPanel must gate fallback refresh loop on !showInlineInspect",
@@ -396,7 +390,7 @@ class AreaSearchCoroutineOffloadTest {
         )
 
         // 3. AddBlockDialog (BlockedListScreen.kt)
-        val moreSrc = readUiSource("BlockedListScreen.kt")
+        val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val blockDialogSection = moreSrc.substringAfter("private fun AddBlockDialog(").substringBefore("ThemedDialog(")
         assertTrue(
             "AddBlockDialog must quantize agentPosition to 1.0 m",
@@ -466,7 +460,7 @@ class AreaSearchCoroutineOffloadTest {
             composition.setContent {
                 CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
                     val refPos by rememberQuantizedAgentPosition(agentPositionFlow)
-                    val structuralRevision by scene.structuralRevision.collectAsState()
+                    val structuralRevision by scene.structuralRevision.collectAsStateWithLifecycle()
                     var observedSceneVersion by remember { mutableLongStateOf(scene.version) }
                     var sceneVersionTick by remember { mutableIntStateOf(0) }
 
