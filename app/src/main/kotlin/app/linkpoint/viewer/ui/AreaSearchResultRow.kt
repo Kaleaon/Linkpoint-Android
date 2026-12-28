@@ -741,6 +741,7 @@ internal fun AreaSearchResultRow(
     onTeleport: (() -> Unit)? = null,
     onBuy: (() -> Unit)? = null,
     buyEnabled: Boolean = true,
+    onPinWishlist: (() -> Unit)? = null,
     onOpenProfile: (() -> Unit)? = null,
     onPay: (() -> Unit)? = null,
     isSeatedOnItem: Boolean = false,
@@ -1180,6 +1181,18 @@ internal fun AreaSearchResultRow(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("area_search_buy_${item.localId}"),
+                    )
+                }
+                if (onPinWishlist != null && !item.isAvatar && item.isForSale) {
+                    val pinLabel = stringResource(R.string.commerce_wishlist_pin_action)
+                    ThemedChip(
+                        label = pinLabel,
+                        icon = LinkpointIcons.World.BookmarkAdd,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(pinLabel, displayName),
+                        onClick = onPinWishlist,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_search_pin_wishlist_${item.localId}"),
                     )
                 }
                 if (onTake != null && !item.isAvatar) {

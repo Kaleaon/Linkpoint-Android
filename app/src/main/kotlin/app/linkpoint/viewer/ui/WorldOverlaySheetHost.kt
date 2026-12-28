@@ -64,6 +64,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LayoutPack
@@ -1736,6 +1737,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     onOpenWorldMap = {
                                         activeTool = ActiveWorldTool.NONE
                                         onOpenWorldMap()
+                                    },
+                                    onOpenShoppingWishlist = {
+                                        activeTool = ActiveWorldTool.NONE
+                                        host.openShoppingWishlist()
                                     },
                                     onDropSpatialPin = {
                                         val pos = host.session.agentPosition.value

@@ -840,6 +840,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     lindenLedger.bindAccount(accountKey)
                     performanceDeckController.bindAccount(accountKey)
                     hopItineraryController.bindAccount(accountKey)
+                    shoppingWishlistController.bindAccount(accountKey)
                     landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
                     parcelAudio.bindAccountScope(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)

@@ -211,6 +211,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     lindenLedger.bindAccount(activeAccountKey())
     performanceDeckController.bindAccount(activeAccountKey())
     hopItineraryController.bindAccount(activeAccountKey())
+    shoppingWishlistController.bindAccount(activeAccountKey())
     scope.launch {
         session.teleportSession.collect { tpState ->
             hopItineraryController.onTeleportSessionStateChanged(tpState)

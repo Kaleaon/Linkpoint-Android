@@ -218,6 +218,7 @@ internal fun RootModalDialogs(
     UriClassifiedInspectorSheetHost(host)
     UriEventInspectorSheetHost(host)
     UriSpatialPinImportSheetHost(host)
+    ShoppingWishlistDrawerHost(host)
 }
 
 @Composable
