@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
@@ -2113,6 +2115,135 @@ class SkinControlProfileComposeRobolectricTest {
                     val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
                     assertEquals("high-contrast(glass=$glass, checked=$state) $tag border width", 2.dp, widths.firstOrNull())
                 }
+            }
+        }
+    }
+
+    @Test
+    fun compactDockLoginHeaderStaysSingleLineWithGapOnNarrowScreensAcrossLocalesAndFontScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.ALL.first()
+        var currentLocaleTag by mutableStateOf("es")
+        var currentFontScale by mutableFloatStateOf(2.0f)
+        var currentLargeType by mutableStateOf(true)
+        var currentWidth by mutableStateOf(320.dp)
+        var capturedListSpacing by mutableStateOf(0.dp)
+
+        fun localizedContextFor(tag: String) = app.createConfigurationContext(
+            Configuration(app.resources.configuration).apply {
+                setLocale(Locale.forLanguageTag(tag))
+            },
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val localizedContext = localizedContextFor(currentLocaleTag)
+            val layoutDirection = if (localizedContext.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                LayoutDirection.Rtl
+            } else {
+                LayoutDirection.Ltr
+            }
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+                LocalLayoutDirection provides layoutDirection,
+                LocalDensity provides Density(baseDensity.density, fontScale = currentFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.COMPACT,
+                    largeTypeEnabled = currentLargeType,
+                ) {
+                    capturedListSpacing = LocalLinkpointDensity.current.listSpacing
+                    Column(modifier = Modifier.width(currentWidth)) {
+                        LoginBrandHeader(brandHeader = "Linkpoint")
+                    }
+                }
+            }
+        }
+
+        val locales = listOf("es", "ru", "ar")
+        val testCases = listOf(
+            Triple(320.dp, 2.0f, true),
+            Triple(220.dp, 2.0f, true),
+        )
+        for (localeTag in locales) {
+            val expectedCtx = localizedContextFor(localeTag)
+            val isRtl = expectedCtx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            val expectedLayoutName = expectedCtx.getString(R.string.settings_theme_pack_compact_name)
+            val expectedSignIn = expectedCtx.getString(R.string.shell_login_tab_sign_in)
+            for ((width, fontScale, largeType) in testCases) {
+                composeRule.runOnUiThread {
+                    currentLocaleTag = localeTag
+                    currentWidth = width
+                    currentFontScale = fontScale
+                    currentLargeType = largeType
+                }
+                composeRule.waitForIdle()
+
+                val ctx = "locale=$localeTag width=$width fontScale=$fontScale largeType=$largeType rtl=$isRtl"
+                assertTrue("$ctx expected positive listSpacing (got $capturedListSpacing)", capturedListSpacing > 0.dp)
+
+                val headerNode = composeRule.onNodeWithTag("login_header_compact", useUnmergedTree = true)
+                val _ = headerNode.assertExists()
+                val headerBounds = headerNode.getBoundsInRoot()
+                assertTrue(
+                    "$ctx header width (${headerBounds.right - headerBounds.left}) must fit within $width",
+                    (headerBounds.right - headerBounds.left) <= width + 0.5.dp,
+                )
+
+                val leadingNode = composeRule.onNodeWithText(expectedLayoutName, useUnmergedTree = true)
+                val trailingNode = composeRule.onNodeWithText(expectedSignIn, useUnmergedTree = true)
+                val _ = leadingNode.assertExists()
+                val _ = trailingNode.assertExists()
+
+                val leadingResults = mutableListOf<TextLayoutResult>()
+                val _ = leadingNode
+                    .fetchSemanticsNode()
+                    .config[SemanticsActions.GetTextLayoutResult]
+                    .action
+                    ?.invoke(leadingResults)
+                assertEquals("$ctx leading label expected single TextLayoutResult", 1, leadingResults.size)
+                assertEquals(
+                    "$ctx leading label must stay on a single line",
+                    1,
+                    leadingResults.single().lineCount,
+                )
+
+                val trailingResults = mutableListOf<TextLayoutResult>()
+                val _ = trailingNode
+                    .fetchSemanticsNode()
+                    .config[SemanticsActions.GetTextLayoutResult]
+                    .action
+                    ?.invoke(trailingResults)
+                assertEquals("$ctx trailing label expected single TextLayoutResult", 1, trailingResults.size)
+                assertEquals(
+                    "$ctx trailing label must stay on a single line",
+                    1,
+                    trailingResults.single().lineCount,
+                )
+
+                val leadingBounds = leadingNode.getBoundsInRoot()
+                val trailingBounds = trailingNode.getBoundsInRoot()
+                val horizontalGap = if (isRtl) {
+                    leadingBounds.left - trailingBounds.right
+                } else {
+                    trailingBounds.left - leadingBounds.right
+                }
+                assertTrue(
+                    "$ctx labels must not overlap and must preserve >= $capturedListSpacing gap (got $horizontalGap, leading=$leadingBounds, trailing=$trailingBounds)",
+                    horizontalGap >= capturedListSpacing - 0.5.dp,
+                )
+                assertTrue(
+                    "$ctx leading label ($leadingBounds) must stay inside header ($headerBounds)",
+                    leadingBounds.left >= headerBounds.left - 0.5.dp &&
+                        leadingBounds.right <= headerBounds.right + 0.5.dp,
+                )
+                assertTrue(
+                    "$ctx trailing label ($trailingBounds) must stay inside header ($headerBounds)",
+                    trailingBounds.left >= headerBounds.left - 0.5.dp &&
+                        trailingBounds.right <= headerBounds.right + 0.5.dp,
+                )
             }
         }
     }

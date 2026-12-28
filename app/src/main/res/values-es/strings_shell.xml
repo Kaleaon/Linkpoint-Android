@@ -1841,7 +1841,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_enter">Entrar a Mi Mundo</string>
     <string name="shell_login_world_offline_planet_desc">Tu propio planeta sin conexión, generado a partir de la semilla %1$d. Recórrelo por completo, pasando por ambos polos. No requiere cuenta.</string>
     <string name="shell_login_world_seed">Mundo · semilla %1$d</string>
-    <string name="shell_login_xmb_cross_media_grid_access">XMBTM Cross Media · Acceso a la parrilla</string>
+    <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Acceso al grid</string>
     <string name="shell_logo_content_description">Logotipo de Linkpoint</string>
     <string name="shell_logo_full_content_description">Linkpoint, comunicador de SecondLife</string>
     <string name="shell_logs_cleared">Registros guardados borrados.</string>
@@ -2002,7 +2002,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
     <string name="shell_redo_action">Rehacer</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menú de cuenta (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un enlace externo solicitó un teletransporte en el mundo a esta región y coordenadas. Confirma para teletransportarte ahora.</string>
     <string name="shell_root_auto_reply">Respuesta automática</string>
@@ -2027,7 +2026,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Solo por invitación</string>
     <string name="shell_root_group_open_enrollment">Inscripción abierta</string>
     <string name="shell_root_ignore">Ignoro</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Ubicación oculta</string>
     <string name="shell_root_log_out">¡Fuera de aquí!</string>

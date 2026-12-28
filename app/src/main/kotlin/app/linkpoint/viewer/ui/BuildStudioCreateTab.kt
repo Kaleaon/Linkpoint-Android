@@ -54,6 +54,7 @@ internal fun BuildStudioCreateTab(
     defaultCreationPermissions: DefaultCreationPermissions? = null,
     onUpdateDefaultCreationPermissions: (((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit)? = null,
     foliageSelection: FoliageRezzerSelectionState = remember { FoliageRezzerSelectionState() },
+    selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -165,6 +166,26 @@ internal fun BuildStudioCreateTab(
                 )
             },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
+        )
+        ThemedChip(
+            label = stringResource(R.string.world_build_studio_box_select),
+            icon = LinkpointIcons.Action.SelectChecked,
+            checked = selectionModes.boxSelectEnabled,
+            onClick = {
+                val next = !selectionModes.boxSelectEnabled
+                selectionModes.onToggleBoxSelect(next)
+                onStatus(
+                    resources.getString(
+                        if (next) {
+                            R.string.world_build_studio_status_box_select_on
+                        } else {
+                            R.string.world_build_studio_status_box_select_off
+                        },
+                    ),
+                    false,
+                )
+            },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_box_select_toggle"),
         )
         if (gridSettings != null && onUpdateGridSettings != null) {
             ThemedChip(
@@ -278,11 +299,33 @@ internal fun BuildStudioCreateTab(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedChip(
+                label = stringResource(R.string.world_build_studio_copy_selection),
+                icon = LinkpointIcons.Action.Copy,
+                checked = selectionModes.copySelectionEnabled,
+                enabled = canRez,
+                onClick = {
+                    val next = !selectionModes.copySelectionEnabled
+                    selectionModes.onToggleCopySelection(next)
+                    onStatus(
+                        resources.getString(
+                            if (next) {
+                                R.string.world_build_studio_status_copy_selection_on
+                            } else {
+                                R.string.world_build_studio_status_copy_selection_off
+                            },
+                        ),
+                        false,
+                    )
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_copy_selection_toggle"),
+            )
+            ThemedChip(
                 label = stringResource(R.string.automation_duplicate_button),
                 icon = LinkpointIcons.Action.Copy,
                 enabled = canRez,
                 onClick = {
-                    if (backend.duplicateObject(selectedObject.localId, onError = { onStatus(it, true) })) {
+                    val targetIds = effectiveSelectedIds.ifEmpty { listOf(selectedObject.localId) }
+                    if (backend.duplicateObjects(targetIds, onError = { onStatus(it, true) })) {
                         onStatus(resources.getString(R.string.world_build_studio_status_duplicated_object), false)
                     }
                 },
@@ -306,6 +349,38 @@ internal fun BuildStudioCreateTab(
                 enabled = isConnected,
                 onClick = onRequestDelete,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delete"),
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedChip(
+                label = stringResource(R.string.world_build_studio_copy_keep_tool),
+                checked = selectionModes.copySelectionKeepTool,
+                enabled = canRez,
+                onClick = {
+                    selectionModes.onToggleCopySelectionKeepTool(!selectionModes.copySelectionKeepTool)
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_copy_keep_tool_toggle"),
+            )
+            ThemedChip(
+                label = stringResource(R.string.world_build_studio_copy_center),
+                checked = selectionModes.copySelectionCenterCopy,
+                enabled = canRez,
+                onClick = {
+                    selectionModes.onToggleCopySelectionCenterCopy(!selectionModes.copySelectionCenterCopy)
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_copy_center_toggle"),
+            )
+            ThemedChip(
+                label = stringResource(R.string.world_build_studio_copy_rotate),
+                checked = selectionModes.copySelectionRotateCopy,
+                enabled = canRez,
+                onClick = {
+                    selectionModes.onToggleCopySelectionRotateCopy(!selectionModes.copySelectionRotateCopy)
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_copy_rotate_toggle"),
             )
         }
     }

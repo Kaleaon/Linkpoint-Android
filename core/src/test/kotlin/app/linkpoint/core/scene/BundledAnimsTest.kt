@@ -1,10 +1,8 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -65,7 +63,7 @@ class BundledAnimsTest {
     @Test
     fun `AnimFetcher resolves all bundled built-in UUIDs locally with zero HTTP requests`() = runBlocking {
         val http = CountingHttp { HttpResponse(404, ByteArray(0)) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // Even with null ViewerAsset capability, every bundled built-in UUID must decode locally.
             val fetcher = AnimFetcher(http, scope, capability = { null })
@@ -203,7 +201,7 @@ class BundledAnimsTest {
         )
         val encoded = AnimDecoder.encode(customAnim)
         val http = CountingHttp { HttpResponse(200, encoded) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = AnimFetcher(http, scope, capability = { "https://sim.example/ViewerAsset" })
             val decoded = fetcher.request(customId)!!.await().getOrThrow()

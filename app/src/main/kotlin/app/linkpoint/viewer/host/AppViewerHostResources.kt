@@ -72,6 +72,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_INVALID_AMOUNT -> R.string.commerce_linden_payment_error_invalid_amount
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_OBJECT_NOT_PAYABLE -> R.string.commerce_linden_payment_error_object_not_payable
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_SELF_TRANSFER -> R.string.commerce_linden_payment_error_self_transfer
+        ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED -> R.string.core_notice_rlva_edit_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED -> R.string.core_notice_rlva_rez_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED -> R.string.core_notice_rlva_share_restricted
         ViewerHostStringKey.DEST_GRID_CONSOLE_TITLE -> R.string.dest_grid_console_title
@@ -496,9 +497,15 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_EXTERNAL -> R.string.settings_cache_operation_already_external
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_INTERNAL -> R.string.settings_cache_operation_already_internal
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_FAILED -> R.string.settings_cache_operation_clear_all_failed
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_RUNNING -> R.string.settings_cache_operation_clear_all_relog_running
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_SUCCESS -> R.string.settings_cache_operation_clear_all_relog_success
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RUNNING -> R.string.settings_cache_operation_clear_all_running
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_SUCCESS -> R.string.settings_cache_operation_clear_all_success
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED -> R.string.settings_cache_operation_clear_failed
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_RUNNING -> R.string.settings_cache_operation_clear_relog_running
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SIGN_IN_REQUIRED -> R.string.settings_cache_operation_clear_relog_sign_in_required
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SUCCESS -> R.string.settings_cache_operation_clear_relog_success
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_TIMEOUT -> R.string.settings_cache_operation_clear_relog_timeout
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RUNNING -> R.string.settings_cache_operation_clear_running
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SKIPPED -> R.string.settings_cache_operation_clear_skipped
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS -> R.string.settings_cache_operation_clear_success

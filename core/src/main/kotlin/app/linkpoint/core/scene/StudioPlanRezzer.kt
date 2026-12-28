@@ -695,6 +695,7 @@ sealed interface StudioPlanPreflightBlocker {
      */
     data object AnchorUnavailable : StudioPlanPreflightBlocker
     data object RlvaRezRestricted : StudioPlanPreflightBlocker
+    data object RlvaEditRestricted : StudioPlanPreflightBlocker
     data object EmptyPlan : StudioPlanPreflightBlocker
     data object ParcelUnavailable : StudioPlanPreflightBlocker
     data object ParcelCreateDenied : StudioPlanPreflightBlocker
@@ -759,6 +760,7 @@ fun evaluateStudioProjectPreflight(
     hasModifyMaterialParamsCapability: Boolean = true,
     hasRenderMaterialsCapability: Boolean = true,
     hasObjectMediaCapability: Boolean = true,
+    rlvaAllowsEdit: Boolean = true,
 ): StudioPlanPreflightResult {
     val blockers = ArrayList<StudioPlanPreflightBlocker>()
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -780,6 +782,9 @@ fun evaluateStudioProjectPreflight(
     }
     if (!rlvaAllowsRez) {
         blockers += StudioPlanPreflightBlocker.RlvaRezRestricted
+    }
+    if (!rlvaAllowsEdit) {
+        blockers += StudioPlanPreflightBlocker.RlvaEditRestricted
     }
     if (!anchorAvailable) {
         blockers += StudioPlanPreflightBlocker.AnchorUnavailable
@@ -868,6 +873,7 @@ fun evaluateStudioPlanPreflight(
     isGodlike: Boolean = false,
     targetParcelBudget: Int? = null,
     anchorAvailable: Boolean = true,
+    rlvaAllowsEdit: Boolean = true,
 ): StudioPlanPreflightResult = evaluateStudioProjectPreflight(
     connectionState = connectionState,
     parcel = parcel,
@@ -880,6 +886,7 @@ fun evaluateStudioPlanPreflight(
     isGodlike = isGodlike,
     targetParcelBudget = targetParcelBudget,
     anchorAvailable = anchorAvailable,
+    rlvaAllowsEdit = rlvaAllowsEdit,
 )
 
 private fun resolveProjectLinksetRootId(
@@ -1089,6 +1096,8 @@ interface StudioPlanRezSession : PrimRezSession {
     val activeGroupId: StateFlow<UUID?>
     val groups: StateFlow<List<GroupInfo>>
     val rlvaAllowsRez: Boolean
+    val rlvaAllowsEdit: Boolean
+        get() = true
     val localTextures: LocalTextureRegistry
     val capabilities: StateFlow<Map<String, String>>
         get() = DEFAULT_STUDIO_CAPABILITIES
@@ -1192,6 +1201,7 @@ class ViewerSessionStudioPlanAdapter(
     override val activeGroupId: StateFlow<UUID?> get() = session.activeGroupId
     override val groups: StateFlow<List<GroupInfo>> get() = session.groups
     override val rlvaAllowsRez: Boolean get() = session.rlva.canRez()
+    override val rlvaAllowsEdit: Boolean get() = session.rlva.canEdit()
     override val localTextures: LocalTextureRegistry get() = session.localTextures
     override val capabilities: StateFlow<Map<String, String>> get() = session.capabilities
     override val scene: SceneStore get() = session.scene
@@ -1390,6 +1400,7 @@ class StudioPlanRezCoordinator(
             activeGroupId = session.activeGroupId.value,
             groups = session.groups.value,
             rlvaAllowsRez = session.rlvaAllowsRez,
+            rlvaAllowsEdit = session.rlvaAllowsEdit,
             project = project,
             requiredNewPrims = requiredNewPrims,
             anchorAvailable = resolveAnchor(anchorOverride, verifiedManifest) != null,
@@ -1673,6 +1684,7 @@ class StudioPlanRezCoordinator(
                 activeGroupId = session.activeGroupId.value,
                 groups = session.groups.value,
                 rlvaAllowsRez = session.rlvaAllowsRez,
+                rlvaAllowsEdit = session.rlvaAllowsEdit,
                 project = project,
                 requiredNewPrims = project.prims.size,
                 anchorAvailable = false,
@@ -1689,6 +1701,7 @@ class StudioPlanRezCoordinator(
             activeGroupId = session.activeGroupId.value,
             groups = session.groups.value,
             rlvaAllowsRez = session.rlvaAllowsRez,
+            rlvaAllowsEdit = session.rlvaAllowsEdit,
             project = project,
             requiredNewPrims = initialPlan.primsToRezCount,
             hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
