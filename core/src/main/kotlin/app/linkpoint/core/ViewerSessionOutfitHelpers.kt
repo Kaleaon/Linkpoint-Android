@@ -1,0 +1,127 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.model.HypergridAuditFinding
+import app.linkpoint.core.model.HypergridSuitcaseRemediationItemResult
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
+import java.util.UUID
+
+internal fun formatSkippedBrokenOutfitLinks(skippedCount: Int): String? = if (skippedCount <= 0) {
+    null
+} else {
+    "Skipped $skippedCount broken link${if (skippedCount == 1) "" else "s"} in outfit."
+}
+
+internal fun formatSkippedLibraryOutfitItems(skippedCount: Int): String? = if (skippedCount <= 0) {
+    null
+} else {
+    "Skipped $skippedCount Library item${if (skippedCount == 1) "" else "s"} that cannot be linked in an outfit."
+}
+
+internal fun ViewerSession.emitOutfitUpdateSummary(
+    folderName: String,
+    totalLinked: Int,
+    skippedBrokenLinkCount: Int,
+    skippedLibraryItemCount: Int,
+): String {
+    val skippedBrokenNote = formatSkippedBrokenOutfitLinks(skippedBrokenLinkCount)
+    val skippedLibraryNote = formatSkippedLibraryOutfitItems(skippedLibraryItemCount)
+    val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
+    val detail = if (skippedNotes.isNotEmpty()) {
+        "Updated \"$folderName\" ($totalLinked linked items; $skippedNotes)"
+    } else {
+        "Updated \"$folderName\" ($totalLinked linked items)"
+    }
+    if (skippedBrokenNote != null) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Info(
+                text = skippedBrokenNote,
+                typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(skippedBrokenLinkCount),
+            ),
+        )
+    }
+    if (skippedLibraryNote != null) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Info(
+                text = skippedLibraryNote,
+                typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(skippedLibraryItemCount),
+            ),
+        )
+    }
+    return detail
+}
+
+internal fun ViewerSession.classifyAttachmentSlot(
+    itemId: UUID,
+    targetId: UUID = itemId,
+): AttachmentSlotKind {
+    val resolvedPointId = resolveAttachmentPointId(targetId)
+        ?: if (itemId != targetId) resolveAttachmentPointId(itemId) else null
+    return WornAttachmentTracker.classifyPointId(resolvedPointId)
+}
+
+internal suspend fun ViewerSession.remediateCopiedAttachmentInPlace(
+    finding: HypergridAuditFinding,
+    originalPointId: Int,
+    originalPointName: String,
+    copiedItem: InventoryItem,
+): HypergridSuitcaseRemediationItemResult {
+    val oldItemId = finding.resolvedItem.id
+    val attachResult = attachInventoryItemResultInternal(
+        item = copiedItem,
+        attachmentPt = originalPointId,
+        add = true,
+    )
+    if (!attachResult.isSuccess) {
+        return HypergridSuitcaseRemediationItemResult(
+            sourceItemId = oldItemId,
+            displayName = finding.displayName,
+            copiedItemId = copiedItem.id,
+            succeeded = false,
+            skippedByRlva = attachResult is OutfitActionResult.BlockedByRlva,
+            errorMessage = (attachResult as? OutfitActionResult.Failed)?.reason
+                ?: (attachResult as? OutfitActionResult.BlockedByRlva)?.reason
+                ?: "Could not attach \"${copiedItem.name}\".",
+        )
+    }
+    val detachResult = detachInventoryItemInternal(
+        itemId = oldItemId,
+        attachmentPointName = originalPointName,
+        syncCof = false,
+    )
+    if (!detachResult.isSuccess) {
+        return HypergridSuitcaseRemediationItemResult(
+            sourceItemId = oldItemId,
+            displayName = finding.displayName,
+            copiedItemId = copiedItem.id,
+            succeeded = false,
+            skippedByRlva = detachResult is OutfitActionResult.BlockedByRlva,
+            errorMessage = (detachResult as? OutfitActionResult.Failed)?.reason
+                ?: (detachResult as? OutfitActionResult.BlockedByRlva)?.reason
+                ?: "Could not detach \"${finding.displayName}\".",
+        )
+    }
+    val cofSynced = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
+        cofCoordinator.syncAddItems(
+            itemsToLink = listOf(copiedItem),
+            replacedItemIds = setOf(oldItemId, finding.cofEntry.id),
+        )
+    }
+    if (!cofSynced) {
+        return HypergridSuitcaseRemediationItemResult(
+            sourceItemId = oldItemId,
+            displayName = finding.displayName,
+            copiedItemId = copiedItem.id,
+            succeeded = false,
+            errorMessage = "Failed to update Current Outfit Folder links for \"${copiedItem.name}\".",
+        )
+    }
+    return HypergridSuitcaseRemediationItemResult(
+        sourceItemId = oldItemId,
+        displayName = finding.displayName,
+        copiedItemId = copiedItem.id,
+        succeeded = true,
+    )
+}

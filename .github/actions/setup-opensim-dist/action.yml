@@ -1,0 +1,52 @@
+name: Set up OpenSim distribution
+description: >-
+  Resolves the pinned OpenSim distribution archive path and cache key via
+  tools/opensim/live.py --resolve-dist, restores it from Actions cache,
+  downloads and SHA-256 verifies it via tools/opensim/live.py --prepare-dist
+  on cache miss, and saves it best-effort on refs/heads/main.
+
+inputs:
+  save_cache:
+    description: 'Whether to save the OpenSim distribution archive to cache on refs/heads/main after a cache miss'
+    required: false
+    default: 'true'
+
+outputs:
+  cache-hit:
+    description: 'Whether an exact OpenSim distribution cache key hit occurred during restore'
+    value: ${{ steps.restore-opensim-dist.outputs.cache-hit }}
+  cache-key:
+    description: 'Canonical OpenSim distribution cache key resolved from tools/opensim/live.py'
+    value: ${{ steps.opensim-dist.outputs.cache_key }}
+  archive-path:
+    description: 'Absolute path to the cached OpenSim distribution archive'
+    value: ${{ steps.opensim-dist.outputs.archive_path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve OpenSim distribution metadata
+      id: opensim-dist
+      shell: bash
+      run: python3 tools/opensim/live.py --resolve-dist
+
+    - name: Restore OpenSim distribution
+      id: restore-opensim-dist
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.opensim-dist.outputs.archive_path }}
+        key: ${{ steps.opensim-dist.outputs.cache_key }}
+
+    - name: Download and verify OpenSim distribution
+      if: steps.restore-opensim-dist.outputs.cache-hit != 'true'
+      shell: bash
+      run: python3 tools/opensim/live.py --prepare-dist
+
+    - name: Save OpenSim distribution
+      id: save-opensim-dist
+      if: inputs.save_cache == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-opensim-dist.outcome == 'success' && steps.restore-opensim-dist.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.opensim-dist.outputs.archive_path }}
+        key: ${{ steps.opensim-dist.outputs.cache_key }}

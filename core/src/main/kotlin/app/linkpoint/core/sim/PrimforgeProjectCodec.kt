@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleParams
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -713,6 +714,7 @@ object PrimforgeProjectCodec {
         },
         isAnimesh = prim.isAnimesh,
         pcode = prim.pcode,
+        physicalMaterial = prim.physicalMaterial and PhysicalMaterial.MASK,
         clickAction = prim.clickAction,
         updateFlags = prim.updateFlags,
         text = prim.text,
@@ -865,6 +867,7 @@ object PrimforgeProjectCodec {
         },
         isAnimesh = dto.isAnimesh,
         pcode = dto.pcode,
+        physicalMaterial = dto.physicalMaterial and PhysicalMaterial.MASK,
         clickAction = dto.clickAction,
         updateFlags = dto.updateFlags,
         text = dto.text,
@@ -1434,6 +1437,7 @@ internal data class PfsPrimDto(
     val particles: PfsParticleParamsDto? = null,
     val isAnimesh: Boolean = false,
     val pcode: Int = PCode.PRIM,
+    val physicalMaterial: Int = PhysicalMaterial.WOOD,
     val clickAction: Int = ClickAction.TOUCH,
     val updateFlags: Long = 0L,
     val text: String? = null,

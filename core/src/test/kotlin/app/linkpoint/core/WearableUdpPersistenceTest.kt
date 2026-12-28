@@ -22,9 +22,6 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -284,7 +281,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun saveWearableAsCopyAndPublicUploadUseUnifiedUdpOrderForBodyPartAndClothingWithZeroNewFileCalls() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val newFileCalls = AtomicInteger(0)
             val events = CopyOnWriteArrayList<String>()
             val bakeSignal = TestSignal()
@@ -504,7 +501,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun bulkUpdateInventoryResolvesCreateAndUpdateByItemAssetFallback() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val newItemId = UUID.randomUUID()
             val http = buildHttp(folderItems = { emptyMap() })
@@ -598,7 +595,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun folderRefreshFallbackResolvesCreateAndUpdateWhenLiveDeliveryDrops() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val newItemId = UUID.randomUUID()
             val serverFolderItems = AtomicReference<List<InventoryItem>>(emptyList())
@@ -622,22 +619,28 @@ class WearableUdpPersistenceTest {
                     // Drop UpdateCreateInventoryItem/BulkUpdateInventory for create, publish item to folder refresh.
                     val createPkt = sim.awaitState(what = "Msg.CreateInventoryItem") { f -> f.packets.firstOrNull { it.first == Msg.CreateInventoryItem } }
                     val created = parseCreateInventoryItem(createPkt.second)
+                    val expected = InventoryItem(
+                        id = newItemId,
+                        parentId = created.folderId,
+                        name = created.name,
+                        assetType = created.assetType,
+                        invType = created.invType,
+                        description = created.description,
+                        assetId = null,
+                        flags = created.wearableType,
+                        creatorId = sim.agent,
+                        ownerId = sim.agent,
+                        baseMask = InventoryItem.PERM_ALL,
+                        ownerMask = InventoryItem.PERM_ALL,
+                    )
+                    // Concurrent folder deliveries are not proof that this creation completed.
                     serverFolderItems.set(
                         listOf(
-                            InventoryItem(
-                                id = newItemId,
-                                parentId = created.folderId,
-                                name = created.name,
-                                assetType = created.assetType,
-                                invType = created.invType,
-                                description = created.description,
-                                assetId = null,
-                                flags = created.wearableType,
-                                creatorId = sim.agent,
-                                ownerId = sim.agent,
-                                baseMask = InventoryItem.PERM_ALL,
-                                ownerMask = InventoryItem.PERM_ALL,
-                            ),
+                            expected.copy(id = UUID.randomUUID(), name = "Other Pants"),
+                            expected.copy(id = UUID.randomUUID(), flags = WearableType.SHIRT.code),
+                            expected.copy(id = UUID.randomUUID(), ownerId = UUID.randomUUID()),
+                            expected.copy(id = UUID.randomUUID(), invType = 6),
+                            expected,
                         ),
                     )
                     // Respond to AssetUploadRequest, then drop UpdateInventoryItem ack and publish updated assetId to folder refresh.
@@ -650,6 +653,7 @@ class WearableUdpPersistenceTest {
                     sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
                     val updatePkt = sim.awaitState(what = "Msg.UpdateInventoryItem") { f -> f.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
                     val upd = parseUpdateInventoryItem(updatePkt.second)
+                    assertEquals("Only the exact owned wearable may be modified", newItemId, upd.itemId)
                     serverFolderItems.set(
                         listOf(
                             InventoryItem(
@@ -689,7 +693,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun folderRefreshFallbackStopsAfterFirstMatchAndDoesNotClobberOnSubsequentEmptySnapshot() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val newItemId = UUID.randomUUID()
             val serverFolderItems = AtomicReference<List<InventoryItem>>(emptyList())
@@ -797,7 +801,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun creationTimeoutAndNullUuidReplyFailCleanlyWithoutSyntheticItemsOrBake() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val bakePosts = AtomicInteger(0)
             val existingShape = InventoryItem(
                 id = shapeItemId,
@@ -892,10 +896,31 @@ class WearableUdpPersistenceTest {
         }
     }
 
+    private enum class UpdateReply { NONE, WRONG_ITEM, MISSING_ASSET, WRONG_ASSET }
+
     @Test
     fun updateAckTimeoutFailsCleanlyWithoutMutatingWornWearablesOrBaking() = runBlocking {
+        assertUnconfirmedUpdateFailsCleanly(UpdateReply.NONE)
+    }
+
+    @Test
+    fun wrongItemUpdateReplyCannotConfirmWearableBinding() = runBlocking {
+        assertUnconfirmedUpdateFailsCleanly(UpdateReply.WRONG_ITEM)
+    }
+
+    @Test
+    fun metadataOnlyUpdateReplyCannotConfirmWearableBinding() = runBlocking {
+        assertUnconfirmedUpdateFailsCleanly(UpdateReply.MISSING_ASSET)
+    }
+
+    @Test
+    fun wrongAssetUpdateReplyCannotConfirmWearableBinding() = runBlocking {
+        assertUnconfirmedUpdateFailsCleanly(UpdateReply.WRONG_ASSET)
+    }
+
+    private suspend fun assertUnconfirmedUpdateFailsCleanly(reply: UpdateReply) {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val bakePosts = AtomicInteger(0)
             val secureId = UUID.randomUUID()
             val existingShape = InventoryItem(
@@ -939,7 +964,31 @@ class WearableUdpPersistenceTest {
                     val assetType = rr.u8()
                     val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
                     sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
-                    // Intentionally never acknowledge UpdateInventoryItem; folder refresh still returns old shapeAssetId.
+                    // A successful asset upload alone is not proof of the inventory binding.
+                    // The folder refresh still returns the old shapeAssetId for every case.
+                    if (reply != UpdateReply.NONE) {
+                        val updatePkt = sim.awaitState(what = "Msg.UpdateInventoryItem") { f ->
+                            f.packets.firstOrNull { it.first == Msg.UpdateInventoryItem }
+                        }
+                        val upd = parseUpdateInventoryItem(updatePkt.second)
+                        val responseItem = existingShape.copy(
+                            id = if (reply == UpdateReply.WRONG_ITEM) UUID.randomUUID() else upd.itemId,
+                            assetId = when (reply) {
+                                UpdateReply.WRONG_ITEM -> derived
+                                UpdateReply.MISSING_ASSET -> null
+                                UpdateReply.WRONG_ASSET -> shapeAssetId
+                                UpdateReply.NONE -> error("No reply requested")
+                            },
+                        )
+                        sim.inject(
+                            encodeUpdateCreateInventoryItem(
+                                agentId = sim.agent,
+                                transactionId = upd.headerTransactionId,
+                                callbackId = upd.callbackId,
+                                item = responseItem,
+                            ),
+                        )
+                    }
                 }
 
                 try {
@@ -947,7 +996,7 @@ class WearableUdpPersistenceTest {
                         WearableType.SHAPE,
                         LLWearable.createDefault(WearableType.SHAPE, "Base Shape"),
                     )
-                    fail("Expected IOException when UpdateInventoryItem is never acknowledged")
+                    fail("Expected IOException for unconfirmed or rejected update: $reply")
                 } catch (_: IOException) {
                     // Expected.
                 }
@@ -968,7 +1017,7 @@ class WearableUdpPersistenceTest {
         val cacheDir = Files.createTempDirectory("wearable-cache-test").toFile()
         try {
             FakeSim().use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val scope = liveIoTestScope()
                 val secureId = UUID.randomUUID()
                 val viewerAssetCalls = AtomicInteger(0)
                 val bakePosts = AtomicInteger(0)
@@ -1081,7 +1130,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun copySavesResetPermissionsAndSaleInfoAcrossAllCopySavePaths() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val restrictedShape = makeRestrictedWearable(WearableType.SHAPE, "Creator Shape")
             val restrictedShirt = makeRestrictedWearable(WearableType.SHIRT, "Creator Shirt")
@@ -1241,7 +1290,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun cofSyncFailurePreventsSuccessWornMutationAndBakeAcrossAllCopySavePaths() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val bakePosts = AtomicInteger(0)
             val existingShape = InventoryItem(
