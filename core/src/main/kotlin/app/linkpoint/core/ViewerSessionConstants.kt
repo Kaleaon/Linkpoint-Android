@@ -77,16 +77,6 @@ internal const val MAP_STATE_FLUSH_WINDOW_MS = OBJECT_METADATA_FLUSH_WINDOW_MS
 /** Retry interval for re-sending `CompleteAgentMovement` while awaiting `AgentMovementComplete`. */
 internal const val DEFAULT_MOVEMENT_RETRY_INTERVAL_MS = 3_000L
 
-internal const val MAX_OBJECT_PROPERTIES_ENTRIES = DeviceTierDefaults.DEFAULT_OBJECT_PROPERTIES_CACHE_CAP
-internal const val MAX_OBJECT_OWNERS_ENTRIES = DeviceTierDefaults.DEFAULT_OBJECT_OWNERS_CACHE_CAP
-internal const val MAX_GROUP_OWNED_OBJECTS_ENTRIES = DeviceTierDefaults.DEFAULT_GROUP_OWNED_OBJECTS_CACHE_CAP
-internal const val MAX_REQUESTED_OBJECT_PROPS_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_OBJECT_PROPS_CACHE_CAP
-internal const val MAX_LANDMARK_ASSET_CACHE_ENTRIES = DeviceTierDefaults.DEFAULT_LANDMARK_ASSET_CACHE_CAP
-internal const val MAX_KNOWN_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_KNOWN_NAMES_CACHE_CAP
-internal const val MAX_REQUESTED_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_NAMES_CACHE_CAP
-internal const val MAX_GROUP_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_GROUP_NAMES_CACHE_CAP
-internal const val MAX_REQUESTED_GROUP_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_GROUP_NAMES_CACHE_CAP
-
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
@@ -575,3 +565,165 @@ internal fun isSentinelTextAssetId(assetId: UUID): Boolean = assetId == Messages
     AvatarTextureSlots.isInvisibleTexture(assetId) ||
     assetId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
     AvatarTextureSlots.isBomSentinel(assetId)
+
+/** Delay (ms) before issuing `RequestTaskInventory` after a task inventory mutation. */
+internal const val TASK_INVENTORY_REFRESH_DELAY_MS = 250L
+
+/** Shared disk cache key prefix for LSL script text assets (`lsltext_id_<uuid>`). */
+internal const val LSL_SCRIPT_CACHE_KEY_PREFIX = "lsltext_id_"
+
+/**
+ * Build a `ViewerAsset` URL for [paramName]=[assetId], replacing any stale
+ * same-name query parameter already present in the capability URL instead of
+ * appending a duplicate the simulator might resolve to the stale value.
+ * Other query parameters and any fragment are preserved.
+ */
+internal fun viewerAssetUrl(
+    cap: String,
+    paramName: String,
+    assetId: UUID,
+): String {
+    val fragment = cap.substringAfter('#', "")
+    val base = cap.substringBefore('#')
+    val path = base.substringBefore('?')
+    val kept = base.substringAfter('?', "")
+        .split('&')
+        .filter { it.isNotEmpty() && it.substringBefore('=') != paramName }
+    val query = (kept + "$paramName=$assetId").joinToString("&")
+    return if (fragment.isEmpty()) "$path?$query" else "$path?$query#$fragment"
+}
+
+/** Resolution summary recorded when a script prompt expires upon leaving a region. */
+internal const val REGION_DEPARTURE_EXPIRY_SUMMARY = "Expired (left region)"
+
+/** Resolution summary recorded when a script dialog is replaced by a newer prompt from the same object. */
+internal const val SCRIPT_DIALOG_SUPERSEDED_SUMMARY = "Expired (replaced by newer dialog)"
+
+/** Maximum entries per `ActivateGestures` / `DeactivateGestures` UDP packet. */
+internal const val GESTURE_BATCH_SIZE = 255
+
+/** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
+internal const val LANDMARK_FETCH_CONCURRENCY = 6
+
+/** Default timeout for RAW terrain Xfer download/upload operations. */
+internal const val DEFAULT_TERRAIN_RAW_XFER_TIMEOUT_MS: Long = 60_000L
+
+/** Maximum recent one-to-one DM threads hydrated automatically on connect on STANDARD/HIGH_END tiers. */
+internal const val MAX_INITIAL_SERVER_DM_THREADS = DeviceTierDefaults.STANDARD_SERVER_DM_INITIAL_PREFETCH_THREADS
+
+/** Minimal retained peer floor kept during [MemoryTrimTier.NORMAL] server DM trimming. */
+internal const val SERVER_DM_NORMAL_TRIM_PEER_FLOOR = 1
+
+/** Maximum concurrent `PersistentChatHistoryRequest` HTTP POSTs during initial server DM hydration. */
+internal const val SERVER_DM_FETCH_CONCURRENCY = 4
+
+/** Maximum concurrent `ViewerAsset` gesture HTTP fetches during batch activation / login refresh. */
+internal const val GESTURE_FETCH_CONCURRENCY = 6
+
+/** Maximum concurrent HTTP requests for multi-folder (`FetchInventoryDescendents2` / `FetchLibDescendents2`) and multi-item (`FetchInventory2` / `FetchLib2` / AISv3) fetches. */
+internal const val INVENTORY_FETCH_CONCURRENCY = 4
+
+/** Maximum concurrent `GetExperienceInfo` HTTP batch GETs when hydrating uncached Experience summaries. */
+internal const val EXPERIENCE_INFO_FETCH_CONCURRENCY = 4
+
+/** Maximum concurrent UDP `CopyInventoryItem` requests when materializing a starter/library outfit into My Inventory. */
+internal const val LIBRARY_OUTFIT_COPY_CONCURRENCY = 6
+
+/** Tolerance (meters) for treating incoming `AvatarAppearance.hoverHeight.z` as confirming a pending override. */
+internal const val HOVER_CONFIRM_EPSILON = 0.01f
+
+/** Grace window (ms) after which an unconfirmed local hover override expires so server updates apply. */
+internal const val HOVER_OVERRIDE_GRACE_MS = 5_000L
+
+/** Window (ms) for deduplicating optimistic outgoing COF link removals against simulator KillObject confirmations. */
+internal const val OPTIMISTIC_COF_DEDUP_WINDOW_MS = 15_000L
+
+/** Window (ms) for matching an outgoing attachWorldObject request to its confirmed simulator ObjectUpdate. */
+internal const val WORLD_ATTACH_MATCH_WINDOW_MS = 30_000L
+internal const val SIT_TRANSITION_GRACE_MS = 3_000L
+internal const val SIT_REQUEST_TIMEOUT_MS = 5_000L
+internal const val SIT_AUTOPILOT_TIMEOUT_MS = 15_000L
+internal const val MAX_SIT_AUTOPILOT_RE_REQUESTS = 2
+internal const val FLY_TRANSITION_GRACE_MS = 3_000L
+internal const val STAND_UP_LATCH_MS = 600L
+internal const val SIT_ON_GROUND_LATCH_MS = 600L
+internal const val AGENT_UPDATE_ACTIVE_MS = 100L
+internal const val AGENT_UPDATE_IDLE_MS = BackgroundPowerProfile.FOREGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS
+internal const val DEFAULT_PING_INTERVAL_MS = 5_000L
+internal const val PASSIVE_CONTROL_FLAGS_MASK =
+    AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.AWAY
+internal const val FLIGHT_EXIT_CONTROL_FLAGS_MASK =
+    AgentControl.FLY or AgentControl.FAST_UP or AgentControl.UP_POS or AgentControl.UP_NEG
+internal const val AUTOPILOT_DIRECTIONAL_CONTROL_FLAGS_MASK =
+    AgentControl.AT_POS or
+        AgentControl.AT_NEG or
+        AgentControl.LEFT_POS or
+        AgentControl.LEFT_NEG or
+        AgentControl.TURN_LEFT or
+        AgentControl.TURN_RIGHT or
+        AgentControl.YAW_POS or
+        AgentControl.YAW_NEG or
+        AgentControl.FAST_AT or
+        AgentControl.FAST_LEFT
+internal const val MAX_CAP_REFRESHES = 4
+
+/** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
+internal const val MAX_SEED_GONE_PROBES = 4
+internal const val MAX_SEED_TRANSIENT_RETRIES = 15
+internal const val SEED_FETCH_MAX_BACKOFF_MS = 30_000L
+internal const val DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS = 90_000L
+internal const val DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES = 2
+
+/**
+ * Watchdog restart budget before disconnecting for fresh-seed auto-relogin
+ * (issue #32, Joe's call Dec 20, 2026). Once the single-use seed is consumed
+ * and an EventQueueGet cap exists, a restart only re-polls the same URL with
+ * the preserved ack — if that first restart does not restore polling, a
+ * second same-URL restart has nothing new to recover with, so escalate after
+ * one failed restart instead of sitting deaf-but-connected for another stall
+ * window. Seed-not-consumed paths keep the full budget: they can still mint
+ * fresh caps in-session. A successful poll resets the attempt count, so a
+ * healthy queue never approaches either limit.
+ */
+internal fun effectiveEventQueueWatchdogRecoveries(
+    maxRecoveries: Int,
+    seedConsumed: Boolean,
+    hasEventQueueCap: Boolean,
+): Int = if (seedConsumed && hasEventQueueCap) minOf(maxRecoveries, 1) else maxRecoveries
+internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
+internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
+internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
+internal const val MAX_AUTO_SCRIPT_RUNNING_QUERIES = 32
+internal const val SCRIPT_RUNNING_QUERY_BATCH_SIZE = 8
+internal const val SCRIPT_RUNNING_QUERY_BATCH_DELAY_MS = 50L
+internal const val MUTE_XFER_TIMEOUT_MS = 10_000L
+internal const val MAX_ACTIVE_MUTE_XFERS = 8
+internal const val MAX_TASK_INVENTORY_XFER_BYTES = 4 * 1024 * 1024
+internal const val MAX_MUTE_LIST_XFER_BYTES = 1 * 1024 * 1024
+internal const val AUTOPILOT_ARRIVAL_Z_TOLERANCE = 3.5f
+internal const val AUTOPILOT_VERTICAL_THRUST_Z = 1.5f
+internal const val AUTOPILOT_YAW_EMIT_THRESHOLD_RAD = 0.01f
+internal const val AUTOPILOT_STALL_TIMEOUT_MS = 5_000L
+internal const val AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS = 2_500L
+internal const val AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS = 500L
+internal const val AUTOPILOT_STALL_MIN_PROGRESS_METERS = 0.25f
+
+/** Maximum time to wait for `AgentCachedTextureResponse` during legacy baking before falling back to local compositing. */
+internal const val LEGACY_CACHE_WAIT_MS = 1_200L
+internal const val DEFAULT_UDP_TRANSFER_TIMEOUT_MS = 10_000L
+internal const val DEFAULT_UDP_IMAGE_TIMEOUT_MS = 12_000L
+internal const val MAX_UDP_ASSET_BYTES = 1 * 1024 * 1024
+internal const val MAX_UDP_ASSET_PACKETS = 2_048
+internal const val MAX_UDP_IMAGE_BYTES = 4 * 1024 * 1024
+internal const val MAX_UDP_IMAGE_PACKETS = 8_192
+internal val ZERO_ALPHA_MASK_IMAGE = app.linkpoint.core.image.J2kImage(
+    width = 1,
+    height = 1,
+    components = 1,
+    data = byteArrayOf(0),
+)
+internal const val MAX_INCOMING_OFFER_IDS = 512
+internal const val MAX_PENDING_DECLINED_OFFER_IDS = 512
+internal const val PENDING_DECLINED_OFFER_TTL_MS = 60_000L
+internal const val MAX_LOCAL_INVENTORY_TX_IDS = 128
+internal const val MAP_ITEM_REFRESH_COOLDOWN_MS = 15_000L

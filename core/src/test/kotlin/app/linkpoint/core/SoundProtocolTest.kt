@@ -20,9 +20,6 @@ import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.ObjectSound
 import app.linkpoint.core.scene.SoundFlags
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -269,7 +266,7 @@ class SoundProtocolTest {
 
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun login(
         sim: FakeSim,

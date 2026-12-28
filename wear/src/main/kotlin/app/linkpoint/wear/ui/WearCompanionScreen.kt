@@ -1,14 +1,17 @@
 package app.linkpoint.wear.ui
 
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -16,17 +19,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.AlertDialog
+import androidx.navigation.NavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearImUnreadSnapshot
@@ -62,6 +70,7 @@ object WearCompanionTestTags {
     const val BUSY_CHIP = "wear_busy_chip"
     const val TELEPORT_HOME_CHIP = "wear_teleport_home_chip"
     const val SYNC_CHIP = "wear_sync_chip"
+    const val LOCAL_AUDIO_MUTE_CHIP = "wear_local_audio_mute_chip"
     const val TELEPORT_CONFIRM_DIALOG = "wear_teleport_confirm_dialog"
     const val TELEPORT_CONFIRM_YES = "wear_teleport_confirm_yes"
     const val TELEPORT_CONFIRM_CANCEL = "wear_teleport_confirm_cancel"
@@ -113,6 +122,39 @@ object WearCompanionTestTags {
 }
 
 private const val SENT_FEEDBACK_DURATION_MS = 2_500L
+private const val IM_THREAD_ARG_PEER_ID = "peerId"
+private const val IM_THREAD_ROUTE_PATTERN = "im/thread/{$IM_THREAD_ARG_PEER_ID}"
+
+private fun WearDestination.toRoute(): String = when (this) {
+    WearDestination.OVERVIEW -> "overview"
+    WearDestination.IM -> "im"
+    WearDestination.RADAR -> "radar"
+    WearDestination.ROUTINES -> "routines"
+    WearDestination.CAMERA -> "camera"
+    WearDestination.OFFERS -> "offers"
+    WearDestination.OUTFITS -> "outfits"
+}
+
+private fun imThreadRoute(peerId: String): String = "im/thread/${Uri.encode(peerId)}"
+
+@Composable
+private fun WearDestinationScaffold(
+    commandFeedback: WearCommandFeedback?,
+    content: @Composable (TransformingLazyColumnState) -> Unit,
+) {
+    val listState = rememberTransformingLazyColumnState()
+    LaunchedEffect(commandFeedback) {
+        if (commandFeedback is WearCommandFeedback.Failed) {
+            listState.animateScrollToItem(1)
+        }
+    }
+    ScreenScaffold(
+        scrollState = listState,
+        scrollIndicator = { ScrollIndicator(state = listState) },
+    ) {
+        content(listState)
+    }
+}
 
 internal sealed interface WearCommandFeedback {
     data class Sending(val command: WearCommand) : WearCommandFeedback
@@ -129,6 +171,8 @@ internal sealed interface WearCommandFeedback {
 internal fun WearCommandFeedbackBanner(
     feedback: WearCommandFeedback?,
     onRetry: (WearCommand) -> Unit,
+    modifier: Modifier = Modifier,
+    transformation: SurfaceTransformation? = null,
 ) {
     when (feedback) {
         is WearCommandFeedback.Sending -> {
@@ -138,7 +182,7 @@ internal fun WearCommandFeedbackBanner(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
                     .testTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER),
             )
@@ -151,7 +195,7 @@ internal fun WearCommandFeedbackBanner(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
                     .testTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER),
             )
@@ -166,13 +210,14 @@ internal fun WearCommandFeedbackBanner(
                 is WearCommandResult.Failed,
                 -> stringResource(R.string.wear_command_error_failed)
             }
-            Button(
+            WearAudioButton(
                 onClick = { onRetry(feedback.command) },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = WearStatusPalette.Danger,
                     contentColor = WearStatusPalette.TextPrimary,
                     secondaryContentColor = WearStatusPalette.TextPrimary,
                 ),
+                transformation = transformation,
                 label = {
                     Text(
                         text = errorText,
@@ -187,7 +232,7 @@ internal fun WearCommandFeedbackBanner(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
                     .testTag(WearCompanionTestTags.COMMAND_RETRY_CHIP),
             )
@@ -214,17 +259,46 @@ fun WearCompanionScreen(
     cameraStatus: WearCameraStatusSnapshot = WearCameraStatusSnapshot.IDLE,
     pendingOffers: WearOffersSnapshot = WearOffersSnapshot.EMPTY,
     savedOutfits: WearOutfitsSnapshot = WearOutfitsSnapshot.EMPTY,
+    localUiAudioMuted: Boolean = false,
+    onToggleLocalUiAudioMuted: (Boolean) -> Unit = {},
     initialDestination: WearDestination = WearDestination.OVERVIEW,
 ) {
     val norm = snapshot.normalized()
-    var destination by rememberSaveable { mutableStateOf(initialDestination) }
-    val listState = key(destination) { rememberScalingLazyListState() }
+    val navController = rememberSwipeDismissableNavController()
+    val performAudio = rememberWearUiAudioFeedback()
+    val latestPerformAudio by rememberUpdatedState(performAudio)
+    var appliedInitialDestination by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val emitFeedback = rememberWearFeedback()
     var showTeleportConfirm by rememberSaveable { mutableStateOf(false) }
     var commandFeedback by remember { mutableStateOf<WearCommandFeedback?>(null) }
 
     val inFlightCommand = (commandFeedback as? WearCommandFeedback.Sending)?.command
     val isSending = inFlightCommand != null
+
+    DisposableEffect(navController) {
+        var lastRoute: String? = null
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            val route = destination.route
+            if (lastRoute != null && route != lastRoute) {
+                latestPerformAudio(WearUiAudioCue.NAVIGATION)
+            }
+            lastRoute = route
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+        }
+    }
+
+    LaunchedEffect(initialDestination) {
+        if (!appliedInitialDestination && initialDestination != WearDestination.OVERVIEW) {
+            appliedInitialDestination = true
+            navController.navigate(initialDestination.toRoute()) {
+                launchSingleTop = true
+            }
+        }
+    }
 
     fun dispatchCommand(command: WearCommand) {
         if (commandFeedback is WearCommandFeedback.Sending) return
@@ -238,37 +312,44 @@ fun WearCompanionScreen(
                 WearCommandResult.Failed(error.message)
             }
             commandFeedback = when (result) {
-                WearCommandResult.Sent -> WearCommandFeedback.Sent(command)
+                WearCommandResult.Sent -> {
+                    emitFeedback(WearFeedbackCue.SUCCESS)
+                    WearCommandFeedback.Sent(command)
+                }
 
                 WearCommandResult.NoConnectedPhone,
                 is WearCommandResult.Failed,
-                -> WearCommandFeedback.Failed(command, result)
+                -> {
+                    emitFeedback(WearFeedbackCue.ERROR)
+                    WearCommandFeedback.Failed(command, result)
+                }
             }
         }
     }
 
     LaunchedEffect(commandFeedback) {
-        when (commandFeedback) {
-            is WearCommandFeedback.Sent -> {
-                delay(SENT_FEEDBACK_DURATION_MS)
-                commandFeedback = null
-            }
-
-            is WearCommandFeedback.Failed -> {
-                listState.animateScrollToItem(1)
-            }
-
-            is WearCommandFeedback.Sending,
-            null,
-            -> Unit
+        if (commandFeedback is WearCommandFeedback.Sent) {
+            delay(SENT_FEEDBACK_DURATION_MS)
+            commandFeedback = null
         }
     }
 
-    val feedbackBanner: @Composable () -> Unit = {
-        WearCommandFeedbackBanner(
-            feedback = commandFeedback,
-            onRetry = ::dispatchCommand,
-        )
+    val feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)? =
+        if (commandFeedback != null) {
+            { bannerModifier, transformation ->
+                WearCommandFeedbackBanner(
+                    feedback = commandFeedback,
+                    onRetry = ::dispatchCommand,
+                    modifier = bannerModifier,
+                    transformation = transformation,
+                )
+            }
+        } else {
+            null
+        }
+
+    val popBack: () -> Unit = {
+        val _ = navController.popBackStack()
     }
 
     MaterialTheme {
@@ -276,12 +357,12 @@ fun WearCompanionScreen(
             modifier = modifier.fillMaxSize(),
             timeText = { TimeText() },
         ) {
-            ScreenScaffold(
-                scrollState = listState,
-                scrollIndicator = { ScrollIndicator(state = listState) },
+            SwipeDismissableNavHost(
+                navController = navController,
+                startDestination = WearDestination.OVERVIEW.toRoute(),
             ) {
-                when (destination) {
-                    WearDestination.OVERVIEW -> {
+                composable(WearDestination.OVERVIEW.toRoute()) {
+                    WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearOverviewScreen(
                             norm = norm,
                             unreadIms = unreadIms,
@@ -293,32 +374,66 @@ fun WearCompanionScreen(
                             commandFeedback = commandFeedback,
                             inFlightCommand = inFlightCommand,
                             isSending = isSending,
+                            localUiAudioMuted = localUiAudioMuted,
+                            onToggleLocalUiAudioMuted = onToggleLocalUiAudioMuted,
                             onCommand = ::dispatchCommand,
-                            onNavigate = { destination = it },
+                            onNavigate = { target ->
+                                navController.navigate(target.toRoute()) {
+                                    launchSingleTop = true
+                                }
+                            },
                             onRequestTeleportHome = { showTeleportConfirm = true },
                         )
                     }
+                }
 
-                    WearDestination.IM -> {
+                composable(WearDestination.IM.toRoute()) {
+                    WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearImReplyScreen(
                             unreadIms = unreadIms,
                             listState = listState,
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
-                            onSendReply = ::dispatchCommand,
-                            onBack = { destination = WearDestination.OVERVIEW },
+                            onSelectThread = { peerId ->
+                                navController.navigate(imThreadRoute(peerId)) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onBack = popBack,
                         )
                     }
+                }
 
-                    WearDestination.RADAR -> {
+                composable(
+                    route = IM_THREAD_ROUTE_PATTERN,
+                    arguments = listOf(navArgument(IM_THREAD_ARG_PEER_ID) { type = NavType.StringType }),
+                ) { backStackEntry ->
+                    val peerId = backStackEntry.arguments?.getString(IM_THREAD_ARG_PEER_ID).orEmpty()
+                    WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
+                        WearImThreadScreen(
+                            peerId = peerId,
+                            unreadIms = unreadIms,
+                            listState = listState,
+                            isSending = isSending,
+                            feedbackBanner = feedbackBanner,
+                            onSendReply = ::dispatchCommand,
+                            onBack = popBack,
+                        )
+                    }
+                }
+
+                composable(WearDestination.RADAR.toRoute()) {
+                    WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearRadarScreen(
                             radar = nearbyRadar,
                             listState = listState,
-                            onBack = { destination = WearDestination.OVERVIEW },
+                            onBack = popBack,
                         )
                     }
+                }
 
-                    WearDestination.ROUTINES -> {
+                composable(WearDestination.ROUTINES.toRoute()) {
+                    WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearRoutinesScreen(
                             routinesSnapshot = routines,
                             listState = listState,
@@ -326,22 +441,26 @@ fun WearCompanionScreen(
                             feedbackBanner = feedbackBanner,
                             onRunRoutine = ::dispatchCommand,
                             onStopRoutine = { dispatchCommand(WearCommand.StopQuickRoutine) },
-                            onBack = { destination = WearDestination.OVERVIEW },
+                            onBack = popBack,
                         )
                     }
+                }
 
-                    WearDestination.CAMERA -> {
+                composable(WearDestination.CAMERA.toRoute()) {
+                    WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearCameraScreen(
                             cameraStatus = cameraStatus,
                             listState = listState,
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
                             onCapture = ::dispatchCommand,
-                            onBack = { destination = WearDestination.OVERVIEW },
+                            onBack = popBack,
                         )
                     }
+                }
 
-                    WearDestination.OFFERS -> {
+                composable(WearDestination.OFFERS.toRoute()) {
+                    WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearOffersScreen(
                             isConnected = norm.connected,
                             offersSnapshot = pendingOffers,
@@ -349,11 +468,13 @@ fun WearCompanionScreen(
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
                             onRespondToOffer = ::dispatchCommand,
-                            onBack = { destination = WearDestination.OVERVIEW },
+                            onBack = popBack,
                         )
                     }
+                }
 
-                    WearDestination.OUTFITS -> {
+                composable(WearDestination.OUTFITS.toRoute()) {
+                    WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearOutfitsScreen(
                             isConnected = norm.connected,
                             outfitsSnapshot = savedOutfits,
@@ -361,13 +482,18 @@ fun WearCompanionScreen(
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
                             onWearOutfit = ::dispatchCommand,
-                            onBack = { destination = WearDestination.OVERVIEW },
+                            onBack = popBack,
                         )
                     }
                 }
             }
 
-            AlertDialog(
+            // ui-audio-quiet: WearAudioAlertDialog emits MODAL_DISMISS when visible transitions to false
+            BackHandler(enabled = showTeleportConfirm) {
+                showTeleportConfirm = false
+            }
+
+            WearAudioAlertDialog(
                 visible = showTeleportConfirm,
                 onDismissRequest = { showTeleportConfirm = false },
                 modifier = Modifier.testTag(WearCompanionTestTags.TELEPORT_CONFIRM_DIALOG),
@@ -385,7 +511,7 @@ fun WearCompanionScreen(
                 },
             ) {
                 item {
-                    CompactButton(
+                    WearAudioCompactButton(
                         onClick = {
                             showTeleportConfirm = false
                             dispatchCommand(WearCommand.TeleportHome)
@@ -407,7 +533,7 @@ fun WearCompanionScreen(
                     )
                 }
                 item {
-                    CompactButton(
+                    WearAudioCompactButton(
                         onClick = { showTeleportConfirm = false },
                         colors = ButtonDefaults.filledTonalButtonColors(),
                         label = {

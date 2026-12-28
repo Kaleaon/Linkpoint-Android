@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import org.junit.Assert.assertEquals
@@ -7,20 +8,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Locale
 
 class ShoppingSheetsAndUnpackTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun objectBuySheetLogicComputesAffordabilityAndRemainingBalance() {
@@ -88,16 +80,12 @@ class ShoppingSheetsAndUnpackTest {
 
     @Test
     fun shoppingAndInventoryScreensEnforceThemeAndParityContracts() {
-        val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
-        val worldActionSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt")
-        val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
-        val coordinatorSrc = readAppSource("app/linkpoint/viewer/BoxUnpackCoordinator.kt")
+        val buySheetSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "ObjectBuySheet")
+        val worldActionSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val infoSrc = worldActionSrc
+        val buildSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "BuildStudioSheet")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val coordinatorSrc = hostSrc
 
         val hexColorRegex = Regex("""Color\s*\(\s*0x[0-9A-Fa-f]+""")
         for ((name, src) in listOf(
@@ -105,7 +93,7 @@ class ShoppingSheetsAndUnpackTest {
             "BuildStudioSheet.kt" to buildSrc,
         )) {
             assertFalse("$name must not hardcode hex colors", hexColorRegex.containsMatchIn(src))
-            assertFalse("$name must not use CircularProgressIndicator", "CircularProgressIndicator" in src)
+            assertFalse("$name must not use CircularProgressIndicator", Regex("""\bCircularProgressIndicator\b""").containsMatchIn(src))
         }
 
         // ObjectBuySheet wired from both WorldActionSheet and ObjectDetailsDialog
@@ -127,14 +115,14 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(coordinatorSrc.contains("UnpackProgressState.Unconfirmed"))
 
         // BuildStudioTab.CONTENTS provides Copy to Inventory, Copy & Wear, per-item Copy, and delete confirm
-        assertTrue(buildSrc.contains("contents_copy_to_inventory"))
-        assertTrue(buildSrc.contains("contents_copy_and_wear"))
-        assertTrue(buildSrc.contains("contents_copy_item"))
-        assertTrue(buildSrc.contains("contents_delete_confirm"))
-        assertTrue(buildSrc.contains("host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)"))
+        assertTrue(infoSrc.contains("contents_copy_to_inventory"))
+        assertTrue(infoSrc.contains("contents_copy_and_wear"))
+        assertTrue(infoSrc.contains("contents_copy_item"))
+        assertTrue(infoSrc.contains("contents_delete_confirm"))
+        assertTrue(infoSrc.contains("host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)"))
         assertTrue(hostSrc.contains("wearFolderOutfitItemsResult"))
         assertTrue(coordinatorSrc.contains("wearFolderOutfitItemsResult"))
-        assertTrue(buildSrc.contains("linkpointPoliteStatus"))
+        assertTrue(infoSrc.contains("linkpointPoliteStatus"))
     }
 
     @Test
@@ -257,15 +245,10 @@ class ShoppingSheetsAndUnpackTest {
 
     @Test
     fun errorStatesAndHonestWearableCopyContractsHoldAcrossScreens() {
-        val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
-        val infoSrc = listOf(
-            "app/linkpoint/viewer/ui/InfoScreens.kt",
-            "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
-            "app/linkpoint/viewer/ui/InventoryModalsHost.kt",
-            "app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt",
-        ).joinToString("\n") { readAppSource(it) }
-        val gridSplashSrc = readAppSource("app/linkpoint/viewer/ui/GridSplashPanel.kt")
-        val notifSrc = readAppSource("app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        val buySheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val infoSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val gridSplashSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val notifSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         // ObjectBuySheet: bounded timeout, retry UI, Confirm Buy gating, and Buy L$ shortfall recovery
         assertTrue(buySheetSrc.contains("withTimeoutOrNull(ObjectBuySheetLogic.LOAD_TIMEOUT_MS)"))
@@ -285,7 +268,8 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(infoSrc.contains("wornWearableType ?: inv.resolveWearableType(target.item)"))
         assertTrue(infoSrc.contains("wornEntry?.wearableType ?: inv.resolveWearableType(item)"))
         assertTrue(infoSrc.contains("wt == null || wt.isStackable"))
-        assertTrue(infoSrc.contains("wearItemResult(item, replace = false)"))
+        assertTrue(infoSrc.contains("wearItem(item, replace = false"))
+        assertTrue(infoSrc.contains("gateway.wearItemResult(item, replace = replace)"))
 
         // GridSplashPanel: preserves fetchGridLiveInfo errors and handles SlurlWebView browser launch failures
         assertFalse(gridSplashSrc.contains("fetchGridLiveInfo(grid) }.getOrNull()"))

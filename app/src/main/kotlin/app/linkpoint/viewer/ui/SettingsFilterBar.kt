@@ -18,10 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -125,6 +128,37 @@ internal fun filterSettingsPanels(
     }
 }
 
+internal fun resolveSettingsPanelIndex(
+    descriptors: List<SettingsPanelDescriptor>,
+    targetKey: String,
+): Int = descriptors.indexOfFirst { it.key == targetKey }
+
+internal fun defaultSettingsPanelExpandedState(
+    descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
+): Map<String, Boolean> = descriptors.associate { it.key to it.defaultExpanded }
+
+internal fun isSettingsPanelExpanded(
+    descriptor: SettingsPanelDescriptor,
+    selectedCategory: SettingsPanelCategory?,
+    searchQuery: String,
+    manualOverrides: Map<String, Boolean>,
+): Boolean {
+    if (!descriptor.collapsible) return true
+    manualOverrides[descriptor.key]?.let { return it }
+    if (selectedCategory != null || searchQuery.isNotBlank()) return true
+    return descriptor.defaultExpanded
+}
+
+internal fun resolveSettingsLazyListIndex(
+    descriptors: List<SettingsPanelDescriptor>,
+    targetKey: String,
+    headerFoldedInList: Boolean,
+): Int {
+    val panelIndex = resolveSettingsPanelIndex(descriptors, targetKey)
+    if (panelIndex < 0) return -1
+    return panelIndex + if (headerFoldedInList) 1 else 0
+}
+
 @Composable
 internal fun SettingsSearchAndCategoryHeader(
     searchQuery: String,
@@ -132,23 +166,27 @@ internal fun SettingsSearchAndCategoryHeader(
     onClearSearch: () -> Unit,
     selectedCategory: SettingsPanelCategory?,
     onSelectCategory: (SettingsPanelCategory?) -> Unit,
+    foldedInList: Boolean = false,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val horizontalPadding = if (foldedInList) 0.dp else densityTokens.screenPadding
+    val topPadding = if (foldedInList) 0.dp else densityTokens.screenPadding
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = densityTokens.screenPadding)
+            .padding(top = topPadding)
             .testTag("settings_search_and_category_header"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = densityTokens.screenPadding),
+                .padding(horizontal = horizontalPadding),
         ) {
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
+                accessibilityLabel = stringResource(R.string.settings_search_label),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.settings_search_placeholder),
@@ -189,6 +227,7 @@ internal fun SettingsSearchAndCategoryHeader(
         SettingsCategoryPillBar(
             selectedCategory = selectedCategory,
             onSelectCategory = onSelectCategory,
+            horizontalContentPadding = horizontalPadding,
         )
     }
 }
@@ -197,6 +236,7 @@ internal fun SettingsSearchAndCategoryHeader(
 internal fun SettingsCategoryPillBar(
     selectedCategory: SettingsPanelCategory?,
     onSelectCategory: (SettingsPanelCategory?) -> Unit,
+    horizontalContentPadding: Dp = LocalLinkpointLook.current.densityTokens.screenPadding,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     LazyRow(
@@ -204,8 +244,8 @@ internal fun SettingsCategoryPillBar(
             .fillMaxWidth()
             .selectableGroup()
             .testTag("settings_category_pill_bar"),
-        contentPadding = PaddingValues(horizontal = densityTokens.screenPadding),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        contentPadding = PaddingValues(horizontal = horizontalContentPadding),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = settingsCategoryPillTag(null)) {
@@ -244,4 +284,20 @@ internal fun SettingsCategoryPillBar(
             )
         }
     }
+}
+
+@Composable
+internal fun SettingsSearchEmptyState(
+    searchQuery: String,
+    onReset: () -> Unit,
+) {
+    LinkpointStateBlock(
+        kind = StateBlockKind.EMPTY,
+        title = stringResource(R.string.settings_search_empty_title),
+        message = stringResource(R.string.settings_search_empty_message, searchQuery.trim()),
+        actionLabel = stringResource(R.string.settings_search_reset_action),
+        onAction = onReset,
+        scrollable = false,
+        modifier = Modifier.testTag("settings_search_empty_state"),
+    )
 }

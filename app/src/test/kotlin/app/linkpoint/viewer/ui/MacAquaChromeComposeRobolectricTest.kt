@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.MacAquaCheckboxColors
@@ -245,17 +246,61 @@ class MacAquaChromeComposeRobolectricTest {
         )
     }
 
-    private fun collectModifierNames(root: SemanticsNode): List<String> {
-        val result = mutableListOf<String>()
+    private fun collectModifierEntries(root: SemanticsNode): List<Pair<String, String>> {
+        val result = mutableListOf<Pair<String, String>>()
         val stack = ArrayDeque<SemanticsNode>()
         stack.add(root)
         while (stack.isNotEmpty()) {
             val node = stack.removeFirst()
             node.layoutInfo.getModifierInfo().forEach { info ->
-                result += info.modifier.javaClass.simpleName
+                result += info.modifier.javaClass.simpleName to info.modifier.toString()
             }
             stack.addAll(node.children)
         }
+        return result
+    }
+
+    private fun collectModifierNames(root: SemanticsNode): List<String> = collectModifierEntries(root).map { it.first }
+
+    private fun extractShadowElevations(node: SemanticsNode): List<Float> = node.layoutInfo
+        .getModifierInfo()
+        .map { it.modifier }
+        .mapNotNull { modifier ->
+            generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                .flatMap { it.declaredFields.asSequence() }
+                .firstOrNull { field ->
+                    field.name == "shadowElevation" &&
+                        (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+                }
+                ?.let { field ->
+                    field.isAccessible = true
+                    field.get(modifier) as? Float
+                }
+        }
+
+    private fun collectSurfaceAndDirectChildModifierNames(node: SemanticsNode): List<String> {
+        val result = mutableListOf<String>()
+        fun appendLayoutNodeModifiers(layoutNode: Any) {
+            val modifierInfoMethod = layoutNode.javaClass.methods.firstOrNull {
+                it.name == "getModifierInfo" && it.parameterCount == 0
+            }
+            val modifierInfos = modifierInfoMethod?.invoke(layoutNode) as? List<*> ?: return
+            for (entry in modifierInfos) {
+                if (entry == null) continue
+                val modMethod = entry.javaClass.methods.firstOrNull {
+                    it.name == "getModifier" && it.parameterCount == 0
+                }
+                val modifier = modMethod?.invoke(entry) ?: continue
+                result += modifier.javaClass.simpleName
+            }
+        }
+        val rootLayoutNode = node.layoutInfo
+        appendLayoutNodeModifiers(rootLayoutNode)
+        val childrenMethod = rootLayoutNode.javaClass.methods.firstOrNull {
+            (it.name == "getChildren" || it.name.startsWith("getChildren\$")) && it.parameterCount == 0
+        }
+        val children = childrenMethod?.invoke(rootLayoutNode) as? List<*>
+        children?.filterNotNull()?.forEach(::appendLayoutNodeModifiers)
         return result
     }
 
@@ -478,6 +523,31 @@ class MacAquaChromeComposeRobolectricTest {
             "Profile card right edge (${profileBounds.right}) must not overflow list right edge (${listBounds.right})",
             profileBounds.right <= listBounds.right + 1.dp,
         )
+        val profileSemanticsNode = profileNode.fetchSemanticsNode()
+        val profileShadows = extractShadowElevations(profileSemanticsNode)
+        assertTrue(
+            "Expected non-zero shadowElevation on more_item_my_profile under MAC_AQUA, got $profileShadows",
+            profileShadows.any { it > 0f },
+        )
+        val profileModifiers = collectSurfaceAndDirectChildModifierNames(profileSemanticsNode)
+        assertTrue(
+            "Expected ThemedMacAquaPorcelainSurfaceElement on more_item_my_profile under MAC_AQUA, got $profileModifiers",
+            "ThemedMacAquaPorcelainSurfaceElement" in profileModifiers,
+        )
+
+        val sectionCardNode = composeRule.onNodeWithTag("more_section_card_world_and_assets")
+        val _ = sectionCardNode.assertExists().assertIsDisplayed()
+        val sectionCardSemanticsNode = sectionCardNode.fetchSemanticsNode()
+        val sectionCardShadows = extractShadowElevations(sectionCardSemanticsNode)
+        assertTrue(
+            "Expected non-zero shadowElevation on more_section_card_world_and_assets under MAC_AQUA, got $sectionCardShadows",
+            sectionCardShadows.any { it > 0f },
+        )
+        val sectionCardModifiers = collectSurfaceAndDirectChildModifierNames(sectionCardSemanticsNode)
+        assertTrue(
+            "Expected ThemedMacAquaPorcelainSurfaceElement on more_section_card_world_and_assets under MAC_AQUA, got $sectionCardModifiers",
+            "ThemedMacAquaPorcelainSurfaceElement" in sectionCardModifiers,
+        )
 
         val tilesNode = composeRule.onNodeWithTag("more_section_grid_world_and_assets")
         val _ = tilesNode.assertExists().assertIsDisplayed()
@@ -500,6 +570,17 @@ class MacAquaChromeComposeRobolectricTest {
             assertTrue(
                 "Tile ${tile.name} right edge (${tileBounds.right}) must not overflow list right edge (${listBounds.right})",
                 tileBounds.right <= listBounds.right + 1.dp,
+            )
+            val tileSemanticsNode = tileNode.fetchSemanticsNode()
+            val tileShadows = extractShadowElevations(tileSemanticsNode)
+            assertTrue(
+                "Expected non-zero shadowElevation on more_item_${tile.name.lowercase()} under MAC_AQUA, got $tileShadows",
+                tileShadows.any { it > 0f },
+            )
+            val tileModifiers = collectSurfaceAndDirectChildModifierNames(tileSemanticsNode)
+            assertTrue(
+                "Expected ThemedMacAquaPorcelainSurfaceElement on more_item_${tile.name.lowercase()} under MAC_AQUA, got $tileModifiers",
+                "ThemedMacAquaPorcelainSurfaceElement" in tileModifiers,
             )
         }
     }
@@ -604,6 +685,7 @@ class MacAquaChromeComposeRobolectricTest {
                     val cs = MaterialTheme.colorScheme
                     val lp = LocalLinkpoint.current
                     val stateTokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+                    val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
                     capturedSwitch = resolveMacAquaSwitchColors(
                         resolved = look,
                         colorScheme = cs,
@@ -611,16 +693,17 @@ class MacAquaChromeComposeRobolectricTest {
                         switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
                         checked = checked,
                         glassEnabled = glassEnabled,
+                        policy = policy,
                     )
                     capturedCheckbox = resolveMacAquaCheckboxColors(
                         colorScheme = cs,
                         specularHighlight = lp.specularHighlight,
-                        glassEnabled = glassEnabled,
+                        policy = policy,
                     )
                     capturedRadio = resolveMacAquaRadioColors(
                         colorScheme = cs,
                         specularHighlight = lp.specularHighlight,
-                        glassEnabled = glassEnabled,
+                        policy = policy,
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -980,6 +1063,75 @@ class MacAquaChromeComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("world_chat_toast_item_103").performClick()
             composeRule.waitForIdle()
             assertEquals("Toast tap must invoke callback (glass=$effectsEnabled)", beforeTaps + 1, toastTaps)
+        }
+    }
+
+    @Test
+    fun loginCardShellPorcelainCornerRadiusMatchesLookCardShape() {
+        val palette = aquaPinstripePalette()
+        var glassEnabled by mutableStateOf(true)
+        var includeHeader by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    LoginCardShell(
+                        layout = LayoutPacks.MAC_AQUA,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                        modifier = Modifier
+                            .width(320.dp)
+                            .testTag("login_card_shell_porcelain_radius"),
+                        headerContent = if (includeHeader) {
+                            {
+                                Text(
+                                    text = "Aqua Titlebar",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("login_card_shell_porcelain_header"),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    ) {
+                        Text(
+                            text = "Body Field",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("login_card_shell_porcelain_body"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            for (withHeader in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    glassEnabled = effectsEnabled
+                    includeHeader = withHeader
+                }
+                composeRule.waitForIdle()
+
+                val shellNode = composeRule.onNodeWithTag("login_card_shell_porcelain_radius")
+                val _ = shellNode.assertExists()
+                val modifierEntries = collectModifierEntries(shellNode.fetchSemanticsNode())
+                val porcelainEntries = modifierEntries.filter { it.first == "ThemedMacAquaPorcelainSurfaceElement" }
+                assertEquals(
+                    "Expected single ThemedMacAquaPorcelainSurfaceElement on MAC_AQUA LoginCardShell (glass=$effectsEnabled, header=$withHeader), got $porcelainEntries",
+                    1,
+                    porcelainEntries.size,
+                )
+                val porcelainSpec = porcelainEntries.single().second
+                assertTrue(
+                    "Expected MAC_AQUA LoginCardShell porcelain radius to match look.cardShape (${LayoutPacks.MAC_AQUA.cornerMedium}), got $porcelainSpec",
+                    porcelainSpec.contains("cornerRadius=${LayoutPacks.MAC_AQUA.cornerMedium}") &&
+                        porcelainSpec.contains("bottomCornerRadius=${LayoutPacks.MAC_AQUA.cornerMedium}") &&
+                        !porcelainSpec.contains("cornerRadius=${LayoutPacks.MAC_AQUA.cornerLarge}"),
+                )
+            }
         }
     }
 }

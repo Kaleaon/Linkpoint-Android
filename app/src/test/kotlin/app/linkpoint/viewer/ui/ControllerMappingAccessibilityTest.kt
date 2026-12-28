@@ -13,11 +13,7 @@ import java.io.File
 
 class ControllerMappingAccessibilityTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun everyHotspotContentDescriptionStartsWithVisibleLabel() {
@@ -169,6 +165,16 @@ class ControllerMappingAccessibilityTest {
         assertTrue(ControllerMappingAccessibility.shouldStackControllerClusters(419.9f))
         assertFalse(ControllerMappingAccessibility.shouldStackControllerClusters(420f))
         assertFalse(ControllerMappingAccessibility.shouldStackControllerClusters(600f))
+    }
+
+    @Test
+    fun compactHeightLandscapeViewportsStackControllerClustersRegardlessOfWidth() {
+        assertTrue(ControllerMappingAccessibility.shouldStackControllerClusters(640f, isCompactHeight = true))
+        assertTrue(ControllerMappingAccessibility.shouldStackControllerClusters(800f, isCompactHeight = true))
+        assertTrue(ControllerMappingAccessibility.shouldStackControllerClusters(915f, isCompactHeight = true))
+        assertFalse(ControllerMappingAccessibility.shouldStackControllerClusters(640f, isCompactHeight = false))
+        assertFalse(ControllerMappingAccessibility.shouldStackControllerClusters(800f, isCompactHeight = false))
+        assertFalse(ControllerMappingAccessibility.shouldStackControllerClusters(915f, isCompactHeight = false))
     }
 
     @Test

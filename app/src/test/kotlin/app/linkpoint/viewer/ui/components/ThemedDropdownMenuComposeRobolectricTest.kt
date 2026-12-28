@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,15 +13,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -28,18 +38,27 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +83,7 @@ class ThemedDropdownMenuComposeRobolectricTest {
         "brutalist", // sharp framed BOX (elevatedChrome = false)
         "cyberpunk", // chamfered framed CHAMFER (elevatedChrome = false)
         "stargate", // chamfered framed CHAMFER (elevatedChrome = true)
+        "rule_rail", // Art Deco stepped frame RULE (elevatedChrome = true)
         "liquid_glass", // translucent FROSTED (elevatedChrome = true)
     )
 
@@ -100,7 +120,12 @@ class ThemedDropdownMenuComposeRobolectricTest {
 
             assertEquals("shape mismatch for $packKey", look.panelShape, style.shape)
             assertEquals("containerColor mismatch for $packKey", look.viewportOverlaySurface, style.containerColor)
-            assertEquals("border mismatch for $packKey", look.panelBorder ?: look.viewportOverlayBorder, style.border)
+            val expectedBorder = if (LookResolver.toolPanelChromeFor(look.navChrome).frameOwnsOuterBorder) {
+                null
+            } else {
+                look.panelBorder ?: look.viewportOverlayBorder
+            }
+            assertEquals("border mismatch for $packKey", expectedBorder, style.border)
             assertEquals("tonalElevation must be 0.dp for $packKey", 0.dp, style.tonalElevation)
             val expectedShadow = if (look.elevatedChrome) {
                 if (look.cardElevation > 0.dp) look.cardElevation else 4.dp
@@ -129,6 +154,16 @@ class ThemedDropdownMenuComposeRobolectricTest {
         val skeuomorphStyle = requireNotNull(capturedStyles["skeuomorph"])
         assertNotNull(skeuomorphStyle.border)
         assertTrue("Beveled pack should have non-zero shadow", skeuomorphStyle.shadowElevation > 0.dp)
+
+        // Stargate Command pack: elevated chrome with null default border so stargateTacticalFrame draws without double outlines.
+        val stargateStyle = requireNotNull(capturedStyles["stargate"])
+        assertNull("Stargate pack should suppress default dropdown border", stargateStyle.border)
+        assertTrue("Stargate pack should have non-zero shadow", stargateStyle.shadowElevation > 0.dp)
+
+        // Art Deco pack: elevated chrome with null default border so artDecoSteppedFrame draws without double outlines.
+        val artDecoStyle = requireNotNull(capturedStyles["rule_rail"])
+        assertNull("Art Deco pack should suppress default dropdown border", artDecoStyle.border)
+        assertTrue("Art Deco pack should have non-zero shadow", artDecoStyle.shadowElevation > 0.dp)
 
         // Translucent frosted pack: elevated chrome with alpha < 1f panel surface and border.
         val glassStyle = requireNotNull(capturedStyles["liquid_glass"])
@@ -374,5 +409,386 @@ class ThemedDropdownMenuComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Officers", selectedRole)
         assertFalse(selectorExpanded)
+    }
+
+    @Test
+    fun macAquaDropdownContainerIsOpaqueWithAndWithoutGlassEffects() {
+        var glassEnabled by mutableStateOf(true)
+        var capturedStyle: ThemedDropdownContainerStyle? = null
+        var capturedPolicy: ThemedSurfaceBackdropPolicy? = null
+        var capturedTranslucentFallbackPolicy: ThemedSurfaceBackdropPolicy? = null
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("aqua_pinstripe"),
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    capturedLook = look
+                    val (style, policy) = resolveThemedDropdownSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = LocalGlassEffectsEnabled.current,
+                    )
+                    capturedStyle = style
+                    capturedPolicy = policy
+                    val (_, explicitTranslucentPolicy) = resolveThemedDropdownSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = LocalGlassEffectsEnabled.current,
+                        containerColor = look.panelSurface,
+                    )
+                    capturedTranslucentFallbackPolicy = explicitTranslucentPolicy
+                }
+            }
+        }
+
+        for (enabled in listOf(true, false)) {
+            glassEnabled = enabled
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val style = requireNotNull(capturedStyle)
+            val policy = requireNotNull(capturedPolicy)
+            val explicitTranslucentPolicy = requireNotNull(capturedTranslucentFallbackPolicy)
+
+            assertEquals(SurfaceTreatment.AQUA_PORCELAIN, look.surfaceTreatment)
+            assertEquals("Mac Aqua dropdown style must be opaque (glassEnabled=$enabled)", 1f, style.containerColor.alpha, 0.0001f)
+            assertEquals("Mac Aqua dropdown surfaceColor must be opaque (glassEnabled=$enabled)", 1f, policy.surfaceColor.alpha, 0.0001f)
+            assertFalse("Mac Aqua dropdown must not use shader backdrop", policy.useShaderBackdrop)
+            assertTrue("Mac Aqua dropdown must keep elevated shadow", policy.shadowElevation > 0.dp)
+            if (!enabled) {
+                assertEquals(
+                    "Reduced-effects AQUA_PORCELAIN dropdown must clamp translucent containerColor to opaque",
+                    1f,
+                    explicitTranslucentPolicy.surfaceColor.alpha,
+                    0.0001f,
+                )
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun stargateDropdownSuppressesDefaultBorderAndRendersTacticalFrameCleanly() {
+        var capturedStyle: ThemedDropdownContainerStyle? = null
+        var capturedPolicy: ThemedSurfaceBackdropPolicy? = null
+        var capturedExplicitBorderPolicy: ThemedSurfaceBackdropPolicy? = null
+        var explicitBorder: BorderStroke? = null
+        var menuExpanded by mutableStateOf(false)
+        var exposedExpanded by mutableStateOf(false)
+        var selectedAction by mutableStateOf<String?>(null)
+        var selectedTarget by mutableStateOf("Alpha Site")
+
+        composeRule.setContent {
+            WithPackTheme("stargate") {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val callerBorder = BorderStroke(2.dp, cs.primary)
+                explicitBorder = callerBorder
+                val (style, policy) = resolveThemedDropdownSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = LocalGlassEffectsEnabled.current,
+                )
+                capturedStyle = style
+                capturedPolicy = policy
+                val (_, explicitPolicy) = resolveThemedDropdownSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = LocalGlassEffectsEnabled.current,
+                    border = callerBorder,
+                    useDefaultBorder = false,
+                )
+                capturedExplicitBorderPolicy = explicitPolicy
+
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box {
+                        ThemedButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.testTag("stargate_dropdown_trigger"),
+                            playInteractionSound = false,
+                        ) {
+                            Text("Dial Options")
+                        }
+                        ThemedDropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            modifier = Modifier.testTag("stargate_dropdown_container"),
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text("Lock Chevron") },
+                                onClick = {
+                                    selectedAction = "lock"
+                                    menuExpanded = false
+                                },
+                                modifier = Modifier.testTag("stargate_dropdown_item_lock"),
+                                playInteractionSound = false,
+                            )
+                        }
+                    }
+
+                    ExposedDropdownMenuBox(
+                        expanded = exposedExpanded,
+                        onExpandedChange = { exposedExpanded = it },
+                    ) {
+                        ThemedTextField(
+                            value = selectedTarget,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Destination") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(exposedExpanded) },
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .testTag("stargate_exposed_trigger"),
+                        )
+                        ThemedExposedDropdownMenu(
+                            expanded = exposedExpanded,
+                            onDismissRequest = { exposedExpanded = false },
+                            modifier = Modifier.testTag("stargate_exposed_menu"),
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text("Abydos") },
+                                onClick = {
+                                    selectedTarget = "Abydos"
+                                    exposedExpanded = false
+                                },
+                                modifier = Modifier.testTag("stargate_exposed_item_abydos"),
+                                playInteractionSound = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        assertEquals(
+            SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+            LookResolver.toolPanelChromeFor(LayoutPacks.byKey("stargate")).surfaceCornerFrame,
+        )
+        val style = requireNotNull(capturedStyle)
+        val policy = requireNotNull(capturedPolicy)
+        val explicitPolicy = requireNotNull(capturedExplicitBorderPolicy)
+        assertNull("Stargate dropdown style border must be null", style.border)
+        assertNull("Stargate dropdown surfacePolicy.surfaceBorder must be null", policy.surfaceBorder)
+        assertEquals(
+            "Explicit non-null border override must be preserved for Stargate dropdowns",
+            requireNotNull(explicitBorder),
+            explicitPolicy.surfaceBorder,
+        )
+
+        menuExpanded = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_dropdown_container").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_dropdown_item_lock").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_dropdown_item_lock")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("lock", selectedAction)
+        assertFalse(menuExpanded)
+
+        exposedExpanded = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_exposed_menu").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_exposed_item_abydos").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_exposed_item_abydos")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("Abydos", selectedTarget)
+        assertFalse(exposedExpanded)
+    }
+
+    private fun collectDropdownModifierInfos(tag: String): List<androidx.compose.ui.layout.ModifierInfo> = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo.getModifierInfo()
+
+    private fun collectDropdownPointerHoverIcons(tag: String): List<PointerIcon> = collectDropdownModifierInfos(tag).mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "PointerHoverIconModifierElement") return@mapNotNull null
+        val iconField = mod.javaClass.declaredFields.firstOrNull { it.name == "icon" } ?: return@mapNotNull null
+        iconField.isAccessible = true
+        iconField.get(mod) as? PointerIcon
+    }
+
+    private fun hasDropdownHoverableElement(tag: String): Boolean = collectDropdownModifierInfos(tag).any { it.modifier.javaClass.simpleName == "HoverableElement" }
+
+    private fun collectDropdownInteractiveOverlayShapes(tag: String): List<Shape?> = collectDropdownModifierInfos(tag).mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "DrawWithContentElement") return@mapNotNull null
+        val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@mapNotNull null
+        onDrawField.isAccessible = true
+        val lambda = onDrawField.get(mod) ?: return@mapNotNull null
+        var capturedShape: Shape? = null
+        var hasVisuals = false
+        lambda.javaClass.declaredFields.forEach { field ->
+            field.isAccessible = true
+            val value = field.get(lambda)
+            when {
+                value is Shape -> capturedShape = value
+                value?.javaClass?.simpleName == "InteractiveStateVisuals" -> hasVisuals = true
+            }
+        }
+        if (hasVisuals) capturedShape else null
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun themedDropdownMenuItemWiresInteractiveStateOverlayAndPointerIconAcrossPacks() {
+        val interactivePacks = listOf("metro", "skeuomorph", "brutalist", "cyberpunk", "liquid_glass")
+        var activePack by mutableStateOf(interactivePacks.first())
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        val enabledInteraction = MutableInteractionSource()
+        val disabledInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            WithPackTheme(activePack) {
+                capturedLook = LocalLinkpointLook.current
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                        modifier = Modifier.testTag("interactive_dropdown_menu"),
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text("Enabled Action") },
+                            onClick = {},
+                            enabled = true,
+                            interactionSource = enabledInteraction,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("dropdown_interactive_enabled"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("Disabled Action") },
+                            onClick = {},
+                            enabled = false,
+                            interactionSource = disabledInteraction,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("dropdown_interactive_disabled"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (packKey in interactivePacks) {
+            activePack = packKey
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            assertTrue(
+                "$packKey enabled dropdown item must attach HoverableElement",
+                hasDropdownHoverableElement("dropdown_interactive_enabled"),
+            )
+            assertEquals(
+                "$packKey enabled dropdown item must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                collectDropdownPointerHoverIcons("dropdown_interactive_enabled"),
+            )
+            assertFalse(
+                "$packKey disabled dropdown item must not attach HoverableElement",
+                hasDropdownHoverableElement("dropdown_interactive_disabled"),
+            )
+            assertTrue(
+                "$packKey disabled dropdown item must not attach pointer hover icon",
+                collectDropdownPointerHoverIcons("dropdown_interactive_disabled").isEmpty(),
+            )
+            assertTrue(
+                "$packKey resting enabled dropdown item must not attach interactive overlay",
+                collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled").isEmpty(),
+            )
+
+            // Hover via shared MutableInteractionSource activates overlay on enabled item only.
+            val enabledHover = HoverInteraction.Enter()
+            val disabledHover = HoverInteraction.Enter()
+            scope.launch {
+                enabledInteraction.emit(enabledHover)
+                disabledInteraction.emit(disabledHover)
+            }
+            composeRule.waitForIdle()
+
+            val hoveredShapes = collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled")
+            assertEquals(
+                "$packKey hovered enabled dropdown item must attach one interactive overlay",
+                1,
+                hoveredShapes.size,
+            )
+            assertEquals(
+                "$packKey hovered enabled dropdown item overlay shape must match tileShape",
+                look.tileShape,
+                hoveredShapes.single(),
+            )
+            assertTrue(
+                "$packKey disabled dropdown item must remain visually inert on hover",
+                collectDropdownInteractiveOverlayShapes("dropdown_interactive_disabled").isEmpty(),
+            )
+
+            // Press via shared MutableInteractionSource keeps overlay active on enabled item only.
+            val enabledPress = PressInteraction.Press(Offset.Zero)
+            val disabledPress = PressInteraction.Press(Offset.Zero)
+            scope.launch {
+                enabledInteraction.emit(enabledPress)
+                disabledInteraction.emit(disabledPress)
+            }
+            composeRule.waitForIdle()
+
+            val pressedShapes = collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled")
+            assertEquals(
+                "$packKey pressed enabled dropdown item must attach one interactive overlay",
+                1,
+                pressedShapes.size,
+            )
+            assertEquals(
+                "$packKey pressed enabled dropdown item overlay shape must match tileShape",
+                look.tileShape,
+                pressedShapes.single(),
+            )
+            assertTrue(
+                "$packKey disabled dropdown item must remain visually inert on press",
+                collectDropdownInteractiveOverlayShapes("dropdown_interactive_disabled").isEmpty(),
+            )
+
+            scope.launch {
+                enabledInteraction.emit(PressInteraction.Release(enabledPress))
+                enabledInteraction.emit(HoverInteraction.Exit(enabledHover))
+                disabledInteraction.emit(PressInteraction.Release(disabledPress))
+                disabledInteraction.emit(HoverInteraction.Exit(disabledHover))
+            }
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "$packKey enabled dropdown item must clear interactive overlay after release and exit",
+                collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled").isEmpty(),
+            )
+
+            // Exercise real pointer hover input on non-chamfered packs.
+            if (packKey !in chamferedPackKeys) {
+                val _ = composeRule.onNodeWithTag("dropdown_interactive_enabled").performMouseInput {
+                    enter(center)
+                }
+                composeRule.waitForIdle()
+                assertEquals(
+                    "$packKey pointer-hovered dropdown item must attach one interactive overlay",
+                    1,
+                    collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled").size,
+                )
+                val _ = composeRule.onNodeWithTag("dropdown_interactive_enabled").performMouseInput {
+                    exit()
+                }
+                composeRule.waitForIdle()
+                assertTrue(
+                    "$packKey pointer-exited dropdown item must clear interactive overlay",
+                    collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled").isEmpty(),
+                )
+            }
+        }
     }
 }
