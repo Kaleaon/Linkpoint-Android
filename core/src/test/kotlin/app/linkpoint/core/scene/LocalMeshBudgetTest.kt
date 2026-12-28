@@ -286,6 +286,7 @@ class LocalMeshBudgetTest {
             scope = backgroundScope,
             deviceTier = DeviceTier.STANDARD,
             initialLocalMeshMaxTotalBytes = clampedCap,
+            logoutTimeoutMs = 150L,
         )
         assertEquals(LocalMeshRegistry.DEFAULT_MAX_ENTRIES, clampedSession.localMeshes.maxEntries)
         assertEquals(clampedCap, clampedSession.localMeshes.maxTotalBytes)
@@ -296,6 +297,7 @@ class LocalMeshBudgetTest {
             scope = backgroundScope,
             deviceTier = DeviceTier.CONSTRAINED,
             initialLocalMeshMaxTotalBytes = LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES,
+            logoutTimeoutMs = 150L,
         )
         assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, constrainedSession.localMeshes.maxEntries)
         assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES, constrainedSession.localMeshes.maxTotalBytes)
@@ -310,6 +312,7 @@ class LocalMeshBudgetTest {
             scope = backgroundScope,
             deviceTier = DeviceTier.CONSTRAINED,
             initialLocalMeshMaxTotalBytes = 512L,
+            logoutTimeoutMs = 150L,
         )
         val decoded = mapOf("high_lod" to LlMesh.Decoded("high_lod", emptyList(), false))
         val triangles = mapOf(MeshLodTier.HIGH to 1)

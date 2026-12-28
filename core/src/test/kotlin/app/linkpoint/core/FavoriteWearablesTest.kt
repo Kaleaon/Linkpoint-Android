@@ -7,9 +7,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -176,7 +173,7 @@ class FavoriteWearablesTest {
 
     @Test
     fun lazyCreatesFirestormFoldersDeduplicatesLinksAndRemovesByTargetOrLinkId() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val clothingId = UUID.randomUUID()
         val shirtId = UUID.randomUUID()
@@ -192,7 +189,7 @@ class FavoriteWearablesTest {
         )
 
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.connect(
                 makeLogin(
                     sim = sim,
@@ -241,7 +238,7 @@ class FavoriteWearablesTest {
 
     @Test
     fun rejectsIneligibleLinkTargetsLibraryTrashAndCurrentOutfit() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val libraryRootId = UUID.randomUUID()
         val trashId = UUID.randomUUID()
@@ -286,7 +283,7 @@ class FavoriteWearablesTest {
         )
 
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.connect(
                 makeLogin(
                     sim = sim,
