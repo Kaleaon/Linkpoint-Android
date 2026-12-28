@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -896,7 +894,7 @@ internal fun HeaderActionIcons(
                             SafeListItem(
                                 leadingContent = {
                                     Icon(
-                                        Icons.Filled.SwitchAccount,
+                                        LinkpointIcons.Avatar.AccountCircle,
                                         contentDescription = null,
                                         tint = cs.primary,
                                     )

@@ -864,6 +864,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchDetailDialogs.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
@@ -884,6 +885,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
         )) {
@@ -5954,7 +5956,7 @@ class UiLocalizationCoverageTest {
         assertTrue("QuickPrefsDrawer should use skyPresetLabelRes", "skyPresetLabelRes(preset)" in quickPrefsSrc)
         assertFalse("QuickPrefsDrawer must not render raw Text(preset)", "Text(preset)" in quickPrefsSrc)
 
-        val routinesSrc = readUtf8(File(uiDir, "RoutinesAndRulesScreen.kt"))
+        val routinesSrc = readUtf8(File(uiDir, "RoutinesAndRulesScreen.kt")) + readUtf8(File(uiDir, "RoutineBuilderUi.kt"))
         assertTrue("RoutinesAndRulesScreen should use skyPresetLabelRes", "skyPresetLabelRes(opt)" in routinesSrc)
         assertTrue(
             "RoutinesAndRulesScreen should use localizedShortLabel",

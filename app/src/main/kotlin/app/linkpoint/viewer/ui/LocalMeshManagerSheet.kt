@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafReadGrantOwnership
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -832,12 +833,11 @@ internal fun LocalMeshManagerSheet(
                     }
 
                     // Two-segment target bar: Selected Prim | Worn Attachment
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-                    ) {
+                    AdaptiveActionButtonGroup(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = density.itemSpacing,
+                        verticalSpacing = density.itemSpacing,
+                    ) { itemModifier ->
                         ThemedChip(
                             selected = targetMode == LocalMeshTargetMode.SELECTED_PRIM,
                             onClick = { targetMode = LocalMeshTargetMode.SELECTED_PRIM },
@@ -848,8 +848,7 @@ internal fun LocalMeshManagerSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            modifier = Modifier
-                                .weight(1f)
+                            modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("local_mesh_tab_selected_prim"),
                         )
@@ -863,8 +862,7 @@ internal fun LocalMeshManagerSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            modifier = Modifier
-                                .weight(1f)
+                            modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("local_mesh_tab_worn_attachment"),
                         )

@@ -17,10 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.KeyOff
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -91,8 +87,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import androidx.compose.ui.semantics.testTag as semanticsTestTag
 
-private val WORLD_TOOLS_MENU_ICON = Icons.Filled.Apps
-private val WORLD_RELEASE_KEYS_ICON = Icons.Filled.KeyOff
+private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
+private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
 
 private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.TOOLS_MENU,
@@ -370,7 +366,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
                 ThemedHudChip(
                     label = stringResource(R.string.world_theater_mode_chip),
-                    icon = Icons.Filled.Cast,
+                    icon = LinkpointIcons.Media.ParcelStream,
                     checked = externalPresentationState.isPresentingExternally,
                     accent = cs.primary,
                     playInteractionSound = false,
@@ -442,7 +438,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             if (activeTool == ActiveWorldTool.PHOTOTOOLS && gyroViewfinderState.hasSensor) {
                 ThemedHudChip(
                     label = stringResource(R.string.phototools_gyro_viewfinder),
-                    icon = Icons.Filled.ScreenRotation,
+                    icon = LinkpointIcons.Action.Refresh,
                     checked = gyroViewfinderState.enabled,
                     accent = cs.secondary,
                     onClick = {

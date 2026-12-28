@@ -38,6 +38,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -810,72 +811,76 @@ class InventoryMutationGateRobolectricTest {
         val uiState = createUiState()
         val snack = SnackbarHostState()
         val scope = CoroutineScope(Job())
-        val dialogs = InventoryBulkDialogsContext(
-            host = host,
-            ctx = app,
-            uiState = uiState,
-            inv = sampleInventory(),
-            uiScope = scope,
-            snack = snack,
-            selectedTargets = listOf(InventoryTarget.Item(sampleItem)),
-            bulkCaps = InventoryBulkCapabilities(),
-            mutationGate = InventoryMutationGateState(isConnected = false, isBusy = false),
-            bulkVerbMoving = "Moving",
-            bulkVerbDeleting = "Trashing",
-            bulkVerbPurging = "Deleting",
-            bulkVerbSharing = "Sharing",
-            bulkVerbRestoring = "Restoring",
-            bulkPastMoved = "Moved",
-            bulkPastTrashed = "Trashed",
-            bulkPastDeleted = "Deleted",
-            bulkPastShared = "Shared",
-            bulkPastRestored = "Restored",
-            runBulkOperation = { _, _, _, _, _ -> },
-            runReversibleBulkOperation = { _, _, _, _, _, _ -> },
-        )
-        val request = BulkPermissionsApplyRequest(
-            itemIds = listOf(sampleItem.id),
-            nextOwnerMask = InventoryPermissions.PERM_COPY,
-            groupMask = 0L,
-            everyoneMask = 0L,
-            groupEditableBits = 0L,
-            everyoneEditableBits = 0L,
-        )
-        var assignedJob: Job? = null
+        try {
+            val dialogs = InventoryBulkDialogsContext(
+                host = host,
+                ctx = app,
+                uiState = uiState,
+                inv = sampleInventory(),
+                uiScope = scope,
+                snack = snack,
+                selectedTargets = listOf(InventoryTarget.Item(sampleItem)),
+                bulkCaps = InventoryBulkCapabilities(),
+                mutationGate = InventoryMutationGateState(isConnected = false, isBusy = false),
+                bulkVerbMoving = "Moving",
+                bulkVerbDeleting = "Trashing",
+                bulkVerbPurging = "Deleting",
+                bulkVerbSharing = "Sharing",
+                bulkVerbRestoring = "Restoring",
+                bulkPastMoved = "Moved",
+                bulkPastTrashed = "Trashed",
+                bulkPastDeleted = "Deleted",
+                bulkPastShared = "Shared",
+                bulkPastRestored = "Restored",
+                runBulkOperation = { _, _, _, _, _ -> },
+                runReversibleBulkOperation = { _, _, _, _, _, _ -> },
+            )
+            val request = BulkPermissionsApplyRequest(
+                itemIds = listOf(sampleItem.id),
+                nextOwnerMask = InventoryPermissions.PERM_COPY,
+                groupMask = 0L,
+                everyoneMask = 0L,
+                groupEditableBits = 0L,
+                everyoneEditableBits = 0L,
+            )
+            var assignedJob: Job? = null
 
-        // Disconnected -> rejected synchronously.
-        launchBulkPermissionsApply(
-            dialogs = dialogs,
-            request = request,
-            isApplyingPermissions = false,
-            bulkVerbPermissions = "Updating",
-            bulkPastPermissions = "Updated",
-            permUpdateFailedMsg = "Failed",
-            onSetCancelled = {},
-            isCancelled = { false },
-            onSetActiveJob = { assignedJob = it },
-        )
-        assertFalse(uiState.mutationBusy)
-        assertNull(assignedJob)
+            // Disconnected -> rejected synchronously.
+            launchBulkPermissionsApply(
+                dialogs = dialogs,
+                request = request,
+                isApplyingPermissions = false,
+                bulkVerbPermissions = "Updating",
+                bulkPastPermissions = "Updated",
+                permUpdateFailedMsg = "Failed",
+                onSetCancelled = {},
+                isCancelled = { false },
+                onSetActiveJob = { assignedJob = it },
+            )
+            assertFalse(uiState.mutationBusy)
+            assertNull(assignedJob)
 
-        // Connected but already busy -> rejected synchronously without clearing busy flag.
-        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
-        uiState.mutationBusy = true
-        uiState.bulkProgress = 1 to 3
-        launchBulkPermissionsApply(
-            dialogs = dialogs,
-            request = request,
-            isApplyingPermissions = false,
-            bulkVerbPermissions = "Updating",
-            bulkPastPermissions = "Updated",
-            permUpdateFailedMsg = "Failed",
-            onSetCancelled = {},
-            isCancelled = { false },
-            onSetActiveJob = { assignedJob = it },
-        )
-        assertTrue(uiState.mutationBusy)
-        assertEquals(1 to 3, uiState.bulkProgress)
-        assertNull(assignedJob)
+            // Connected but already busy -> rejected synchronously without clearing busy flag.
+            setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+            uiState.mutationBusy = true
+            uiState.bulkProgress = 1 to 3
+            launchBulkPermissionsApply(
+                dialogs = dialogs,
+                request = request,
+                isApplyingPermissions = false,
+                bulkVerbPermissions = "Updating",
+                bulkPastPermissions = "Updated",
+                permUpdateFailedMsg = "Failed",
+                onSetCancelled = {},
+                isCancelled = { false },
+                onSetActiveJob = { assignedJob = it },
+            )
+            assertTrue(uiState.mutationBusy)
+            assertEquals(1 to 3, uiState.bulkProgress)
+            assertNull(assignedJob)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

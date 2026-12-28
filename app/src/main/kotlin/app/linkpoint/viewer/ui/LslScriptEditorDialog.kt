@@ -136,7 +136,7 @@ fun LslScriptEditorDialog(
         scriptName = scriptItem.name,
         onDismiss = onDismiss,
         readOnly = !canModify,
-        canControlScript = canControlScript,
+        allowScriptControl = canControlScript,
         isNewScript = isNewScript,
         canCopy = canCopy,
     )
@@ -179,7 +179,7 @@ private fun LslScriptEditorDialogContent(
     scriptName: String,
     onDismiss: () -> Unit,
     readOnly: Boolean = false,
-    canControlScript: Boolean = !readOnly,
+    allowScriptControl: Boolean = !readOnly,
     isNewScript: Boolean = false,
     canCopy: Boolean = true,
 ) {
@@ -198,6 +198,20 @@ private fun LslScriptEditorDialogContent(
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsEdit = if (objectId != null) {
+        rememberRlvaAllowsEdit(
+            session = host.session,
+            rlvaEnabled = rlvaEnabled,
+            rlvaRestrictions = rlvaRestrictions,
+            objectId = objectId,
+        )
+    } else {
+        true
+    }
+    val effectiveReadOnly = readOnly || !rlvaAllowsEdit
+    val canControlScript = allowScriptControl && rlvaAllowsEdit
     val runningMap by host.session.scriptRunningStates.collectAsStateWithLifecycle()
     val runState = if (objectId != null) runningMap[objectId to itemId] else null
     val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
@@ -667,7 +681,7 @@ private fun LslScriptEditorDialogContent(
         loading = loading,
         loadError = loadError,
         hasLoadedSource = effectiveHasLoadedSource,
-        readOnly = readOnly,
+        readOnly = effectiveReadOnly,
     ) && !experienceController.state.blocksSave
     val dismissAction = LslScriptEditorLogic.dismissAction(saving = saving, isDirty = isDirty)
     val requestDismiss = {
@@ -1077,6 +1091,7 @@ private fun LslScriptEditorDialogContent(
                         if (!canControlScript) return@ThemedChip
                         val next = !running
                         try {
+                            var dispatched = false
                             if (runConnectedSessionAction(
                                     session = host.session,
                                     disconnectedMessage = disconnectedMsg,
@@ -1085,10 +1100,15 @@ private fun LslScriptEditorDialogContent(
                                         statusIsError = true
                                     },
                                 ) {
-                                    host.session.setScriptRunning(objectId, itemId, next)
+                                    dispatched = host.session.setScriptRunning(objectId, itemId, next)
                                 }
                             ) {
-                                running = next
+                                if (dispatched) {
+                                    running = next
+                                } else {
+                                    statusText = context.getString(R.string.core_notice_rlva_edit_restricted)
+                                    statusIsError = true
+                                }
                             }
                         } catch (e: IllegalArgumentException) {
                             statusText = e.message?.takeIf { it.isNotBlank() }
@@ -1150,6 +1170,11 @@ private fun LslScriptEditorDialogContent(
                     SimulatorReconnectingBanner(
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         testTag = "lsl_reconnecting_banner",
+                    )
+                }
+                if (objectId != null && !rlvaAllowsEdit) {
+                    BuildStudioRlvaEditBlockedBanner(
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
 
@@ -1756,6 +1781,7 @@ private fun LslScriptEditorDialogContent(
                             onClick = {
                                 if (!canControlScript) return@ThemedButton
                                 try {
+                                    var dispatched = false
                                     if (runConnectedSessionAction(
                                             session = host.session,
                                             disconnectedMessage = disconnectedMsg,
@@ -1764,11 +1790,16 @@ private fun LslScriptEditorDialogContent(
                                                 statusIsError = true
                                             },
                                         ) {
-                                            host.session.resetScript(objectId, itemId)
+                                            dispatched = host.session.resetScript(objectId, itemId)
                                         }
                                     ) {
-                                        statusText = context.getString(R.string.world_lsl_script_editor_status_reset_sent)
-                                        statusIsError = false
+                                        if (dispatched) {
+                                            statusText = context.getString(R.string.world_lsl_script_editor_status_reset_sent)
+                                            statusIsError = false
+                                        } else {
+                                            statusText = context.getString(R.string.core_notice_rlva_edit_restricted)
+                                            statusIsError = true
+                                        }
                                     }
                                 } catch (e: IllegalArgumentException) {
                                     statusText = e.message?.takeIf { it.isNotBlank() }
