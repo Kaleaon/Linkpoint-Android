@@ -733,6 +733,7 @@ fun <T> ThemedSegmentedSelector(
     rowTestTag: String? = null,
     sound: UiInteractionSound = UiInteractionSound.TAB_SWITCH,
     hapticEffect: HapticEffect? = HapticEffect.SELECTION_TICK,
+    drawBottomHairline: Boolean = true,
 ) {
     if (options.isEmpty()) return
     val look = LocalLinkpointLook.current
@@ -811,7 +812,7 @@ fun <T> ThemedSegmentedSelector(
             },
         )
         .then(
-            if (tokens.drawsBottomHairline && bottomHairlineColor != null) {
+            if (drawBottomHairline && tokens.drawsBottomHairline && bottomHairlineColor != null) {
                 Modifier.drawBehind {
                     val strokePx = 1.dp.toPx()
                     drawRect(
@@ -1556,9 +1557,33 @@ fun ThemedSegmentedSubViewBar(
                     rowTestTag = rowTestTag,
                 )
             } else {
+                val drawsOuterBottomHairline =
+                    look.navChrome != NavChrome.PIP_BOY && look.look.seg == SegStyle.TEXT
+                val outerBottomHairlineColor = if (drawsOuterBottomHairline) {
+                    look.headerDividerColor.copy(alpha = look.segmentedDividerAlpha)
+                } else {
+                    null
+                }
+                val outerHairlineHorizontalInset = if (compact) 0.dp else look.densityTokens.listSpacing
                 Row(
                     modifier = modifier
                         .fillMaxWidth()
+                        .then(
+                            if (outerBottomHairlineColor != null) {
+                                Modifier.drawBehind {
+                                    val strokePx = 1.dp.toPx()
+                                    val insetPx = outerHairlineHorizontalInset.toPx()
+                                    val ruleWidth = (size.width - insetPx * 2f).coerceAtLeast(0f)
+                                    drawRect(
+                                        color = outerBottomHairlineColor,
+                                        topLeft = Offset(insetPx, size.height - strokePx),
+                                        size = Size(ruleWidth, strokePx),
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("themed_segmented_subview_bar"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1566,13 +1591,22 @@ fun ThemedSegmentedSubViewBar(
                         options = options,
                         selectedValue = selectedId,
                         onSelect = onSelect,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(
+                                if (drawsOuterBottomHairline) {
+                                    Modifier.align(Alignment.Bottom)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                         role = Role.Tab,
                         fillMaxWidth = true,
                         scrollable = scrollable,
                         compact = compact,
                         containerTestTag = null,
                         rowTestTag = rowTestTag,
+                        drawBottomHairline = !drawsOuterBottomHairline,
                     )
                     Row(
                         modifier = Modifier
