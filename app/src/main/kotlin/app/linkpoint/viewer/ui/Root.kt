@@ -513,7 +513,7 @@ internal fun Main(
     }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
-    var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
+    var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
     val splitSelectionState = remember { NonWorldSplitSelectionState() }
     val activeAccountScope = host.activeAccountKey()
     LaunchedEffect(activeAccountScope, state) {
