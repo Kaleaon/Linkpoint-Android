@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -1692,6 +1693,15 @@ internal fun WorldMapTileLayer(
     }
 }
 
+internal fun resolveWorldMapTileBorderWidth(
+    look: ResolvedLook,
+    isCurrent: Boolean,
+): Dp = when {
+    isCurrent -> look.emphasisBorderWidth(2.dp)
+    look.usesWireframeHudChrome -> look.controlBorderWidth
+    else -> 0.5.dp
+}
+
 @Composable
 internal fun WorldMapTile(
     spec: WorldMapTileSpec,
@@ -1710,6 +1720,7 @@ internal fun WorldMapTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val mapPalette = remember(lp) { lp.mapCartographicPalette() }
     val gx = spec.gx
     val gy = spec.gy
@@ -1759,7 +1770,11 @@ internal fun WorldMapTile(
         modifier = Modifier
             .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
             .size(tileDp)
-            .themedBorder(color = if (isCurrent) cs.primary else cs.outlineVariant, width = if (isCurrent) 2.dp else 0.5.dp, shape = RectangleShape)
+            .themedBorder(
+                color = if (isCurrent) cs.primary else cs.outlineVariant,
+                width = resolveWorldMapTileBorderWidth(look = look, isCurrent = isCurrent),
+                shape = RectangleShape,
+            )
             .pointerInput(gx, gy, isOnline, block, regionHandle, tileSpan) {
                 detectTapGestures { offset ->
                     val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(

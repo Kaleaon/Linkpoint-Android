@@ -218,10 +218,14 @@ internal fun ContactSetFilterBar(
             }
             val selected = selectedSetId == set.id
             val swatch = Color(set.colorArgb)
+            val look = LocalLinkpointLook.current
             ThemedSurface(
-                shape = LocalLinkpointLook.current.badgeShape,
+                shape = look.badgeShape,
                 containerColor = if (selected) swatch.copy(alpha = 0.24f) else cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = if (selected) swatch else cs.outlineVariant, width = if (selected) 1.5.dp else 1.dp),
+                border = look.borderStroke(
+                    color = if (selected) swatch else cs.outlineVariant,
+                    width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
+                ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)

@@ -197,7 +197,7 @@ internal fun ContactSheetGridPreview(
                             .then(
                                 if (isSelected || isSwapSource) {
                                     Modifier.themedBorder(
-                                        width = 2.dp,
+                                        width = look.emphasisBorderWidth(2.dp),
                                         color = if (isSwapSource) cs.tertiary else cs.primaryContainer,
                                         shape = MaterialTheme.shapes.extraSmall,
                                     )
