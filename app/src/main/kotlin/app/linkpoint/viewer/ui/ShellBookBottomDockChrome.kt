@@ -160,6 +160,33 @@ internal fun Modifier.safeAreaChromePadding(): Modifier {
 internal fun Modifier.safeTopBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
 
 /**
+ * Resolves the [WindowInsetsSides] for BOOK-posture leading-pane top-bar chrome.
+ *
+ * Applies only [WindowInsetsSides.Top] when [useStartRail] is `true` (because the start
+ * navigation rail already consumes logical start safe-area insets) and
+ * [WindowInsetsSides.Top] + [WindowInsetsSides.Start] otherwise, always omitting
+ * [WindowInsetsSides.End] beside the vertical hinge.
+ */
+internal fun resolveBookLeadingTopBarSafeAreaSides(
+    useStartRail: Boolean,
+): WindowInsetsSides = if (useStartRail) {
+    WindowInsetsSides.Top
+} else {
+    WindowInsetsSides.Top + WindowInsetsSides.Start
+}
+
+/**
+ * Top-bar safe-area inset modifier for BOOK-posture leading-pane chrome, applying
+ * [WindowInsetsSides.Top] when a start rail already consumes start insets and
+ * [WindowInsetsSides.Top] + [WindowInsetsSides.Start] otherwise while omitting
+ * [WindowInsetsSides.End] beside the vertical hinge.
+ */
+@Composable
+internal fun Modifier.safeBookLeadingTopBarPadding(
+    useStartRail: Boolean,
+): Modifier = safeAreaChromePadding(resolveBookLeadingTopBarSafeAreaSides(useStartRail = useStartRail))
+
+/**
  * Navigation-rail safe-area inset modifier covering start and vertical edges
  * (status bar, desktop caption bar, navigation bar, and start/top/bottom display cutouts).
  */
