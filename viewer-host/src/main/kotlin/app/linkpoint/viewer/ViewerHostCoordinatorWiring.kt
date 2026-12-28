@@ -66,14 +66,14 @@ internal fun createViewerHostSession(runtime: ViewerHostRuntime): ViewerSession 
             sendImTypingIndicators = prefs.sendImTypingIndicators,
         ),
         studioLocalAssets = studioLocalAssetStore,
-        onBeforeInventoryReset = { snapshot ->
+        onBeforeInventoryReset = { event ->
             with(runtime.host) {
-                val _ = persistInventorySnapshotAsync(snapshot)
+                val _ = handleBeforeInventoryReset(event)
             }
         },
-        onNotecardCached = { assetId ->
+        onNotecardCached = { event ->
             with(runtime.host) {
-                val _ = recordCachedNotecardAsync(assetId)
+                val _ = handleNotecardCached(event)
             }
         },
         initialLocalMeshMaxTotalBytes = memoryBudgetProfile.localMeshCacheBytes,

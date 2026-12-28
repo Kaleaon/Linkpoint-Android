@@ -55,7 +55,6 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 
-
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
  * drop the connection. A foreground service keeps the process alive while logged in.
@@ -191,7 +190,7 @@ class ViewerHost private constructor(
 
     internal val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
 
-    private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
+    internal val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
 
     internal val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
 
@@ -455,6 +454,7 @@ class ViewerHost private constructor(
 
     @JvmName("clearSessionTransientState")
     internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, true)
+
     @JvmName("clearSessionTransientState")
     internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean, clearOutboundChat: Boolean) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, clearOutboundChat)
     internal fun syncLookAtPrivacyToSession() = runtime.syncLookAtPrivacyToSession()
@@ -482,7 +482,7 @@ class ViewerHost private constructor(
     internal fun cancelPendingInventorySnapshotWritesForAccount(accountScope: String) = renderDomain.cancelPendingInventorySnapshotWritesForAccount(accountScope)
     internal fun cancelPendingInventorySnapshotWritesForGrid(gridCacheKey: String) = renderDomain.cancelPendingInventorySnapshotWritesForGrid(gridCacheKey)
     internal fun cancelAllPendingInventorySnapshotWrites() = renderDomain.cancelAllPendingInventorySnapshotWrites()
-    fun persistInventorySnapshotAsync(state: InventoryState, accountScope: String? = resolveActiveAccountScopeOrNull()): Job? = renderDomain.persistInventorySnapshotAsync(state, accountScope)
+    fun persistInventorySnapshotAsync(state: InventoryState, accountScope: String? = resolveActiveAccountScopeOrNull(), persistenceScope: SessionPersistenceScope? = null): Job? = renderDomain.persistInventorySnapshotAsync(state, accountScope, persistenceScope)
     fun prepareForOverlayRenderEngine(deviceTier: DeviceTier = deviceTierState.value, profile: MemoryBudgetProfile = memoryBudgetProfile, exclude: RenderMemoryTrimmable? = null): Boolean = renderDomain.prepareForOverlayRenderEngine(deviceTier, profile, exclude)
     internal val _cameraPassthroughTrimSignal get() = graphicsCameraDomain._cameraPassthroughTrimSignal
     internal val _desktopCameraHudVisible get() = graphicsCameraDomain._desktopCameraHudVisible
@@ -634,7 +634,7 @@ class ViewerHost private constructor(
     internal fun cancelPendingLookbookWritesForGrid(gridCacheKey: String) = inventoryAppearanceDomain.cancelPendingLookbookWritesForGrid(gridCacheKey)
     internal fun cancelAllPendingLookbookWrites() = inventoryAppearanceDomain.cancelAllPendingLookbookWrites()
     internal fun syncOutfitMetadataAsync(entries: List<CachedOutfitMetadata>, accountScope: String? = resolveActiveAccountScopeOrNull(), persistenceScope: SessionPersistenceScope? = null, pruneMissing: Boolean = true, excludedFolderIds: Set<UUID> = emptySet()): Job? = inventoryAppearanceDomain.syncOutfitMetadataAsync(entries, accountScope, persistenceScope, pruneMissing, excludedFolderIds)
-    fun recordCachedNotecardAsync(assetId: UUID, accountScope: String? = resolveActiveAccountScopeOrNull()): Job? = inventoryAppearanceDomain.recordCachedNotecardAsync(assetId, accountScope)
+    fun recordCachedNotecardAsync(assetId: UUID, accountScope: String? = resolveActiveAccountScopeOrNull(), persistenceScope: SessionPersistenceScope? = null, requireActiveGridCacheMatch: Boolean = false): Job? = inventoryAppearanceDomain.recordCachedNotecardAsync(assetId, accountScope, persistenceScope, requireActiveGridCacheMatch)
     fun openAbuseReport(target: AbuseReportTarget = AbuseReportTarget()) = inventoryAppearanceDomain.openAbuseReport(target)
     fun computeCrowdDietPlan(preset: CrowdDietPreset = crowdDietController.state.value.preset, complexityReport: AvatarComplexityReport? = resolveSelfAvatarComplexity(), scriptReport: app.linkpoint.core.model.AttachmentResourcesReport? = null): CrowdDietPlan = inventoryAppearanceDomain.computeCrowdDietPlan(preset, complexityReport, scriptReport)
     suspend fun startCrowdDiet(preset: CrowdDietPreset = crowdDietController.state.value.preset, complexityReport: AvatarComplexityReport? = resolveSelfAvatarComplexity(), scriptReport: app.linkpoint.core.model.AttachmentResourcesReport? = null): CrowdDietStartResult = inventoryAppearanceDomain.startCrowdDiet(preset, complexityReport, scriptReport)

@@ -2,11 +2,16 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.CachedNotecardEvent
+import app.linkpoint.core.InventoryResetSnapshot
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
+import app.linkpoint.core.SessionInventoryScope
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -14,6 +19,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
@@ -25,6 +31,7 @@ import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.OutfitTagFacet
@@ -57,6 +64,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
@@ -99,6 +107,7 @@ class SessionPersistenceScopeRobolectricTest {
         File(app.filesDir, "chat_logs").deleteRecursively()
         File(app.filesDir, "offline_outbox").deleteRecursively()
         File(app.filesDir, "outfit_lookbook").deleteRecursively()
+        File(app.filesDir, OfflineInventorySnapshotStore.DIRECTORY_NAME).deleteRecursively()
     }
 
     private fun createHost(
@@ -1107,5 +1116,335 @@ class SessionPersistenceScopeRobolectricTest {
             host.prefs.getLastLogoffEpochSec(openSimAccountKey),
         )
         assertNull(host.connectedPersistenceScope())
+    }
+
+    private fun sampleInventory(folderName: String): InventoryState {
+        val rootId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val itemId = UUID.randomUUID()
+        return InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to InventoryFolder(folderId, rootId, folderName, 7, 1),
+            ),
+            items = mapOf(
+                folderId to listOf(
+                    InventoryItem(
+                        id = itemId,
+                        parentId = folderId,
+                        name = "$folderName Note",
+                        assetType = 7,
+                        invType = 7,
+                        description = "Scoped test item",
+                        assetId = UUID.randomUUID(),
+                    ),
+                ),
+            ),
+            loaded = setOf(rootId, folderId),
+        )
+    }
+
+    private fun pumpUntil(
+        scopeScheduler: TestCoroutineScheduler,
+        ioScheduler: TestCoroutineScheduler,
+        timeoutMs: Long = 5_000L,
+        advanceVirtualTime: Boolean = false,
+        condition: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            if (advanceVirtualTime) {
+                scopeScheduler.advanceTimeBy(250L)
+                ioScheduler.advanceTimeBy(250L)
+            }
+            scopeScheduler.runCurrent()
+            ioScheduler.runCurrent()
+            if (!condition()) {
+                Thread.sleep(10L)
+            }
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        scopeScheduler.runCurrent()
+        ioScheduler.runCurrent()
+        assertTrue("Timed out waiting for async Robolectric work to complete", condition())
+    }
+
+    private fun awaitPendingInventorySnapshotWrites(
+        host: ViewerHost,
+        scopeScheduler: TestCoroutineScheduler,
+        ioScheduler: TestCoroutineScheduler,
+    ) {
+        pumpUntil(scopeScheduler, ioScheduler) {
+            synchronized(host.runtime.inventorySnapshotJobsLock) {
+                host.runtime.pendingInventorySnapshotJobsByAccount.values.flatten().all { it.isCompleted }
+            }
+        }
+    }
+
+    private fun pinOriginScope(
+        host: ViewerHost,
+        grid: Grid,
+        residentName: String,
+        selfId: UUID,
+    ): SessionInventoryScope {
+        val origin = SessionInventoryScope(
+            gridKey = grid.key.trim().lowercase(),
+            residentName = residentName,
+            agentId = selfId,
+            connectionGeneration = 1L,
+        )
+        setSessionField(host.session, "inventoryOriginScope", origin)
+        return origin
+    }
+
+    @Test
+    fun disconnectedGridSwitchPersistsPriorGridInventoryOnlyToPriorGridStore() {
+        val scopeScheduler = TestCoroutineScheduler()
+        val ioScheduler = TestCoroutineScheduler()
+        val scopeDispatcher = StandardTestDispatcher(scopeScheduler)
+        val ioDispatcher = StandardTestDispatcher(ioScheduler)
+        val host = createHost("disconnected_grid_switch_inventory", scopeDispatcher, ioDispatcher)
+
+        scopeScheduler.runCurrent()
+        ioScheduler.runCurrent()
+
+        val aliceId = UUID.randomUUID()
+        val agniScope = simulateConnectedSession(host, Grid.AGNI, "Alice Agni", aliceId)
+        val _ = pinOriginScope(host, Grid.AGNI, "Alice Agni", aliceId)
+        val agniInventory = sampleInventory("Agni Private Notes")
+        setSessionFlow(host.session, "_inventory", agniInventory)
+        scopeScheduler.runCurrent()
+
+        // Disconnect without clearing inventory, then switch grid to OpenSim with Bob in prefs.
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        scopeScheduler.runCurrent()
+        host.prefs.rememberedName = "Bob OpenSim"
+        host.selectActiveGrid(openSimGrid.key)
+        pumpUntil(scopeScheduler, ioScheduler) {
+            host.runtime.pendingGridCacheJobs.toList().all { it.isCompleted }
+        }
+        awaitPendingInventorySnapshotWrites(host, scopeScheduler, ioScheduler)
+
+        val openSimAccountKey = host.prefs.canonicalAccountScope(openSimGrid.key, "Bob OpenSim")
+        val savedAgni = host.offlineInventorySnapshotStore.loadSnapshot(agniScope.accountKey)
+        assertNotNull("Agni inventory must be persisted under Agni's offline store", savedAgni)
+        assertTrue(savedAgni!!.folders.any { it.name == "Agni Private Notes" })
+        assertNull(
+            "Disconnected grid switch must never write Agni inventory into OpenSim's offline store",
+            host.offlineInventorySnapshotStore.loadSnapshot(openSimAccountKey),
+        )
+    }
+
+    @Test
+    fun crossGridLoginAndAccountSwitchNeverBleedPriorInventoryIntoIncomingAccount() {
+        val scopeScheduler = TestCoroutineScheduler()
+        val ioScheduler = TestCoroutineScheduler()
+        val scopeDispatcher = StandardTestDispatcher(scopeScheduler)
+        val ioDispatcher = StandardTestDispatcher(ioScheduler)
+        val host = createHost("cross_grid_login_account_switch_inventory", scopeDispatcher, ioDispatcher)
+
+        scopeScheduler.runCurrent()
+        ioScheduler.runCurrent()
+
+        val aliceId = UUID.randomUUID()
+        val agniScope = simulateConnectedSession(host, Grid.AGNI, "Alice Agni", aliceId)
+        val _ = pinOriginScope(host, Grid.AGNI, "Alice Agni", aliceId)
+        val agniInventory = sampleInventory("Agni Login Reset")
+        setSessionFlow(host.session, "_inventory", agniInventory)
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        scopeScheduler.runCurrent()
+
+        // Simulate loginImpl mutating prefs to OpenSim/Bob before clearSessionTransientStateImpl runs.
+        host.prefs.gridKey = openSimGrid.key
+        host.prefs.rememberedName = "Bob OpenSim"
+        host.clearSessionTransientStateImpl(userInitiated = false, clearTransientUserStores = true)
+        awaitPendingInventorySnapshotWrites(host, scopeScheduler, ioScheduler)
+
+        val openSimAccountKey = host.prefs.canonicalAccountScope(openSimGrid.key, "Bob OpenSim")
+        val savedAgni = host.offlineInventorySnapshotStore.loadSnapshot(agniScope.accountKey)
+        assertNotNull("Prior Agni inventory must save under Agni on cross-grid login", savedAgni)
+        assertTrue(savedAgni!!.folders.any { it.name == "Agni Login Reset" })
+        assertNull(
+            "Cross-grid login must never write prior Agni inventory into OpenSim's store",
+            host.offlineInventorySnapshotStore.loadSnapshot(openSimAccountKey),
+        )
+
+        // Account switch from Agni to OpenSim while disconnected.
+        val _ = pinOriginScope(host, Grid.AGNI, "Alice Agni", aliceId)
+        setSessionFlow(host.session, "_inventory", sampleInventory("Agni Switch Reset"))
+        host.switchToSavedAccount(
+            SavedAccountProfile(
+                gridKey = openSimGrid.key,
+                gridLabel = openSimGrid.label,
+                residentName = "Bob OpenSim",
+            ),
+        )
+        pumpUntil(scopeScheduler, ioScheduler) {
+            host.runtime.pendingGridCacheJobs.toList().all { it.isCompleted }
+        }
+        awaitPendingInventorySnapshotWrites(host, scopeScheduler, ioScheduler)
+
+        val savedAgniAfterSwitch = host.offlineInventorySnapshotStore.loadSnapshot(agniScope.accountKey)
+        assertNotNull(savedAgniAfterSwitch)
+        assertTrue(savedAgniAfterSwitch!!.folders.any { it.name == "Agni Switch Reset" })
+        assertNull(
+            "Account switch must never write prior Agni inventory into incoming OpenSim account",
+            host.offlineInventorySnapshotStore.loadSnapshot(openSimAccountKey),
+        )
+
+        // Unverified origin (originScope = null) must drop safely rather than reading mutable prefs.
+        val droppedJob = host.handleBeforeInventoryReset(
+            InventoryResetSnapshot(
+                inventory = sampleInventory("Unverified Orphan Inventory"),
+                originScope = null,
+            ),
+        )
+        assertNull("Unverified reset snapshot must be dropped safely", droppedJob)
+        assertNull(host.offlineInventorySnapshotStore.loadSnapshot(openSimAccountKey))
+    }
+
+    @Test
+    fun explicitLogoutPersistsClosingInventoryUnderSignedOutScopeEvenWhenPrefsPointElsewhere() {
+        val scopeScheduler = TestCoroutineScheduler()
+        val ioScheduler = TestCoroutineScheduler()
+        val scopeDispatcher = StandardTestDispatcher(scopeScheduler)
+        val ioDispatcher = StandardTestDispatcher(ioScheduler)
+        val host = createHost("explicit_logout_inventory_scope", scopeDispatcher, ioDispatcher)
+
+        scopeScheduler.runCurrent()
+        ioScheduler.runCurrent()
+
+        val aliceId = UUID.randomUUID()
+        val agniScope = simulateConnectedSession(host, Grid.AGNI, "Alice Agni", aliceId)
+        val _ = pinOriginScope(host, Grid.AGNI, "Alice Agni", aliceId)
+        setSessionFlow(host.session, "_inventory", sampleInventory("Agni Closing Snapshot"))
+        scopeScheduler.runCurrent()
+
+        // Mutate preferences to point at OpenSim with blank rememberedName before explicit logout.
+        host.prefs.gridKey = openSimGrid.key
+        host.prefs.rememberedName = ""
+
+        host.logout()
+        pumpUntil(scopeScheduler, ioScheduler, advanceVirtualTime = true) {
+            host.logoutJob?.isCompleted != false
+        }
+        awaitPendingInventorySnapshotWrites(host, scopeScheduler, ioScheduler)
+
+        val openSimAccountKey = host.prefs.canonicalAccountScope(openSimGrid.key, "Bob OpenSim")
+        val savedAgni = host.offlineInventorySnapshotStore.loadSnapshot(agniScope.accountKey)
+        assertNotNull("Explicit logout must persist closing inventory under signed-out Agni scope", savedAgni)
+        assertTrue(savedAgni!!.folders.any { it.name == "Agni Closing Snapshot" })
+        assertNull(host.offlineInventorySnapshotStore.loadSnapshot(openSimAccountKey))
+    }
+
+    @Test
+    fun notecardCachedCallbackEnforcesLivePersistenceScopeAndOfflineDiskCacheGridMatch() {
+        val scopeScheduler = TestCoroutineScheduler()
+        val ioScheduler = TestCoroutineScheduler()
+        val scopeDispatcher = StandardTestDispatcher(scopeScheduler)
+        val ioDispatcher = StandardTestDispatcher(ioScheduler)
+        val host = createHost("notecard_cached_scope_guards", scopeDispatcher, ioDispatcher)
+
+        scopeScheduler.runCurrent()
+        ioScheduler.runCurrent()
+
+        val aliceId = UUID.randomUUID()
+        val agniScope = simulateConnectedSession(host, Grid.AGNI, "Alice Agni", aliceId)
+        val agniOrigin = pinOriginScope(host, Grid.AGNI, "Alice Agni", aliceId)
+        val openSimOrigin = SessionInventoryScope(
+            gridKey = openSimGrid.key,
+            residentName = "Bob OpenSim",
+            agentId = UUID.randomUUID(),
+            connectionGeneration = 1L,
+        )
+        val openSimAccountKey = host.prefs.canonicalAccountScope(openSimGrid.key, "Bob OpenSim")
+
+        // Ensure active disk cache is on Agni.
+        runBlocking {
+            host.activateGrid(Grid.AGNI.key)
+        }
+        assertEquals(GridCacheKey.fromGrid(Grid.AGNI), GridCacheKey.sanitize(host.caches.activeGridKey()))
+
+        // Valid live notecard callback writes to Agni's offline notecard index.
+        val validAssetId = UUID.randomUUID()
+        val validJob = host.handleNotecardCached(
+            CachedNotecardEvent(
+                assetId = validAssetId,
+                originScope = agniOrigin,
+                fromLocalCache = false,
+            ),
+        )
+        assertNotNull(validJob)
+        runBlocking { validJob!!.join() }
+        assertTrue(
+            host.offlineInventorySnapshotStore.loadCachedNotecards(agniScope.accountKey)
+                .any { it.assetId == validAssetId.toString() },
+        )
+
+        // Live callback with null originScope or mismatched grid originScope must be dropped.
+        assertNull(
+            host.handleNotecardCached(
+                CachedNotecardEvent(UUID.randomUUID(), originScope = null, fromLocalCache = false),
+            ),
+        )
+        assertNull(
+            host.handleNotecardCached(
+                CachedNotecardEvent(UUID.randomUUID(), originScope = openSimOrigin, fromLocalCache = false),
+            ),
+        )
+
+        // Disconnect and invalidate persistence scope; live callback must be dropped.
+        host.invalidateSessionPersistenceScope()
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        scopeScheduler.runCurrent()
+        assertNull(
+            host.handleNotecardCached(
+                CachedNotecardEvent(UUID.randomUUID(), originScope = agniOrigin, fromLocalCache = false),
+            ),
+        )
+        assertNull(
+            host.recordCachedNotecardAsync(
+                assetId = UUID.randomUUID(),
+                accountScope = agniScope.accountKey,
+                persistenceScope = agniScope,
+            ),
+        )
+
+        // Offline local cache hit when active disk cache grid (Agni) matches target scope (Agni) succeeds.
+        setSessionField(host.session, "inventoryOriginScope", null)
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Agni"
+        val offlineAgniAssetId = UUID.randomUUID()
+        val offlineAgniJob = host.handleNotecardCached(
+            CachedNotecardEvent(
+                assetId = offlineAgniAssetId,
+                originScope = null,
+                fromLocalCache = true,
+            ),
+        )
+        assertNotNull("Offline local cache hit must index when disk cache matches target grid", offlineAgniJob)
+        runBlocking { offlineAgniJob!!.join() }
+        assertTrue(
+            host.offlineInventorySnapshotStore.loadCachedNotecards(agniScope.accountKey)
+                .any { it.assetId == offlineAgniAssetId.toString() },
+        )
+
+        // Offline local cache hit when prefs point to OpenSim while disk cache is still Agni must be dropped.
+        host.prefs.gridKey = openSimGrid.key
+        host.prefs.rememberedName = "Bob OpenSim"
+        val mismatchedOfflineJob = host.handleNotecardCached(
+            CachedNotecardEvent(
+                assetId = UUID.randomUUID(),
+                originScope = null,
+                fromLocalCache = true,
+            ),
+        )
+        assertNull(
+            "Offline local cache hit must drop when active disk cache grid does not match target account scope",
+            mismatchedOfflineJob,
+        )
+        assertTrue(host.offlineInventorySnapshotStore.loadCachedNotecards(openSimAccountKey).isEmpty())
     }
 }

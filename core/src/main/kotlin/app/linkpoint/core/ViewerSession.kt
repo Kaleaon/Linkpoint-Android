@@ -82,6 +82,38 @@ import kotlinx.coroutines.flow.*
 import java.util.UUID
 import app.linkpoint.core.parcel.ParcelOverlayGrid as ParcelOverlayRenderGrid
 
+/**
+ * Immutable originating session identity bound to a [ViewerSession] connection epoch.
+ *
+ * Retained alongside `_inventory` until inventory resets so `onBeforeInventoryReset` and
+ * `onNotecardCached` callbacks never guess ownership from mutable host preferences.
+ */
+data class SessionInventoryScope(
+    val gridKey: String,
+    val residentName: String,
+    val agentId: UUID?,
+    val connectionGeneration: Long,
+)
+
+/**
+ * Payload emitted by [ViewerSession.onBeforeInventoryReset] containing the retained
+ * [InventoryState] snapshot and the immutable [SessionInventoryScope] it originated from.
+ */
+data class InventoryResetSnapshot(
+    val inventory: InventoryState,
+    val originScope: SessionInventoryScope?,
+)
+
+/**
+ * Payload emitted by [ViewerSession.onNotecardCached] when a notecard asset is read from the
+ * local disk cache, downloaded from `ViewerAsset`, or uploaded via `UpdateNotecardAgentInventory`.
+ */
+data class CachedNotecardEvent(
+    val assetId: UUID,
+    val originScope: SessionInventoryScope?,
+    val fromLocalCache: Boolean,
+)
+
 class ViewerSession private constructor(
     internal val http: Http,
     internal val scope: CoroutineScope,
@@ -156,8 +188,8 @@ class ViewerSession private constructor(
     initialChatOutboundOptions: ChatOutboundOptions,
     initialTypingSettings: OutgoingTypingSettings,
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore?,
-    internal val onBeforeInventoryReset: ((InventoryState) -> Unit)?,
-    internal val onNotecardCached: ((assetId: UUID) -> Unit)?,
+    internal val onBeforeInventoryReset: ((InventoryResetSnapshot) -> Unit)?,
+    internal val onNotecardCached: ((CachedNotecardEvent) -> Unit)?,
     initialLocalMeshMaxTotalBytes: Long?,
     private val runtime: ViewerSessionDelegateRuntime,
 ) : ViewerSessionWorldApi by runtime.world,
@@ -250,8 +282,8 @@ class ViewerSession private constructor(
         initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
         initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
         studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
-        onBeforeInventoryReset: ((InventoryState) -> Unit)? = null,
-        onNotecardCached: ((assetId: UUID) -> Unit)? = null,
+        onBeforeInventoryReset: ((InventoryResetSnapshot) -> Unit)? = null,
+        onNotecardCached: ((CachedNotecardEvent) -> Unit)? = null,
         initialLocalMeshMaxTotalBytes: Long? = null,
     ) : this(
         http = http,
@@ -551,6 +583,8 @@ class ViewerSession private constructor(
     @Volatile internal var lastDisconnectWasKickBacking: Boolean = false
 
     @Volatile internal var login: LoginResult? = null
+
+    @Volatile internal var inventoryOriginScope: SessionInventoryScope? = null
 
     @Volatile internal var seedCapabilityConsumed: Boolean = false
 

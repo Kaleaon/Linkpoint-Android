@@ -164,7 +164,10 @@ internal suspend fun ViewerSession.saveNotecardTextImpl(
 
         else -> null
     }
+    val expectedIdentity = snapshotSessionIdentity()
+    val expectedConnGen = groupNoticeDigestConnectionGeneration.get()
     val expectedDirGen = assetDiskCache?.dirGeneration()
+    val originScope = currentInventoryOriginScope()
     val reqBody = Llsd.toXml(mapOf("item_id" to resolved.id))
     val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
     if (!step1.ok) {
@@ -198,21 +201,29 @@ internal suspend fun ViewerSession.saveNotecardTextImpl(
         throw java.io.IOException(err)
     }
     val newAssetId = parseReadableTextAssetId(m2["new_asset"])
-    if (newAssetId != null) {
+    if (newAssetId != null && isNotecardSessionUnchanged(expectedIdentity, expectedConnGen, expectedDirGen)) {
         withContext(Dispatchers.IO) {
             assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
         }
-        updateInventoryState { st, _ ->
-            val list = st.items[resolved.parentId] ?: return@updateInventoryState st
-            st.copy(
-                items = st.items + (
-                    resolved.parentId to list.map { cur ->
-                        if (cur.id == resolved.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
-                    }
-                    ),
+        if (isNotecardSessionUnchanged(expectedIdentity, expectedConnGen, expectedDirGen)) {
+            updateInventoryState { st, _ ->
+                val list = st.items[resolved.parentId] ?: return@updateInventoryState st
+                st.copy(
+                    items = st.items + (
+                        resolved.parentId to list.map { cur ->
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
+                        }
+                        ),
+                )
+            }
+            onNotecardCached?.invoke(
+                CachedNotecardEvent(
+                    assetId = newAssetId,
+                    originScope = originScope,
+                    fromLocalCache = false,
+                ),
             )
         }
-        onNotecardCached?.invoke(newAssetId)
     }
     return newAssetId
 }
@@ -252,8 +263,8 @@ internal fun ViewerSession.matchCreatedInventoryCandidate(
     wearableType: Int,
     name: String,
     rejectNullItemId: Boolean,
-    folderId: UUID,
-    ownerId: UUID,
+    folderId: UUID? = null,
+    ownerId: UUID? = null,
 ): InventoryItem? = matchCreatedInventoryCandidateInternal(
     items = items,
     beforeIds = beforeIds,
@@ -2242,8 +2253,7 @@ internal fun ViewerSession.takeObjectIfCurrentImpl(
 internal fun ViewerSession.takeCopyObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY)
 
 /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
-internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean =
-    returnObjectCheckedImpl(localId)
+internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean = returnObjectCheckedImpl(localId)
 
 internal fun ViewerSession.returnObjectCheckedImpl(
     localId: Long,

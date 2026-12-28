@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPropertiesInfo
@@ -74,6 +75,10 @@ class BoxUnpackCoordinatorRlvaTest {
         override fun requestTaskInventory(localId: Long) {
             requestTaskInventoryCalls += localId
         }
+        override fun captureTaskInventoryTransferFence(
+            localId: Long,
+            objectId: UUID,
+        ): ViewerSession.TaskInventoryTransferFence? = null
         override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID {
             createFolderCalls += parentId to name
             return UUID.fromString("44444444-4444-4444-8444-444444444444")

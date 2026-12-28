@@ -14,7 +14,7 @@ import java.util.UUID
 
 internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? = null, isAutoReconnect: Boolean = false) {
     check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
-    val _ = groupNoticeDigestConnectionGeneration.incrementAndGet()
+    val connectionGeneration = groupNoticeDigestConnectionGeneration.incrementAndGet()
     lastDisconnectWasKickBacking = false
     _state.value = ConnectionState.CONNECTING
     lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
@@ -36,6 +36,12 @@ internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? 
     }
     val targetGridKey = normalizeGridKey(grid)
     currentGridKey = targetGridKey
+    inventoryOriginScope = SessionInventoryScope(
+        gridKey = targetGridKey,
+        residentName = result.fullName.trim(),
+        agentId = runCatching { UUID.fromString(result.agentId) }.getOrNull(),
+        connectionGeneration = connectionGeneration,
+    )
     _capabilities.value = emptyMap()
     _capabilitiesSettled.value = false
     clearGroupSessionReadiness()

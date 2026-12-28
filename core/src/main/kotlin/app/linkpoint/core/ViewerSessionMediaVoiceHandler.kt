@@ -795,6 +795,7 @@ internal fun ViewerSession.resetSessionState() {
     cancelProfileWaits()
     setDisplayNameWait?.cancel()
     setDisplayNameWait = null
+    val originScopeBeforeReset = currentInventoryOriginScope()
     login = null
     agentIdBacking = null
     sessionIdBacking = null
@@ -811,8 +812,14 @@ internal fun ViewerSession.resetSessionState() {
     resetPresenceState()
     val snapshotBeforeReset = _inventory.value
     if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
-        onBeforeInventoryReset?.invoke(snapshotBeforeReset)
+        onBeforeInventoryReset?.invoke(
+            InventoryResetSnapshot(
+                inventory = snapshotBeforeReset,
+                originScope = originScopeBeforeReset,
+            ),
+        )
     }
+    inventoryOriginScope = null
     updateInventoryState { _, index ->
         index.clear()
         folderChildrenIndex.clear()

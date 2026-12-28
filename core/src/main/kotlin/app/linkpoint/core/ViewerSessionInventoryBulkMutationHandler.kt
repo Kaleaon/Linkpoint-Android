@@ -1330,22 +1330,41 @@ internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(
     val cacheKey = "notecard_$assetId"
     val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
     if (cached != null) {
-        onNotecardCached?.invoke(assetId)
+        onNotecardCached?.invoke(
+            CachedNotecardEvent(
+                assetId = assetId,
+                originScope = currentInventoryOriginScope(),
+                fromLocalCache = true,
+            ),
+        )
         return cached
     }
     requireConnected()
     val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
+    val expectedIdentity = snapshotSessionIdentity()
+    val expectedConnGen = groupNoticeDigestConnectionGeneration.get()
     val expectedDirGen = assetDiskCache?.dirGeneration()
+    val originScope = currentInventoryOriginScope()
     val url = viewerAssetUrl(cap, "notecard_id", assetId)
     val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
     if (!r.ok) {
         throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")
     }
-    withContext(Dispatchers.IO) {
-        assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+    if (isNotecardSessionUnchanged(expectedIdentity, expectedConnGen, expectedDirGen)) {
+        withContext(Dispatchers.IO) {
+            assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+        }
+        if (isNotecardSessionUnchanged(expectedIdentity, expectedConnGen, expectedDirGen)) {
+            onNotecardCached?.invoke(
+                CachedNotecardEvent(
+                    assetId = assetId,
+                    originScope = originScope,
+                    fromLocalCache = false,
+                ),
+            )
+        }
     }
-    onNotecardCached?.invoke(assetId)
     return r.body
 }
 

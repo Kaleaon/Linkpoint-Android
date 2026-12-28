@@ -705,6 +705,33 @@ internal fun ViewerSession.snapshotSessionIdentity(): SessionIdentity? {
     return SessionIdentity(agent, session)
 }
 
+internal fun ViewerSession.currentInventoryOriginScope(): SessionInventoryScope? {
+    inventoryOriginScope?.let { return it }
+    val activeLogin = login ?: return null
+    val gridKey = currentGridKey.trim().lowercase()
+        .ifEmpty { capabilitySeparator.activeGridKey().trim().lowercase() }
+    val residentName = activeLogin.fullName.trim()
+    if (gridKey.isEmpty() || residentName.isEmpty()) return null
+    return SessionInventoryScope(
+        gridKey = gridKey,
+        residentName = residentName,
+        agentId = agentIdBacking ?: runCatching { UUID.fromString(activeLogin.agentId) }.getOrNull(),
+        connectionGeneration = groupNoticeDigestConnectionGeneration.get(),
+    )
+}
+
+internal fun ViewerSession.isNotecardSessionUnchanged(
+    expectedIdentity: SessionIdentity?,
+    expectedConnectionGeneration: Long,
+    expectedDirGeneration: Long?,
+): Boolean {
+    if (_state.value != ConnectionState.CONNECTED || isTearingDown) return false
+    if (groupNoticeDigestConnectionGeneration.get() != expectedConnectionGeneration) return false
+    if (snapshotSessionIdentity() != expectedIdentity) return false
+    if (expectedDirGeneration != null && assetDiskCache?.dirGeneration() != expectedDirGeneration) return false
+    return true
+}
+
 internal fun ViewerSession.drainSessionJobs(): List<Job> = synchronized(jobsLock) {
     jobs.toList().also { jobs.clear() }
 }

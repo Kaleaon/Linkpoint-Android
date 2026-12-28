@@ -55,8 +55,6 @@ object MeshUploadEncoder {
         val materialKey: String = "",
         val diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
         val textureIndex: Int = -1,
-        val skinJoints: IntArray? = null,
-        val skinWeights: FloatArray? = null,
     )
 
     /** Canonical material metadata for a single resolved `high_lod` face slot. */
@@ -569,8 +567,6 @@ object MeshUploadEncoder {
             materialKey = matKey,
             diffuseColor = color,
             textureIndex = texIdx,
-            skinJoints = outSkinJoints,
-            skinWeights = outSkinWeights,
         )
     }
 
@@ -1309,21 +1305,6 @@ object MeshUploadEncoder {
             val materialKey = matInfo?.name ?: prim.materialSymbol
             val diffuseColor = matInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f)
             val textureIndex = matInfo?.textureIndex ?: -1
-            val primSkin = prim.skin
-            if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
-                val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
-                parsedSkin = transformSkinToZUp(
-                    LlMesh.MeshSkin(
-                        jointNames = mappedNames,
-                        bindShape = primSkin.bindShapeMatrix,
-                        inverseBind = primSkin.inverseBindMatrices,
-                        altInverseBind = null,
-                        pelvisOffset = null,
-                    ),
-                    sourceUpAxis = upAxis,
-                    unitScale = unitScale,
-                )
-            }
             SubmeshInput(
                 name = prim.name,
                 positions = positions,

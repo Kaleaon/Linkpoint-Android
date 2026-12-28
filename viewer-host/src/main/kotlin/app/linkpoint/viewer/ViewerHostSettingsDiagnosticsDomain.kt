@@ -683,7 +683,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     )
 
     override val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
-    override val parcelVenueProfileStore = app.linkpoint.viewer.data.ParcelVenueProfileStore(prefs)
+    override val parcelVenueProfileStore = ParcelVenueProfileStore(prefs)
     override val parcelVenueProfileController = ParcelVenueProfileController(
         store = parcelVenueProfileStore,
         captureBaseline = { ParcelVenueProfileController.captureViewerBaseline(host) },
@@ -693,14 +693,10 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         emitBanner = { banner -> automationBannerStateFlow.value = banner },
     )
     override val parcelVenueProfileState: StateFlow<ParcelVenueUiState> = parcelVenueProfileController.uiState
-    override fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean?): app.linkpoint.viewer.data.ParcelVenueProfile? =
-        parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
-    override fun setCurrentParcelVenueProfilePaused(paused: Boolean) =
-        parcelVenueProfileController.setCurrentParcelPaused(paused)
-    override fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) =
-        parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
-    override fun deleteCurrentParcelVenueProfile() =
-        parcelVenueProfileController.deleteCurrentParcelProfile()
+    override fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean?): ParcelVenueProfile? = parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
+    override fun setCurrentParcelVenueProfilePaused(paused: Boolean) = parcelVenueProfileController.setCurrentParcelPaused(paused)
+    override fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) = parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
+    override fun deleteCurrentParcelVenueProfile() = parcelVenueProfileController.deleteCurrentParcelProfile()
 
     override val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
 
