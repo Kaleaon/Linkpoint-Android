@@ -1500,11 +1500,7 @@ class MaterialFetcher(
      * thickness texture ids ride the same material, so refusing the sentinel
      * material id here covers every slot at once.
      */
-    private fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
-        id == FaceAppearance.BLANK_ID ||
-        AvatarTextureSlots.isInvisibleTexture(id) ||
-        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
-        AvatarTextureSlots.isBomSentinel(id)
+    private fun isSentinelMaterialId(id: UUID): Boolean = Companion.isSentinelMaterialId(id)
 
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? {
@@ -1587,6 +1583,12 @@ class MaterialFetcher(
         const val DEFAULT_MAX_CONCURRENT: Int = 4
         const val DEFAULT_MAX_PRIORITY_CONCURRENT: Int = 2
         const val DEFAULT_MAX_MATERIAL_CACHE_BYTES: Long = 4L * 1024 * 1024
+
+        internal fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+            AvatarTextureSlots.isBomSentinel(id)
 
         /** Construct a [MaterialFetcher] configured with the limits of [tier]. */
         fun forStreamingTier(

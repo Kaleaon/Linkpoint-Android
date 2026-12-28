@@ -61,6 +61,7 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperiencePermissionDecision
 import app.linkpoint.core.model.ExperiencePermissionPrompt
+import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -74,6 +75,7 @@ import app.linkpoint.core.model.ScriptDialogHistoryOutcome
 import app.linkpoint.core.model.ScriptDialogMacroReplayState
 import app.linkpoint.core.model.ScriptDialogRecordingState
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ScriptDialogMacro
@@ -1088,6 +1090,15 @@ private fun SimulatorAlertSheetContent(
     }
 }
 
+internal fun isTeleportRequestBlockedByRlva(
+    rlvaEnabled: Boolean,
+    rlva: RlvaEngine,
+    offer: PendingOffer,
+): Boolean = rlvaEnabled &&
+    offer is PendingOffer.TeleportRequest &&
+    !MuteListCodec.isLinden(offer.fromName) &&
+    !rlva.canAcceptTeleportRequest(offer.fromId)
+
 @Composable
 private fun OfferSheetContent(
     host: ViewerHost,
@@ -1107,6 +1118,13 @@ private fun OfferSheetContent(
     val lureBlockedByRlva = remember(rlvaEnabled, rlvaRestrictions, offer) {
         rlvaEnabled && offer is PendingOffer.Lure &&
             !host.session.rlva.canAcceptTeleportLure(offer.fromAgentId)
+    }
+    val teleportRequestBlockedByRlva = remember(rlvaEnabled, rlvaRestrictions, offer) {
+        isTeleportRequestBlockedByRlva(
+            rlvaEnabled = rlvaEnabled,
+            rlva = host.session.rlva,
+            offer = offer,
+        )
     }
     val blockableSenderId = if (offer is PendingOffer.GroupInvitation) {
         null
@@ -1300,6 +1318,13 @@ private fun OfferSheetContent(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                if (teleportRequestBlockedByRlva) {
+                    Text(
+                        text = stringResource(R.string.system_dialog_tp_request_rlva_blocked),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
 
@@ -1336,7 +1361,7 @@ private fun OfferSheetContent(
                         host.conferenceTarget.value = offer.sessionId to offer.sessionName
                     }
                 },
-                enabled = isConnected && !lureBlockedByRlva,
+                enabled = isConnected && !lureBlockedByRlva && !teleportRequestBlockedByRlva,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offer_accept_button"),
