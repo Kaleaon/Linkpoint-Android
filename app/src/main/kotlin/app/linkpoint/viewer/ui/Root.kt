@@ -1292,6 +1292,7 @@ internal fun Main(
                                                 host = host,
                                                 returnDestination = NavDestination.WORLD,
                                                 onReturnToDestination = { dismissDesktopMoreModal() },
+                                                onSelectNavDestination = handleSelectDestination,
                                             )
                                         }
                                     } else {

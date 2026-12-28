@@ -865,7 +865,13 @@ private fun DesktopFloaterWorldAndSocialContent(
 
         DesktopFloaterContentTarget.RADAR -> RadarScreen(host)
 
-        DesktopFloaterContentTarget.MAP -> MapScreen(host)
+        DesktopFloaterContentTarget.MAP -> MapScreen(
+            host = host,
+            onOpenMaturitySettings = {
+                host.openSettingsRequested.value = false
+                host.floatLayoutPanel("settings")
+            },
+        )
 
         DesktopFloaterContentTarget.TELEPORT -> TeleportScreen(
             host = host,
@@ -937,7 +943,26 @@ private fun DesktopFloaterSystemAndToolsContent(
                 .fillMaxSize()
                 .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding)),
         ) {
-            MoreScreen(host = host, returnDestination = null, onReturnToDestination = {})
+            MoreScreen(
+                host = host,
+                returnDestination = null,
+                onReturnToDestination = {},
+                onSelectNavDestination = { destination ->
+                    openDesktopMoreFallbackDestination(destination = destination, host = host)
+                },
+            )
         }
     }
+}
+
+internal fun openDesktopMoreFallbackDestination(
+    destination: NavDestination,
+    host: ViewerHost,
+) {
+    val floaterId = destination.toDesktopFloaterPanelId() ?: return
+    openDesktopFloaterInWorkspace(
+        floaterId = floaterId,
+        host = host,
+        onPinWorldDestination = {},
+    )
 }
