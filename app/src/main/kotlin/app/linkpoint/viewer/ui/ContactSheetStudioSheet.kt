@@ -325,31 +325,20 @@ fun ContactSheetStudioSheet(
                 }
                 MovableTwoPaneLayout(
                     primaryContent = { paneModifier ->
-                        Column(
+                        ContactSheetGridPreview(
+                            tiles = tiles,
+                            preset = preset,
+                            studioBackdrop = studioBackdrop,
+                            showAngleLabels = showAngleLabels,
+                            selectedTileIndex = selectedTileIndex,
+                            swapSourceIndex = swapSourceIndex,
+                            retakingTileIndex = retakingTileIndex,
+                            controlsEnabled = !isBusy,
+                            onTileTap = handleTileTap,
+                            onRetakeTile = handleRetakeTile,
+                            onToggleSwapTile = handleToggleSwapTile,
                             modifier = paneModifier,
-                            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                        ) {
-                            ContactSheetGridPreview(
-                                tiles = tiles,
-                                preset = preset,
-                                studioBackdrop = studioBackdrop,
-                                showAngleLabels = showAngleLabels,
-                                selectedTileIndex = selectedTileIndex,
-                                swapSourceIndex = swapSourceIndex,
-                                retakingTileIndex = retakingTileIndex,
-                                controlsEnabled = !isBusy,
-                                onTileTap = handleTileTap,
-                            )
-                            ContactSheetSelectedTileActionBar(
-                                tiles = tiles,
-                                selectedTileIndex = selectedTileIndex,
-                                swapSourceIndex = swapSourceIndex,
-                                retakingTileIndex = retakingTileIndex,
-                                controlsEnabled = !isBusy,
-                                onRetakeTile = handleRetakeTile,
-                                onToggleSwapTile = handleToggleSwapTile,
-                            )
-                        }
+                        )
                     },
                     secondaryContent = { paneModifier ->
                         Column(

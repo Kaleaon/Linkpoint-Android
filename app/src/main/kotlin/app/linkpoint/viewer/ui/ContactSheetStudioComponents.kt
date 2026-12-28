@@ -162,6 +162,8 @@ internal fun ContactSheetGridPreview(
     retakingTileIndex: Int?,
     controlsEnabled: Boolean,
     onTileTap: (Int) -> Unit,
+    onRetakeTile: (Int) -> Unit,
+    onToggleSwapTile: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -176,150 +178,155 @@ internal fun ContactSheetGridPreview(
         cs.surfaceContainerHighest
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
-        containerColor = backdropColor,
-        borderColor = cs.outlineVariant,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("contact_sheet_grid"),
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
     ) {
-        val gridGap = densityTokens.microSpacing / 2
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(gridGap),
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = MaterialTheme.shapes.medium,
+            containerColor = backdropColor,
+            borderColor = cs.outlineVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("contact_sheet_grid"),
         ) {
-            for (r in 0 until rows) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(gridGap),
-                ) {
-                    for (c in 0 until cols) {
-                        val slotIndex = r * cols + c
-                        val tile = tiles.getOrNull(slotIndex)
-                        val isSelected = tile != null && slotIndex == selectedTileIndex
-                        val isSwapSource = tile != null && slotIndex == swapSourceIndex
-                        val isRetakingThis = retakingTileIndex == slotIndex
-                        val cellModifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(0.82f)
-                            .background(backdropColor)
-                            .then(
-                                if (isSelected || isSwapSource) {
-                                    Modifier.themedBorder(
-                                        width = 2.dp,
-                                        color = if (isSwapSource) cs.tertiary else cs.primaryContainer,
-                                        shape = MaterialTheme.shapes.extraSmall,
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .clickable(
-                                enabled = tile != null && controlsEnabled,
-                                role = Role.Button,
-                            ) {
-                                onTileTap(slotIndex)
-                            }
-                            .semantics {
-                                if (tile != null) {
-                                    selected = isSelected
-                                    if (isSwapSource) {
-                                        stateDescription = swapSourceStateDesc
+            val gridGap = densityTokens.microSpacing / 2
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(gridGap),
+            ) {
+                for (r in 0 until rows) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(gridGap),
+                    ) {
+                        for (c in 0 until cols) {
+                            val slotIndex = r * cols + c
+                            val tile = tiles.getOrNull(slotIndex)
+                            val isSelected = tile != null && slotIndex == selectedTileIndex
+                            val isSwapSource = tile != null && slotIndex == swapSourceIndex
+                            val isRetakingThis = retakingTileIndex == slotIndex
+                            val cellModifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(0.82f)
+                                .background(backdropColor)
+                                .then(
+                                    if (isSelected || isSwapSource) {
+                                        Modifier.themedBorder(
+                                            width = 2.dp,
+                                            color = if (isSwapSource) cs.tertiary else cs.primaryContainer,
+                                            shape = MaterialTheme.shapes.extraSmall,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .clickable(
+                                    enabled = tile != null && controlsEnabled,
+                                    role = Role.Button,
+                                ) {
+                                    onTileTap(slotIndex)
+                                }
+                                .semantics {
+                                    if (tile != null) {
+                                        selected = isSelected
+                                        if (isSwapSource) {
+                                            stateDescription = swapSourceStateDesc
+                                        }
                                     }
                                 }
-                            }
-                            .testTag("contact_sheet_tile_$slotIndex")
+                                .testTag("contact_sheet_tile_$slotIndex")
 
-                        Box(modifier = cellModifier) {
-                            if (tile != null && !tile.bitmap.isRecycled) {
-                                val imageBitmap = remember(tile.bitmap) { tile.bitmap.asImageBitmap() }
-                                Image(
-                                    bitmap = imageBitmap,
-                                    contentDescription = tile.label,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.contact_sheet_empty_slot),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                            Box(modifier = cellModifier) {
+                                if (tile != null && !tile.bitmap.isRecycled) {
+                                    val imageBitmap = remember(tile.bitmap) { tile.bitmap.asImageBitmap() }
+                                    Image(
+                                        bitmap = imageBitmap,
+                                        contentDescription = tile.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
                                     )
-                                }
-                            }
-
-                            if (showAngleLabels && tile != null) {
-                                val badgeAlignment = if (c == cols - 1 && cols > 1) {
-                                    Alignment.TopEnd
                                 } else {
-                                    Alignment.TopStart
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.contact_sheet_empty_slot),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                    }
                                 }
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.BADGE,
-                                    shape = MaterialTheme.shapes.extraSmall,
-                                    containerColor = if (isSelected) {
-                                        cs.primaryContainer
+
+                                if (showAngleLabels && tile != null) {
+                                    val badgeAlignment = if (c == cols - 1 && cols > 1) {
+                                        Alignment.TopEnd
                                     } else {
-                                        cs.hudOverlaySurface(look)
-                                    },
-                                    useDefaultBorder = false,
-                                    modifier = Modifier
-                                        .align(badgeAlignment)
-                                        .padding(densityTokens.microSpacing)
-                                        .testTag("contact_sheet_tile_label_$slotIndex"),
-                                ) {
-                                    Text(
-                                        text = tile.label,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(
-                                            horizontal = densityTokens.hudChipHorizontalPadding,
-                                            vertical = 2.dp,
-                                        ),
-                                    )
-                                }
-                            }
-
-                            if (isSwapSource && !isRetakingThis) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.BADGE,
-                                    containerColor = cs.tertiaryContainer,
-                                    borderColor = cs.tertiary,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(densityTokens.microSpacing)
-                                        .testTag("contact_sheet_tile_swap_badge_$slotIndex"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.MoveObject,
-                                        contentDescription = null,
-                                        tint = cs.onTertiaryContainer,
+                                        Alignment.TopStart
+                                    }
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.BADGE,
+                                        shape = MaterialTheme.shapes.extraSmall,
+                                        containerColor = if (isSelected) {
+                                            cs.primaryContainer
+                                        } else {
+                                            cs.hudOverlaySurface(look)
+                                        },
+                                        useDefaultBorder = false,
                                         modifier = Modifier
+                                            .align(badgeAlignment)
                                             .padding(densityTokens.microSpacing)
-                                            .size(14.dp),
-                                    )
+                                            .testTag("contact_sheet_tile_label_$slotIndex"),
+                                    ) {
+                                        Text(
+                                            text = tile.label,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(
+                                                horizontal = densityTokens.hudChipHorizontalPadding,
+                                                vertical = 2.dp,
+                                            ),
+                                        )
+                                    }
                                 }
-                            }
 
-                            if (isRetakingThis) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(cs.hudOverlaySurface(look)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    LinkpointLoadingState(
-                                        layout = LinkpointLoadingLayout.Inline,
-                                        size = 24.dp,
-                                    )
+                                if (isSwapSource && !isRetakingThis) {
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.BADGE,
+                                        containerColor = cs.tertiaryContainer,
+                                        borderColor = cs.tertiary,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(densityTokens.microSpacing)
+                                            .testTag("contact_sheet_tile_swap_badge_$slotIndex"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.MoveObject,
+                                            contentDescription = null,
+                                            tint = cs.onTertiaryContainer,
+                                            modifier = Modifier
+                                                .padding(densityTokens.microSpacing)
+                                                .size(14.dp),
+                                        )
+                                    }
+                                }
+
+                                if (isRetakingThis) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(cs.hudOverlaySurface(look)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        LinkpointLoadingState(
+                                            layout = LinkpointLoadingLayout.Inline,
+                                            size = 24.dp,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -327,6 +334,16 @@ internal fun ContactSheetGridPreview(
                 }
             }
         }
+
+        ContactSheetSelectedTileActionBar(
+            tiles = tiles,
+            selectedTileIndex = selectedTileIndex,
+            swapSourceIndex = swapSourceIndex,
+            retakingTileIndex = retakingTileIndex,
+            controlsEnabled = controlsEnabled,
+            onRetakeTile = onRetakeTile,
+            onToggleSwapTile = onToggleSwapTile,
+        )
     }
 }
 
