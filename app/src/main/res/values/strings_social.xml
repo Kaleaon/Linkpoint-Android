@@ -1050,6 +1050,8 @@
     <string name="social_group_tab_overview">Overview</string>
     <string name="social_group_tab_roles">Roles</string>
     <string name="social_groups_grid_sent_no_groups">The grid has not sent your groups (yet).</string>
+    <string name="social_identity_private_note_cleared_notice">Private note cleared</string>
+    <string name="social_identity_unlinked_alt_notice">Unlinked %1$s from alt group</string>
     <string name="social_info_activate_gesture">Activate Gesture</string>
     <string name="social_info_active_group_title_none">No active group title</string>
     <string name="social_info_active_group_title_tag">Active Group Title Tag</string>
