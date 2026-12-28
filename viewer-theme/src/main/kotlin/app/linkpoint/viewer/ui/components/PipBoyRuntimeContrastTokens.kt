@@ -25,6 +25,9 @@ const val PIP_BOY_CROSSHAIR_ALPHA: Float = 0.55f
 /** Boosted phosphor alpha for Pip-Boy shout range rings. */
 const val PIP_BOY_SHOUT_RING_ALPHA: Float = 0.58f
 
+/** Preferred phosphor alpha for Pip-Boy chat range rings. */
+const val PIP_BOY_CHAT_RING_ALPHA: Float = 0.55f
+
 /** Boosted phosphor alpha for Pip-Boy whisper range rings. */
 const val PIP_BOY_WHISPER_RING_ALPHA: Float = 0.85f
 
@@ -412,6 +415,72 @@ fun DrawScope.drawPipBoyPeripheralCompassReticle(
         )
     }
 }
+
+/**
+ * Contrast-verified concentric range ring colors for Pip-Boy People Radar scopes.
+ */
+@Immutable
+data class PipBoyRadarRingColors(
+    val whisperRing: Color,
+    val chatRing: Color,
+    val shoutRing: Color,
+)
+
+/**
+ * Resolves a contrast-verified Pip-Boy HUD ring color by compositing [ringColor] at
+ * [preferredAlpha] over opaque [backdrop] before clamping to [ColorContrast.chromeFloor]
+ * (`3.0:1` standard, `4.5:1` High Contrast). Preserves the dimmed phosphor appearance whenever
+ * the composited stroke already meets the contrast floor.
+ */
+fun resolvePipBoyHudRingColor(
+    ringColor: Color,
+    preferredAlpha: Float,
+    backdrop: Color,
+    highContrast: Boolean,
+): Color {
+    val opaqueBackdrop = backdrop.copy(alpha = 1f)
+    val composited = ColorContrast.compositeOver(
+        foreground = ringColor.copy(alpha = preferredAlpha.coerceIn(0f, 1f)),
+        background = opaqueBackdrop,
+    )
+    return ColorContrast.ensureMinContrast(
+        fg = composited,
+        bg = opaqueBackdrop,
+        minRatio = ColorContrast.chromeFloor(highContrast),
+    )
+}
+
+/**
+ * Resolves contrast-verified Pip-Boy People Radar concentric ring colors (whisper, chat, shout)
+ * over [radarSurfaceColor] using [resolvePipBoyHudRingColor] so no post-clamp alpha reduction
+ * weakens ring legibility in standard or High Contrast mode.
+ */
+fun resolvePipBoyRadarRingColors(
+    primary: Color,
+    okColor: Color,
+    tertiary: Color,
+    radarSurfaceColor: Color,
+    highContrast: Boolean,
+): PipBoyRadarRingColors = PipBoyRadarRingColors(
+    whisperRing = resolvePipBoyHudRingColor(
+        ringColor = primary,
+        preferredAlpha = PIP_BOY_WHISPER_RING_ALPHA,
+        backdrop = radarSurfaceColor,
+        highContrast = highContrast,
+    ),
+    chatRing = resolvePipBoyHudRingColor(
+        ringColor = okColor,
+        preferredAlpha = PIP_BOY_CHAT_RING_ALPHA,
+        backdrop = radarSurfaceColor,
+        highContrast = highContrast,
+    ),
+    shoutRing = resolvePipBoyHudRingColor(
+        ringColor = tertiary,
+        preferredAlpha = PIP_BOY_SHOUT_RING_ALPHA,
+        backdrop = radarSurfaceColor,
+        highContrast = highContrast,
+    ),
+)
 
 /**
  * Resolves the map canvas backdrop color, swapping the default blue water fill for the dark
