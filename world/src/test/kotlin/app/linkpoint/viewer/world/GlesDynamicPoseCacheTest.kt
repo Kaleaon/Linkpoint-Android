@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GLES_SCENE_SYNC_INTERVAL_NANOS
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawnObject
 import app.linkpoint.viewer.world.gles.GlesDynamicDrawnIndex
@@ -25,6 +26,7 @@ import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
 import app.linkpoint.viewer.world.gles.resolveLiveGlesSilhouetteUniforms
 import app.linkpoint.viewer.world.gles.shouldInvalidateDrawCacheForTextures
+import app.linkpoint.viewer.world.gles.shouldRunGlesSceneSync
 import app.linkpoint.viewer.world.gles.updateGlesObjectTransform
 import app.linkpoint.viewer.world.gles.updateGlesRiggedPoseInPlace
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -336,7 +338,8 @@ class GlesDynamicPoseCacheTest {
         assertEquals(1L, drawCache.rebuildCount)
         assertEquals(1L, drawCache.reuseHits)
 
-        // 2. Toggling jellyDolled -> MUST invalidate and rebuild.
+        // 2. Toggling jellyDolled keeps appliedJellyDoll bound to AvatarBody in stepDynamicGeometry;
+        //    scene sync triggers immediately via jellyDollStateVersion and invalidates the draw cache on swap.
         tracker.stateFor(av.localId)!!.jellyDolled = true
         val jellyInvalidated =
             GlesWorldRenderer.GlesDynamicGeometryStepper.step(
@@ -354,7 +357,21 @@ class GlesDynamicPoseCacheTest {
                 },
                 updateStaticVertices = { _, _ -> },
             )
-        assertTrue("Toggling jellyDolled must invalidate draw cache", jellyInvalidated)
+        assertFalse("Stepping stale AvatarBody must not flip appliedJellyDoll in place", jellyInvalidated)
+        assertFalse("AvatarBody appliedJellyDoll must remain bound to uploaded geometry", avDrawn.appliedJellyDoll)
+        assertTrue(
+            "JellyDoll state version change must trigger immediate scene sync",
+            shouldRunGlesSceneSync(
+                forceSync = false,
+                cubemapNeedsSync = false,
+                structuralVersion = scene.structuralVersion,
+                lastStructuralVersion = scene.structuralVersion,
+                jellyDollStateVersion = tracker.jellyDollStateVersion + 1L,
+                lastJellyDollStateVersion = tracker.jellyDollStateVersion,
+                nowNanos = 1_016_000_000L,
+                lastSyncNanos = 1_000_000_000L,
+            ),
+        )
         drawCache.invalidate()
         val bAfterJelly =
             drawCache.getOrRebuild(
@@ -879,7 +896,9 @@ class GlesDynamicPoseCacheTest {
             updateStaticVertices = { _, _ -> cpuFaceUploads++ },
             camPos = floatArrayOf(0f, 0f, 25f),
         )
-        assertTrue("Initial jellyDolled transition must invalidate draw cache", initialInvalidated)
+        assertFalse("AvatarBody step must not mutate appliedJellyDoll or invalidate draw cache", initialInvalidated)
+        assertFalse("GPU AvatarBody appliedJellyDoll must remain bound to uploaded geometry", gpuDrawn.appliedJellyDoll)
+        assertFalse("CPU AvatarBody appliedJellyDoll must remain bound to uploaded geometry", cpuDrawn.appliedJellyDoll)
         assertEquals("Initial bind must run for GPU avatar even when JellyDolled", listOf(gpuAv.localId), gpuReskinned)
         assertTrue("Initial bind must run for CPU avatar even when JellyDolled", cpuFaceUploads > 0)
         val initialRev = tracker.stateFor(gpuAv.localId)!!.poseRevision
@@ -911,12 +930,14 @@ class GlesDynamicPoseCacheTest {
             camPos = floatArrayOf(0f, 0f, 25f),
         )
         assertFalse("Steady-state JellyDolled avatar must not invalidate draw cache", steadyInvalidated)
+        assertFalse("GPU AvatarBody appliedJellyDoll must remain false while deferred", gpuDrawn.appliedJellyDoll)
+        assertFalse("CPU AvatarBody appliedJellyDoll must remain false while deferred", cpuDrawn.appliedJellyDoll)
         assertTrue("JellyDolled GPU avatar body must skip reskinning", gpuReskinned.isEmpty())
         assertEquals("JellyDolled CPU avatar body must skip reskinning", 0, cpuFaceUploads)
         assertEquals("appliedPoseRevision must stay unchanged when skipping GPU body", initialRev, gpuDrawn.appliedPoseRevision)
         assertEquals("appliedPoseRevision must stay unchanged when skipping CPU body", initialRev, cpuDrawn.appliedPoseRevision)
 
-        // Restore from JellyDoll: must invalidate draw cache and reskin immediately.
+        // Restore from JellyDoll: AvatarBody reskins immediately without flipping appliedJellyDoll in place.
         tracker.stateFor(gpuAv.localId)!!.jellyDolled = false
         tracker.stateFor(cpuAv.localId)!!.jellyDolled = false
 
@@ -937,7 +958,9 @@ class GlesDynamicPoseCacheTest {
             updateStaticVertices = { _, _ -> cpuFaceUploads++ },
             camPos = floatArrayOf(0f, 0f, 25f),
         )
-        assertTrue("Restoring from jellyDolled must invalidate draw cache", restoreInvalidated)
+        assertFalse("Restoring from jellyDolled on AvatarBody does not flip appliedJellyDoll in place", restoreInvalidated)
+        assertFalse(gpuDrawn.appliedJellyDoll)
+        assertFalse(cpuDrawn.appliedJellyDoll)
         assertEquals("Restored GPU avatar body must reskin immediately", listOf(gpuAv.localId), gpuReskinned)
         assertTrue("Restored CPU avatar body must reskin immediately", cpuFaceUploads > 0)
         assertEquals(initialRev + 1L, gpuDrawn.appliedPoseRevision)
@@ -2817,7 +2840,8 @@ class GlesDynamicPoseCacheTest {
         assertEquals(0, staticVertexUploads)
         assertEquals(0, shadowMotionCalls)
 
-        // Pending JellyDoll transition while occluded applies immediately on first visible frame.
+        // Pending JellyDoll transition while occluded keeps appliedJellyDoll bound to AvatarBody
+        // geometry even on the first visible frame; scene sync handles the geometry swap.
         dGpuAv.hiddenByOcclusion = true
         avState.jellyDolled = true
         val occludedJellyInvalidated = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
@@ -2855,8 +2879,271 @@ class GlesDynamicPoseCacheTest {
             camPos = floatArrayOf(128f, 120f, 25f),
             onDynamicShadowMotion = { shadowMotionCalls++ },
         )
-        assertTrue(visibleJellyInvalidated)
-        assertTrue(dGpuAv.appliedJellyDoll)
-        assertEquals(1, shadowMotionCalls)
+        assertFalse(visibleJellyInvalidated)
+        assertFalse(dGpuAv.appliedJellyDoll)
+        assertEquals(0, shadowMotionCalls)
+    }
+
+    @Test
+    fun shouldRunGlesSceneSyncTriggersImmediatelyOnJellyDollStateVersionChange() {
+        val lastSync = 1_000_000_000L
+        val nextFrame = lastSync + 16_000_000L
+
+        assertFalse(
+            "Matching versions within 200ms interval must not trigger scene sync",
+            shouldRunGlesSceneSync(
+                forceSync = false,
+                cubemapNeedsSync = false,
+                structuralVersion = 10L,
+                lastStructuralVersion = 10L,
+                jellyDollStateVersion = 4L,
+                lastJellyDollStateVersion = 4L,
+                nowNanos = nextFrame,
+                lastSyncNanos = lastSync,
+            ),
+        )
+        assertTrue(
+            "Changed jellyDollStateVersion must trigger scene sync on the same frame",
+            shouldRunGlesSceneSync(
+                forceSync = false,
+                cubemapNeedsSync = false,
+                structuralVersion = 10L,
+                lastStructuralVersion = 10L,
+                jellyDollStateVersion = 5L,
+                lastJellyDollStateVersion = 4L,
+                nowNanos = nextFrame,
+                lastSyncNanos = lastSync,
+            ),
+        )
+        assertTrue(
+            "Reset lastJellyDollStateVersion (-1L) after context loss must trigger sync",
+            shouldRunGlesSceneSync(
+                forceSync = false,
+                cubemapNeedsSync = false,
+                structuralVersion = 10L,
+                lastStructuralVersion = 10L,
+                jellyDollStateVersion = 0L,
+                lastJellyDollStateVersion = -1L,
+                nowNanos = nextFrame,
+                lastSyncNanos = lastSync,
+            ),
+        )
+        assertTrue(
+            "Elapsed sync interval must still trigger scene sync",
+            shouldRunGlesSceneSync(
+                forceSync = false,
+                cubemapNeedsSync = false,
+                structuralVersion = 10L,
+                lastStructuralVersion = 10L,
+                jellyDollStateVersion = 4L,
+                lastJellyDollStateVersion = 4L,
+                nowNanos = lastSync + GLES_SCENE_SYNC_INTERVAL_NANOS + 1L,
+                lastSyncNanos = lastSync,
+            ),
+        )
+    }
+
+    @Test
+    fun deferredAvatarJellyDollDuringUnJellyDollSkipsSkinningAndPreservesSilhouetteTransform() {
+        val scene = SceneStore()
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val pitchYawRot = Quat(0.18f, -0.12f, 0.35f, 0.91f)
+        val av = SimObject(
+            localId = 9301L,
+            fullId = UUID(0x9300L, 9301L),
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+            rotation = pitchYawRot,
+            scale = Vec3(0.45f, 0.6f, 2.1f),
+        )
+        scene.putForTest(av)
+
+        tracker.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = null,
+            cameraPos = Vec3(128f, 120f, 25f),
+        )
+        // Avatar was previously JellyDolled and is now un-JellyDolled while scene sync swap is deferred.
+        tracker.stateFor(av.localId)!!.jellyDolled = false
+
+        val silhouetteDrawn = GlesDrawnObject(
+            localId = av.localId,
+            signature = 1,
+            faces = listOf(makeBuffer(faceIndex = 0, isRigged = false)),
+            apps = listOf(null),
+            ownsFaces = false,
+            ownerAvatarLocalId = av.localId,
+            isGpuSkinned = false,
+            boneCount = 0,
+            isSelfAvatar = false,
+            geometryKind = "AvatarJellyDoll",
+        ).also {
+            it.appliedJellyDoll = true
+        }
+
+        val drawn = mapOf(av.localId to silhouetteDrawn)
+        var rawUploads = 0
+        var staticUploads = 0
+        var riggedPoseUpdates = 0
+        var shadowMotionCalls = 0
+        val cpuSkinScratch = MeshSkinner.CpuSkinScratch()
+
+        val invalidatedRaw = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = drawn.keys,
+            flexDrawnIds = emptySet(),
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            elapsedSeconds = 0.016f,
+            updateObjectTransform = { d, o, pos, rot, ownerAv, attachRoot ->
+                updateGlesObjectTransform(d, o, pos, rot, ownerAv, attachRoot, tracker, scene)
+            },
+            updateRiggedPose = { _, _, _, _ ->
+                riggedPoseUpdates++
+                false
+            },
+            updateStaticVertices = { _, _ -> staticUploads++ },
+            camPos = floatArrayOf(128f, 120f, 25f),
+            updateStaticVerticesRaw = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, _, _, _, _, _ ->
+                rawUploads++
+            },
+            onDynamicShadowMotion = { shadowMotionCalls++ },
+            cpuSkinScratch = cpuSkinScratch,
+        )
+
+        assertFalse("Deferred AvatarJellyDoll must not invalidate draw cache", invalidatedRaw)
+        assertTrue("Deferred AvatarJellyDoll must keep appliedJellyDoll == true", silhouetteDrawn.appliedJellyDoll)
+        assertEquals("Deferred AvatarJellyDoll must perform zero raw CPU skinning uploads", 0, rawUploads)
+        assertEquals("Deferred AvatarJellyDoll must perform zero static CPU skinning uploads", 0, staticUploads)
+        assertEquals("Deferred AvatarJellyDoll must perform zero rigged pose updates", 0, riggedPoseUpdates)
+        assertEquals("Deferred AvatarJellyDoll must not trigger shadow motion from skinning", 0, shadowMotionCalls)
+        assertEquals("Deferred AvatarJellyDoll must not advance appliedPoseRevision", -1L, silhouetteDrawn.appliedPoseRevision)
+
+        val expectedYaw = StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(av.rotation)
+        val expectedHeightScale = StaticInstancingPolicy.resolveJellyDollSilhouetteHeightScale(av.scale.z)
+        assertEquals(expectedYaw.x, silhouetteDrawn.worldCenterRot.x, 1e-4f)
+        assertEquals(expectedYaw.y, silhouetteDrawn.worldCenterRot.y, 1e-4f)
+        assertEquals(expectedYaw.z, silhouetteDrawn.worldCenterRot.z, 1e-4f)
+        assertEquals(expectedYaw.w, silhouetteDrawn.worldCenterRot.w, 1e-4f)
+        assertEquals(expectedHeightScale, silhouetteDrawn.appliedScale.x, 1e-4f)
+        assertEquals(expectedHeightScale, silhouetteDrawn.appliedScale.y, 1e-4f)
+        assertEquals(expectedHeightScale, silhouetteDrawn.appliedScale.z, 1e-4f)
+
+        // Also verify fallback CPU skinning path (without cpuSkinScratch) skips AvatarJellyDoll.
+        val invalidatedFallback = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = drawn.keys,
+            flexDrawnIds = emptySet(),
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            elapsedSeconds = 0.032f,
+            updateObjectTransform = { d, o, pos, rot, ownerAv, attachRoot ->
+                updateGlesObjectTransform(d, o, pos, rot, ownerAv, attachRoot, tracker, scene)
+            },
+            updateRiggedPose = { _, _, _, _ ->
+                riggedPoseUpdates++
+                false
+            },
+            updateStaticVertices = { _, _ -> staticUploads++ },
+            camPos = floatArrayOf(128f, 120f, 25f),
+            onDynamicShadowMotion = { shadowMotionCalls++ },
+        )
+        assertFalse(invalidatedFallback)
+        assertTrue(silhouetteDrawn.appliedJellyDoll)
+        assertEquals(0, staticUploads)
+        assertEquals(0, riggedPoseUpdates)
+        assertEquals(0, shadowMotionCalls)
+    }
+
+    @Test
+    fun deferredAvatarBodyDuringReJellyDollPreservesAppliedJellyDollFalseAndTransform() {
+        val scene = SceneStore()
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val pitchYawRot = Quat(0.18f, -0.12f, 0.35f, 0.91f)
+        val av = SimObject(
+            localId = 9302L,
+            fullId = UUID(0x9300L, 9302L),
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+            rotation = pitchYawRot,
+            scale = Vec3(0.45f, 0.6f, 2.1f),
+        )
+        scene.putForTest(av)
+
+        tracker.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = null,
+            cameraPos = Vec3(128f, 120f, 25f),
+        )
+        val bodyDrawn = makeGpuSkinnedAvatarDrawn(av.localId)
+        val drawn = mapOf(av.localId to bodyDrawn)
+
+        // Initial bind while not JellyDolled.
+        var riggedPoseUpdates = 0
+        val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = drawn.keys,
+            flexDrawnIds = emptySet(),
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            elapsedSeconds = 0.016f,
+            updateObjectTransform = { d, o, pos, rot, ownerAv, attachRoot ->
+                updateGlesObjectTransform(d, o, pos, rot, ownerAv, attachRoot, tracker, scene)
+            },
+            updateRiggedPose = { _, _, _, _ ->
+                riggedPoseUpdates++
+                false
+            },
+            updateStaticVertices = { _, _ -> },
+            camPos = floatArrayOf(128f, 120f, 25f),
+        )
+        assertEquals(1, riggedPoseUpdates)
+        assertFalse(bodyDrawn.appliedJellyDoll)
+
+        // Re-JellyDoll while scene sync swap is deferred.
+        val state = tracker.stateFor(av.localId)!!
+        state.jellyDolled = true
+        state.poseRevision += 1L
+        riggedPoseUpdates = 0
+        var shadowMotionCalls = 0
+
+        val invalidated = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = drawn.keys,
+            flexDrawnIds = emptySet(),
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            elapsedSeconds = 0.032f,
+            updateObjectTransform = { d, o, pos, rot, ownerAv, attachRoot ->
+                updateGlesObjectTransform(d, o, pos, rot, ownerAv, attachRoot, tracker, scene)
+            },
+            updateRiggedPose = { _, _, _, _ ->
+                riggedPoseUpdates++
+                false
+            },
+            updateStaticVertices = { _, _ -> },
+            camPos = floatArrayOf(128f, 120f, 25f),
+            onDynamicShadowMotion = { shadowMotionCalls++ },
+        )
+
+        assertFalse("Deferred AvatarBody re-JellyDoll must not invalidate draw cache", invalidated)
+        assertFalse("Deferred AvatarBody must keep appliedJellyDoll == false", bodyDrawn.appliedJellyDoll)
+        assertEquals("Deferred AvatarBody must skip reskinning while JellyDolled", 0, riggedPoseUpdates)
+        assertEquals(0, shadowMotionCalls)
+        assertEquals(1f, bodyDrawn.appliedScale.x, 1e-4f)
+        assertEquals(1f, bodyDrawn.appliedScale.y, 1e-4f)
+        assertEquals(1f, bodyDrawn.appliedScale.z, 1e-4f)
     }
 }

@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
@@ -34,6 +36,7 @@ import app.linkpoint.viewer.ui.components.resolveSliderNumericValueChipShape
 import app.linkpoint.viewer.ui.components.resolveSliderResetButtonBorder
 import app.linkpoint.viewer.ui.components.resolveTeleportHistoryPanelBorder
 import app.linkpoint.viewer.ui.components.resolveTeleportHistoryTriggerBorder
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderShape
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
@@ -42,6 +45,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerColors
 import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.shouldSuppressSurfaceRoleBorder
 import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
@@ -747,8 +751,6 @@ class TonalBorderlessSurfaceContractTest {
             val videoTimerRecordingBorder = resolvePhototoolsVideoTimerBorder(resolved, cs.error)
             val dofStatusRowBorder = resolvePhototoolsDofStatusRowBorder(resolved, cs.outlineVariant)
             val sharedMediaBannerBorder = resolveWorldActionTileBorder(resolved, cs.primary)
-            val accordionNormalBorder = resolveWorldActionTileBorder(resolved, cs.outlineVariant)
-            val accordionDangerBorder = resolveWorldActionTileBorder(resolved, cs.error)
             val autopilotStripBorder = resolveAutopilotStripBorder(resolved, cs)
 
             if (pack.look.card == CardStyle.TONAL) {
@@ -757,8 +759,6 @@ class TonalBorderlessSurfaceContractTest {
                 assertNull("${pack.key} Phototools recording video timer border must be null", videoTimerRecordingBorder)
                 assertNull("${pack.key} Phototools DoF status row border must be null", dofStatusRowBorder)
                 assertNull("${pack.key} WorldActionSharedMediaBanner border must be null", sharedMediaBannerBorder)
-                assertNull("${pack.key} WorldActionAccordionSection border must be null", accordionNormalBorder)
-                assertNull("${pack.key} WorldActionAccordionSection danger border must be null", accordionDangerBorder)
                 assertNull("${pack.key} world_autopilot_strip borderOverride must be null", autopilotStripBorder)
 
                 val explicitBorder = resolved.borderStroke(cs.outlineVariant)
@@ -792,8 +792,6 @@ class TonalBorderlessSurfaceContractTest {
                 assertNotNull("${pack.key} non-tonal Phototools recording video timer border must be preserved", videoTimerRecordingBorder)
                 assertNotNull("${pack.key} non-tonal Phototools DoF status row border must be preserved", dofStatusRowBorder)
                 assertNotNull("${pack.key} non-tonal WorldActionSharedMediaBanner border must be preserved", sharedMediaBannerBorder)
-                assertNotNull("${pack.key} non-tonal WorldActionAccordionSection border must be preserved", accordionNormalBorder)
-                assertNotNull("${pack.key} non-tonal WorldActionAccordionSection danger border must be preserved", accordionDangerBorder)
                 assertNotNull("${pack.key} non-tonal world_autopilot_strip borderOverride must be preserved", autopilotStripBorder)
                 assertEquals(
                     "${pack.key} non-tonal world_autopilot_strip border must match resolveAutopilotStripBorderColor",
@@ -1129,6 +1127,27 @@ class TonalBorderlessSurfaceContractTest {
                             "${pack.key}/$tone must preserve semantic borderColor for CardStyle.RULE",
                             expectedColors.borderColor,
                             style.borderColor,
+                        )
+                    }
+
+                    CardStyle.QUIET -> {
+                        assertEquals("${pack.key}/$tone must route to CARD role for bottom hairline", ThemedSurfaceRole.CARD, style.role)
+                        assertEquals(
+                            "${pack.key}/$tone must preserve semantic borderColor for CardStyle.QUIET",
+                            expectedColors.borderColor,
+                            style.borderColor,
+                        )
+                        val surfaceStyle = resolveThemedSurfaceStyle(
+                            look = resolved,
+                            colorScheme = cs,
+                            role = style.role,
+                            shape = style.shape,
+                            containerColor = style.containerColor,
+                            borderColor = style.borderColor,
+                        )
+                        assertNull(
+                            "${pack.key}/$tone ThemedSurface border must be null for CardStyle.QUIET",
+                            surfaceStyle.border,
                         )
                     }
 
@@ -1766,5 +1785,152 @@ class TonalBorderlessSurfaceContractTest {
             "High-contrast selected nav label must meet >= 7.0:1",
             ColorContrast.contrastRatio(highContrastResolved, syntheticBg) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
         )
+    }
+
+    @Test
+    fun themedAccordionSectionUsesCardQuietRulesAndBadgeRolesAcrossAllPacks() {
+        val fallbackShape = RoundedCornerShape(8.dp)
+        val palette = Palettes.byKey("material_design")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolved = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
+            val headerShape = resolveThemedAccordionHeaderShape(resolved, fallbackShape)
+
+            val (normalStyle, normalPolicy) = resolveThemedSurfacePolicy(
+                look = resolved,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                shape = headerShape,
+                containerColor = cs.surfaceContainerHigh,
+                borderColor = cs.outlineVariant,
+            )
+            val normalRule = resolveThemedSurfaceRuleStyle(
+                look = resolved,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = true,
+                border = null,
+                borderColor = cs.outlineVariant,
+                containerColor = normalStyle.containerColor,
+                colorScheme = cs,
+            )
+            val dangerContainer = cs.themedSubtleContainerTint(ContainerTone.ERROR)
+            val (dangerStyle, dangerPolicy) = resolveThemedSurfacePolicy(
+                look = resolved,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                shape = headerShape,
+                containerColor = dangerContainer,
+                borderColor = cs.error,
+            )
+            val dangerRule = resolveThemedSurfaceRuleStyle(
+                look = resolved,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = true,
+                border = null,
+                borderColor = cs.error,
+                containerColor = dangerStyle.containerColor,
+                colorScheme = cs,
+            )
+
+            // Count pills and active badges use ThemedSurfaceRole.BADGE across every pack.
+            val (normalBadgeStyle, _) = resolveThemedSurfacePolicy(
+                look = resolved,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.BADGE,
+                shape = RoundedCornerShape(4.dp),
+                containerColor = cs.surfaceContainerHighest,
+            )
+            val normalBadgeRule = resolveThemedSurfaceRuleStyle(
+                look = resolved,
+                role = ThemedSurfaceRole.BADGE,
+                useDefaultBorder = true,
+                border = null,
+                borderColor = null,
+                containerColor = normalBadgeStyle.containerColor,
+                colorScheme = cs,
+            )
+            val (dangerBadgeStyle, _) = resolveThemedSurfacePolicy(
+                look = resolved,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.BADGE,
+                shape = RoundedCornerShape(4.dp),
+                containerColor = cs.errorContainer,
+            )
+            val dangerBadgeRule = resolveThemedSurfaceRuleStyle(
+                look = resolved,
+                role = ThemedSurfaceRole.BADGE,
+                useDefaultBorder = true,
+                border = null,
+                borderColor = null,
+                containerColor = dangerBadgeStyle.containerColor,
+                colorScheme = cs,
+            )
+            assertEquals(
+                "${pack.key} non-danger accordion count pill must preserve surfaceContainerHighest fill",
+                cs.surfaceContainerHighest,
+                normalBadgeStyle.containerColor,
+            )
+            assertEquals(
+                "${pack.key} danger accordion count pill must preserve errorContainer fill",
+                cs.errorContainer,
+                dangerBadgeStyle.containerColor,
+            )
+            assertEquals("${pack.key} non-danger badge must omit bottom rule", 0.dp, normalBadgeRule.bottomRuleWidth)
+            assertEquals("${pack.key} danger badge must omit bottom rule", 0.dp, dangerBadgeRule.bottomRuleWidth)
+
+            when (pack.look.card) {
+                CardStyle.QUIET, CardStyle.RULE -> {
+                    assertNull("${pack.key} quiet/rule accordion shape must delegate to look.cardShape", headerShape)
+                    assertEquals("${pack.key} accordion header must resolve to RectangleShape", RectangleShape, normalStyle.shape)
+                    assertEquals("${pack.key} danger accordion header must resolve to RectangleShape", RectangleShape, dangerStyle.shape)
+                    assertNull("${pack.key} accordion header must suppress 4-sided border", normalPolicy.surfaceBorder)
+                    assertNull("${pack.key} danger accordion header must suppress 4-sided border", dangerPolicy.surfaceBorder)
+                    assertTrue(
+                        "${pack.key} quiet/rule accordion header must route to hairline rule",
+                        normalRule.topRuleWidth > 0.dp || normalRule.bottomRuleWidth > 0.dp,
+                    )
+                    assertTrue(
+                        "${pack.key} quiet/rule danger accordion header must route to hairline rule",
+                        dangerRule.topRuleWidth > 0.dp || dangerRule.bottomRuleWidth > 0.dp,
+                    )
+                    assertTrue(
+                        "${pack.key} normal accordion hairline rule must meet WCAG AA chrome contrast",
+                        ColorContrast.contrastRatio(normalRule.ruleColor, resolved.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    if (pack == LayoutPacks.PRESS) {
+                        assertEquals("PRESS non-danger accordion header must normalize to transparent", Color.Transparent, normalStyle.containerColor)
+                        assertEquals("PRESS danger accordion header must keep error tint", dangerContainer, dangerStyle.containerColor)
+                        assertEquals("PRESS accordion bottom rule must be 1.dp", 1.dp, normalRule.bottomRuleWidth)
+                        assertEquals("PRESS danger accordion bottom rule must be 1.dp", 1.dp, dangerRule.bottomRuleWidth)
+                        assertNotEquals("PRESS danger rule color must differ from normal rule color", normalRule.ruleColor, dangerRule.ruleColor)
+                        assertEquals("PRESS cardStackSpacing must be 0.dp", 0.dp, resolved.cardStackSpacing)
+                    }
+                }
+
+                CardStyle.TONAL -> {
+                    assertEquals("${pack.key} tonal accordion must preserve fallback shape", fallbackShape, headerShape)
+                    assertNull("${pack.key} tonal accordion header must be borderless", normalPolicy.surfaceBorder)
+                    assertNull("${pack.key} tonal danger accordion header must be borderless", dangerPolicy.surfaceBorder)
+                    assertEquals("${pack.key} tonal accordion must have 0.dp bottom rule", 0.dp, normalRule.bottomRuleWidth)
+                    assertEquals("${pack.key} tonal cardStackSpacing must match listSpacing", resolved.densityTokens.listSpacing, resolved.cardStackSpacing)
+                }
+
+                else -> {
+                    assertEquals("${pack.key} accordion must preserve fallback shape", fallbackShape, headerShape)
+                    assertEquals("${pack.key} cardStackSpacing must match listSpacing", resolved.densityTokens.listSpacing, resolved.cardStackSpacing)
+                    val expectsSuppressed = pack.look.card == CardStyle.FLAT ||
+                        (LookResolver.isSharpBevel(resolved) && resolved.surfaceTreatment == SurfaceTreatment.BEVEL)
+                    if (!expectsSuppressed) {
+                        assertNotNull("${pack.key} boxed accordion header must preserve 4-sided border", normalPolicy.surfaceBorder)
+                        assertNotNull("${pack.key} boxed danger accordion header must preserve 4-sided border", dangerPolicy.surfaceBorder)
+                    }
+                }
+            }
+        }
     }
 }

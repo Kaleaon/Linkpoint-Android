@@ -1362,7 +1362,7 @@ fun <T> ThemedSegmentedSelector(
                                             Text(
                                                 text = optionSubtitle,
                                                 style = subtitleTextStyle,
-                                                color = segFg.copy(alpha = if (selected) 0.85f else 0.78f),
+                                                color = segFg,
                                                 maxLines = 1,
                                                 softWrap = !useScroll,
                                                 overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,

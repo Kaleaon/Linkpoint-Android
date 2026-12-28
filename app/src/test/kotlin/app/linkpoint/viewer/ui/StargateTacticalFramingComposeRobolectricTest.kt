@@ -78,6 +78,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -91,16 +92,15 @@ import app.linkpoint.viewer.ui.components.chromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
-import app.linkpoint.viewer.ui.components.resolveStargateChromeFramingSpec
 import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
-import app.linkpoint.viewer.ui.components.stargateChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
@@ -1699,23 +1699,28 @@ class StargateTacticalFramingComposeRobolectricTest {
                 val opaqueBg = bg.copy(alpha = 1f)
                 val showNotches = label != "snackbar(inverseSurface)"
                 val chamferSize = if (showNotches) LayoutPacks.STARGATE.cornerSmall else 8.dp
-                val spec = resolveStargateChromeFramingSpec(
+                val spec = resolveChromeSurfaceFramingSpec(
                     pack = LayoutPacks.STARGATE,
                     colorScheme = cs,
                     containerColor = bg,
                     border = sampleBorder,
                     chamferSize = chamferSize,
                     showChevronNotches = showNotches,
+                    highContrast = false,
                 )
-                assertTrue("Expected isStargateFrame=true for ${palette.key}/$label", spec.isStargateFrame)
+                assertEquals(
+                    "Expected STARGATE_TACTICAL_FRAME for ${palette.key}/$label",
+                    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+                    spec.surfaceCornerFrame,
+                )
                 assertNull(
                     "Expected suppressed outer Surface border under STARGATE for ${palette.key}/$label",
                     spec.surfaceBorder,
                 )
                 assertEquals(chamferSize, spec.chamferSize)
                 assertEquals(showNotches, spec.showChevronNotches)
-                val tactical = requireNotNull(spec.tacticalColors) {
-                    "Expected non-null tacticalColors under STARGATE for ${palette.key}/$label"
+                val tactical = requireNotNull(spec.stargateTacticalColors) {
+                    "Expected non-null stargateTacticalColors under STARGATE for ${palette.key}/$label"
                 }
                 assertTrue(
                     "Border contrast < 3.0:1 for ${palette.key}/$label",
@@ -1729,7 +1734,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     "Divider contrast < 3.0:1 for ${palette.key}/$label",
                     ColorContrast.contrastRatio(tactical.divider, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
                 )
-                val framedModifier = Modifier.stargateChromeSurfaceFrame(
+                val framedModifier = Modifier.chromeSurfaceFrame(
                     pack = LayoutPacks.STARGATE,
                     colorScheme = cs,
                     containerColor = bg,
@@ -1737,7 +1742,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     showChevronNotches = showNotches,
                 )
                 assertNotEquals(
-                    "Expected stargateChromeSurfaceFrame to attach draw modifier for ${palette.key}/$label",
+                    "Expected chromeSurfaceFrame to attach draw modifier for ${palette.key}/$label",
                     Modifier,
                     framedModifier,
                 )
@@ -1755,27 +1760,32 @@ class StargateTacticalFramingComposeRobolectricTest {
             val cs = buildLinkpointColorScheme(testPalette, nonStargatePack)
             val lp = buildLinkpointExtraColors(testPalette, nonStargatePack)
             val look = LookResolver.resolve(nonStargatePack, cs, lp)
-            val spec = resolveStargateChromeFramingSpec(
+            val spec = resolveChromeSurfaceFramingSpec(
                 pack = nonStargatePack,
                 colorScheme = cs,
                 containerColor = cs.inverseSurface,
                 border = sampleBorder,
+                highContrast = false,
             )
-            assertFalse("Expected isStargateFrame=false for ${nonStargatePack.key}", spec.isStargateFrame)
-            assertNull("Expected null tacticalColors for ${nonStargatePack.key}", spec.tacticalColors)
+            assertNotEquals(
+                "Expected non-STARGATE_TACTICAL_FRAME for ${nonStargatePack.key}",
+                SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+                spec.surfaceCornerFrame,
+            )
+            assertNull("Expected null stargateTacticalColors for ${nonStargatePack.key}", spec.stargateTacticalColors)
             assertEquals(
                 "Expected outer border preserved for ${nonStargatePack.key}",
                 sampleBorder,
                 spec.surfaceBorder,
             )
             val baseModifier = Modifier
-            val resultModifier = baseModifier.stargateChromeSurfaceFrame(
+            val resultModifier = baseModifier.chromeSurfaceFrame(
                 pack = nonStargatePack,
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
             )
             assertSame(
-                "Expected stargateChromeSurfaceFrame to be a no-op for ${nonStargatePack.key}",
+                "Expected chromeSurfaceFrame to be a no-op for ${nonStargatePack.key}",
                 baseModifier,
                 resultModifier,
             )
