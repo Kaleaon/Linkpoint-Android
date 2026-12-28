@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -9,9 +12,11 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.resolveChatComposerBarShape
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -483,5 +488,98 @@ class ParcelAudioBarLogicTest {
                 barCornerRadius = orbitalFloatingRadius,
             ),
         )
+    }
+
+    @Test
+    fun parcelAudioBarShapeUsesCutCornerForStargateRoundedForFloatingLiquidGlassAndRectangleOtherwise() {
+        val stargateChamfer = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp)
+        for (floatingOverlay in listOf(false, true)) {
+            val stargateRadius = resolveParcelAudioBarCornerRadius(
+                floatingOverlay = floatingOverlay,
+                layout = LayoutPacks.STARGATE,
+            )
+            assertEquals(0.dp, stargateRadius)
+            assertEquals(
+                "Stargate (floating=$floatingOverlay) must resolve CutCornerShape matching chamferSize",
+                CutCornerShape(stargateChamfer),
+                resolveParcelAudioBarShape(
+                    barCornerRadius = stargateRadius,
+                    layout = LayoutPacks.STARGATE,
+                    chamferSize = stargateChamfer,
+                ),
+            )
+        }
+
+        val liquidGlassFloatingRadius = resolveParcelAudioBarCornerRadius(
+            floatingOverlay = true,
+            layout = LayoutPacks.LIQUID_GLASS,
+        )
+        assertEquals(
+            RoundedCornerShape(liquidGlassFloatingRadius),
+            resolveParcelAudioBarShape(
+                barCornerRadius = liquidGlassFloatingRadius,
+                layout = LayoutPacks.LIQUID_GLASS,
+                chamferSize = LayoutPacks.LIQUID_GLASS.cornerSmall.coerceAtLeast(4.dp),
+            ),
+        )
+
+        assertEquals(
+            RectangleShape,
+            resolveParcelAudioBarShape(
+                barCornerRadius = resolveParcelAudioBarCornerRadius(
+                    floatingOverlay = false,
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ),
+                layout = LayoutPacks.LIQUID_GLASS,
+                chamferSize = LayoutPacks.LIQUID_GLASS.cornerSmall.coerceAtLeast(4.dp),
+            ),
+        )
+
+        for (pack in listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.METRO,
+        )) {
+            val chamferSize = pack.cornerSmall.coerceAtLeast(4.dp)
+            for (floatingOverlay in listOf(false, true)) {
+                assertEquals(
+                    "${pack.key} (floating=$floatingOverlay) must remain RectangleShape",
+                    RectangleShape,
+                    resolveParcelAudioBarShape(
+                        barCornerRadius = resolveParcelAudioBarCornerRadius(
+                            floatingOverlay = floatingOverlay,
+                            layout = pack,
+                        ),
+                        layout = pack,
+                        chamferSize = chamferSize,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun chatComposerBarShapeUsesCutCornerOnlyForStargateTacticalFrame() {
+        val stargateChamfer = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp)
+        assertEquals(
+            CutCornerShape(stargateChamfer),
+            resolveChatComposerBarShape(
+                surfaceCornerFrame = SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+                chamferSize = stargateChamfer,
+            ),
+        )
+
+        for (frame in SurfaceCornerFrame.entries.filter { it != SurfaceCornerFrame.STARGATE_TACTICAL_FRAME }) {
+            assertEquals(
+                "Expected $frame to resolve RectangleShape",
+                RectangleShape,
+                resolveChatComposerBarShape(
+                    surfaceCornerFrame = frame,
+                    chamferSize = stargateChamfer,
+                ),
+            )
+        }
     }
 }

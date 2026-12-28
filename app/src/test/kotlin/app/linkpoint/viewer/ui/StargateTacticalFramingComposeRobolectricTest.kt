@@ -6,7 +6,9 @@ import android.view.View
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1853,6 +1855,94 @@ class StargateTacticalFramingComposeRobolectricTest {
                     .assertHeightIsAtLeast(48.dp)
             }
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun stargateParcelAudioBarAndChatComposerClipOuterCornerFillOutsideDiagonalBrackets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("stargate_atlantis")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val containerArgb = cs.surfaceContainerLow.toArgb()
+        val backdropColor = Color(0xFFFF00FF)
+        val backdropArgb = backdropColor.toArgb()
+        assertNotEquals(
+            "Test backdrop color must differ from Stargate bar container color",
+            containerArgb,
+            backdropArgb,
+        )
+
+        val audioState = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/stargate",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Pegasus Drift", station = "Atlantis FM"),
+        )
+        val audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f)
+        var rootView: View? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = LayoutPacks.STARGATE) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(backdropColor)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    ParcelAudioBarContent(
+                        audioState = audioState,
+                        audioSettings = audioSettings,
+                        compact = false,
+                        onPrimaryAction = {},
+                        onToggleMusicMute = {},
+                        onVolumeChange = {},
+                    )
+                    Composer(
+                        host = app.host,
+                        text = "",
+                        onText = {},
+                        hint = "Send message",
+                        onSend = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(rootView)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        fun assertOuterCornersClipped(tag: String) {
+            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val left = bounds.left.roundToInt().coerceIn(0, bitmap.width - 1)
+            val top = bounds.top.roundToInt().coerceIn(0, bitmap.height - 1)
+            val right = (bounds.right.roundToInt() - 1).coerceIn(0, bitmap.width - 1)
+            val bottom = (bounds.bottom.roundToInt() - 1).coerceIn(0, bitmap.height - 1)
+            val corners = listOf(
+                "top-left" to (left to top),
+                "top-right" to (right to top),
+                "bottom-left" to (left to bottom),
+                "bottom-right" to (right to bottom),
+            )
+            for ((cornerName, coords) in corners) {
+                val pixel = bitmap.getPixel(coords.first, coords.second)
+                assertNotEquals(
+                    "$tag $cornerName outer corner must not paint unclipped bar container color",
+                    containerArgb,
+                    pixel,
+                )
+                assertEquals(
+                    "$tag $cornerName outer corner outside diagonal bracket must reveal backdrop",
+                    backdropArgb,
+                    pixel,
+                )
+            }
+        }
+
+        assertOuterCornersClipped("parcel_audio_bar")
+        assertOuterCornersClipped("chat_composer_bar")
     }
 
     @Test
