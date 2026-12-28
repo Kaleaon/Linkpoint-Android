@@ -1355,10 +1355,17 @@ internal fun RuleAndRailShell(
                     )
                     val ruleRailTabLabelStyle = MaterialTheme.typography.labelSmall
                     val ruleRailTabHorizontalPadding = 2.dp
+                    // Book posture: the bar spans only the leading split
+                    // pane, so resolve through the book-pane clamp instead
+                    // of the full viewport width; otherwise the overflow
+                    // decision measures 600dp slots while layout squeezes
+                    // tabs below the 48dp minimum and ellipsizes labels.
                     val ruleRailAvailableWidthDp =
-                        state.viewportWidthDp?.takeIf { it > 0.dp }
-                            ?: LocalCompactNavBarAvailableWidth.current
-                            ?: rememberCompactNavBarAvailableWidthDp()
+                        LocalCompactNavBarAvailableWidth.current
+                            ?: rememberCompactNavBarAvailableWidthDp(
+                                viewportWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp }
+                                    ?: rememberWindowWidthDp(),
+                            )
                     val ruleRailNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
                         items = state.navLayout.compactItems,
                         labelStyle = ruleRailTabLabelStyle,
