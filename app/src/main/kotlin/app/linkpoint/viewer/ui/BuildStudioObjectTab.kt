@@ -96,6 +96,7 @@ internal fun BuildStudioObjectTab(
         host?.updateBuildGridSettings(transform)
     },
     onBufferedMetadataDirtyChange: (Boolean) -> Unit = {},
+    resetRevision: Int = 0,
     transformClipboard: BuildTransformClipboard? = null,
     onTransformClipboardChange: ((BuildTransformClipboard) -> Unit)? = null,
 ) {
@@ -113,11 +114,11 @@ internal fun BuildStudioObjectTab(
     var committedDesc by remember(selectedObject.localId, inspectDescription) {
         mutableStateOf(baselineDesc)
     }
-    var name by remember(selectedObject.localId, inspectName, defaultObjectName) {
-        mutableStateOf(baselineName)
+    var name by remember(selectedObject.localId, inspectName, defaultObjectName, resetRevision) {
+        mutableStateOf(committedName)
     }
-    var desc by remember(selectedObject.localId, inspectDescription) {
-        mutableStateOf(baselineDesc)
+    var desc by remember(selectedObject.localId, inspectDescription, resetRevision) {
+        mutableStateOf(committedDesc)
     }
     val hasBufferedMetadataEdits = name != committedName || desc != committedDesc
     androidx.compose.runtime.LaunchedEffect(hasBufferedMetadataEdits) {

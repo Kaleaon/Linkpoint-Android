@@ -1318,9 +1318,11 @@ internal fun OfflineBuildStudioScreen(
                     copySelectionEnabled = state.copySelectionEnabled,
                     selectedCount = state.selectedLocalIds.size,
                     onMarqueeSelect = { ids ->
-                        val applied = state.applyMarqueeSelection(ids)
-                        if (applied.isEmpty()) {
-                            setStatus(resources.getString(R.string.world_build_studio_marquee_none_found), false)
+                        runGuardedAction {
+                            val applied = state.applyMarqueeSelection(ids)
+                            if (applied.isEmpty()) {
+                                setStatus(resources.getString(R.string.world_build_studio_marquee_none_found), false)
+                            }
                         }
                     },
                     onGroundTap = if (state.copySelectionEnabled && state.selectedLocalIds.isNotEmpty()) {
@@ -1424,7 +1426,7 @@ internal fun OfflineBuildStudioScreen(
                 is2DMode = force2DFallback,
                 editLinkedEnabled = state.editLinkedEnabled,
                 multiSelectEnabled = state.multiSelectEnabled,
-                onToggleEditLinked = { enabled -> state.toggleEditLinked(enabled) },
+                onToggleEditLinked = { enabled -> runGuardedAction { state.toggleEditLinked(enabled) } },
                 onToggleMultiSelect = { enabled -> state.toggleMultiSelect(enabled) },
                 onResetCamera = {
                     val (targetCenter, targetRadius) = state.computeFocusTargetAndRadius(useSelectionOnly = false)
@@ -1500,23 +1502,27 @@ internal fun OfflineBuildStudioScreen(
                             canUndo = undoRedoUi.canUndo,
                             canRedo = undoRedoUi.canRedo,
                             onUndo = {
-                                snack.currentSnackbarData?.dismiss()
-                                val entry = state.undo()
-                                if (entry != null) {
-                                    statusBanner = BuildStudioStatus(
-                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
-                                        isError = false,
-                                    )
+                                runGuardedAction {
+                                    snack.currentSnackbarData?.dismiss()
+                                    val entry = state.undo()
+                                    if (entry != null) {
+                                        statusBanner = BuildStudioStatus(
+                                            message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
+                                            isError = false,
+                                        )
+                                    }
                                 }
                             },
                             onRedo = {
-                                snack.currentSnackbarData?.dismiss()
-                                val entry = state.redo()
-                                if (entry != null) {
-                                    statusBanner = BuildStudioStatus(
-                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
-                                        isError = false,
-                                    )
+                                runGuardedAction {
+                                    snack.currentSnackbarData?.dismiss()
+                                    val entry = state.redo()
+                                    if (entry != null) {
+                                        statusBanner = BuildStudioStatus(
+                                            message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
+                                            isError = false,
+                                        )
+                                    }
                                 }
                             },
                             undoTestTag = "offline_build_undo_button",
@@ -1804,12 +1810,14 @@ internal fun OfflineBuildStudioScreen(
                     ) {
                         ThemedButton(
                             onClick = {
-                                val created = state.createPrim(preset = createPreset)
-                                cameraState = cameraState.focusOn(
-                                    center = created.position,
-                                    radiusMeters = OfflineBuildStudioState.computePrimFocusRadius(created),
-                                )
-                                statusBanner = null
+                                runGuardedAction {
+                                    val created = state.createPrim(preset = createPreset)
+                                    cameraState = cameraState.focusOn(
+                                        center = created.position,
+                                        radiusMeters = OfflineBuildStudioState.computePrimFocusRadius(created),
+                                    )
+                                    statusBanner = null
+                                }
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -2080,7 +2088,7 @@ internal fun OfflineBuildStudioScreen(
                             }
                         }
                         ThemedButton(
-                            onClick = handleDeleteSelectedPrims,
+                            onClick = { runGuardedAction(handleDeleteSelectedPrims) },
                             enabled = canDelete,
                             variant = ThemedButtonVariant.OUTLINED,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
@@ -2225,30 +2233,32 @@ internal fun OfflineBuildStudioScreen(
                         }
                     },
                     onRequestDelete = {
-                        val deleteResult = state.deleteSelectedPrimsWithResult()
-                        val removed = deleteResult.deletedCount
-                        val skippedLocked = deleteResult.skippedLockedCount
-                        statusBanner = when {
-                            removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                message = resources.getQuantityString(
-                                    R.plurals.offline_build_delete_blocked_locked,
-                                    skippedLocked,
-                                    skippedLocked,
-                                ),
-                                isError = true,
-                            )
+                        runGuardedAction {
+                            val deleteResult = state.deleteSelectedPrimsWithResult()
+                            val removed = deleteResult.deletedCount
+                            val skippedLocked = deleteResult.skippedLockedCount
+                            statusBanner = when {
+                                removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_blocked_locked,
+                                        skippedLocked,
+                                        skippedLocked,
+                                    ),
+                                    isError = true,
+                                )
 
-                            removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                message = resources.getQuantityString(
-                                    R.plurals.offline_build_delete_partial_locked,
-                                    removed,
-                                    removed,
-                                    skippedLocked,
-                                ),
-                                isError = false,
-                            )
+                                removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_partial_locked,
+                                        removed,
+                                        removed,
+                                        skippedLocked,
+                                    ),
+                                    isError = false,
+                                )
 
-                            else -> null
+                                else -> null
+                            }
                         }
                     },
                     onOpenRezStudioPlan = openQueueOutboxDialog,
@@ -2299,6 +2309,7 @@ internal fun OfflineBuildStudioScreen(
                             state.updateGridSettings(transform(state.gridSettings))
                         },
                         onBufferedMetadataDirtyChange = objectEditGuard.onBufferedMetadataDirtyChange,
+                        resetRevision = objectEditGuard.discardRevision,
                         transformClipboard = activeTransformClipboard,
                         onTransformClipboardChange = updateTransformClipboard,
                     )
@@ -2318,11 +2329,38 @@ internal fun OfflineBuildStudioScreen(
                 }
 
                 BuildStudioTab.SHAPE -> if (selectedPrim != null) {
-                    var offlineShapeParams by remember(selectedPrim.localId, state.revision) {
+                    var offlineShapeParams by remember(
+                        selectedPrim.localId,
+                        state.revision,
+                        objectEditGuard.discardRevision,
+                    ) {
                         mutableStateOf(selectedPrim.params)
                     }
-                    var offlineSculptInfo by remember(selectedPrim.localId, state.revision) {
+                    var offlineSculptInfo by remember(
+                        selectedPrim.localId,
+                        state.revision,
+                        objectEditGuard.discardRevision,
+                    ) {
                         mutableStateOf(selectedPrim.sculpt)
+                    }
+                    var hasBufferedSculptFormEdits by remember(
+                        selectedPrim.localId,
+                        state.revision,
+                        objectEditGuard.discardRevision,
+                    ) {
+                        mutableStateOf(false)
+                    }
+                    val hasShapeDraftEdits = hasBufferedShapeEdits(
+                        draftParams = offlineShapeParams,
+                        baselineParams = selectedPrim.params,
+                        draftSculpt = offlineSculptInfo,
+                        baselineSculpt = selectedPrim.sculpt,
+                    ) || hasBufferedSculptFormEdits
+                    LaunchedEffect(hasShapeDraftEdits) {
+                        objectEditGuard.onBufferedShapeDirtyChange(hasShapeDraftEdits)
+                    }
+                    DisposableEffect(selectedPrim.localId) {
+                        onDispose { objectEditGuard.onBufferedShapeDirtyChange(false) }
                     }
                     BuildStudioShapeTab(
                         backend = backend,
@@ -2338,6 +2376,8 @@ internal fun OfflineBuildStudioScreen(
                         historyRevision = state.revision.toInt(),
                         onOpenAssetPicker = openOfflineAssetPicker,
                         onRecordShapeEdit = { _, _ -> },
+                        onBufferedEditsDirtyChange = { hasBufferedSculptFormEdits = it },
+                        resetRevision = objectEditGuard.discardRevision,
                         onStatus = setStatus,
                     )
                 }
@@ -2373,6 +2413,10 @@ internal fun OfflineBuildStudioScreen(
                         onClose = {},
                         materialEnv = offlineMaterialEnv,
                         onSceneVersionRefresh = { state.notifySceneVersionChanged() },
+                        onBufferedEditsDirtyChange = objectEditGuard.onBufferedTextureDirtyChange,
+                        onBufferedMediaEditsDirtyChange = objectEditGuard.onBufferedMediaDirtyChange,
+                        onRunGuardedAction = runGuardedAction,
+                        resetRevision = objectEditGuard.discardRevision,
                     )
                 }
 

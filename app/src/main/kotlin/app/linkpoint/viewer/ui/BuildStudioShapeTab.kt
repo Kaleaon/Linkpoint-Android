@@ -206,6 +206,8 @@ internal fun BuildStudioShapeTab(
     host: ViewerHost? = null,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
     onRecordShapeEdit: ((PrimParams, SculptInfo?) -> Unit)? = null,
+    onBufferedEditsDirtyChange: (Boolean) -> Unit = {},
+    resetRevision: Int = 0,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val resources = LocalContext.current.resources
@@ -325,29 +327,43 @@ internal fun BuildStudioShapeTab(
     }
 
     val initialIsSculpt = !isMeshObject && sculptInfo?.kind == SculptKind.SCULPT
-    var isSculptMode by remember(selectedObject.localId, initialIsSculpt, historyRevision) {
+    val baselineSculptUuid = sculptInfo?.takeIf { it.kind == SculptKind.SCULPT }?.assetId?.toString().orEmpty()
+    val baselineSculptStitching = BuildStudioShapeLogic.decodeStitchingCode(sculptInfo)
+    val baselineSculptMirror = BuildStudioShapeLogic.decodeMirrorFlag(sculptInfo)
+    val baselineSculptInvert = BuildStudioShapeLogic.decodeInvertFlag(sculptInfo)
+    var isSculptMode by remember(selectedObject.localId, initialIsSculpt, historyRevision, resetRevision) {
         mutableStateOf(initialIsSculpt)
     }
 
-    var sculptUuid by remember(selectedObject.localId, sculptInfo, historyRevision) {
-        mutableStateOf(
-            sculptInfo?.takeIf { it.kind == SculptKind.SCULPT }?.assetId?.toString().orEmpty(),
-        )
+    var sculptUuid by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
+        mutableStateOf(baselineSculptUuid)
     }
-    var pickedSculptName by remember(selectedObject.localId, sculptInfo, historyRevision) {
+    var pickedSculptName by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
         mutableStateOf<String?>(null)
     }
-    var sculptUuidError by remember(selectedObject.localId, sculptInfo, historyRevision) {
+    var sculptUuidError by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
         mutableStateOf<String?>(null)
     }
-    var sculptStitching by remember(selectedObject.localId, sculptInfo, historyRevision) {
-        mutableIntStateOf(BuildStudioShapeLogic.decodeStitchingCode(sculptInfo))
+    var sculptStitching by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
+        mutableIntStateOf(baselineSculptStitching)
     }
-    var sculptMirror by remember(selectedObject.localId, sculptInfo, historyRevision) {
-        mutableStateOf(BuildStudioShapeLogic.decodeMirrorFlag(sculptInfo))
+    var sculptMirror by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
+        mutableStateOf(baselineSculptMirror)
     }
-    var sculptInvert by remember(selectedObject.localId, sculptInfo, historyRevision) {
-        mutableStateOf(BuildStudioShapeLogic.decodeInvertFlag(sculptInfo))
+    var sculptInvert by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
+        mutableStateOf(baselineSculptInvert)
+    }
+    val hasBufferedSculptFormEdits = isSculptMode != initialIsSculpt ||
+        sculptUuid != baselineSculptUuid ||
+        sculptStitching != baselineSculptStitching ||
+        sculptMirror != baselineSculptMirror ||
+        sculptInvert != baselineSculptInvert
+    val currentOnBufferedEditsDirtyChange by androidx.compose.runtime.rememberUpdatedState(onBufferedEditsDirtyChange)
+    androidx.compose.runtime.LaunchedEffect(hasBufferedSculptFormEdits) {
+        currentOnBufferedEditsDirtyChange(hasBufferedSculptFormEdits)
+    }
+    androidx.compose.runtime.DisposableEffect(selectedObject.localId) {
+        onDispose { currentOnBufferedEditsDirtyChange(false) }
     }
 
     val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
