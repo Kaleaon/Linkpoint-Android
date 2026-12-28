@@ -954,8 +954,7 @@ internal fun ViewerSession.validateUploaderUrl(uploaderUrl: String) {
     val _ = endpointPolicy.validateUrl(uploaderUrl, allowUnresolvedHost = true)
 }
 
-private fun ViewerSession.isCurrentEnvironmentRequest(generation: Int, parcelRequest: Long?): Boolean =
-    generation == environmentGeneration && (parcelRequest == null || parcelRequest == environmentParcelRequest)
+private fun ViewerSession.isCurrentEnvironmentRequest(generation: Int, parcelRequest: Long?): Boolean = generation == environmentGeneration && (parcelRequest == null || parcelRequest == environmentParcelRequest)
 
 internal suspend fun ViewerSession.fetchEnvironmentOnce(
     base: String,
