@@ -272,6 +272,7 @@ internal class MapUiState(
     var isMutatingLandmark by mutableStateOf(false)
     var overlayLayers by mutableStateOf(initialOverlayLayers)
     var showLegendSheet by mutableStateOf(false)
+    var showMapControlsSheet by mutableStateOf(false)
     var showPanPad by mutableStateOf(false)
     var userTypedSearchQuery by mutableStateOf<String?>(null)
 }
@@ -941,21 +942,28 @@ internal fun MapScreen(
                     currentRecoveryContent.value(recoveryMod)
                 }
             }
+            val canvasCompactPortrait = !useTwoPaneMap
+            val canvasShowFloatingSearch = !isMiniMap && !useTwoPaneMap
+            val canvasReservedBottomDp = if (canvasShowFloatingSearch) reservedBottomDp else 0f
+            val inspectorCompactPortrait = !useTwoPaneMap
+            val inspectorExpandedMaxHeight = if (useTwoPaneMap) Dp.Unspecified else expandedMaxHeight
             MovableTwoPaneLayout(
                 primaryContent = { canvasMod ->
-                    when {
-                        isMiniMap -> worldMapCanvas(canvasMod, !useTwoPaneMap, false, 0f)
-                        useTwoPaneMap -> worldMapCanvas(canvasMod, false, false, 0f)
-                        else -> worldMapCanvas(canvasMod, true, true, reservedBottomDp)
-                    }
+                    worldMapCanvas(
+                        canvasMod,
+                        canvasCompactPortrait,
+                        canvasShowFloatingSearch,
+                        canvasReservedBottomDp,
+                    )
                 },
                 secondaryContent = { inspectorMod ->
-                    if (useTwoPaneMap) {
-                        activeInspectorSheet(inspectorMod, false, Dp.Unspecified)
-                    } else {
-                        activeInspectorSheet(inspectorMod, true, expandedMaxHeight)
-                    }
+                    activeInspectorSheet(
+                        inspectorMod,
+                        inspectorCompactPortrait,
+                        inspectorExpandedMaxHeight,
+                    )
                 },
+                layoutKey = useTwoPaneMap to isMiniMap,
             ) { movableCanvas, movableInspector ->
                 if (isMiniMap) {
                     Box(Modifier.fillMaxSize()) {

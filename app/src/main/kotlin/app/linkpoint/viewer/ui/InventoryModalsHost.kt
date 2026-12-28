@@ -27,6 +27,7 @@ import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -120,6 +121,11 @@ internal fun InventoryScreenModalsHost(
     onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     val sessionCapabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewNote()
+    }
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val mutationGate = remember(connectionState, uiState.mutationBusy) {
         InventoryMutationGateState(
@@ -146,15 +152,23 @@ internal fun InventoryScreenModalsHost(
             onNewNotecard = { folderId ->
                 if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
-                notecardEditorMode = NotecardEditMode.Create(folderId)
+                if (!rlvaAllowsViewNote) {
+                    outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                } else {
+                    notecardEditorMode = NotecardEditMode.Create(folderId)
+                }
             },
             onNewScript = { folderId ->
                 if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 runMutation("create script") {
                     val created = host.session.createScriptAsync(folderId = folderId)
-                    editingScriptIsNewState.value = true
-                    editingScript = created
+                    if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+                    } else {
+                        editingScriptIsNewState.value = true
+                        editingScript = created
+                    }
                 }
             },
             onNewGesture = { folderId ->
@@ -303,6 +317,99 @@ internal fun InventoryScreenModalsHost(
                     val _ = host.setFolderProtected(folder.id, false)
                 },
                 onDismiss = { showProtectedFoldersSheet = false },
+            )
+        }
+        if (showInventoryHygieneSheet) {
+            val bulkVerbDeleting = stringResource(R.string.inventory_bulk_verb_deleting)
+            val bulkPastTrashed = stringResource(R.string.inventory_bulk_past_trashed)
+            InventoryHygieneSheet(
+                host = host,
+                inv = inv,
+                crawlProgress = crawlProgress,
+                isConnected = mutationGate.isConnected,
+                isMutationBusy = uiState.mutationBusy,
+                onJumpToFolder = { folder ->
+                    showInventoryHygieneSheet = false
+                    applyFindOriginalResolution(
+                        FindOriginalResolution.Resolved(
+                            targetId = folder.id,
+                            isFolder = true,
+                            isLibrary = false,
+                            navigationPath = inv.navigationPathTo(folder.id),
+                        ),
+                    )
+                },
+                onJumpToItem = { item ->
+                    showInventoryHygieneSheet = false
+                    val isLibrary = inv.isLibraryItem(item) || inv.isLibraryFolder(item.parentId)
+                    applyFindOriginalResolution(
+                        FindOriginalResolution.Resolved(
+                            targetId = item.id,
+                            isFolder = false,
+                            isLibrary = isLibrary,
+                            navigationPath = inv.navigationPathTo(item.parentId),
+                        ),
+                    )
+                },
+                onTrashTargetsWithUndo = { folderIds, itemIds ->
+                    val totalCount = folderIds.size + itemIds.size
+                    if (totalCount == 0) return@InventoryHygieneSheet
+                    val preDeleteState = host.session.inventory.value
+                    val snapshotEntries = buildList {
+                        folderIds.forEach { folderId ->
+                            val folder = preDeleteState.folders[folderId]
+                            val parentId = folder?.parentId
+                            if (folder != null && parentId != null) {
+                                add(
+                                    InventoryUndoCommand.TrashedEntry(
+                                        id = folderId,
+                                        isFolder = true,
+                                        name = folder.name,
+                                        previousParentId = parentId,
+                                    ),
+                                )
+                            }
+                        }
+                        itemIds.forEach { itemId ->
+                            val item = preDeleteState.findItem(itemId)
+                            if (item != null) {
+                                add(
+                                    InventoryUndoCommand.TrashedEntry(
+                                        id = itemId,
+                                        isFolder = false,
+                                        name = item.name,
+                                        previousParentId = item.parentId,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    runReversibleBulkOperation(
+                        bulkVerbDeleting,
+                        bulkPastTrashed,
+                        totalCount,
+                        false,
+                        { result ->
+                            val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                            if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
+                        },
+                    ) { onProgress ->
+                        val result = host.session.trashInventoryTargetsBulkAsync(
+                            folderIds = folderIds,
+                            itemIds = itemIds,
+                            onProgress = onProgress,
+                        )
+                        host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnBulkDeleted(
+                            preDeleteState = preDeleteState,
+                            clipboard = host.inventoryClipboard.value,
+                            deletedItemIds = itemIds,
+                            deletedFolderIds = folderIds,
+                            failedIds = result.failedIds,
+                        )
+                        result
+                    }
+                },
+                onDismiss = { showInventoryHygieneSheet = false },
             )
         }
         InventoryOrganizeDialogsHost(
@@ -1094,6 +1201,11 @@ private fun InventoryPreviewAndEditorModalsHost(
     isOutfitSwapBusy: Boolean,
     items: List<InventoryItem>,
 ) {
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewNote()
+    }
     with(uiState) {
         // About Landmark Inspector Bottom Sheet
         confirmLandmarkTeleport?.let { landmark ->
@@ -1126,10 +1238,14 @@ private fun InventoryPreviewAndEditorModalsHost(
                 error = notecardError,
                 body = notecardBody,
                 embeddedItems = notecardEmbeddedItems,
-                canEdit = !isNestedNotecard && InventoryActionLogic.canEditInventoryItem(inv, notecard),
+                canEdit = !isNestedNotecard && rlvaAllowsViewNote && InventoryActionLogic.canEditInventoryItem(inv, notecard),
                 onDismiss = { readingNotecard = null },
                 onRetryLoad = { notecardReloadNonce++ },
                 onEdit = {
+                    if (!rlvaAllowsViewNote) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                        return@NotecardReaderBottomSheet
+                    }
                     val currentBody = notecardBody ?: return@NotecardReaderBottomSheet
                     readingNotecard = null
                     notecardEditorMode = NotecardEditMode.Edit(
@@ -1160,8 +1276,13 @@ private fun InventoryPreviewAndEditorModalsHost(
                     previewingMedia = embeddedAsInventoryItem(embeddedItem)
                 },
                 onOpenNotecard = { embeddedItem ->
-                    readingNotecard = embeddedAsInventoryItem(embeddedItem)
+                    if (!rlvaAllowsViewNote) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    } else {
+                        readingNotecard = embeddedAsInventoryItem(embeddedItem)
+                    }
                 },
+                translationController = host.chatTranslationController,
             )
         }
 

@@ -108,11 +108,18 @@ class WaterFogMaterialTest {
             assertTrue("$name: Beer-Lambert transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
             assertFalse("$name: must not write an intermediate baseColor tint", src.contains("material.baseColor.rgb *= spectralTint;"))
         }
+        val spectralTerms = listOf(
+            "Beer-Lambert transmittance" to "vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));",
+            "spectral transmittance maximum" to "float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));",
+            "spectral normalization" to "vec3 spectralTint = beerTrans / max(D, 1e-4);",
+            "filtered diffuse" to "material.baseColor.rgb *= spectralTint;",
+            "filtered emissive" to "material.emissive.rgb *= spectralTint;",
+            "filtered post-light contribution" to "postAdd *= spectralTint;",
+        )
         for ((name, src) in spectralFoggedMaterials) {
-            assertTrue("$name: Beer-Lambert transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
-            assertTrue("$name: spectral transmittance maximum", src.contains("float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));"))
-            assertTrue("$name: spectral normalization", src.contains("vec3 spectralTint = beerTrans / max(D, 1e-4);"))
-            assertTrue("$name: spectral tint", src.contains("material.baseColor.rgb *= spectralTint;"))
+            for ((label, snippet) in spectralTerms) {
+                assertTrue("$name: $label", src.contains(snippet))
+            }
         }
     }
 

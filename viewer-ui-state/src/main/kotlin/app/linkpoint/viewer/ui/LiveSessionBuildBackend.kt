@@ -58,6 +58,7 @@ class LiveSessionBuildBackend(
     private val session: ViewerSession,
     override val disconnectedMessage: String = DEFAULT_DISCONNECTED_MESSAGE,
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
+    private val taskPermissionError: (IllegalArgumentException) -> String = { DEFAULT_TASK_PERMISSION_ERROR_MESSAGE },
     private val formatPathfindingError: ((Throwable) -> String)? = null,
 ) : BuildMutationBackend {
 
@@ -743,7 +744,7 @@ class LiveSessionBuildBackend(
                 action()
                 succeeded = true
             } catch (e: IllegalArgumentException) {
-                onError(DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
+                onError(taskPermissionError(e))
             }
         }
         return executed && succeeded

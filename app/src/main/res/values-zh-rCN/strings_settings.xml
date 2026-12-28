@@ -2166,6 +2166,7 @@
         <item quantity="other">已显示 %1$d / %2$d · %3$s</item>
     </plurals>
     <string name="settings_nav_layout_panel_title">导航布局</string>
+    <string name="settings_nav_layout_pivot_preview_title">枢轴栏预览</string>
     <string name="settings_nav_layout_preset_builder">建造者</string>
     <string name="settings_nav_layout_preset_custom">自定义</string>
     <string name="settings_nav_layout_preset_default">默认</string>
@@ -2179,12 +2180,16 @@
     <string name="settings_nav_layout_show_cd">显示%1$s</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
+    <string name="settings_nav_layout_status_pivot_bar">枢轴栏与侧边栏</string>
+    <string name="settings_nav_layout_status_pivot_overflow">更多与宽侧边栏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
+    <string name="settings_nav_layout_status_wide_rail">宽侧边栏</string>
     <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
     <string name="settings_nav_layout_swap_complete_cd">将%1$s与%2$s互换</string>
     <string name="settings_nav_layout_swap_start_cd">将%1$s与另一个导航项互换</string>
+    <string name="settings_nav_layout_wide_rail_preview_title">宽侧边栏预览</string>
     <string name="settings_notification_channel_shortcut">Android 通知渠道设置（%1$s）</string>
     <string name="settings_notification_drawer_settings_cd">通知设置</string>
     <string name="settings_notifications_allow_button">允许通知</string>

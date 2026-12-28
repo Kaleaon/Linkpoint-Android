@@ -41,10 +41,22 @@ data class TextureAnimParams(
     fun appliesToFace(faceIndex: Int): Boolean = isEnabled && (face == ALL_SIDES || face == faceIndex)
 
     /**
+     * Returns the discrete (non-smooth) frame/step flip frequency in Hz for strobe detection,
+     * or `0f` for disabled or smooth-scrolling animations.
+     */
+    fun effectiveDiscreteFlipRateHz(): Float {
+        if (!isEnabled || isSmooth || !rate.isFinite()) return 0f
+        return kotlin.math.abs(rate)
+    }
+
+    /**
      * Evaluate the animated UV transform at [timeSeconds] without allocating, writing
      * `[repeatU, repeatV, offsetU, offsetV, rotation]` into [out] (length >= [UV_SCRATCH_SIZE]).
      *
      * When [appliesToFace] is false for [faceIndex], writes the unmodified base values into [out].
+     * When [comfortSettings] enables strobe rate capping, discrete (non-smooth) animations are
+     * clamped to [VisualComfortSettings.discreteTextureMaxHz] (2 Hz in `COMFORT`, frozen in
+     * `STRICT`) while smooth scrolling continues uninterrupted.
      */
     fun evaluateUv(
         baseRepeatU: Float,
@@ -55,6 +67,7 @@ data class TextureAnimParams(
         faceIndex: Int,
         timeSeconds: Float,
         out: FloatArray,
+        comfortSettings: VisualComfortSettings = VisualComfortSettings.OFF,
     ) {
         require(out.size >= UV_SCRATCH_SIZE) { "out array must have length >= $UV_SCRATCH_SIZE, got ${out.size}" }
         out[UV_REPEAT_U] = baseRepeatU
@@ -66,7 +79,21 @@ data class TextureAnimParams(
 
         val safeStart = if (start.isFinite()) start else 0f
         val effectiveLength = if (length.isFinite() && length > 0f) length else 0f
-        val rawPhase = timeSeconds * rate
+        val effectiveRate = if (!isSmooth && comfortSettings.strobeRateCapEnabled) {
+            if (comfortSettings.freezeDiscreteTextureAnims) {
+                0f
+            } else {
+                val maxHz = comfortSettings.discreteTextureMaxHz
+                if (maxHz.isFinite() && maxHz >= 0f && rate.isFinite()) {
+                    rate.coerceIn(-maxHz, maxHz)
+                } else {
+                    rate
+                }
+            }
+        } else {
+            rate
+        }
+        val rawPhase = timeSeconds * effectiveRate
 
         if (isRotate) {
             val span = if (effectiveLength > 0f) effectiveLength else (2.0 * PI).toFloat()

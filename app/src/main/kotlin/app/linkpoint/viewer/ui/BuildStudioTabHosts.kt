@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -108,7 +106,7 @@ internal fun BuildStudioAssetDisplayNameEffect(
 }
 
 @Composable
-internal fun rememberScopedLinksetMembers(
+private fun rememberScopedLinksetMembers(
     session: ViewerSession,
     liveSelectedObject: SimObject?,
 ): List<SimObject> {
@@ -439,6 +437,8 @@ internal fun BuildStudioContentsTabHost(
     inspectInfo: ObjectInspectInfo?,
     isConnected: Boolean,
     rlvaAllowsEdit: Boolean,
+    rlvaAllowsViewNote: Boolean,
+    rlvaAllowsViewScript: Boolean,
     copyingContents: Boolean,
     copyWearFeedback: AsyncActionFeedback,
     onClearCopyWearError: () -> Unit,
@@ -478,6 +478,8 @@ internal fun BuildStudioContentsTabHost(
         scriptStatusMap = scriptStatusMap,
         host = host,
         rlvaAllowsEdit = rlvaAllowsEdit,
+        rlvaAllowsViewNote = rlvaAllowsViewNote,
+        rlvaAllowsViewScript = rlvaAllowsViewScript,
         copyingContents = copyingContents,
         copyWearFeedback = copyWearFeedback,
         onClearCopyWearError = onClearCopyWearError,
@@ -606,6 +608,3 @@ internal fun BuildStudioScopedBulkContentPermissionsHost(
         onStatus = onStatus,
     )
 }
-
-internal val BuildStudioPasteIcon
-    get() = Icons.Filled.ContentPaste

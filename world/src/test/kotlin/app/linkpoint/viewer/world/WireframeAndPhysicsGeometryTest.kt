@@ -247,7 +247,6 @@ class WireframeAndPhysicsGeometryTest {
             )
         }
 
-        // Warm up JIT for both baseline snapshot scan and octree-backed collector.
         fun baselineSnapshotScanCount(): Int {
             val maxRangeSq = maxRange * maxRange
             var count = 0
@@ -262,34 +261,25 @@ class WireframeAndPhysicsGeometryTest {
             return count
         }
 
-        repeat(5) {
-            assertEquals(50, baselineSnapshotScanCount())
-            assertEquals(50, PhysicsOverlayCollector.collect(scene, cameraPos, maxRange, maxObjects = 96).targets.size)
-        }
-
-        val iterations = 25
-        val baselineStartNs = System.nanoTime()
-        var baselineTotal = 0
-        repeat(iterations) {
-            baselineTotal += baselineSnapshotScanCount()
-        }
-        val baselineElapsedNs = System.nanoTime() - baselineStartNs
-
-        val octreeStartNs = System.nanoTime()
-        var octreeTotal = 0
-        repeat(iterations) {
-            val plan = PhysicsOverlayCollector.collect(scene, cameraPos, maxRange, maxObjects = 96)
-            octreeTotal += plan.targets.size
-        }
-        val octreeElapsedNs = System.nanoTime() - octreeStartNs
-
-        assertEquals(50 * iterations, baselineTotal)
-        assertEquals(50 * iterations, octreeTotal)
-        assertTrue(
-            "Expected octree collection (${octreeElapsedNs / 1_000_000.0} ms) to be faster than " +
-                "full-scene snapshot scan (${baselineElapsedNs / 1_000_000.0} ms) for 5,000 out-of-range objects",
-            octreeElapsedNs < baselineElapsedNs,
+        val nearbyObjects = ArrayList<SimObject>()
+        scene.queryVisibleWorldObjects(
+            camX = cameraPos.x,
+            camY = cameraPos.y,
+            camZ = cameraPos.z,
+            maxDistanceMeters = maxRange,
+            culler = null,
+            outObjects = nearbyObjects,
         )
+        val plan = PhysicsOverlayCollector.collect(scene, cameraPos, maxRange, maxObjects = 96)
+
+        assertEquals(5_050, scene.snapshot().size)
+        assertEquals(50, baselineSnapshotScanCount())
+        assertTrue(
+            "Expected octree spatial query to prune the 5,000 out-of-range objects (returned ${nearbyObjects.size} candidates)",
+            nearbyObjects.size <= 64,
+        )
+        assertEquals(50, plan.targets.size)
+        assertEquals((1L..50L).toSet(), plan.targets.map { it.localId }.toSet())
     }
 
     @Test

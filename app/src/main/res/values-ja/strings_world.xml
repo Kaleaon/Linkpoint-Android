@@ -1,5 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_canvas_cd">インタラクティブな2Dアバター部位マップ</string>
+    <string name="alpha_body_map_channel_eyes">目アルファ</string>
+    <string name="alpha_body_map_channel_hair">髪アルファ</string>
+    <string name="alpha_body_map_channel_head">頭アルファ</string>
+    <string name="alpha_body_map_channel_lower">下半身アルファ</string>
+    <string name="alpha_body_map_channel_upper">上半身アルファ</string>
+    <string name="alpha_body_map_close_cd">アルファボディマップを閉じる</string>
+    <string name="alpha_body_map_confirm_title">アルファマスクを保存して着用</string>
+    <string name="alpha_body_map_confirm_upload_action">アップロードして着用</string>
+    <string name="alpha_body_map_default_name">カスタムアルファマスク</string>
+    <string name="alpha_body_map_disconnected_hint">グリッドに接続してアルファマスクをアップロード・着用してください。</string>
+    <string name="alpha_body_map_mirror_lr">左右対称</string>
+    <string name="alpha_body_map_no_channels">非表示の部位なし</string>
+    <string name="alpha_body_map_preset_clear_all">すべて解除</string>
+    <string name="alpha_body_map_preset_hide_arms">腕を隠す</string>
+    <string name="alpha_body_map_preset_hide_feet">足を隠す</string>
+    <string name="alpha_body_map_preset_hide_legs">脚を隠す</string>
+    <string name="alpha_body_map_preset_hide_torso">胴体を隠す</string>
+    <string name="alpha_body_map_preview_active">アバターでライブプレビュー中</string>
+    <string name="alpha_body_map_preview_idle">部位をタップしてプレビュー</string>
+    <string name="alpha_body_map_preview_updating">プレビューを更新中…</string>
+    <string name="alpha_body_map_redo_cd">やり直す</string>
+    <string name="alpha_body_map_reset">リセット</string>
+    <string name="alpha_body_map_save_mode_new_copy">新規アルファとして保存して着用</string>
+    <string name="alpha_body_map_save_mode_overwrite">着用中のアルファを上書き (%1$s)</string>
+    <plurals name="alpha_body_map_save_wear_channels">
+        <item quantity="other">アルファを保存して着用（%1$d チャンネル）</item>
+    </plurals>
+    <string name="alpha_body_map_save_wear_empty">アルファを保存して着用</string>
+    <string name="alpha_body_map_saved_status">「%1$s」を保存して着用しました</string>
+    <string name="alpha_body_map_title">アルファボディマップ</string>
+    <string name="alpha_body_map_undo_cd">元に戻す</string>
+    <string name="alpha_body_map_upload_channels_label">アップロード対象: %1$s</string>
+    <string name="alpha_body_map_upload_cost_loading">アップロード料金を確認中…</string>
+    <string name="alpha_body_map_upload_cost_summary">アップロード料金: L$%1$d (%2$s)</string>
+    <string name="alpha_body_map_uploading_status">アルファマスクをアップロード中…</string>
+    <string name="alpha_body_map_view_back">背面</string>
+    <string name="alpha_body_map_view_front">前面</string>
+    <string name="alpha_body_map_wearable_name_label">アルファウェアラブル名</string>
     <string name="automation_add_step_button">ルーチンにステップを追加</string>
     <string name="automation_add_step_section_title">ステップを追加</string>
     <string name="automation_back_cd">戻る</string>
@@ -206,6 +245,7 @@
     <string name="block_keypad_hide_onscreen_pad">画面キーパッドを隠す</string>
     <string name="block_keypad_next_axis">次の軸</string>
     <string name="block_keypad_show_onscreen_pad">画面キーパッドを表示</string>
+    <string name="bom_layer_alpha_body_map">アルファボディマップ</string>
     <string name="bom_layer_channel_clear_local_preview">プレビューをクリア</string>
     <string name="bom_layer_channel_local_preview_active">ローカルプレビュー有効 (L$0・クライアントのみ)</string>
     <string name="bom_layer_sketch_bom">BoM をスケッチ</string>
@@ -1043,6 +1083,10 @@
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">コピー不可のアイテム: %1$d。オブジェクトから取り除かれ、インベントリに移動します。</string>
+    <string name="unpack_move_confirm_cancelled">アイテムが転送される前に開封を中止しました。</string>
+    <string name="unpack_move_confirm_cta">アイテムを移動</string>
+    <string name="unpack_move_confirm_title">コピー不可のアイテムを移動しますか？</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="other">「%2$s」に%1$d件のアイテムを移動し、ボックスをインベントリに戻しました。</item>
     </plurals>
@@ -2341,10 +2385,10 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">対象アイテムの権限を修正しますか？</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="other">%2$s 内の %1$d 件のアイテムの次所有者権限を更新しました</item>
+        <item quantity="other">%2$s 内の %1$d 件のアイテムの次所有者権限の変更を要求しました。内容の更新後に確認してください。</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">修正</string>
-    <string name="world_build_studio_preflight_fix_item_status">%1$s の次所有者権限を更新しました</string>
+    <string name="world_build_studio_preflight_fix_item_status">%1$s の次所有者権限の変更を要求しました。内容の更新後に確認してください。</string>
     <string name="world_build_studio_preflight_item_leak_tag">コピー+譲渡の漏洩</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">プリセット不一致</string>
     <string name="world_build_studio_preflight_item_read_only_tag">読み取り専用</string>
@@ -3085,6 +3129,7 @@
     <plurals name="world_grief_guard_detail_teleport_lure_flood">
         <item quantity="other">%1$s件の招待/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">%1$s Hz 点滅</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">このセッションで自動隔離されたソースはありません。</string>
     <string name="world_grief_guard_incidents_header">検出されたインシデント (%1$d)</string>
@@ -3103,6 +3148,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">スクリプトダイアログ連投</string>
     <string name="world_grief_guard_reason_sound_spam">サウンドスパム</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">テレポート招待連投</string>
+    <string name="world_grief_guard_reason_visual_strobe">視覚ストロボ</string>
     <string name="world_grief_guard_status_permanent">永久ブラックリスト登録済み</string>
     <string name="world_grief_guard_status_restored">復元済み (セッション除外)</string>
     <string name="world_grief_guard_status_temporary">一時隔離中</string>
@@ -3404,6 +3450,7 @@
     <string name="world_local_mesh_unnamed_attachment">装着品 #%1$s</string>
     <string name="world_local_mesh_unnamed_prim">プリム #%1$s</string>
     <string name="world_local_mesh_upload_action">アップロード</string>
+    <string name="world_lsl_console_title">スクリプト＆LSLコンソール</string>
     <string name="world_lsl_preproc_button">プリプロセッサ</string>
     <string name="world_lsl_preproc_chip_lazy_lists">遅延リスト</string>
     <string name="world_lsl_preproc_chip_optimizer">最適化</string>
@@ -4675,16 +4722,54 @@
     <string name="world_script_debug_action_mute">ミュート</string>
     <string name="world_script_debug_all_tab">すべて (%1$d)</string>
     <string name="world_script_debug_badge_cd">%1$s のスクリプトエラー (%2$d)</string>
+    <string name="world_script_debug_channel_dialog_apply">適用</string>
+    <string name="world_script_debug_channel_dialog_cancel">キャンセル</string>
+    <string name="world_script_debug_channel_dialog_hint">符号付き32ビット整数（例: 99 または -420）</string>
+    <string name="world_script_debug_channel_dialog_title">LSLチャンネルを設定</string>
+    <string name="world_script_debug_channel_pill">チャンネル %1$d</string>
+    <string name="world_script_debug_channel_pill_cd">LSLチャンネルを編集 (%1$d)</string>
+    <string name="world_script_debug_chat_type_cd">チャット範囲: %1$s</string>
+    <string name="world_script_debug_chat_type_say">発言</string>
+    <string name="world_script_debug_chat_type_shout">叫ぶ</string>
+    <string name="world_script_debug_chat_type_whisper">ささやく</string>
     <string name="world_script_debug_clear_on_close">閉じるときに消去</string>
+    <string name="world_script_debug_command_input_cd">LSLチャンネルコマンド入力</string>
+    <string name="world_script_debug_command_placeholder">ch %1$d へのコマンド...</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">クリップボードにコピーしました</string>
     <string name="world_script_debug_copy_line_cd">エラー行をコピー</string>
     <string name="world_script_debug_empty_body">LSLランタイムエラーとDEBUG_CHANNEL警告はローカルチャットではなくここに表示されます。</string>
+    <string name="world_script_debug_empty_filtered_body">選択したフィルターに一致するメッセージはありません。</string>
     <string name="world_script_debug_empty_title">スクリプトエラーはありません</string>
+    <string name="world_script_debug_filter_all">すべて</string>
+    <string name="world_script_debug_filter_errors">エラー</string>
+    <string name="world_script_debug_filter_objects">オブジェクト</string>
+    <string name="world_script_debug_filter_owner_say">オーナー発言</string>
+    <string name="world_script_debug_filter_sent">送信済み</string>
+    <string name="world_script_debug_history_next_cd">次のチャンネルコマンド</string>
+    <string name="world_script_debug_history_prev_cd">前のチャンネルコマンド</string>
     <string name="world_script_debug_hud_chip">スクリプトデバッグ</string>
     <string name="world_script_debug_hud_chip_cd">スクリプトデバッグ (%1$d)</string>
+    <plurals name="world_script_debug_line_count">
+        <item quantity="other">%1$d 行</item>
+    </plurals>
+    <string name="world_script_debug_macro_delete_action">マクロを削除</string>
+    <string name="world_script_debug_macro_deleted_feedback">マクロを削除しました</string>
+    <string name="world_script_debug_macro_dialog_title">LSLマクロを保存</string>
+    <string name="world_script_debug_macro_label_hint">ラベル（任意）</string>
+    <string name="world_script_debug_macro_payload_hint">コマンド内容</string>
+    <string name="world_script_debug_macro_save">+ 保存</string>
+    <string name="world_script_debug_macro_save_cd">LSLコマンドマクロを保存</string>
+    <string name="world_script_debug_macro_save_confirm">保存</string>
+    <string name="world_script_debug_macro_send_action">マクロを送信</string>
     <string name="world_script_debug_mirror_local_chat">ローカルチャットにも表示</string>
+    <string name="world_script_debug_mirror_object_chat">オブジェクトチャットをローカルチャットに表示</string>
     <string name="world_script_debug_out_of_scene_hint">オブジェクトはアクティブなシーンにありません</string>
+    <string name="world_script_debug_outbound_prefix">自分 -&gt; /%1$d</string>
+    <string name="world_script_debug_send_cd">チャンネルコマンドを送信</string>
+    <string name="world_script_debug_tag_error">[エラー]</string>
+    <string name="world_script_debug_tag_object">[オブジェクト]</string>
+    <string name="world_script_debug_tag_owner_say">[オーナー]</string>
     <string name="world_script_debug_title">スクリプトデバッグ</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d バイト</item>
@@ -5039,6 +5124,8 @@
     <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_tools_teleports">テレポート</string>
     <string name="world_tools_terrain_sculpt">地形スカルプト</string>
+    <string name="world_tools_visual_comfort">視覚保護</string>
+    <string name="world_tools_visual_comfort_active">視覚保護 · %1$s</string>
     <string name="world_tools_world_map">ワールドマップ</string>
     <string name="world_touch_cockpit_disconnected_state">未接続</string>
     <string name="world_touch_cockpit_exit">シアター終了</string>
@@ -5118,6 +5205,24 @@
     <string name="world_video_error_storage_record">ビデオを録画する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_video_error_storage_save_replay">リプレイを保存する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_viewport_3d_cd">3D ワールドビューポート</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">3 Hz超で点滅するオブジェクトを隔離</string>
+    <string name="world_visual_comfort_auto_quarantine_title">ストロボ自動隔離</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">OLED画面のHDR発光を和らげる</string>
+    <string name="world_visual_comfort_glare_ceiling_title">眩しさ・ブルーム上限</string>
+    <string name="world_visual_comfort_open_quarantine_tray">隔離トレイを開く</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">隔離トレイを開く (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">パニックシールド</string>
+    <string name="world_visual_comfort_panic_shield_on">パニックシールド有効</string>
+    <string name="world_visual_comfort_preset_comfort">快適</string>
+    <string name="world_visual_comfort_preset_off">オフ</string>
+    <string name="world_visual_comfort_preset_strict">厳格</string>
+    <string name="world_visual_comfort_smooth_sky_summary">急な空の変化と雷の閃光を緩やかにする</string>
+    <string name="world_visual_comfort_smooth_sky_title">空と雷の緩和</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">点滅するコマ送りテクスチャを停止</string>
+    <string name="world_visual_comfort_strobe_cap_summary">点滅テクスチャを 2 Hz に制限</string>
+    <string name="world_visual_comfort_strobe_cap_title">ストロボ速度上限</string>
+    <string name="world_visual_comfort_subtitle">3Dの点滅、HDRの眩しさ、急な空の輝度変化から保護します</string>
+    <string name="world_visual_comfort_title">ビジュアルコンフォートシールド</string>
     <string name="world_wireframe_mode_summary">メッシュとプリムの三角形エッジを描画</string>
     <string name="world_wireframe_mode_title">ワイヤーフレームモード</string>
     <string name="world_world_action_beacon">ビーコン</string>

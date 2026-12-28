@@ -133,11 +133,11 @@ class MapPortraitFullBleedComposeRobolectricTest {
                         }
                         WorldMapAdaptiveZoomStack(
                             layout = zoomLayout,
-                            showLegendSheet = false,
+                            showControlsSheet = false,
                             onZoomIn = {},
                             onZoomOut = {},
                             onRecenter = {},
-                            onToggleLegend = {},
+                            onOpenControls = {},
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(8.dp),
@@ -180,7 +180,7 @@ class MapPortraitFullBleedComposeRobolectricTest {
             zoomBounds.right <= viewportWidth + 0.5.dp,
         )
         // All interactive targets preserve 48dp minimum touch targets
-        for (tag in listOf("map_zoom_in", "map_zoom_out", "map_recenter", "map_legend_button", "map_find_button")) {
+        for (tag in listOf("map_zoom_in", "map_zoom_out", "map_recenter", "map_controls_button", "map_find_button")) {
             val b = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
             assertTrue("$tag width (${b.width}) must be >= 48.dp", b.width >= 48.dp)
             assertTrue("$tag height (${b.height}) must be >= 48.dp", b.height >= 48.dp)

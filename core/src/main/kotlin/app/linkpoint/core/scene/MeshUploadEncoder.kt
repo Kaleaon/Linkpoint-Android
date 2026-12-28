@@ -20,100 +20,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** Level-of-detail tier in a Second Life / OpenSim `LLMesh` package. */
-enum class MeshLodTier {
-    HIGH,
-    MEDIUM,
-    LOW,
-    LOWEST,
-}
-
-/** Source rule for generating or supplying geometry for a single [MeshLodTier]. */
-enum class MeshLodSourceMode {
-    AUTO_GENERATE,
-    USE_LOD_ABOVE,
-    LOAD_FROM_FILE,
-}
-
-/** Per-LOD configuration for [MeshUploadOptions]. */
-data class MeshLodLevelOption(
-    val mode: MeshLodSourceMode = MeshLodSourceMode.AUTO_GENERATE,
-    val triangleLimit: Int? = null,
-    val targetRatio: Float = 1.0f,
-    val customModel: MeshUploadEncoder.ParsedModel? = null,
-    val customFileName: String? = null,
-)
-
-/** Geometry source used to build the physics shape for an uploaded mesh. */
-enum class MeshPhysicsSource {
-    HIGH,
-    MEDIUM,
-    LOW,
-    LOWEST,
-    CUSTOM_FILE,
-}
-
-/** Physics representation encoded into the `LLMesh` archive and `asset_resources`. */
-enum class MeshPhysicsShapeMode {
-    CONVEX_HULL,
-    TRIANGLE_MESH,
-}
-
-/** Analyze/Simplify decomposition preset used when [MeshPhysicsShapeMode.CONVEX_HULL] is selected. */
-enum class MeshPhysicsDecompositionMode {
-    SINGLE_HULL,
-    BOUNDING_BOX,
-    MULTI_HULL,
-}
-
-/**
- * Creator-configurable LOD, physics, scale, texture, and rigging options for 3D mesh uploads.
- * Defaults preserve the legacy auto-decimation (`0.50` / `0.50` / `0.40`) and single convex hull
- * behavior so callers omitting [MeshUploadOptions] remain backward compatible.
- */
-data class MeshUploadOptions(
-    val highLod: MeshLodLevelOption = MeshLodLevelOption(
-        mode = MeshLodSourceMode.AUTO_GENERATE,
-        targetRatio = 1.0f,
-    ),
-    val mediumLod: MeshLodLevelOption = MeshLodLevelOption(
-        mode = MeshLodSourceMode.AUTO_GENERATE,
-        targetRatio = 0.50f,
-    ),
-    val lowLod: MeshLodLevelOption = MeshLodLevelOption(
-        mode = MeshLodSourceMode.AUTO_GENERATE,
-        targetRatio = 0.50f,
-    ),
-    val lowestLod: MeshLodLevelOption = MeshLodLevelOption(
-        mode = MeshLodSourceMode.AUTO_GENERATE,
-        targetRatio = 0.40f,
-    ),
-    val physicsSource: MeshPhysicsSource = MeshPhysicsSource.HIGH,
-    val physicsShapeMode: MeshPhysicsShapeMode = MeshPhysicsShapeMode.CONVEX_HULL,
-    val physicsDecompositionMode: MeshPhysicsDecompositionMode = MeshPhysicsDecompositionMode.SINGLE_HULL,
-    val customPhysicsModel: MeshUploadEncoder.ParsedModel? = null,
-    val customPhysicsFileName: String? = null,
-    val scaleMultiplier: Float = 1.0f,
-    val includeTextures: Boolean = false,
-    val includeSkinWeights: Boolean = false,
-    val includeJointPositions: Boolean = false,
-    val skin: LlMesh.MeshSkin? = null,
-) {
-    fun lodOption(tier: MeshLodTier): MeshLodLevelOption = when (tier) {
-        MeshLodTier.HIGH -> highLod
-        MeshLodTier.MEDIUM -> mediumLod
-        MeshLodTier.LOW -> lowLod
-        MeshLodTier.LOWEST -> lowestLod
-    }
-
-    fun withLodOption(tier: MeshLodTier, option: MeshLodLevelOption): MeshUploadOptions = when (tier) {
-        MeshLodTier.HIGH -> copy(highLod = option)
-        MeshLodTier.MEDIUM -> copy(mediumLod = option)
-        MeshLodTier.LOW -> copy(lowLod = option)
-        MeshLodTier.LOWEST -> copy(lowestLod = option)
-    }
-}
-
 /**
  * Parses Collada (`.dae`) and binary glTF 2.0 (`.glb`) 3D models into submeshes and encodes them
  * into the Second Life / OpenSim `LLMesh` binary format so they can be uploaded to inventory
@@ -125,6 +31,8 @@ object MeshUploadEncoder {
     const val MAX_PRIM_FACES: Int = 8
     const val MAX_MODEL_SUBMESHES: Int = 512
     const val MAX_MODEL_TOTAL_VERTICES: Int = 500_000
+    // Bound repeated triangle topology independently of the unique vertex budget.
+    const val MAX_MODEL_TOTAL_INDICES: Int = 6_000_000
     const val PRIM_PHYSICS_SHAPE_PRIM: Int = 1
     const val PRIM_PHYSICS_SHAPE_CONVEX: Int = 2
 
@@ -146,6 +54,8 @@ object MeshUploadEncoder {
         val materialKey: String = "",
         val diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
         val textureIndex: Int = -1,
+        val skinJoints: IntArray? = null,
+        val skinWeights: FloatArray? = null,
     )
 
     /** Canonical material metadata for a single resolved `high_lod` face slot. */
@@ -231,6 +141,7 @@ object MeshUploadEncoder {
             "$label submesh count ${model.submeshes.size} exceeds maximum ($MAX_MODEL_SUBMESHES)"
         }
         var totalVertices = 0
+        var totalIndices = 0
         val vertsByMaterial = LinkedHashMap<String, Int>()
         val firstNameByMaterial = HashMap<String, String>()
         for (sm in model.submeshes) {
@@ -243,6 +154,10 @@ object MeshUploadEncoder {
             }
             totalVertices += vertCount
             require(sm.indices.size >= 3) { "Submesh '${sm.name}' has no triangles" }
+            require(sm.indices.size <= MAX_MODEL_TOTAL_INDICES - totalIndices) {
+                "$label total index count exceeds maximum ($MAX_MODEL_TOTAL_INDICES)"
+            }
+            totalIndices += sm.indices.size
             val matKey = normalizeMaterialKey(sm.materialKey)
             val _ = firstNameByMaterial.putIfAbsent(matKey, sm.name)
             vertsByMaterial[matKey] = (vertsByMaterial[matKey] ?: 0) + vertCount
@@ -585,9 +500,15 @@ object MeshUploadEncoder {
         val outNormals = FloatArray(totalVerts * 3)
         val outUvs = FloatArray(totalVerts * 2)
         val outIndices = IntArray(totalIndices)
-        val hasSkinning = group.any { it.skinJoints != null && it.skinWeights != null }
-        val outSkinJoints = if (hasSkinning) IntArray(totalVerts * 4) else null
-        val outSkinWeights = if (hasSkinning) FloatArray(totalVerts * 4) else null
+        // Canonical material grouping must retain the skin tuple for every merged vertex.
+        // Vertices with no valid source tuple use the encoder's existing joint-0 fallback.
+        val hasSkin = group.any {
+            val elements = it.positions.size / 3 * 4
+            it.skinJoints != null && it.skinWeights != null &&
+                it.skinJoints.size >= elements && it.skinWeights.size >= elements
+        }
+        val outSkinJoints = if (hasSkin) IntArray(totalVerts * 4) else null
+        val outSkinWeights = if (hasSkin) FloatArray(totalVerts * 4) else null
 
         var vertCursor = 0
         var idxCursor = 0
@@ -621,6 +542,15 @@ object MeshUploadEncoder {
                     }
                 }
             }
+            val srcJoints = sm.skinJoints
+            val srcWeights = sm.skinWeights
+            if (outSkinJoints != null && outSkinWeights != null &&
+                srcJoints != null && srcWeights != null &&
+                srcJoints.size >= vCount * 4 && srcWeights.size >= vCount * 4
+            ) {
+                srcJoints.copyInto(outSkinJoints, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
+                srcWeights.copyInto(outSkinWeights, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
+            }
             val alignedIdxCount = sm.indices.size - (sm.indices.size % 3)
             for (i in 0 until alignedIdxCount) {
                 outIndices[idxCursor++] = vertCursor + sm.indices[i].coerceIn(0, vCount - 1)
@@ -638,6 +568,8 @@ object MeshUploadEncoder {
             materialKey = matKey,
             diffuseColor = color,
             textureIndex = texIdx,
+            skinJoints = outSkinJoints,
+            skinWeights = outSkinWeights,
         )
     }
 
@@ -1376,6 +1308,21 @@ object MeshUploadEncoder {
             val materialKey = matInfo?.name ?: prim.materialSymbol
             val diffuseColor = matInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f)
             val textureIndex = matInfo?.textureIndex ?: -1
+            val primSkin = prim.skin
+            if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
+                val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
+                parsedSkin = transformSkinToZUp(
+                    LlMesh.MeshSkin(
+                        jointNames = mappedNames,
+                        bindShape = primSkin.bindShapeMatrix,
+                        inverseBind = primSkin.inverseBindMatrices,
+                        altInverseBind = null,
+                        pelvisOffset = null,
+                    ),
+                    sourceUpAxis = upAxis,
+                    unitScale = unitScale,
+                )
+            }
             SubmeshInput(
                 name = prim.name,
                 positions = positions,
@@ -1691,6 +1638,26 @@ object MeshUploadEncoder {
         val submeshes = ArrayList<SubmeshInput>()
         var resolvedSkin: LlMesh.MeshSkin? = null
 
+        fun validateAccessorSpan(
+            view: JsonObject,
+            bin: ByteArray,
+            viewOffset: Int,
+            accOffset: Int,
+            count: Int,
+            stride: Int,
+            elementBytes: Int,
+        ) {
+            val viewLength = view["byteLength"]?.jsonPrimitive?.intOrNull ?: (bin.size - viewOffset)
+            require(viewOffset >= 0 && accOffset >= 0 && viewLength >= 0 && stride >= elementBytes) {
+                "glTF accessor has invalid offsets, view length or stride"
+            }
+            val viewEnd = viewOffset.toLong() + viewLength
+            val accessorEnd = accOffset.toLong() + (count - 1L) * stride + elementBytes
+            require(viewEnd <= bin.size && accessorEnd <= viewLength) {
+                "glTF accessor span exceeds its buffer view"
+            }
+        }
+
         fun readFloats(accessorIdx: Int, components: Int): FloatArray? {
             val acc = accessors.getOrNull(accessorIdx)?.jsonObject ?: return null
             val bvIdx = acc["bufferView"]?.jsonPrimitive?.intOrNull ?: return null
@@ -1701,6 +1668,8 @@ object MeshUploadEncoder {
             val accOffset = acc["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
             val byteStride = bv["byteStride"]?.jsonPrimitive?.intOrNull ?: (components * 4)
             val count = acc["count"]?.jsonPrimitive?.int ?: return null
+            require(count in 1..MAX_SUBMESH_VERTICES) { "glTF vertex accessor count $count exceeds maximum ($MAX_SUBMESH_VERTICES)" }
+            validateAccessorSpan(bv, bin, viewOffset, accOffset, count, byteStride, components * 4)
             val out = FloatArray(count * components)
             val bBuf = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
             for (i in 0 until count) {
@@ -1723,6 +1692,14 @@ object MeshUploadEncoder {
             val accOffset = acc["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
             val count = acc["count"]?.jsonPrimitive?.int ?: return null
             val compType = acc["componentType"]?.jsonPrimitive?.int ?: return null
+            val elementBytes = when (compType) {
+                5121 -> 1
+                5123 -> 2
+                5125 -> 4
+                else -> throw IllegalArgumentException("glTF index accessor has unsupported component type $compType")
+            }
+            require(count in 1..MAX_MODEL_TOTAL_INDICES) { "glTF index accessor count $count exceeds maximum ($MAX_MODEL_TOTAL_INDICES)" }
+            validateAccessorSpan(bv, bin, viewOffset, accOffset, count, elementBytes, elementBytes)
             val out = IntArray(count)
             val bBuf = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
             for (i in 0 until count) {
@@ -1753,23 +1730,49 @@ object MeshUploadEncoder {
         }
 
         // Pre-decode all meshes so multiple node instances can share decoded accessor arrays.
-        val parsedMeshes = ArrayList<List<RawGltfPrimitive>>(meshes.size)
+        val rawBudget = ColladaDomParser.SceneGraphBudget()
+        val parsedMeshes = ArrayList<List<RawGltfPrimitive>>(minOf(meshes.size, MAX_MODEL_SUBMESHES))
         for ((mIdx, mElem) in meshes.withIndex()) {
             val mObj = mElem.jsonObject
             val mName = mObj["name"]?.jsonPrimitive?.content ?: "Mesh #$mIdx"
             val primitives = mObj["primitives"]?.jsonArray.orEmpty()
-            val meshPrims = ArrayList<RawGltfPrimitive>(primitives.size)
+            val meshPrims = ArrayList<RawGltfPrimitive>(minOf(primitives.size, MAX_MODEL_SUBMESHES))
             for ((pIdx, pElem) in primitives.withIndex()) {
                 val pObj = pElem.jsonObject
                 val attrs = pObj["attributes"]?.jsonObject ?: continue
                 val posIdx = attrs["POSITION"]?.jsonPrimitive?.intOrNull ?: continue
+                val posAccessor = accessors.getOrNull(posIdx)?.jsonObject ?: continue
+                val declaredVertices = posAccessor["count"]?.jsonPrimitive?.int ?: continue
+                require(declaredVertices in 1..MAX_SUBMESH_VERTICES) {
+                    "glTF vertex accessor count $declaredVertices exceeds maximum ($MAX_SUBMESH_VERTICES)"
+                }
+                rawBudget.recordPrimitiveEmission(declaredVertices, "glTF source")
+                val idxAccessorIndex = pObj["indices"]?.jsonPrimitive?.intOrNull
+                val declaredIndices = if (idxAccessorIndex != null) {
+                    requireNotNull(accessors.getOrNull(idxAccessorIndex)?.jsonObject?.get("count")?.jsonPrimitive?.intOrNull) {
+                        "glTF index accessor has no valid count"
+                    }
+                } else {
+                    declaredVertices
+                }
+                require(declaredIndices > 0) { "glTF index accessor has no indices" }
+                rawBudget.recordIndices(declaredIndices, "glTF source")
                 val positions = readFloats(posIdx, 3) ?: continue
                 val vertCount = positions.size / 3
-                val indices = pObj["indices"]?.jsonPrimitive?.intOrNull?.let(::readIndices)
-                    ?: IntArray(vertCount) { it }
-                val normals = attrs["NORMAL"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 3) }
-                val uvs = attrs["TEXCOORD_0"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 2) }
-                    ?: FloatArray(vertCount * 2)
+                val indices = if (idxAccessorIndex != null) {
+                    requireNotNull(readIndices(idxAccessorIndex)) { "glTF index accessor has no valid buffer view" }
+                } else {
+                    IntArray(vertCount) { it }
+                }
+                require(indices.all { it in 0 until vertCount }) { "glTF index accessor references a vertex outside its primitive" }
+                fun readMatchingAttribute(semantic: String, components: Int): FloatArray? {
+                    val attributeIndex = attrs[semantic]?.jsonPrimitive?.intOrNull ?: return null
+                    val attributeCount = accessors.getOrNull(attributeIndex)?.jsonObject?.get("count")?.jsonPrimitive?.intOrNull
+                    require(attributeCount == declaredVertices) { "glTF $semantic accessor count does not match POSITION" }
+                    return readFloats(attributeIndex, components)
+                }
+                val normals = readMatchingAttribute("NORMAL", 3)
+                val uvs = readMatchingAttribute("TEXCOORD_0", 2) ?: FloatArray(vertCount * 2)
                 val joints0 = attrs["JOINTS_0"]?.jsonPrimitive?.intOrNull?.let(::readJoints4)
                 val weights0 = attrs["WEIGHTS_0"]?.jsonPrimitive?.intOrNull?.let(::readWeights4)
                 val matBinding = pObj["material"]?.jsonPrimitive?.intOrNull?.let { parsedMaterials.getOrNull(it) }
@@ -1801,7 +1804,7 @@ object MeshUploadEncoder {
             val isIdentity = isIdentityMat4(effectiveMat)
             val negDet = !isIdentity && mat4Determinant3x3(effectiveMat) < 0f
             for (prim in rawPrims) {
-                budget.recordPrimitiveEmission(prim.positions.size / 3, "glTF")
+                budget.recordPrimitiveEmission(prim.positions.size / 3, "glTF", prim.indices.size)
                 val worldPositions = if (isIdentity) {
                     prim.positions.copyOf()
                 } else {

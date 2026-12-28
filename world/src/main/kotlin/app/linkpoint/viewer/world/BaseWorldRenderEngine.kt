@@ -226,7 +226,15 @@ abstract class BaseWorldRenderEngine internal constructor(
     )
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
-    override fun configureGizmo(config: ViewportGizmoConfig) = gizmoController.configure(config)
+    override fun configureGizmo(config: ViewportGizmoConfig) {
+        val wasMeasuring = gizmoController.isMeasureMode
+        gizmoController.configure(config)
+        if (!wasMeasuring && gizmoController.isMeasureMode) {
+            // End only gestures already started before entering Measure; never start a scripted grab in it.
+            hudControls.onHudGrabCancel()
+            worldTouchGrab.onWorldGrabCancel()
+        }
+    }
     override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) = gizmoController.setCallbacks(callbacks)
     override fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
     override fun triggerTerrainReticleAction(sampleOverride: Boolean?): Boolean = gizmoController.triggerTerrainReticleAction(sampleOverride)
@@ -395,7 +403,21 @@ abstract class BaseWorldRenderEngine internal constructor(
     internal var griefPanicShieldActive: Boolean = false
 
     @Volatile
+    internal var visualComfortSettings: app.linkpoint.core.scene.VisualComfortSettings =
+        app.linkpoint.core.scene.VisualComfortSettings.OFF
+
+    @Volatile
     internal var safeArrivalOverrideActive: Boolean = false
+
+    /**
+     * Resolves effective visual comfort settings, letting strictly in-memory Grief Panic Shield
+     * override saved settings without mutating them.
+     */
+    internal fun effectiveVisualComfortSettings(): app.linkpoint.core.scene.VisualComfortSettings = if (griefPanicShieldActive) {
+        app.linkpoint.core.scene.VisualComfortSettings.PANIC_SHIELD
+    } else {
+        visualComfortSettings
+    }
 
     /** Configure GPU texture VRAM cap and unified renderer cache budgets in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
@@ -452,6 +474,12 @@ abstract class BaseWorldRenderEngine internal constructor(
         forceSync = true
     }
 
+    override fun setVisualComfortSettings(settings: app.linkpoint.core.scene.VisualComfortSettings) {
+        if (visualComfortSettings == settings) return
+        visualComfortSettings = settings
+        forceSync = true
+    }
+
     override fun setSafeArrivalOverrideActive(active: Boolean) {
         if (safeArrivalOverrideActive == active) return
         safeArrivalOverrideActive = active
@@ -505,7 +533,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         multiHudState = multiHudState,
         isDestroyed = { destroyed },
         isStereoPreviewEnabled = { resolveEffectiveStereoPreviewActive() },
-        isDiagnosticPickMode = { diagnosticPickMode },
+        isDiagnosticPickMode = { diagnosticPickMode || gizmoController.isMeasureMode },
         isHapticsEnabled = { hapticsEnabled },
         surfaceProvider = { attachedSurface },
         pickAt = { x, y, w, h -> pickHudAt(x, y, w, h) },
@@ -538,6 +566,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         targetProvider = { Vec3(targetX, targetY, targetZ) },
         fovDegreesProvider = { fovDegrees },
         isDiagnosticPickMode = { diagnosticPickMode },
+        isReadOnlyMeasureMode = { gizmoController.isMeasureMode },
         setDiagnosticPickMode = { diagnosticPickMode = it },
         ownLocalIdProvider = { ownLocalId },
         assetBlacklistProvider = { assetBlacklist },
@@ -562,7 +591,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         session = session,
         viewportPicker = viewportPicker,
         isDestroyed = { destroyed },
-        isDiagnosticPickMode = { diagnosticPickMode },
+        isDiagnosticPickMode = { diagnosticPickMode || gizmoController.isMeasureMode },
         isHapticsEnabled = { hapticsEnabled },
     )
 

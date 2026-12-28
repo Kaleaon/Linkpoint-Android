@@ -51,6 +51,7 @@ internal suspend fun ViewerSession.teardown(
     preserveReconnectState: Boolean = preserveVoiceIntent,
 ) {
     val _ = teardownDepth.incrementAndGet()
+    val _ = groupNoticeDigestConnectionGeneration.incrementAndGet()
     try {
         val wasEstablished = _state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING
         if (preserveReconnectState) {
@@ -114,8 +115,7 @@ internal suspend fun ViewerSession.teardown(
         while (circuitTimeoutSignal.tryReceive().isSuccess) { /* drain stale signals */ }
         while (watchdogWake.tryReceive().isSuccess) { /* drain stale wakes */ }
         loginTimestampSecBacking = null
-        lastSimTelemetryEmitAtMs = 0L
-        _simTelemetry.value = SimTelemetry()
+        clearSimTelemetry()
         stopInventoryCrawl()
         cancelVoiceRegionEntryJob()
         voice.onDisconnected(preserveIntent = preserveVoiceIntent)
@@ -165,7 +165,7 @@ internal suspend fun ViewerSession.teardown(
         movementDone = null
         releaseActiveTouchGrab()
         circuit?.close(sendCloseCircuit = true)
-        circuit = null
+        replaceCircuitAndResetTelemetry(null)
         closeChildren()
         val currentJob = currentCoroutineContext()[Job]
         withContext(NonCancellable) {
@@ -277,7 +277,7 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
     _dialogs.value = emptyList()
     clearDialogHistoryAndMacros(fromDisconnect = false)
     _scriptPermissions.value = emptyList()
-    _scriptDebugState.value = scriptDebugStore.clearAll()
+    _scriptDebugState.value = scriptDebugStore.clearAll(clearHistory = true)
     _regionDebugConsoleState.value = regionDebugConsoleStore.reset()
     overheadChatBuffer.clear()
     _experiencePermissions.value = emptyList()

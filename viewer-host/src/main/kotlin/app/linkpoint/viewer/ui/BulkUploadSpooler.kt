@@ -14,7 +14,7 @@ sealed class BulkSpoolWriteResult {
     data class Written(val file: File, val byteSize: Long) : BulkSpoolWriteResult()
     data class BudgetExceeded(val maxSpoolBytes: Long) : BulkSpoolWriteResult()
     data class LowFreeSpace(val minFreeSpaceBytes: Long) : BulkSpoolWriteResult()
-    data class Error(val message: String? = null) : BulkSpoolWriteResult()
+    data class Error(val cause: Throwable? = null) : BulkSpoolWriteResult()
 }
 
 /**
@@ -89,9 +89,9 @@ object BulkUploadSpooler {
         }
         if (writeResult.isFailure) {
             val _ = runCatching { targetFile.delete() }
-            // No Context here: never surface the raw exception message; the
-            // caller renders its own localized spool-failure copy.
-            return BulkSpoolWriteResult.Error(null)
+            val err = writeResult.exceptionOrNull()
+            // Retain the typed cause; the caller maps it to safe localized copy.
+            return BulkSpoolWriteResult.Error(err)
         }
         return BulkSpoolWriteResult.Written(file = targetFile, byteSize = payloadSize)
     }
