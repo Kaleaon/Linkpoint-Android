@@ -2954,4 +2954,404 @@ class TryOnAndOutfitStateHardeningTest {
             }
         }
     }
+
+    @Test
+    fun revertToTryOnSnapshotReturnsEarlyOnMidRevertNotConnectedWithoutSendingRestorePackets() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsFolderId = UUID.randomUUID()
+        val baseHatId = UUID.randomUUID()
+        val demoOneId = UUID.randomUUID()
+        val demoTwoId = UUID.randomUUID()
+
+        val baseHat = InventoryItem(
+            id = baseHatId,
+            parentId = objectsFolderId,
+            name = "Baseline Hat",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val demoOne = InventoryItem(
+            id = demoOneId,
+            parentId = objectsFolderId,
+            name = "Demo Attachment 1",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val demoTwo = InventoryItem(
+            id = demoTwoId,
+            parentId = objectsFolderId,
+            name = "Demo Attachment 2",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                cofId to emptyList(),
+                                objectsFolderId to listOf(baseHat, demoOne, demoTwo),
+                            ),
+                            loaded = setOf(rootId, cofId, objectsFolderId),
+                        ),
+                    )
+
+                    val selfLocalId = 100L
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 2,
+                            attachItemId = demoOneId,
+                        ),
+                    )
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 102L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = demoTwoId,
+                        ),
+                    )
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(baseHatId),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = mapOf(
+                            baseHatId to TryOnAttachmentRecord(
+                                itemId = baseHatId,
+                                name = "Baseline Hat",
+                                pointId = 2,
+                                pointLabel = "Skull",
+                            ),
+                        ),
+                    )
+
+                    val packetsBefore = sim.packets.size
+                    var detachCalls = 0
+                    val result = session.revertToTryOnSnapshotResultImpl(baseline) { itemId, pointName, syncCof, recordOptimisticCofRemoval ->
+                        detachCalls += 1
+                        val outcome = session.detachInventoryItemInternal(
+                            itemId = itemId,
+                            attachmentPointName = pointName,
+                            syncCof = syncCof,
+                            recordOptimisticCofRemoval = recordOptimisticCofRemoval,
+                        )
+                        if (detachCalls == 1) {
+                            session.circuit = null
+                        }
+                        outcome
+                    }
+
+                    assertFalse("Mid-revert disconnect must not report full revert", result.isFullRevert)
+                    assertEquals(TryOnRevertFailureReason.NOT_CONNECTED, result.failureReason)
+                    assertEquals(OutfitActionResult.NotConnected.toUserMessage(), result.failureMessage)
+                    assertEquals(1, result.detachedAttachmentCount)
+                    assertEquals(0, result.restoredAttachmentCount)
+                    val sent = sim.packets.drop(packetsBefore)
+                    assertEquals(
+                        "Only the first attachment before disconnect should send DetachAttachmentIntoInv",
+                        1,
+                        sent.count { it.first == Msg.DetachAttachmentIntoInv },
+                    )
+                    assertTrue(
+                        "Mid-revert NotConnected must return early before sending restore packets",
+                        sent.none { it.first == Msg.RezMultipleAttachmentsFromInv },
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotReportsUnsupportedItemFailureOnGestureDetachWhileDetachingRemainingItems() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val demoFolderId = UUID.randomUUID()
+        val gestureId = UUID.randomUUID()
+        val demoAttachmentId = UUID.randomUUID()
+
+        val demoGesture = InventoryItem(
+            id = gestureId,
+            parentId = demoFolderId,
+            name = "Demo Gesture",
+            description = "",
+            assetType = ViewerSession.AT_GESTURE,
+            invType = ViewerSession.AT_GESTURE,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val demoAttachment = InventoryItem(
+            id = demoAttachmentId,
+            parentId = demoFolderId,
+            name = "Demo Bracelet",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(demoFolderId, rootId, "Demo", 47, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                cofId to emptyList(),
+                                demoFolderId to listOf(demoGesture, demoAttachment),
+                            ),
+                            loaded = setOf(rootId, cofId, demoFolderId),
+                        ),
+                    )
+
+                    val selfLocalId = 100L
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 2,
+                            attachItemId = gestureId,
+                        ),
+                    )
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 102L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = demoAttachmentId,
+                        ),
+                    )
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = emptySet(),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = emptyMap(),
+                    )
+
+                    val result = session.revertToTryOnSnapshotResult(baseline)
+                    assertFalse("UnsupportedItem gesture detach failure must not report full revert", result.isFullRevert)
+                    assertNull("Non-connection detach failure should leave failureReason null", result.failureReason)
+                    assertEquals(
+                        "\"Demo Gesture\" is a gesture and cannot be detached as an attachment.",
+                        result.failureMessage,
+                    )
+                    assertEquals(
+                        "Remaining unlocked attachment should still detach cleanly",
+                        1,
+                        result.detachedAttachmentCount,
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotReportsMandatoryBodyPartFailureOnBodyPartDetachWhileDetachingRemainingItems() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsFolderId = UUID.randomUUID()
+        val shapeId = UUID.randomUUID()
+        val shapeAssetId = UUID.randomUUID()
+        val demoAttachmentId = UUID.randomUUID()
+
+        val demoAttachment = InventoryItem(
+            id = demoAttachmentId,
+            parentId = objectsFolderId,
+            name = "Demo Ring",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    // Keep shapeId absent from loaded inventory so collectCurrentAttachments retains it
+                    // as an unresolved live scene entry while wornWearables identifies it as SHAPE.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                cofId to emptyList(),
+                                objectsFolderId to listOf(demoAttachment),
+                            ),
+                            loaded = setOf(rootId, cofId, objectsFolderId),
+                        ),
+                    )
+
+                    injectWornWearables(
+                        sim = sim,
+                        serial = 1L,
+                        entries = listOf(Triple(shapeId, shapeAssetId, WearableType.SHAPE)),
+                    )
+                    val _ = session.wornWearables.awaitState(what = "shape worn") {
+                        it[WearableType.SHAPE]?.any { w -> w.itemId == shapeId } == true
+                    }
+
+                    val selfLocalId = 100L
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 2,
+                            attachItemId = shapeId,
+                        ),
+                    )
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 102L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = demoAttachmentId,
+                        ),
+                    )
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(shapeId),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = mapOf(
+                            WearableType.SHAPE to listOf(
+                                WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape"),
+                            ),
+                        ),
+                        attachmentsByItemId = emptyMap(),
+                    )
+
+                    val result = session.revertToTryOnSnapshotResult(baseline)
+                    assertFalse("MandatoryBodyPart detach failure must not report full revert", result.isFullRevert)
+                    assertNull("Non-connection detach failure should leave failureReason null", result.failureReason)
+                    assertEquals(
+                        OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE).toUserMessage(),
+                        result.failureMessage,
+                    )
+                    assertEquals(
+                        "Remaining unlocked attachment should still detach cleanly",
+                        1,
+                        result.detachedAttachmentCount,
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
 }
