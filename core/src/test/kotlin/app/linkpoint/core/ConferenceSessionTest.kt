@@ -15,7 +15,6 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -264,7 +263,7 @@ class ConferenceSessionTest {
     @Test
     fun startConferenceSessionSendsDialog14WithPackedInviteesAndSupportsSendAndLeave() = runBlocking {
         ConferenceTestSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(FakeCapHttp(), scope)
             try {
                 session.connect(login(sim))
@@ -324,7 +323,7 @@ class ConferenceSessionTest {
     fun eventQueueConferenceInviteAcceptRosterUpdatesMessagesAndForceClose(): Unit = runBlocking {
         ConferenceTestSim().use { sim ->
             val http = FakeCapHttp()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http, scope)
             try {
                 session.connect(login(sim, seedCap = "https://caps.test/seed"))
@@ -451,7 +450,7 @@ class ConferenceSessionTest {
     @Test
     fun udpSessionInviteDeclineAndMuteTextChatEnforcement() = runBlocking {
         ConferenceTestSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(FakeCapHttp(), scope)
             try {
                 session.connect(login(sim))

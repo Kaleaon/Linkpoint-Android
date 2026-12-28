@@ -1,6 +1,43 @@
 package app.linkpoint.viewer.audio
 
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.damageAlertSoundOn
+import app.linkpoint.viewer.data.earsAtCamera
+import app.linkpoint.viewer.data.environmentAcousticsEnabled
+import app.linkpoint.viewer.data.headTrackedSpatialAudio
+import app.linkpoint.viewer.data.healthReductionThreshold
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.masterVolume
+import app.linkpoint.viewer.data.mediaFilterEnabled
+import app.linkpoint.viewer.data.mediaOn
+import app.linkpoint.viewer.data.mediaVolume
+import app.linkpoint.viewer.data.musicOn
+import app.linkpoint.viewer.data.musicVolume
+import app.linkpoint.viewer.data.soundOn
+import app.linkpoint.viewer.data.soundRadarMode
+import app.linkpoint.viewer.data.soundVolume
+import app.linkpoint.viewer.data.spokenReadoutEnabled
+import app.linkpoint.viewer.data.spokenReadoutGroupChat
+import app.linkpoint.viewer.data.spokenReadoutHeadsetOnly
+import app.linkpoint.viewer.data.spokenReadoutLocalChat
+import app.linkpoint.viewer.data.spokenReadoutPrivateIm
+import app.linkpoint.viewer.data.spokenReadoutRadarAlerts
+import app.linkpoint.viewer.data.spokenReadoutRate
+import app.linkpoint.viewer.data.spokenReadoutScriptDialogs
+import app.linkpoint.viewer.data.spokenReadoutVolume
+import app.linkpoint.viewer.data.uiInteractionSoundsOn
+import app.linkpoint.viewer.data.uiPackAudioThemeEnabled
+import app.linkpoint.viewer.data.uiSoundCustomUuids
+import app.linkpoint.viewer.data.uiSoundMoneyThreshold
+import app.linkpoint.viewer.data.uiSoundMutedEventNames
+import app.linkpoint.viewer.data.uiSoundsCameraAndUiOn
+import app.linkpoint.viewer.data.uiSoundsChatOn
+import app.linkpoint.viewer.data.uiSoundsImAndGroupsOn
+import app.linkpoint.viewer.data.uiSoundsInventoryAndCommerceOn
+import app.linkpoint.viewer.data.uiSoundsOn
+import app.linkpoint.viewer.data.uiSoundsVolume
+import app.linkpoint.viewer.data.uiSoundsWorldEventsOn
+import java.util.UUID
 
 /** Logical channels that can be individually enabled or muted for commute spoken readout. */
 enum class SpokenReadoutChannel {
@@ -32,7 +69,12 @@ data class AudioSettings(
     val imAndGroupSoundsOn: Boolean = true,
     val inventoryAndCommerceSoundsOn: Boolean = true,
     val worldEventSoundsOn: Boolean = true,
+    val damageAlertSoundOn: Boolean = true,
+    val healthReductionThreshold: Float = DEFAULT_HEALTH_REDUCTION_THRESHOLD,
     val cameraAndUiSoundsOn: Boolean = true,
+    val mutedUiSoundEffects: Set<UiSoundEffect> = emptySet(),
+    val customUiSoundUuids: Map<UiSoundEffect, UUID> = emptyMap(),
+    val moneyChangeSoundThreshold: Int = DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD,
     val uiInteractionSoundsOn: Boolean = true,
     val uiPackAudioThemeEnabled: Boolean = true,
     val earsAtCamera: Boolean = true,
@@ -104,6 +146,32 @@ data class AudioSettings(
 
     fun effectiveCategoryVolume(category: UiSoundCategory): Float = if (effectiveUiOn && isCategoryEnabled(category)) effectiveUiVolume else 0f
 
+    fun isEffectEnabled(effect: UiSoundEffect): Boolean = effectiveUiOn &&
+        (effect == UiSoundEffect.KEYWORD_ALERT || isCategoryEnabled(effect.category)) &&
+        effect !in mutedUiSoundEffects
+
+    fun effectiveEffectVolume(effect: UiSoundEffect): Float = if (isEffectEnabled(effect)) effectiveUiVolume else 0f
+
+    fun withEffectMuted(effect: UiSoundEffect, muted: Boolean): AudioSettings {
+        val next = if (muted) mutedUiSoundEffects + effect else mutedUiSoundEffects - effect
+        return copy(mutedUiSoundEffects = next)
+    }
+
+    fun customSoundUuidFor(effect: UiSoundEffect): UUID? = customUiSoundUuids[effect]?.takeIf(UiSoundUuidValidator::isValidSoundUuid)
+
+    fun withCustomSoundUuid(effect: UiSoundEffect, uuid: UUID?): AudioSettings {
+        val next = if (uuid != null && UiSoundUuidValidator.isValidSoundUuid(uuid)) {
+            customUiSoundUuids + (effect to uuid)
+        } else {
+            customUiSoundUuids - effect
+        }
+        return copy(customUiSoundUuids = next)
+    }
+
+    fun withMoneyChangeSoundThreshold(threshold: Int): AudioSettings = copy(
+        moneyChangeSoundThreshold = threshold.coerceAtLeast(0),
+    )
+
     fun withCategoryEnabled(category: UiSoundCategory, enabled: Boolean): AudioSettings = when (category) {
         UiSoundCategory.CHAT -> copy(chatSoundsOn = enabled)
         UiSoundCategory.IM_AND_GROUPS -> copy(imAndGroupSoundsOn = enabled)
@@ -116,9 +184,23 @@ data class AudioSettings(
     val effectiveUiInteractionVolume: Float
         get() = if (effectiveUiInteractionOn) effectiveUiVolume else 0f
 
+    val effectiveHealthReductionThreshold: Float
+        get() = healthReductionThreshold.coerceIn(MIN_HEALTH_REDUCTION_THRESHOLD, MAX_HEALTH_REDUCTION_THRESHOLD)
+
+    /** True when a health reduction of [dropAmount] points should play [UiSoundEffect.HEALTH_REDUCTION]. */
+    fun shouldPlayHealthReductionAlert(dropAmount: Float): Boolean = effectiveUiOn &&
+        worldEventSoundsOn &&
+        damageAlertSoundOn &&
+        dropAmount.isFinite() &&
+        dropAmount >= effectiveHealthReductionThreshold
+
     companion object {
         const val MIN_SPOKEN_READOUT_RATE: Float = 0.5f
         const val MAX_SPOKEN_READOUT_RATE: Float = 2.0f
+        const val MIN_HEALTH_REDUCTION_THRESHOLD: Float = 1f
+        const val MAX_HEALTH_REDUCTION_THRESHOLD: Float = 100f
+        const val DEFAULT_HEALTH_REDUCTION_THRESHOLD: Float = 10f
+        const val DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD: Int = 10
 
         fun load(p: Prefs) = AudioSettings(
             masterMuted = p.masterMuted,
@@ -136,7 +218,20 @@ data class AudioSettings(
             imAndGroupSoundsOn = p.uiSoundsImAndGroupsOn,
             inventoryAndCommerceSoundsOn = p.uiSoundsInventoryAndCommerceOn,
             worldEventSoundsOn = p.uiSoundsWorldEventsOn,
+            damageAlertSoundOn = p.damageAlertSoundOn,
+            healthReductionThreshold = p.healthReductionThreshold,
             cameraAndUiSoundsOn = p.uiSoundsCameraAndUiOn,
+            mutedUiSoundEffects = p.uiSoundMutedEventNames.mapNotNullTo(LinkedHashSet()) { name ->
+                UiSoundEffect.entries.firstOrNull { it.name == name }
+            },
+            customUiSoundUuids = buildMap {
+                for ((name, rawUuid) in p.uiSoundCustomUuids) {
+                    val effect = UiSoundEffect.entries.firstOrNull { it.name == name } ?: continue
+                    val uuid = UiSoundUuidValidator.parseValidUuidOrNull(rawUuid) ?: continue
+                    put(effect, uuid)
+                }
+            },
+            moneyChangeSoundThreshold = p.uiSoundMoneyThreshold,
             uiInteractionSoundsOn = p.uiInteractionSoundsOn,
             uiPackAudioThemeEnabled = p.uiPackAudioThemeEnabled,
             earsAtCamera = p.earsAtCamera,

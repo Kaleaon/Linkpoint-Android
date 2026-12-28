@@ -18,11 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,9 +43,15 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -59,11 +61,12 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 
 internal const val INVENTORY_QUICK_RECENTS_LIMIT = 12
 
 internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (effectiveType) {
-    InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+    InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
 
     InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
 
@@ -71,7 +74,7 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_SOUND -> LinkpointIcons.Media.VolumeOn
 
-    InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
+    InventoryActionLogic.ASSET_ANIMATION -> LinkpointIcons.Avatar.Animation
 
     InventoryActionLogic.ASSET_CLOTHING,
     InventoryActionLogic.ASSET_BODY_PART,
@@ -84,6 +87,8 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
     InventoryActionLogic.ASSET_LINK_FOLDER -> LinkpointIcons.Inventory.Folder
 
     InventoryActionLogic.ASSET_SETTINGS -> LinkpointIcons.World.EnvironmentSun
+
+    InventoryActionLogic.ASSET_MATERIAL -> LinkpointIcons.Layout.Layers
 
     else -> null
 }
@@ -147,7 +152,7 @@ internal fun InventoryQuickRecentsStrip(
                 overflow = TextOverflow.Ellipsis,
             )
             Icon(
-                imageVector = if (collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                imageVector = if (collapsed) LinkpointIcons.Nav.ExpandMore else LinkpointIcons.Nav.ExpandLess,
                 contentDescription = toggleCd,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -227,25 +232,47 @@ internal fun FolderGridCard(
     folder: InventoryFolder,
     inv: InventoryState,
     showLocation: Boolean,
+    isOpenSimGrid: Boolean = false,
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
     isHighlighted: Boolean = false,
+    isFocused: Boolean = false,
     busy: Boolean = false,
     onOpen: () -> Unit,
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
     onEnterMultiSelect: () -> Unit = {},
 ) {
+    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val isPipBoyFocused = isPipBoy && isFocused
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val contrastTokens = if (isPipBoy) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+            highContrast = LocalHighContrastEnabled.current,
+        )
+    } else {
+        null
+    }
     val parentPath = remember(inv, folder.parentId, showLocation) {
         if (!showLocation) null else folder.parentId?.let { inv.folderBreadcrumb(it) }
     }
     val isUserProtected = inv.isUserProtectedFolder(folder.id)
+    val showSuitcaseBadge = isOpenSimGrid && folder.isSuitcase
     val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
     val interactionModifier = if (isMultiSelectMode) {
         Modifier.audioToggleable(
             value = isSelected,
             enabled = !busy,
             role = Role.Checkbox,
+            hapticEffect = if (isPipBoy) {
+                { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF }
+            } else {
+                null
+            },
             onValueChange = { onToggleSelect() },
         )
     } else {
@@ -259,12 +286,18 @@ internal fun FolderGridCard(
         )
     }
     val cardContainerColor = when {
-        isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
-        isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+        isMultiSelectMode && isSelected -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+        isHighlighted -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         else -> null
+    }
+    val cardBorder = if (isPipBoyFocused) {
+        LocalLinkpointLook.current.borderStroke(color = cs.primary, width = 2.dp)
+    } else {
+        null
     }
     ThemedCard(
         containerColor = cardContainerColor,
+        border = cardBorder,
         contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
@@ -276,14 +309,19 @@ internal fun FolderGridCard(
                 .fillMaxWidth()
                 .aspectRatio(4f / 3f)
                 .clip(MaterialTheme.shapes.small)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .background(cs.surfaceContainerHighest)
                 .then(highlightTagModifier),
         ) {
             InventoryThumbnailPreview(
                 host = host,
                 textureId = folder.thumbnailId,
                 contentDescription = folder.name,
-                fallbackIcon = LinkpointIcons.Inventory.Folder,
+                fallbackIcon = if (showSuitcaseBadge) {
+                    LinkpointIcons.Inventory.FolderFavorites
+                } else {
+                    LinkpointIcons.Inventory.Folder
+                },
+                fallbackTint = if (showSuitcaseBadge) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier.fillMaxSize(),
             )
             if (isMultiSelectMode) {
@@ -295,16 +333,76 @@ internal fun FolderGridCard(
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                 }
             }
+            if (showSuitcaseBadge) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = LocalLinkpointLook.current.badgeShape,
+                    containerColor = if (isPipBoy) {
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                    } else {
+                        cs.primaryContainer
+                    },
+                    contentColor = if (isPipBoy) cs.primary else cs.onPrimaryContainer,
+                    borderColor = contrastTokens?.badgeBorder,
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
+                        vertical = 2.dp,
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
+                        .testTag("inventory_suitcase_badge_${folder.id}"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Inventory.Package,
+                            contentDescription = stringResource(R.string.inventory_suitcase_badge_cd),
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.inventory_suitcase_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(6.dp))
+        val titleRowModifier = if (isPipBoyFocused) {
+            Modifier
+                .fillMaxWidth()
+                .background(cs.primary)
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp)
+                .testTag("inventory_pipboy_focused_grid_card")
+        } else {
+            Modifier.fillMaxWidth()
+        }
+        val titleColor = if (isPipBoyFocused) cs.onPrimary else cs.onSurface
+        val subtitleColor = if (isPipBoyFocused) cs.onPrimary else cs.onSurfaceVariant
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = titleRowModifier,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (isPipBoyFocused) {
+                PipBoyTerminalPromptPrefix(
+                    glyph = ">",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onPrimary,
+                    testTagValue = "inventory_pipboy_cursor",
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isPipBoyFocused) FontWeight.Bold else null,
+                    color = titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -312,7 +410,7 @@ internal fun FolderGridCard(
                     Text(
                         text = parentPath,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = subtitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -322,7 +420,7 @@ internal fun FolderGridCard(
                 Icon(
                     imageVector = LinkpointIcons.System.Locked,
                     contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isPipBoyFocused) cs.onPrimary else cs.onSurfaceVariant,
                     modifier = Modifier
                         .size(16.dp)
                         .testTag("inventory_grid_folder_protected_icon_${folder.id}"),
@@ -334,6 +432,7 @@ internal fun FolderGridCard(
                     actionLabel = stringResource(R.string.social_info_folder_actions),
                     entityName = folder.name,
                     enabled = !busy,
+                    tint = if (isPipBoyFocused) cs.onPrimary else cs.onSurfaceVariant,
                     onClick = onOpenActions,
                 )
             }
@@ -353,6 +452,7 @@ internal fun ItemGridCard(
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
     isHighlighted: Boolean = false,
+    isFocused: Boolean = false,
     busy: Boolean = false,
     enableCrossPaneDrag: Boolean = false,
     onPrimaryTap: () -> Unit,
@@ -360,6 +460,9 @@ internal fun ItemGridCard(
     onToggleSelect: () -> Unit = {},
     onEnterMultiSelect: () -> Unit = {},
 ) {
+    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val isPipBoyFocused = isPipBoy && isFocused
+    val cs = MaterialTheme.colorScheme
     val isWorn = wornWearable != null || isAttached
     val effectiveType = remember(inv, item) { inv.effectiveAssetType(item) }
     val fallbackIcon = remember(effectiveType) { inventoryItemFallbackIcon(effectiveType) }
@@ -382,6 +485,11 @@ internal fun ItemGridCard(
             value = isSelected,
             enabled = !busy,
             role = Role.Checkbox,
+            hapticEffect = if (isPipBoy) {
+                { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF }
+            } else {
+                null
+            },
             onValueChange = { onToggleSelect() },
         )
     } else {
@@ -403,12 +511,18 @@ internal fun ItemGridCard(
     }
     val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
     val cardContainerColor = when {
-        isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
-        isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+        isMultiSelectMode && isSelected -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+        isHighlighted -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         else -> null
+    }
+    val cardBorder = if (isPipBoyFocused) {
+        LocalLinkpointLook.current.borderStroke(color = cs.primary, width = 2.dp)
+    } else {
+        null
     }
     ThemedCard(
         containerColor = cardContainerColor,
+        border = cardBorder,
         contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
@@ -421,7 +535,7 @@ internal fun ItemGridCard(
                 .fillMaxWidth()
                 .aspectRatio(4f / 3f)
                 .clip(MaterialTheme.shapes.small)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .background(cs.surfaceContainerHighest)
                 .then(highlightTagModifier),
         ) {
             InventoryThumbnailPreview(
@@ -429,7 +543,7 @@ internal fun ItemGridCard(
                 textureId = item.thumbnailId,
                 contentDescription = item.name,
                 fallbackIcon = fallbackIcon,
-                fallbackTint = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fallbackTint = if (isWorn) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier.fillMaxSize(),
             )
             if (isMultiSelectMode) {
@@ -457,17 +571,17 @@ internal fun ItemGridCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
-                    containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag(badgeTag),
                 ) {
                     Text(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = cs.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -475,21 +589,47 @@ internal fun ItemGridCard(
             }
         }
         Spacer(Modifier.height(6.dp))
+        val titleRowModifier = if (isPipBoyFocused) {
+            Modifier
+                .fillMaxWidth()
+                .background(cs.primary)
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .testTag("inventory_pipboy_focused_grid_card")
+        } else {
+            Modifier.fillMaxWidth()
+        }
+        val titleColor = if (isPipBoyFocused) cs.onPrimary else cs.onSurface
+        val metadataColor = when {
+            isPipBoyFocused -> cs.onPrimary
+            isWorn -> cs.primary
+            else -> cs.onSurfaceVariant
+        }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = titleRowModifier,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (isPipBoyFocused) {
+                PipBoyTerminalPromptPrefix(
+                    glyph = ">",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onPrimary,
+                    testTagValue = "inventory_pipboy_cursor",
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.name,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isPipBoyFocused) FontWeight.Bold else null,
+                    color = titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = metadata,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = metadataColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -500,6 +640,7 @@ internal fun ItemGridCard(
                     actionLabel = stringResource(R.string.social_info_item_actions),
                     entityName = item.name,
                     enabled = !busy,
+                    tint = if (isPipBoyFocused) cs.onPrimary else cs.onSurfaceVariant,
                     onClick = onOpenActions,
                 )
             }

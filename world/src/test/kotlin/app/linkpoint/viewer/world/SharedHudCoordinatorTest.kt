@@ -3933,17 +3933,21 @@ class SharedHudCoordinatorTest {
 
         val durableRevBefore = multiHudState.durableStateRevision
 
-        // 1. Grab down on background HUD 910 promotes it to front and invalidates virtual nodes.
+        // 1. Grab down on background HUD 910 promotes it to front, updates active target, and invalidates virtual nodes.
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
         assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        assertEquals(910L, controls.displayedHudId)
+        assertEquals(910L, multiHudState.activeEditHudId)
         assertEquals(1, invalidations)
         assertEquals(durableRevBefore, multiHudState.durableStateRevision)
         assertEquals(0, durableMutations)
         controls.cancelActiveHudGrab()
 
-        // 2. Dispatch tap on background HUD 920 promotes it to front and invalidates virtual nodes.
+        // 2. Dispatch tap on background HUD 920 promotes it to front, updates active target, and invalidates virtual nodes.
         assertEquals(true, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
         assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(920L, controls.displayedHudId)
+        assertEquals(920L, multiHudState.activeEditHudId)
         assertEquals(2, invalidations)
 
         // 3. RLVa @touchhud blocks touching 910 -> no promotion on grab or tap.
@@ -3951,6 +3955,8 @@ class SharedHudCoordinatorTest {
         assertFalse(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
         assertEquals(false, controls.dispatchHudTap(null, 200f, 500f, 1000, 1000, isDiagnosticPick = false))
         assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(920L, controls.displayedHudId)
+        assertEquals(920L, multiHudState.activeEditHudId)
         assertEquals(2, invalidations)
         blockedTouchUuid = null
 
@@ -3958,26 +3964,60 @@ class SharedHudCoordinatorTest {
         controls.startEditingHud(910L)
         assertTrue(controls.hudEditLayoutMode)
         assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        assertEquals(910L, controls.displayedHudId)
+        assertEquals(910L, multiHudState.activeEditHudId)
         val invBeforeEditTap = invalidations
         assertFalse(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
         assertEquals(false, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
         assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        assertEquals(910L, controls.displayedHudId)
+        assertEquals(910L, multiHudState.activeEditHudId)
         assertEquals(invBeforeEditTap, invalidations)
         controls.hudEditLayoutMode = false
 
         // 5. Panel bringHudToFront promotes background HUD and is a no-op when already front or hidden by @showhud=n.
         assertTrue(controls.bringHudToFront(920L))
         assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(920L, controls.displayedHudId)
+        assertEquals(920L, multiHudState.activeEditHudId)
         assertEquals(invBeforeEditTap + 1, invalidations)
         assertFalse(controls.bringHudToFront(920L))
+        assertEquals(920L, controls.displayedHudId)
+        assertEquals(920L, multiHudState.activeEditHudId)
         assertEquals(invBeforeEditTap + 1, invalidations)
 
         canShow = false
         assertFalse(controls.bringHudToFront(910L))
         assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(920L, controls.displayedHudId)
+        assertEquals(920L, multiHudState.activeEditHudId)
         assertEquals(invBeforeEditTap + 1, invalidations)
         assertEquals(durableRevBefore, multiHudState.durableStateRevision)
         assertEquals(0, durableMutations)
+
+        // 6. Subsequent pan, pinch, and reset layout mutations target the newly promoted HUD.
+        canShow = true
+        assertTrue(controls.bringHudToFront(910L))
+        assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        assertEquals(910L, controls.displayedHudId)
+        assertEquals(910L, multiHudState.activeEditHudId)
+
+        controls.onHudPan(panDx = -100f, panDy = 50f, viewHeight = 1000)
+        controls.onHudPinch(1.25f)
+        val promotedTransform = controls.hudTransformFor(910L)
+        val backgroundTransform = controls.hudTransformFor(920L)
+        assertEquals(1.25f, promotedTransform.scaleFactor, 1e-4f)
+        assertEquals(0.2f, promotedTransform.offsetX, 1e-4f)
+        assertEquals(-0.1f, promotedTransform.offsetY, 1e-4f)
+        assertEquals(1f, backgroundTransform.scaleFactor, 1e-4f)
+        assertEquals(0f, backgroundTransform.offsetX, 1e-4f)
+        assertEquals(0f, backgroundTransform.offsetY, 1e-4f)
+
+        controls.resetHudLayout()
+        val resetTransform = controls.hudTransformFor(910L)
+        assertEquals(1f, resetTransform.scaleFactor, 1e-4f)
+        assertEquals(0f, resetTransform.offsetX, 1e-4f)
+        assertEquals(0f, resetTransform.offsetY, 1e-4f)
     }
 
     @Test
@@ -4965,5 +5005,189 @@ class SharedHudCoordinatorTest {
 
     private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {
         multiHudState.focusForEdit(id)
+    }
+
+    @Test
+    fun `fingerprint updates when angularVelocity starts changes or stops`() {
+        val scene = SceneStore()
+        val coordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 1f },
+            geometrySignature = { 1 },
+        )
+        val staticRoot = SimObject(
+            localId = 9001L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            scale = Vec3(0.05f, 0.2f, 0.2f),
+        )
+        val spinningRoot = staticRoot.copy(angularVelocity = Vec3(1f, 0f, 0f))
+        val fasterRoot = staticRoot.copy(angularVelocity = Vec3(2f, 0f, 0f))
+
+        val fpStatic = coordinator.fingerprint(staticRoot, listOf(staticRoot))
+        val fpSpinning = coordinator.fingerprint(spinningRoot, listOf(spinningRoot))
+        val fpFaster = coordinator.fingerprint(fasterRoot, listOf(fasterRoot))
+        val fpStopped = coordinator.fingerprint(staticRoot, listOf(staticRoot))
+
+        assertNotEquals(fpStatic, fpSpinning)
+        assertNotEquals(fpSpinning, fpFaster)
+        assertEquals(fpStatic, fpStopped)
+    }
+
+    @Test
+    fun `snapshotFor and pickHud evaluate live interpolatedRelativeTransform while keeping static extents`() {
+        var nowNs = 1_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNs })
+        val hudRoot = SimObject(
+            localId = 9010L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.1f, 0.1f),
+            angularVelocity = Vec3((kotlin.math.PI / 2.0).toFloat(), 0f, 0f), // 90 deg/s around screen-depth X
+            motionTimestampNanos = nowNs,
+        )
+        // Child button at +Y = 0.30 (left of center in SL HUD coords where +Y is left, +Z is up).
+        val childButton = SimObject(
+            localId = 9011L,
+            fullId = UUID.randomUUID(),
+            parentId = 9010L,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0.30f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.12f, 0.12f),
+        )
+        scene.putForTest(hudRoot)
+        scene.putForTest(childButton)
+
+        val coordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 1f },
+            geometrySignature = { 1 },
+        )
+
+        // Publish rest snapshot (mimicking HudRenderer / GlesHudPass)
+        val restPlacements = listOf(hudRoot, childButton).mapNotNull { o ->
+            scene.relativeTransform(o, hudRoot)?.let { (p, r) -> HudPrimPlacement(o, p, r) }
+        }
+        val restExtents = HudLayout.extents(restPlacements)!!
+        coordinator.publishSnapshots(listOf(9010L)) { restPlacements to restExtents }
+
+        val snap0 = coordinator.snapshotFor(9010L)!!
+        assertEquals(restExtents, snap0.extents)
+        val childAt0 = snap0.placements.first { it.obj.localId == 9011L }
+        assertEquals(0.30f, childAt0.position.y, 1e-4f)
+        assertEquals(0f, childAt0.position.z, 1e-4f)
+
+        // Advance 1.0s (past 0.5s dead-reckoning cap): +90 deg around +X rotates (0, 0.30, 0) -> (0, 0, 0.30).
+        nowNs += 1_000_000_000L
+        val snap1 = coordinator.snapshotFor(9010L)!!
+        assertEquals("Rest extents must not jitter when HUD prims spin", restExtents, snap1.extents)
+        val childAt1 = snap1.placements.first { it.obj.localId == 9011L }
+        assertEquals(0f, childAt1.position.y, 1e-3f)
+        assertEquals(0.30f, childAt1.position.z, 1e-3f)
+
+        // Picking at the live rotated position (+Z = +0.30, Y = 0) must hit childButton (9011L).
+        // In a 1000x1000 viewport, HUD_CENTER maps Y=0 to x=500 and Z=+0.30 to y=500 - 300 = 200.
+        val hitAtLivePos = coordinator.pickHud(
+            hudRootId = 9010L,
+            transform = HudLayoutTransform(),
+            x = 500f,
+            y = 200f,
+            viewWidth = 1000,
+            viewHeight = 1000,
+        )
+        assertNotNull("Expected pick at live rotated child position to hit", hitAtLivePos)
+        assertEquals(9011L, hitAtLivePos!!.pick.localId)
+
+        // The old rest position (Y=+0.30 -> x=200, Z=0 -> y=500) must no longer hit childButton.
+        val hitAtOldPos = coordinator.pickHud(
+            hudRootId = 9010L,
+            transform = HudLayoutTransform(),
+            x = 200f,
+            y = 500f,
+            viewWidth = 1000,
+            viewHeight = 1000,
+        )
+        assertNull("Expected old rest position to miss after 90-degree spin", hitAtOldPos)
+    }
+
+    @Test
+    fun `hudAngularKinematicsStepper steps spinning member matrices per frame without rebuilding geometry`() {
+        val baseNs = 3_000_000_000L
+        val scene = SceneStore(clockNanos = { baseNs })
+        val root = SimObject(
+            localId = 9020L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.1f, 0.2f, 0.2f),
+            angularVelocity = Vec3((kotlin.math.PI / 2.0).toFloat(), 0f, 0f),
+            motionTimestampNanos = baseNs,
+        )
+        scene.putForTest(root)
+
+        val appliedMatrices = ArrayList<FloatArray>()
+        val transformScratch = FloatArray(7)
+        val matrixScratch = FloatArray(16)
+        val members = mapOf(9020L to "entity-9020")
+
+        val updated0 = HudAngularKinematicsStepper.step(
+            spinningMemberIds = listOf(9020L),
+            members = members,
+            rootObj = root,
+            scene = scene,
+            nowNanos = baseNs,
+            transformScratch = transformScratch,
+            matrixScratch = matrixScratch,
+            applyTransform = { _, m ->
+                appliedMatrices += m.copyOf()
+                true
+            },
+        )
+        val updated1 = HudAngularKinematicsStepper.step(
+            spinningMemberIds = listOf(9020L),
+            members = members,
+            rootObj = root,
+            scene = scene,
+            nowNanos = baseNs + 1_000_000_000L,
+            transformScratch = transformScratch,
+            matrixScratch = matrixScratch,
+            applyTransform = { _, m ->
+                appliedMatrices += m.copyOf()
+                true
+            },
+        )
+
+        assertEquals(1, updated0)
+        assertEquals(1, updated1)
+        assertEquals(2, appliedMatrices.size)
+        // Column 1 (Y axis scaled by 0.2): at t0 -> (0, 0.2, 0), at t1 (+90 deg around X) -> (0, 0, 0.2)
+        assertEquals(0.2f, appliedMatrices[0][5], 1e-4f)
+        assertEquals(0f, appliedMatrices[0][6], 1e-4f)
+        assertEquals(0f, appliedMatrices[1][5], 1e-3f)
+        assertEquals(0.2f, appliedMatrices[1][6], 1e-3f)
     }
 }

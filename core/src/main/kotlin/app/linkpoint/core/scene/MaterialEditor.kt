@@ -159,22 +159,6 @@ fun alphaFromTransparency(percent: Float): Float = (1f - percent.coerceIn(0f, 10
 /** Inverse of [alphaFromTransparency]: the spinner value for an alpha channel. */
 fun transparencyFromAlpha(alpha: Float): Float = (1f - alpha.coerceIn(0f, 1f)) * 100f
 
-/** The resolved PBR values for one face as a [GltfMaterial] (the editor's display document). */
-fun ResolvedPbr.toGltfMaterial(): GltfMaterial = GltfMaterial(
-    baseColor = baseColor.copyOf(),
-    metallicFactor = metallic,
-    roughnessFactor = roughness,
-    emissive = emissive.copyOf(),
-    alphaMode = alphaMode,
-    alphaCutoff = alphaCutoff,
-    doubleSided = doubleSided,
-    textures = textures.toMap(),
-    transforms = transforms.toMap(),
-    normalScale = normalScale,
-    occlusionStrength = occlusionStrength,
-    emissiveStrength = emissiveStrength,
-)
-
 /**
  * Resolve what the live editor shows for one face (viewer setFromSelection,
  * llmaterialeditor.cpp:3477): the merged render material, or the blank defaults

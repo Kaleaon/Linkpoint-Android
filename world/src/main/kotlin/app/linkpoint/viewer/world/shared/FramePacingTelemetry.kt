@@ -78,7 +78,7 @@ class FramePacingTelemetry(
     }
 
     private val capacity: Int = windowSize.coerceIn(MIN_WINDOW_SIZE, MAX_WINDOW_SIZE)
-    private val gpuDurationSourceLabel: String =
+    private var gpuDurationSourceLabel: String =
         gpuDurationSource.ifBlank { FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP }
     private val lock = Any()
 
@@ -86,7 +86,8 @@ class FramePacingTelemetry(
     private val fmDurationsNs = LongArray(capacity)
     private val fmCpuDurationsNs = LongArray(capacity)
     private val fmGpuDurationsNs = LongArray(capacity)
-    private val fmCpuGpuMeasured = BooleanArray(capacity)
+    private val fmCpuMeasured = BooleanArray(capacity)
+    private val fmGpuMeasured = BooleanArray(capacity)
     private val fmUiToSwapNs = LongArray(capacity)
     private val fmGpuMeasuredDurationsNs = LongArray(capacity)
     private val fmJankFlags = BooleanArray(capacity)
@@ -136,6 +137,18 @@ class FramePacingTelemetry(
     private var latestTotalPssKb: Int = UNMEASURED_KB
 
     /**
+     * Updates the GPU duration source label reported in snapshots when 3D GPU samples are present
+     * (e.g. switching Filament to [FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK]
+     * on software OpenGL ES renderers).
+     */
+    fun setGpuDurationSource(source: String) {
+        val resolved = source.ifBlank { FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP }
+        synchronized(lock) {
+            gpuDurationSourceLabel = resolved
+        }
+    }
+
+    /**
      * Records a Compose/Activity HWUI frame sample from `Window.OnFrameMetricsAvailableListener`
      * into the separate UI ring buffers. Performs zero heap allocations.
      */
@@ -150,6 +163,7 @@ class FramePacingTelemetry(
         if (totalDurationNanos <= 0L) return
         val safeUiToSwap = uiToSwapNanos.coerceAtLeast(0L)
         val hasGpuDuration = gpuDurationNanos >= 0L
+        val hasCpuDuration = cpuDurationNanos >= 0L || hasGpuDuration
         val safeGpu = if (hasGpuDuration) gpuDurationNanos else 0L
         val safeCpu = when {
             cpuDurationNanos >= 0L -> cpuDurationNanos
@@ -160,7 +174,8 @@ class FramePacingTelemetry(
             fmDurationsNs[fmHead] = totalDurationNanos
             fmCpuDurationsNs[fmHead] = safeCpu
             fmGpuDurationsNs[fmHead] = safeGpu
-            fmCpuGpuMeasured[fmHead] = hasGpuDuration
+            fmCpuMeasured[fmHead] = hasCpuDuration
+            fmGpuMeasured[fmHead] = hasGpuDuration
             fmUiToSwapNs[fmHead] = safeUiToSwap
             fmJankFlags[fmHead] = jank
             fmHead = (fmHead + 1) % capacity
@@ -430,25 +445,29 @@ class FramePacingTelemetry(
             val uiP99Ms = percentileMs(sortScratchNs, fmCount, 0.99)
             var uiJankCount = 0
             var measuredCpuSumNs = 0L
+            var measuredCpuCount = 0
             var measuredGpuSumNs = 0L
-            var measuredCpuGpuCount = 0
+            var measuredGpuCount = 0
             for (i in 0 until fmCount) {
                 if (fmJankFlags[i]) uiJankCount++
-                if (fmCpuGpuMeasured[i]) {
+                if (fmCpuMeasured[i]) {
                     measuredCpuSumNs += fmCpuDurationsNs[i]
+                    measuredCpuCount++
+                }
+                if (fmGpuMeasured[i]) {
                     measuredGpuSumNs += fmGpuDurationsNs[i]
-                    measuredCpuGpuCount++
+                    measuredGpuCount++
                 }
             }
-            val uiCpuMs = if (measuredCpuGpuCount > 0) {
-                (measuredCpuSumNs.toDouble() / (measuredCpuGpuCount.toDouble() * NANOS_PER_MS))
+            val uiCpuMs = if (measuredCpuCount > 0) {
+                (measuredCpuSumNs.toDouble() / (measuredCpuCount.toDouble() * NANOS_PER_MS))
                     .toFloat()
                     .coerceAtLeast(0f)
             } else {
                 0f
             }
-            val uiGpuMs = if (measuredCpuGpuCount > 0) {
-                (measuredGpuSumNs.toDouble() / (measuredCpuGpuCount.toDouble() * NANOS_PER_MS))
+            val uiGpuMs = if (measuredGpuCount > 0) {
+                (measuredGpuSumNs.toDouble() / (measuredGpuCount.toDouble() * NANOS_PER_MS))
                     .toFloat()
                     .coerceAtLeast(0f)
             } else {
@@ -631,7 +650,7 @@ class FramePacingTelemetry(
             return (sum.toDouble() / (count.toDouble() * NANOS_PER_MS)).toFloat().coerceAtLeast(0f)
         }
 
-        private fun bytesToMb(bytes: Long): Int {
+        internal fun bytesToMb(bytes: Long): Int {
             if (bytes <= 0L) return 0
             return (bytes / BYTES_PER_MB).roundToInt()
         }

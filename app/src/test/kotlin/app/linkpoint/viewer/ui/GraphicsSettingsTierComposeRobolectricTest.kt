@@ -24,6 +24,9 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.data.dynamicResolutionEnabled
+import app.linkpoint.viewer.data.predictiveTexturePreloading
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
@@ -179,7 +182,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
         host.setSsaoQuality(SsaoQuality.HIGH)
         host.setSsrEnabled(true)
         host.setAuroraGodRaysEnabled(true)
-        host.setAuroraSkyEnabled(true)
+        host.auroraWeather.setAuroraSkyEnabled(true)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -284,7 +287,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
         host.setSsaoQuality(SsaoQuality.MEDIUM)
         host.setSsrEnabled(true)
         host.setAuroraGodRaysEnabled(true)
-        host.setAuroraSkyEnabled(true)
+        host.auroraWeather.setAuroraSkyEnabled(true)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
