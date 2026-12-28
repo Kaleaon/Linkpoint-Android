@@ -233,12 +233,41 @@ class SlurlWebViewAccessibilityComposeRobolectricTest {
             dialog.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
-        assertEquals("Back press with history must call controller.goBack()", 1, backInvocations)
-        assertTrue("Modal must stay open when Back consumed by WebView history", open)
+        assertEquals("System Back press with history must call controller.goBack() once", 1, backInvocations)
+        assertTrue("Modal must stay open when system Back consumed by WebView history", open)
         assertFalse(controller.canGoBack)
 
-        // Re-enable history and verify hardware Escape dismisses modal immediately
+        // Re-enable history and verify hardware Key.Back KeyDown steps back in WebView history once
         composeRule.runOnUiThread {
+            controller.onPageFinished(canGoBack = true)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("grid_splash_web_dialog_overlay").performKeyInput {
+            pressKey(Key.Back)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Hardware Key.Back with history must call controller.goBack() once", 2, backInvocations)
+        assertTrue("Modal must stay open when hardware Key.Back consumed by WebView history", open)
+        assertFalse(controller.canGoBack)
+
+        // Second hardware Key.Back with no history remaining must dismiss the modal
+        val _ = composeRule.onNodeWithTag("grid_splash_web_dialog_overlay").performKeyInput {
+            pressKey(Key.Back)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Second Key.Back with empty history must not invoke controller.goBack()", 2, backInvocations)
+        assertFalse("Second Key.Back with empty history must dismiss modal", open)
+
+        // Re-open modal with history and verify hardware Escape dismisses modal immediately
+        composeRule.runOnUiThread {
+            open = true
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            controller.onGoBack = {
+                backInvocations++
+                controller.canGoBack = false
+            }
             controller.onPageFinished(canGoBack = true)
         }
         composeRule.waitForIdle()
@@ -246,7 +275,97 @@ class SlurlWebViewAccessibilityComposeRobolectricTest {
             pressKey(Key.Escape)
         }
         composeRule.waitForIdle()
-        assertFalse("Escape must dismiss modal immediately", open)
+        assertEquals("Escape must not invoke controller.goBack()", 2, backInvocations)
+        assertFalse("Escape must dismiss modal immediately even when canGoBack is true", open)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun accessibleModalOverlayHostOnBackOverrideConsumesOnceAndRespectsCanDismissFalse() {
+        val controller = SlurlWebViewController()
+        var open by mutableStateOf(true)
+        var canDismiss by mutableStateOf(false)
+        var backInvocations = 0
+
+        composeRule.setContent {
+            MaterialTheme {
+                if (open) {
+                    AccessibleModalOverlayHost(
+                        paneTitle = "Second Life · Splash",
+                        onDismiss = { open = false },
+                        canDismiss = canDismiss,
+                        onBackOverride = {
+                            if (controller.canGoBack) {
+                                controller.goBack()
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                        overlayTestTag = "override_web_dialog_overlay",
+                    ) { _, _ ->
+                        SlurlWebView(
+                            url = "https://secondlife.com/splash",
+                            reloadKey = "test-override-modal",
+                            onSlurlSelected = {},
+                            controller = controller,
+                            contentDescription = "Second Life splash",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("override_splash_webview"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            controller.onGoBack = {
+                backInvocations++
+                controller.canGoBack = false
+            }
+            controller.onPageFinished(canGoBack = true)
+        }
+        composeRule.waitForIdle()
+
+        // Even when canDismiss is false, hardware Key.Back navigates history via onBackOverride once.
+        val _ = composeRule.onNodeWithTag("override_web_dialog_overlay").performKeyInput {
+            pressKey(Key.Back)
+        }
+        composeRule.waitForIdle()
+        assertEquals("onBackOverride must invoke controller.goBack() exactly once", 1, backInvocations)
+        assertTrue("Modal must remain open after onBackOverride consumes Back", open)
+        assertFalse(controller.canGoBack)
+
+        // When canDismiss is false and history is empty, hardware Key.Back must not dismiss.
+        val _ = composeRule.onNodeWithTag("override_web_dialog_overlay").performKeyInput {
+            pressKey(Key.Back)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Modal must remain open when canDismiss is false", open)
+
+        // When canDismiss is enabled, system Back consumes history once and next system Back dismisses.
+        composeRule.runOnUiThread {
+            canDismiss = true
+            controller.onPageFinished(canGoBack = true)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val dialog = ShadowDialog.getLatestDialog() as ComponentDialog
+            dialog.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals("System Back must invoke controller.goBack() once without double-firing", 2, backInvocations)
+        assertTrue("Modal must remain open when system Back consumed history", open)
+
+        composeRule.runOnUiThread {
+            val dialog = ShadowDialog.getLatestDialog() as ComponentDialog
+            dialog.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals("System Back with empty history must not call controller.goBack()", 2, backInvocations)
+        assertFalse("System Back with empty history must dismiss modal", open)
     }
 
     @Test

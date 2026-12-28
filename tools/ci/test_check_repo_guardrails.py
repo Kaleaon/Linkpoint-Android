@@ -24,6 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIRS = (
     ".githooks",
     ".github",
+    "core/src/liveTest",
     "gradle/wrapper",
     "tools/ci",
 )
@@ -33,7 +34,6 @@ SNAPSHOT_DIRS = (
     "app/src/main/kotlin",
     "app/src/main/res",
     "app/src/test/kotlin",
-    "core/src/liveTest",
     "wear/src/main/res",
     "world/src/main/kotlin",
 )
@@ -677,17 +677,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests\n", "    needs: [detect-changes]\n"),
             ("firestore-rules-tests", "    name: Firestore Rules Tests\n", "    needs: [detect-changes]\n"),
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [detect-changes]\n"),
-            ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes]\n"),
+            ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes]\n"),
+            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-roborazzi", "    name: Android App Roborazzi Snapshots\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
             ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes, repo-guardrails]\n"),
+            ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes]\n"),
             ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             (
@@ -710,14 +711,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"job {job_id}", result.stderr)
                 self.assertIn("must declare needs: [detect-changes]", result.stderr)
 
-    def test_fails_when_app_checks_omits_repo_guardrails_or_verify_gate_omits_it(self) -> None:
+    def test_fails_when_fast_job_depends_on_repo_guardrails_or_heavy_or_verify_gate_omits_it(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "  app-checks:\n"
             "    name: Android App Checks & Library Unit Tests\n"
-            "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"
+            "    needs: [detect-changes, app-compile-debug]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(
@@ -725,14 +726,37 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 target,
                 "  app-checks:\n"
                 "    name: Android App Checks & Library Unit Tests\n"
-                "    needs: [detect-changes, app-compile-debug]\n",
+                "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n",
                 1,
             ),
             encoding="utf-8",
         )
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job app-checks): must gate on repo-guardrails in needs", result.stderr)
+        self.assertIn("job app-checks): must not depend on repo-guardrails", result.stderr)
+
+        fixture_heavy = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_heavy = fixture_heavy / ".github/workflows/reusable-verify.yml"
+        content_heavy = workflow_heavy.read_text(encoding="utf-8")
+        heavy_target = (
+            "  app-build:\n"
+            "    name: Android App Debug & Release APKs\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
+        )
+        self.assertIn(heavy_target, content_heavy)
+        workflow_heavy.write_text(
+            content_heavy.replace(
+                heavy_target,
+                "  app-build:\n"
+                "    name: Android App Debug & Release APKs\n"
+                "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        result_heavy = self._run_guardrails(fixture_heavy)
+        self.assertNotEqual(result_heavy.returncode, 0)
+        self.assertIn("job app-build): must gate on repo-guardrails in needs", result_heavy.stderr)
 
         fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path2 = fixture2 / ".github/workflows/reusable-verify.yml"
@@ -6350,7 +6374,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  app-lint-debug:\n"
             "    name: Android App Debug Lint\n"
-            "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"
+            "    needs: [detect-changes, app-compile-debug]\n"
         )
         self.assertIn(target, content)
         workflow.write_text(
@@ -6358,7 +6382,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 target,
                 "  app-lint-debug:\n"
                 "    name: Android App Debug Lint\n"
-                "    needs: [detect-changes, repo-guardrails, app-checks]\n",
+                "    needs: [detect-changes, app-checks]\n",
                 1,
             ),
             encoding="utf-8",
@@ -7964,6 +7988,86 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("diff summarizer checkout must pin ref: main", result.stderr)
+
+    def test_docs_only_mode_skips_source_scanners_and_keeps_exec_workflow_and_docs_checks(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res", "tools/ci"))
+        # Break XML sorting and a Kotlin source scanner to prove --docs-only skips them.
+        strings_xml = fixture / "app/src/main/res/values/strings.xml"
+        strings_xml.write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="z_key">Z</string>\n'
+            '    <string name="a_key">A</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        kotlin_scanner = fixture / "tools/ci/check_kotlin_source_invariants.py"
+        kotlin_scanner.write_text(
+            "#!/usr/bin/env python3\nimport sys\nprint('SHOULD_NOT_RUN', file=sys.stderr)\nsys.exit(1)\n",
+            encoding="utf-8",
+        )
+        kotlin_scanner.chmod(kotlin_scanner.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+        docs_result = self._run_guardrails(fixture, "--docs-only")
+        self.assertEqual(
+            docs_result.returncode,
+            0,
+            msg=f"Expected --docs-only to pass.\nstdout:\n{docs_result.stdout}\nstderr:\n{docs_result.stderr}",
+        )
+        self.assertIn("--docs-only guardrails verified", docs_result.stdout)
+        self.assertNotIn("SHOULD_NOT_RUN", docs_result.stderr)
+
+        # Executable-bit violations must still fail in --docs-only mode.
+        gradlew = fixture / "gradlew"
+        gradlew.chmod(gradlew.stat().st_mode & ~0o111)
+        exec_fail = self._run_guardrails(fixture, "--docs-only")
+        self.assertNotEqual(exec_fail.returncode, 0)
+        self.assertIn("gradlew", exec_fail.stderr)
+        gradlew.chmod(gradlew.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+        # Docs parity violations must still fail in --docs-only mode.
+        agents_md = fixture / "AGENTS.md"
+        agents_md.write_text("# Broken AGENTS.md\n", encoding="utf-8")
+        docs_fail = self._run_guardrails(fixture, "--docs-only")
+        self.assertNotEqual(docs_fail.returncode, 0)
+        self.assertIn("AGENTS.md", docs_fail.stderr)
+
+    def test_parallel_scanners_emit_deterministic_order_and_propagate_failures(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        first_scanner = fixture / "tools/ci/check_android_string_escaping.py"
+        second_scanner = fixture / "tools/ci/check_revyl_config.py"
+        first_scanner.write_text(
+            "#!/usr/bin/env python3\n"
+            "import time\n"
+            "time.sleep(0.15)\n"
+            "print('MARKER_FIRST_SCANNER')\n",
+            encoding="utf-8",
+        )
+        first_scanner.chmod(first_scanner.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        second_scanner.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys\n"
+            "print('MARKER_SECOND_SCANNER')\n"
+            "print('MARKER_SECOND_ERR', file=sys.stderr)\n"
+            "sys.exit(1)\n",
+            encoding="utf-8",
+        )
+        second_scanner.chmod(second_scanner.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+        result = self._run_guardrails(fixture, env_overrides={"GUARDRAIL_SCANNER_WORKERS": "4"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("MARKER_FIRST_SCANNER", result.stdout)
+        self.assertIn("MARKER_SECOND_SCANNER", result.stdout)
+        self.assertLess(
+            result.stdout.index("MARKER_FIRST_SCANNER"),
+            result.stdout.index("MARKER_SECOND_SCANNER"),
+            "Scanner stdout must be emitted in deterministic scanner order even when an earlier scanner finishes later",
+        )
+        self.assertIn("MARKER_SECOND_ERR", result.stderr)
+
+        invalid_workers = self._run_guardrails(fixture, env_overrides={"GUARDRAIL_SCANNER_WORKERS": "0"})
+        self.assertEqual(invalid_workers.returncode, 2)
+        self.assertIn("GUARDRAIL_SCANNER_WORKERS", invalid_workers.stderr)
 
     def test_fails_when_polling_guardrail_coverage_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
