@@ -302,6 +302,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.RlvaTeleportLureRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_teleport_lure_restricted)
 
+    SessionNoticeReason.RlvaTeleportRequestRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_teleport_request_restricted)
+
     SessionNoticeReason.RlvaFlyingRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_flying_restricted)
 

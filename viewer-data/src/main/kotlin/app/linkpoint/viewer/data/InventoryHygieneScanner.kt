@@ -23,6 +23,7 @@ data class DuplicateAssetCopy(
     val isRecommendedKeep: Boolean,
     val isLockedFromTrash: Boolean,
     val isAutoSelectedForTrash: Boolean,
+    val retargetableLinks: List<InventoryItem> = emptyList(),
 )
 
 /**
@@ -218,6 +219,7 @@ object InventoryHygieneScanner {
         // 3) Collect demo items outside excluded containers.
         val reverseLinksByTarget = HashMap<UUID, HashSet<UUID>>()
         val outfitLinksByTarget = HashMap<UUID, HashSet<UUID>>()
+        val mutableReverseLinksByTarget = HashMap<UUID, LinkedHashMap<UUID, InventoryItem>>()
         val itemsByAssetId = HashMap<UUID, MutableList<InventoryItem>>()
         val candidateDemoItems = ArrayList<InventoryItem>()
         val seenDuplicateItemIds = HashSet<UUID>()
@@ -235,6 +237,9 @@ object InventoryHygieneScanner {
                     if (folderInTrash || state.isItemInTrash(item)) continue
                     if (item.assetType == InventoryLinkScanner.ASSET_LINK) {
                         val inMyOutfits = myOutfitsId != null && state.isInSubtree(item.parentId, myOutfitsId)
+                        val isMutableInBulk = !state.isItemInCurrentOutfit(item) &&
+                            !state.isLibraryItem(item) &&
+                            !state.isLibraryFolder(item.parentId)
                         val rawTarget = item.assetId
                         val resolvedTarget = state.linkTargetId(item)
                         if (rawTarget != null && rawTarget != ZERO_UUID) {
@@ -242,11 +247,23 @@ object InventoryHygieneScanner {
                             if (inMyOutfits) {
                                 val _ = outfitLinksByTarget.getOrPut(rawTarget) { HashSet() }.add(item.id)
                             }
+                            if (isMutableInBulk) {
+                                val bucket = mutableReverseLinksByTarget.getOrPut(rawTarget) { LinkedHashMap() }
+                                if (item.id !in bucket) {
+                                    bucket[item.id] = item
+                                }
+                            }
                         }
                         if (resolvedTarget != ZERO_UUID && resolvedTarget != item.id) {
                             val _ = reverseLinksByTarget.getOrPut(resolvedTarget) { HashSet() }.add(item.id)
                             if (inMyOutfits) {
                                 val _ = outfitLinksByTarget.getOrPut(resolvedTarget) { HashSet() }.add(item.id)
+                            }
+                            if (isMutableInBulk) {
+                                val bucket = mutableReverseLinksByTarget.getOrPut(resolvedTarget) { LinkedHashMap() }
+                                if (item.id !in bucket) {
+                                    bucket[item.id] = item
+                                }
                             }
                         }
                     }
@@ -308,6 +325,7 @@ object InventoryHygieneScanner {
                     isRecommendedKeep = isKeep,
                     isLockedFromTrash = isLocked,
                     isAutoSelectedForTrash = isAutoSelected,
+                    retargetableLinks = mutableReverseLinksByTarget[item.id]?.values?.toList().orEmpty(),
                 )
             }
 

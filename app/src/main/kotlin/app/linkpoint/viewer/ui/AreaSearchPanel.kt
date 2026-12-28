@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -461,6 +462,7 @@ fun AreaSearchPanel(
     onClose: (() -> Unit)? = null,
     onEditObjects: ((List<Long>) -> Unit)? = null,
     actionCallbacks: AreaSearchActionCallbacks? = null,
+    embeddedInFloater: Boolean = LocalEmbeddedInFloater.current,
 ) {
     val session = host.session
     val resolvedActions = remember(host, actionCallbacks) {
@@ -484,6 +486,7 @@ fun AreaSearchPanel(
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val canShowNames = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowNames())
     }
@@ -647,10 +650,12 @@ fun AreaSearchPanel(
     val customMinDistanceMeters = parseOptionalDistanceMeters(filterDraft.minDistanceText)
     val customMaxDistanceMeters = parseOptionalDistanceMeters(filterDraft.maxDistanceText)
 
+    val effectiveIncludeAvatars = includeAvatars && canShowNearby
+
     val activeQuery = remember(
         debouncedQueryText,
         includeObjects,
-        includeAvatars,
+        effectiveIncludeAvatars,
         onlyScripted,
         onlyHoverText,
         onlyLights,
@@ -665,7 +670,7 @@ fun AreaSearchPanel(
         AreaSearchQuery(
             text = debouncedQueryText,
             includeObjects = includeObjects,
-            includeAvatars = includeAvatars,
+            includeAvatars = effectiveIncludeAvatars,
             onlyScripted = onlyScripted,
             onlyWithHoverText = canShowWorldHoverText && onlyHoverText,
             onlyLights = onlyLights,
@@ -817,6 +822,7 @@ fun AreaSearchPanel(
         subtitle = panelSubtitle,
         accentColor = cs.primary,
         onClose = onClose,
+        embeddedInFloater = embeddedInFloater,
         fillHeight = true,
         widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
         modifier = modifier.testTag("area_search_panel"),
@@ -1468,9 +1474,10 @@ fun AreaSearchPanel(
             onlyLights = onlyLights,
             freezeOrder = freezeOrder,
             selectedRange = selectedRange,
+            canShowNearby = canShowNearby,
             canShowHoverText = canShowWorldHoverText,
             onToggleIncludeObjects = { includeObjects = !includeObjects },
-            onToggleIncludeAvatars = { includeAvatars = !includeAvatars },
+            onToggleIncludeAvatars = { if (canShowNearby) includeAvatars = !includeAvatars },
             onToggleOnlyHoverText = { onlyHoverText = !onlyHoverText },
             onToggleOnlyLights = { onlyLights = !onlyLights },
             onToggleFreezeOrder = { freezeOrder = !freezeOrder },

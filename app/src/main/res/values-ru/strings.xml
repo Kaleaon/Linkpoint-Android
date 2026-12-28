@@ -171,6 +171,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Поменять</string>
     <string name="contact_sheet_swap_pick_prompt">Нажмите на другой кадр, чтобы поменять местами с %1$s</string>
+    <string name="contact_sheet_swap_source_state">Выбрано для замены</string>
     <string name="contact_sheet_switch_angle_labels">Подписи ракурсов</string>
     <string name="contact_sheet_switch_postcard_footer">Подпись открытки</string>
     <string name="contact_sheet_switch_transparent_cutout">Прозрачный вырез</string>
@@ -509,6 +510,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Телепортация по закладкам заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">Активно ограничение RLVa: телепортация по координатам заблокирована</string>
     <string name="core_notice_rlva_teleport_lure_restricted">Активно ограничение RLVa: приглашения на телепортацию заблокированы</string>
+    <string name="core_notice_rlva_teleport_request_restricted">Активно ограничение RLVa: запросы на телепортацию заблокированы</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Активно ограничение RLVa: нельзя телепортироваться сидя</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Активно ограничение RLVa: объект дальше допустимой дистанции касания (%1$s)</string>
     <string name="core_notice_rlva_touch_restricted">Касание этого объекта заблокировано ограничениями RLVa.</string>
@@ -2909,6 +2911,7 @@
     <string name="service_action_skip_readout">Пропустить чтение</string>
     <string name="service_action_unmute_readout">Включить чтение</string>
     <string name="service_channel">Соединение</string>
+    <string name="service_live_updates_channel">Обновления в реальном времени</string>
     <string name="service_title">Linkpoint подключён</string>
     <string name="settings_backup_auto_backup_summary">Включать несекретные настройки вьювера в зашифрованное авторезервирование Android и перенос на другое устройство. Отключите, чтобы хранить настройки локально, сохраняя ручной экспорт.</string>
     <string name="settings_backup_auto_backup_title">Автоматическое резервирование настроек Android</string>

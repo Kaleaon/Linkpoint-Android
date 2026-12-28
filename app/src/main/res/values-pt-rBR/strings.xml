@@ -167,6 +167,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Trocar</string>
     <string name="contact_sheet_swap_pick_prompt">Toque em outro quadro para trocar com %1$s</string>
+    <string name="contact_sheet_swap_source_state">Selecionado para trocar</string>
     <string name="contact_sheet_switch_angle_labels">Rótulos de ângulo</string>
     <string name="contact_sheet_switch_postcard_footer">Rodapé de cartão-postal</string>
     <string name="contact_sheet_switch_transparent_cutout">Recorte transparente</string>
@@ -494,6 +495,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Teletransportar para marcos está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">Restrição RLVa ativa: o teleporte para locais está bloqueado</string>
     <string name="core_notice_rlva_teleport_lure_restricted">Restrição RLVa ativa: convites de teleporte estão bloqueados</string>
+    <string name="core_notice_rlva_teleport_request_restricted">Restrição RLVa ativa: solicitações de teleporte estão bloqueadas</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Restrição RLVa ativa: não é possível teleportar sentado</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrição RLVa ativa: o objeto está além do alcance de toque de %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Tocar neste objeto está bloqueado por restrições de RLVa.</string>
@@ -2794,6 +2796,7 @@
     <string name="service_action_skip_readout">Pular leitura</string>
     <string name="service_action_unmute_readout">Ativar leitura</string>
     <string name="service_channel">Ligação</string>
+    <string name="service_live_updates_channel">Atualizações ao vivo</string>
     <string name="service_title">Linkpoint está conectado.</string>
     <string name="settings_backup_auto_backup_summary">Incluir preferências não secretas do viewer no Backup Automático criptografado do Android e na Transferência de Dispositivo. Desative para manter as configurações locais mantendo a exportação manual.</string>
     <string name="settings_backup_auto_backup_title">Backup automático de configurações do Android</string>

@@ -457,6 +457,125 @@ class RlvaSessionSecurityGatesTest {
         }
     }
 
+    @Test
+    fun queuedTeleportRequestEnforcesTpRequestAndSecRulesOnAcceptance() = runBlocking {
+        FakeSecuritySim().use { sim ->
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(sim.loginResult())
+                val _ = session.state.first { it == ConnectionState.CONNECTED }
+                session.setRlvaEnabled(true)
+
+                val collarId = UUID.randomUUID()
+                val otherObjId = UUID.randomUUID()
+                val ownerId = UUID.randomUUID()
+                val strangerId = UUID.randomUUID()
+                val lindenId = UUID.randomUUID()
+                val secOwnerId = UUID.randomUUID()
+
+                // Queue teleport requests BEFORE any @tprequest restriction is active.
+                session.onInstantMessage(
+                    im(
+                        from = ownerId,
+                        fromName = "Owner Resident",
+                        dialog = ImDialog.TELEPORT_REQUEST,
+                        message = "TP me please",
+                        to = sim.agent,
+                    ),
+                )
+                session.onInstantMessage(
+                    im(
+                        from = strangerId,
+                        fromName = "Stranger Resident",
+                        dialog = ImDialog.TELEPORT_REQUEST,
+                        message = "Can I come?",
+                        to = sim.agent,
+                    ),
+                )
+                session.onInstantMessage(
+                    im(
+                        from = lindenId,
+                        fromName = "Support Linden",
+                        dialog = ImDialog.TELEPORT_REQUEST,
+                        message = "Staff TP request",
+                        to = sim.agent,
+                    ),
+                )
+                session.onInstantMessage(
+                    im(
+                        from = secOwnerId,
+                        fromName = "Sec Owner Resident",
+                        dialog = ImDialog.TELEPORT_REQUEST,
+                        message = "Queued before sec lock",
+                        to = sim.agent,
+                    ),
+                )
+
+                val ownerOffer = session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().single { it.fromId == ownerId }
+                val strangerOffer = session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().single { it.fromId == strangerId }
+                val lindenOffer = session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().single { it.fromId == lindenId }
+                val secOwnerOffer = session.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().single { it.fromId == secOwnerId }
+
+                // 1. Activate @tprequest=n: accepting queued request from stranger is blocked and stays queued.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tprequest=n")
+                val blockedNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                session.acceptOffer(strangerOffer)
+                assertEquals(
+                    SessionNoticeReason.RlvaTeleportRequestRestricted,
+                    (blockedNotice.await() as ViewerNotice.Error).typedReason,
+                )
+                assertTrue("Blocked queued request must not send StartLure", sim.sentMessageIds.none { it == Msg.StartLure })
+                assertTrue("Blocked queued request must stay in offers", session.offers.value.any { it.id == strangerOffer.id })
+
+                // Blocked offer can still be declined.
+                session.declineOffer(strangerOffer)
+                assertTrue("Declined request should be removed from offers", session.offers.value.none { it.id == strangerOffer.id })
+
+                // 2. Per-sender exception @tprequest:<ownerId>=add allows accepting queued ownerOffer.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tprequest:$ownerId=add")
+                session.acceptOffer(ownerOffer)
+                sim.signal.awaitCondition(2_000L, "StartLure for excepted sender") {
+                    sim.sentMessageIds.count { it == Msg.StartLure } >= 1
+                }
+                assertTrue("Accepted request should be removed from offers", session.offers.value.none { it.id == ownerOffer.id })
+
+                // 3. Switch to @tprequest_sec=n: cross-object exception must NOT allow queued secOwnerOffer.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tprequest=y,tprequest_sec=n")
+                val _ = session.rlva.processCommand(otherObjId, "Other", "@tprequest:$secOwnerId=add")
+                val startLureCountBeforeSec = sim.sentMessageIds.count { it == Msg.StartLure }
+                val secBlockedNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                session.acceptOffer(secOwnerOffer)
+                assertEquals(
+                    SessionNoticeReason.RlvaTeleportRequestRestricted,
+                    (secBlockedNotice.await() as ViewerNotice.Error).typedReason,
+                )
+                assertEquals(startLureCountBeforeSec, sim.sentMessageIds.count { it == Msg.StartLure })
+                assertTrue("Sec-blocked queued request must stay in offers", session.offers.value.any { it.id == secOwnerOffer.id })
+
+                // 4. Linden Lab staff sender bypasses @tprequest_sec=n on acceptance.
+                session.acceptOffer(lindenOffer)
+                sim.signal.awaitCondition(2_000L, "StartLure for Linden staff") {
+                    sim.sentMessageIds.count { it == Msg.StartLure } >= startLureCountBeforeSec + 1
+                }
+                assertTrue("Accepted Linden request should be removed from offers", session.offers.value.none { it.id == lindenOffer.id })
+
+                // 5. Same-object exception unblocks queued secOwnerOffer.
+                val countBeforeSameObj = sim.sentMessageIds.count { it == Msg.StartLure }
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tprequest:$secOwnerId=add")
+                session.acceptOffer(secOwnerOffer)
+                sim.signal.awaitCondition(2_000L, "StartLure after same-object exception") {
+                    sim.sentMessageIds.count { it == Msg.StartLure } >= countBeforeSameObj + 1
+                }
+                assertTrue("Accepted sec-excepted request should be removed from offers", session.offers.value.none { it.id == secOwnerOffer.id })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
     private fun im(
         from: UUID,
         fromName: String,
