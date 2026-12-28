@@ -92,16 +92,19 @@ class PrefsVoiceProcessingTest {
             echoCancellation = false,
             automaticGainControl = false,
             noiseSuppressionLevel = VoiceProcessingSettings.NS_NONE,
+            micGain = 1.45f,
         )
         firstRun.saveVoiceProcessingSettings(custom)
 
         val secondRun = Prefs(sp)
         assertEquals(custom, secondRun.loadVoiceProcessingSettings())
 
-        // Out-of-range noise suppression levels clamp safely into [NS_NONE, NS_VERY_HIGH].
-        secondRun.saveVoiceProcessingSettings(custom.copy(noiseSuppressionLevel = 99))
+        // Out-of-range noise suppression levels and mic gain clamp safely into valid ranges.
+        secondRun.saveVoiceProcessingSettings(custom.copy(noiseSuppressionLevel = 99, micGain = 3.5f))
         assertEquals(VoiceProcessingSettings.NS_VERY_HIGH, secondRun.loadVoiceProcessingSettings().noiseSuppressionLevel)
-        secondRun.saveVoiceProcessingSettings(custom.copy(noiseSuppressionLevel = -5))
+        assertEquals(VoiceProcessingSettings.MAX_MIC_GAIN, secondRun.loadVoiceProcessingSettings().micGain, 0.001f)
+        secondRun.saveVoiceProcessingSettings(custom.copy(noiseSuppressionLevel = -5, micGain = -1.0f))
         assertEquals(VoiceProcessingSettings.NS_NONE, secondRun.loadVoiceProcessingSettings().noiseSuppressionLevel)
+        assertEquals(VoiceProcessingSettings.MIN_MIC_GAIN, secondRun.loadVoiceProcessingSettings().micGain, 0.001f)
     }
 }

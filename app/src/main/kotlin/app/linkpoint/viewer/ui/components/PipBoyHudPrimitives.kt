@@ -580,10 +580,9 @@ internal fun PipBoyTerminalLogRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color.Transparent)
-                // guardrail-allow-literal-padding: layout pack density clamp bounds
                 .padding(
-                    horizontal = densityTokens.controlHorizontalPadding.coerceAtMost(10.dp),
-                    vertical = densityTokens.rowVerticalPadding.coerceAtMost(8.dp),
+                    horizontal = densityTokens.listSpacing,
+                    vertical = densityTokens.compactSpacing,
                 ),
         ) {
             Column(

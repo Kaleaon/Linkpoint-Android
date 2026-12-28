@@ -578,6 +578,7 @@ fun VirtualTouchJoystick(
                 ((look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled),
             look = look,
             recessed = recessed,
+            glassEnabled = glassEnabled,
         )
         if (useFrostedGlass) {
             val frostedDiameter = diameter * 0.92f
@@ -813,7 +814,7 @@ fun VirtualTouchJoystick(
                 else -> resolveJoystickIdleKnobFillColor(
                     colorScheme = cs,
                     look = look,
-                    opaqueFallback = (isAeroGloss || isAquaPorcelain) && !glassEnabled,
+                    opaqueFallback = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled,
                 )
             }
             val knobBorderColor = when {
@@ -946,9 +947,10 @@ internal fun resolveJoystickContrastColors(
     opaqueBaseFill: Boolean = false,
     look: ResolvedLook? = null,
     recessed: Boolean = false,
+    glassEnabled: Boolean = true,
 ): JoystickContrastColors {
     val baseFill = if (recessed && look != null) {
-        colorScheme.hudRecessedOverlaySurface(look)
+        colorScheme.hudRecessedOverlaySurface(look, glassEnabled = glassEnabled)
     } else {
         colorScheme.surface.copy(
             alpha = when {

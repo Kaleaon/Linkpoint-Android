@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,7 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -27,10 +25,11 @@ internal fun PreviousSessionDivider(
     onOpenFullLog: (() -> Unit)?,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp)
+            .padding(top = density.compactSpacing, bottom = density.microSpacing)
             .testTag("chat_previous_session_divider"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -51,7 +50,7 @@ internal fun PreviousSessionDivider(
             ThemedButton(
                 onClick = onOpenFullLog,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                contentPadding = density.textButtonContentPadding,
                 modifier = Modifier.testTag("chat_history_full_log_button"),
             ) {
                 Text(

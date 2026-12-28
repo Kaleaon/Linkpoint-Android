@@ -10,6 +10,7 @@ import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.ResolvedContactSetInfo
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.MessageTranslationState
@@ -57,12 +58,22 @@ internal fun ChatEntry.toTranscriptMessage(
             fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
         }
     val isObject = kind == ChatKind.OBJECT_IM
+    val isSystem = kind == ChatKind.SYSTEM
+    val isGenericSystemSender = isSystem && (
+        fromName.isBlank() ||
+            fromName.equals("System", ignoreCase = true) ||
+            fromName.equals(labels.systemNotice, ignoreCase = true)
+        )
+    val isResidentDerivedSystem = isSystem && (
+        !isGenericSystemSender ||
+            PrivacyShieldPolicy.isResidentDerivedSystemChat(text)
+        )
     val displaySender = NearbyChatNamePolicy.displaySender(
         name = fromName,
         senderId = sanitizedSenderId,
         selfId = selfId,
         isObject = isObject,
-        canShowNames = !hideNames || kind == ChatKind.SYSTEM,
+        canShowNames = !hideNames || isGenericSystemSender,
         localizedFallback = localizedFallback,
     )
     val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
@@ -70,19 +81,30 @@ internal fun ChatEntry.toTranscriptMessage(
         outgoing = outgoing,
         labels = labels,
     )
+    val formattedBody = AccessibleControlsDefaults.formatChatBodyText(this, labels)
+    val bodyText = if (isSystem && hideNames) {
+        PrivacyShieldPolicy.redactSystemChatText(
+            rawText = formattedBody,
+            hideNames = true,
+            residentFallback = localizedFallback,
+        )
+    } else {
+        formattedBody
+    }
     return TranscriptMessage(
         id = id,
         timestampMs = timestampMs,
         outgoing = outgoing,
         senderHeader = senderHeader,
-        bodyText = AccessibleControlsDefaults.formatChatBodyText(this, labels),
+        bodyText = bodyText,
         senderId = sanitizedSenderId,
         actionSenderName = displaySender,
         isObject = isObject,
         isHistorical = isHistorical,
-        isSystem = kind == ChatKind.SYSTEM,
-        namesHidden = hideNames && kind != ChatKind.SYSTEM && !isObject &&
-            sanitizedSenderId != selfId,
+        isSystem = isSystem,
+        namesHidden = hideNames && !isObject &&
+            (selfId == null || sanitizedSenderId != selfId) &&
+            (!isSystem || isResidentDerivedSystem),
         chatType = this.chatType,
         channel = if (kind == ChatKind.IM) TranscriptChatChannel.IM else TranscriptChatChannel.LOCAL,
     )

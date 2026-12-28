@@ -691,8 +691,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         Modifier.padding(
                             start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
                             end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
-                            top = 6.dp,
-                            bottom = 6.dp + extraHudPadBottom,
+                            top = LocalLinkpointDensity.current.compactSpacing,
+                            bottom = LocalLinkpointDensity.current.compactSpacing + extraHudPadBottom,
                         )
                     },
                 ) { overlayMetrics ->
@@ -1091,7 +1091,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp),
                                             )
-                                            Spacer(Modifier.width(4.dp))
+                                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                             Text(stringResource(R.string.camera_snap_reset_default))
                                         }
                                         ThemedToolPanelCollapseButton(
@@ -1945,7 +1945,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             else -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
+                                    .padding(
+                                        horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                                        vertical = LocalLinkpointDensity.current.microSpacing,
+                                    ),
                             ) {
                                 when (activeTool) {
                                     ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {
@@ -2172,11 +2175,8 @@ internal fun shouldShowLiveCaptionsOverlay(
     camControlsExpanded: Boolean,
     hud2dEditLayoutMode: Boolean,
     activeToolPresentationMode: WorldToolPresentationMode,
-): Boolean = supported &&
-    enabled &&
-    (voiceConnected || hasTranscript) &&
-    !zenMode &&
-    !camControlsExpanded &&
+): Boolean = supported && enabled && (voiceConnected || hasTranscript) &&
+    !zenMode && !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 
 internal fun shouldShowLiveCaptionsPlaceholder(
@@ -2186,25 +2186,5 @@ internal fun shouldShowLiveCaptionsPlaceholder(
     hud2dEditLayoutMode: Boolean,
     activeToolPresentationMode: WorldToolPresentationMode,
     isOneHandedActive: Boolean = false,
-): Boolean = hud2dEditLayoutMode &&
-    supported &&
-    !zenMode &&
-    !isOneHandedActive &&
-    !camControlsExpanded &&
+): Boolean = hud2dEditLayoutMode && supported && !zenMode && !isOneHandedActive && !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
-
-internal fun openHudLayoutSettingsFromWornHudSheet(
-    setHudMenuOpen: (Boolean) -> Unit,
-    clearSelectedPick: () -> Unit,
-    setCamControlsExpanded: (Boolean) -> Unit,
-    setHudEditLayoutMode: (Boolean) -> Unit,
-    setActiveTool: (ActiveWorldTool) -> Unit,
-    onOpenHudLayoutSettings: () -> Unit,
-) {
-    setHudMenuOpen(false)
-    clearSelectedPick()
-    setCamControlsExpanded(false)
-    setHudEditLayoutMode(false)
-    setActiveTool(ActiveWorldTool.NONE)
-    onOpenHudLayoutSettings()
-}

@@ -70,7 +70,10 @@ internal fun HudAdjustModeBanner(
             .testTag("world_hud_adjust_bar"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.compactSpacing,
+            ),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
@@ -103,7 +106,7 @@ internal fun HudAdjustModeBanner(
                         text = "$hudScalePercent%",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 2.dp),
                     )
                 }
             }
@@ -169,7 +172,10 @@ internal fun DiagnosticPickModeBanner(
             .testTag("world_diagnostic_pick_banner"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.compactSpacing,
+            ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -192,7 +198,10 @@ internal fun DiagnosticPickModeBanner(
                 ThemedButton(
                     onClick = onInspectReticle,
                     variant = ThemedButtonVariant.TONAL,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                        vertical = LocalLinkpointDensity.current.compactSpacing,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("world_diagnostic_pick_reticle"),
@@ -259,7 +268,7 @@ internal fun RenderFallbackModeBanner(
         Column(
             modifier = Modifier.padding(
                 horizontal = LocalLinkpointDensity.current.screenPadding,
-                vertical = if (compactBanner) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                vertical = if (compactBanner) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(
                 if (compactBanner) 2.dp else LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -278,7 +287,7 @@ internal fun RenderFallbackModeBanner(
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing / 2),
                 ) {
                     Text(
                         text = stringResource(R.string.render_fallback_title),

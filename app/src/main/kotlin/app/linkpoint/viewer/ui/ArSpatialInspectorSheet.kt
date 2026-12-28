@@ -173,6 +173,7 @@ internal fun ArSpatialInspectorSheet(
         ?: remember(host) { host?.let { h -> { h.hasRequestedCameraPermission() } } }
     val effectiveMarkCameraPermissionRequested: (() -> Unit)? = markCameraPermissionRequested
         ?: remember(host) { host?.let { h -> { h.markCameraPermissionRequested() } } }
+    val renderSettings = rememberHostStudioRenderSettings(host)
 
     var state by remember(subject) {
         mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
@@ -293,6 +294,7 @@ internal fun ArSpatialInspectorSheet(
                     gridKey = gridKey,
                     requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
                     filamentApiPreference = filamentApiPreference,
+                    settings = initialStudioRenderSettings(host),
                     onTrackingStatusChanged = { tracking ->
                         state = ArSpatialInspectorReducer.onTrackingStatusChanged(state, tracking)
                     },
@@ -309,6 +311,10 @@ internal fun ArSpatialInspectorSheet(
 
     LaunchedEffect(activeRenderer, deviceTier) {
         activeRenderer?.applyDeviceTier(deviceTier)
+    }
+
+    LaunchedEffect(activeRenderer, renderSettings) {
+        activeRenderer?.updateSettings(renderSettings)
     }
 
     DisposableEffect(activeRenderer) {

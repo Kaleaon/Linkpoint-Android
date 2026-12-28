@@ -91,3 +91,19 @@ internal fun resolveRuleAndRailActiveTabIndicatorColor(
     alternate = onPrimaryContainer,
     minRatio = ColorContrast.WCAG_AA_CHROME,
 )
+
+/**
+ * Resolves an opaque active tab border color for [CompactDockShell] that meets [chromeFloor]
+ * against both the active tab fill ([primaryContainer]) and the surrounding rail/dock surface
+ * ([surfaceContainerLow]).
+ */
+internal fun resolveCompactDockActiveTabBorderColor(
+    primary: Color,
+    primaryContainer: Color,
+    surfaceContainerLow: Color,
+    chromeFloor: Double,
+): Color = ColorContrast.ensureMinContrastAgainstAll(
+    fg = primary,
+    backgrounds = listOf(primaryContainer, surfaceContainerLow),
+    minRatio = chromeFloor,
+)
