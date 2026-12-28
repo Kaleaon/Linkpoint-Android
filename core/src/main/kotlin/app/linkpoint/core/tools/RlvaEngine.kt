@@ -500,7 +500,6 @@ class RlvaEngine(
                         param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                             effects += RlvaEffect.GetDebugSetting(channel = ch, settingName = canonicalKey)
                         }
-                    
                     } else if (behaviour in SUPPORTED_RESTRICTION_BEHAVIOURS &&
                         param.lowercase().let { it == "n" || it == "y" || it == "add" || it == "rem" }
                     ) {

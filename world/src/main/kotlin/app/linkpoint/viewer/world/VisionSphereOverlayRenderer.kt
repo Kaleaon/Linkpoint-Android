@@ -53,8 +53,7 @@ internal class VisionSphereOverlayRenderer(
     val hasBoundSceneDepth: Boolean get() = depthBound && boundDepthTexture != null
 
     /** True when the vision sphere material is currently sampling [texture]. */
-    fun isSceneDepthBoundTo(texture: Texture?): Boolean =
-        texture != null && depthBound && boundDepthTexture === texture
+    fun isSceneDepthBoundTo(texture: Texture?): Boolean = texture != null && depthBound && boundDepthTexture === texture
 
     /**
      * Update the vision sphere visibility and shader parameters for the current frame.

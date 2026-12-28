@@ -11,11 +11,11 @@ import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesPostBloomPlanner
 import app.linkpoint.viewer.world.gles.buildGlesPostBloomShader
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class VisionSphereDepthShaderContractTest {
 
