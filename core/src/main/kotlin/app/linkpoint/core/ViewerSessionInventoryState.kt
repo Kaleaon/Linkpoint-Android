@@ -48,7 +48,19 @@ internal class PendingUdpFolderFetch {
 internal class ViewerSessionInventoryState(
     private val session: ViewerSession,
     confirmedMissingInventoryItemIdsCap: Int,
+    inventoryMaxLoadedItems: Int,
+    inventoryMaxLoadedFolders: Int,
+    maxKnownInventoryIds: Int,
 ) {
+    @Volatile
+    var inventoryMaxLoadedItems: Int = inventoryMaxLoadedItems
+
+    @Volatile
+    var inventoryMaxLoadedFolders: Int = inventoryMaxLoadedFolders
+
+    @Volatile
+    var maxKnownInventoryIds: Int = maxKnownInventoryIds
+
     val inventoryCrawlQueueRebuildCount = AtomicInteger(0)
     val crawlScopeState = InventoryCrawlScopeState()
     val pendingUdpFolderFetches = ConcurrentHashMap<UUID, PendingUdpFolderFetch>()
@@ -142,6 +154,7 @@ internal class ViewerSessionInventoryState(
     val mapItemsDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     val mapItemLastRequestedMs = ConcurrentHashMap<Pair<Long, Int>, Long>()
     val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
+
     // Track item and asset together: a saved replacement must not wait for a stale asset fetch.
     val gestureFetchInFlight = ConcurrentHashMap.newKeySet<Pair<UUID, UUID>>()
     val mapLandmarkResolutionJobs = ConcurrentHashMap.newKeySet<Job>()
@@ -502,3 +515,18 @@ internal val ViewerSession.taskInventoryStatesBacking get() = inventoryState.tas
 internal val ViewerSession.scriptRunningStatesBacking get() = inventoryState.scriptRunningStatesBacking
 internal val ViewerSession.udpAssetUploader get() = inventoryState.udpAssetUploader
 internal val ViewerSession.directDeliveryDelegate get() = inventoryState.directDeliveryDelegate
+internal var ViewerSession.inventoryMaxLoadedItems: Int
+    get() = inventoryState.inventoryMaxLoadedItems
+    set(value) {
+        inventoryState.inventoryMaxLoadedItems = value
+    }
+internal var ViewerSession.inventoryMaxLoadedFolders: Int
+    get() = inventoryState.inventoryMaxLoadedFolders
+    set(value) {
+        inventoryState.inventoryMaxLoadedFolders = value
+    }
+internal var ViewerSession.maxKnownInventoryIds: Int
+    get() = inventoryState.maxKnownInventoryIds
+    set(value) {
+        inventoryState.maxKnownInventoryIds = value
+    }

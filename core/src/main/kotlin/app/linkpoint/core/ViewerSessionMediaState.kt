@@ -26,7 +26,12 @@ data class ObservedObjectMediaState(
 )
 
 /** Cohesive internal media state holder owned by [ViewerSession]. */
-internal class ViewerSessionMediaState {
+internal class ViewerSessionMediaState(
+    maxMediaFrameQueueBytes: Long,
+) {
+    @Volatile
+    var effectiveMaxMediaFrameQueueBytes: Long = maxMediaFrameQueueBytes.coerceAtLeast(1L)
+
     val voiceRegionEntryGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     val _soundEvents = MutableSharedFlow<app.linkpoint.core.audio.SoundEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val _parcelMedia = MutableStateFlow<ParcelMedia?>(null)
@@ -98,3 +103,8 @@ internal var ViewerSession.voiceRegionEntryJob: Job?
 internal val ViewerSession.unknownStreamingMethods get() = mediaState.unknownStreamingMethods
 internal val ViewerSession.immediateAgentUpdateWake get() = mediaState.immediateAgentUpdateWake
 internal val ViewerSession.lastFetchedMediaVersion get() = mediaState.lastFetchedMediaVersion
+internal var ViewerSession.effectiveMaxMediaFrameQueueBytes: Long
+    get() = mediaState.effectiveMaxMediaFrameQueueBytes
+    set(value) {
+        mediaState.effectiveMaxMediaFrameQueueBytes = value
+    }

@@ -173,12 +173,28 @@ class ViewerSession(
     internal var tierDefaults: DeviceTierDefaults = DeviceTierDefaults.forTier(deviceTier)
 
     internal val teleportState = ViewerSessionTeleportState()
-    internal val mediaState = ViewerSessionMediaState()
+    internal val mediaState = ViewerSessionMediaState(maxMediaFrameQueueBytes)
     internal val worldState = ViewerSessionWorldState(this)
-    internal val inventoryState = ViewerSessionInventoryState(this, tierDefaults.confirmedMissingInventoryItemIdsCap)
+    internal val inventoryState = ViewerSessionInventoryState(
+        this,
+        tierDefaults.confirmedMissingInventoryItemIdsCap,
+        inventoryMaxLoadedItems,
+        inventoryMaxLoadedFolders,
+        maxKnownInventoryIds,
+    )
     internal val appearanceState = ViewerSessionAppearanceState(this)
     internal val attachmentStateReconciler = appearanceState.attachmentStateReconciler
-    internal val socialState = ViewerSessionSocialState(this, initialDisplayNameFormat, initialTypingSettings)
+    internal val socialState = ViewerSessionSocialState(
+        this,
+        initialDisplayNameFormat,
+        initialTypingSettings,
+        initialChatOutboundOptions,
+        maxChatEntries,
+        maxGroupChatPerSession,
+        maxRetainedGroupChatSessions,
+        maxRetainedConferenceChatSessions,
+        maxTotalGroupAndConferenceChatEntries,
+    )
     internal val pathfindingHandler = ViewerSessionPathfindingHandler(this)
     internal val _agentExperiences = worldState._agentExperiences
     internal val _agentPaused = worldState._agentPaused
@@ -297,42 +313,12 @@ class ViewerSession(
 
     @Volatile internal var teleportProtocolStage: TeleportProtocolStage = TeleportProtocolStage.IDLE
 
-    @Volatile
-    internal var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
-
     /** Current Firestorm-compatible outbound chat pipeline toggles (MU* poses, OOC auto-close, 1,023-byte splitting). */
     val chatOutboundOptions: ChatOutboundOptions
         get() = chatOutboundOptionsBacking
 
     /** Updates the live outbound chat pipeline toggles used by [sendChat], [sendInstantMessage], [sendGroupChat], and [sendConferenceChat]. */
     fun updateChatOutboundOptions(options: ChatOutboundOptions) = updateChatOutboundOptionsImpl(options)
-
-    @Volatile
-    internal var effectiveMaxMediaFrameQueueBytes: Long = maxMediaFrameQueueBytes.coerceAtLeast(1L)
-
-    @Volatile
-    internal var inventoryMaxLoadedItems: Int = inventoryMaxLoadedItems
-
-    @Volatile
-    internal var inventoryMaxLoadedFolders: Int = inventoryMaxLoadedFolders
-
-    @Volatile
-    internal var maxKnownInventoryIds: Int = maxKnownInventoryIds
-
-    @Volatile
-    internal var effectiveMaxChatEntries: Int = maxChatEntries.coerceAtLeast(1)
-
-    @Volatile
-    internal var effectiveMaxGroupChatPerSession: Int = maxGroupChatPerSession.coerceAtLeast(1)
-
-    @Volatile
-    internal var effectiveMaxRetainedGroupChatSessions: Int = maxRetainedGroupChatSessions.coerceAtLeast(1)
-
-    @Volatile
-    internal var effectiveMaxRetainedConferenceChatSessions: Int = maxRetainedConferenceChatSessions.coerceAtLeast(1)
-
-    @Volatile
-    internal var effectiveMaxTotalGroupAndConferenceChatEntries: Int = maxTotalGroupAndConferenceChatEntries.coerceAtLeast(1)
 
     fun applyDeviceTier(newTier: DeviceTier, syncLocalMeshBudget: Boolean = true) = applyDeviceTierImpl(newTier, syncLocalMeshBudget)
     val inForeground: StateFlow<Boolean> = _inForeground
@@ -348,9 +334,6 @@ class ViewerSession(
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
-
-    internal val agentUpdateCompletedCycles: Flow<Long>
-        get() = _agentUpdateCycleProgress.map { it.completed }
 
     /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`). */
     val maxBandwidthKbps: StateFlow<Int> = _maxBandwidthKbps
@@ -995,40 +978,6 @@ class ViewerSession(
 
     /** Live simulator and UDP circuit telemetry, throttled to at most 1 Hz to protect 3D frame pacing. */
     val simTelemetry: StateFlow<SimTelemetry> = _simTelemetry
-
-    internal val simTelemetryLock = Any()
-
-    internal fun clearSimTelemetry() {
-        synchronized(simTelemetryLock) {
-            lastSimTelemetryEmitAtMs = 0L
-            _simTelemetry.value = SimTelemetry()
-        }
-    }
-
-    /** Change the root simulator and reset its stats atomically with respect to SimStats delivery. */
-    internal fun replaceCircuitAndResetTelemetry(replacement: Circuit?) {
-        synchronized(simTelemetryLock) {
-            circuit = replacement
-            clearSimTelemetry()
-        }
-    }
-
-    internal fun clearCircuitAndTelemetryIfCurrent(expected: Circuit) {
-        synchronized(simTelemetryLock) {
-            if (circuit === expected) replaceCircuitAndResetTelemetry(null)
-        }
-    }
-
-    /** Only SimStats needs this fence; all other packets retain their existing dispatch behavior. */
-    internal fun dispatchRootCircuitMessage(source: Circuit, rx: Received) {
-        if (rx.id == Msg.SimStats) {
-            synchronized(simTelemetryLock) {
-                if (circuit === source) onMessage(rx)
-            }
-        } else {
-            onMessage(rx)
-        }
-    }
 
     /** Sounds the simulator asks us to play; object sounds that arrive inside object updates are in [scene] instead. */
     val soundEvents: SharedFlow<app.linkpoint.core.audio.SoundEvent> = _soundEvents
@@ -2178,9 +2127,9 @@ class ViewerSession(
 
     suspend fun joinGroup(groupId: UUID): Boolean = joinGroupImpl(groupId)
     fun requestGroupNotices(groupId: UUID) = requestGroupNoticesImpl(groupId)
+
     /** Opaque generation for UI cache publication; never exposes session credentials. */
-    fun groupNoticeDigestConnectionToken(): Long? =
-        groupNoticeDigestConnectionGeneration.get().takeIf { state.value == ConnectionState.CONNECTED && !isTearingDown && circuit != null }
+    fun groupNoticeDigestConnectionToken(): Long? = groupNoticeDigestConnectionGeneration.get().takeIf { state.value == ConnectionState.CONNECTED && !isTearingDown && circuit != null }
     fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean = refreshGroupNoticeDigestImpl(throttleMs)
     fun cancelGroupNoticeDigestRefresh() = cancelGroupNoticeDigestRefreshImpl()
     fun requestGroupNoticeBody(noticeId: UUID) = requestGroupNoticeBodyImpl(noticeId)
@@ -2354,14 +2303,14 @@ class ViewerSession(
     fun restoreInventoryItemToWorldResult(item: InventoryItem, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld): OutfitActionResult = restoreInventoryItemToWorldResultImpl(item, allowNoCopyOverride)
     suspend fun restoreInventoryItemsToWorldResult(items: List<InventoryItem>, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): BulkInventoryResult = restoreInventoryItemsToWorldResultImpl(items, allowNoCopyOverride, onProgress)
     suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = wearFolderOutfitItemsResultImpl(folderId)
+
     /** A short-lived, simulator- and resident-bound handle for a confirmed bulk task transfer. */
     interface TaskInventoryTransferFence {
         fun isCurrent(): Boolean
         fun copyToFolder(folderId: UUID, itemId: UUID): Boolean
     }
 
-    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence? =
-        captureTaskInventoryTransferFenceImpl(localId, objectId)
+    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence? = captureTaskInventoryTransferFenceImpl(localId, objectId)
 
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = copyTaskInventoryToFolderImpl(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = sendAnimationsImpl(updates)
