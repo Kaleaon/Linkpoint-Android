@@ -1848,6 +1848,7 @@
     <string name="social_voice_captions_model_download_low_storage">可用存储空间不足，无法下载此离线语言包。</string>
     <string name="social_voice_captions_model_download_metered">计费网络下已启用仅通过 Wi-Fi 下载。</string>
     <string name="social_voice_captions_model_download_title">需要离线语言包（%1$s → %2$s，约 %3$d MB）</string>
+    <string name="social_voice_captions_open_settings_action">打开设置</string>
     <string name="social_voice_captions_save_action">保存文字记录</string>
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>
     <string name="social_voice_captions_save_failed">无法保存文字记录</string>

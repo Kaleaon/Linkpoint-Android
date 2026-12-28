@@ -17,8 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -771,7 +769,7 @@ internal fun BodyShapeHistoryBar(
                 .semantics { stateDescription = redoStateDesc }
                 .testTag("shape_redo"),
         ) {
-            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Action.Redo, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.size(4.dp))
             Text(text = stringResource(R.string.settings_outfits_appearance_redo))
         }
@@ -857,7 +855,7 @@ private fun BodyShapeActionRow(
                         bounded = true,
                     )
                 } else {
-                    Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Status.CloudSynced, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.size(6.dp))
                 Text(text = stringResource(R.string.settings_outfits_appearance_sync_to_grid))
@@ -1090,7 +1088,7 @@ private fun BodyShapeStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        Icons.Filled.CloudDone,
+                        LinkpointIcons.Status.CloudSynced,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = cs.primary,

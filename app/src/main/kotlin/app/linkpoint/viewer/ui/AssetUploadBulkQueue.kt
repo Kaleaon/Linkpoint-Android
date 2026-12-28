@@ -209,7 +209,7 @@ internal suspend fun ingestBulkUriToItem(
             is BulkSpoolWriteResult.Error -> {
                 if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
                 skippedItem(
-                    reason = writeResult.message?.takeIf { it.isNotBlank() }
+                    reason = writeResult.cause?.toUserFacingError(ctx, R.string.commerce_upload_error_load_selected_asset)
                         ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
                     kind = kind,
                 )
@@ -385,7 +385,7 @@ internal suspend fun ingestBulkUriToItem(
                     },
                     onFailure = { err ->
                         skippedItem(
-                            reason = err.message ?: ctx.getString(R.string.commerce_upload_error_invalid_material_json),
+                            reason = err.toUserFacingError(ctx, R.string.commerce_upload_error_invalid_material_json),
                             kind = UploadAssetKind.MATERIAL,
                         )
                     },
@@ -426,7 +426,7 @@ internal suspend fun ingestBulkUriToItem(
         skippedItem(AssetUploadLogic.formatTooLargeError(errKind, tooLarge.maxBytes), resolvedKindForError)
     } catch (err: Exception) {
         skippedItem(
-            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
+            err.toUserFacingError(ctx, R.string.commerce_upload_error_load_selected_asset),
             resolvedKindForError,
         )
     }
@@ -1846,6 +1846,7 @@ internal class BulkUploadController(
                         feeIncreasedMessage = ctx.getString(R.string.upload_bulk_error_fee_increased),
                         insufficientBalanceMessage = ctx.getString(R.string.upload_bulk_error_insufficient_balance),
                         maxConcurrency = maxConcurrency,
+                        failureMessage = { it.toUserFacingError(ctx, R.string.upload_failed_generic) },
                         quoteChangedMessage = ctx.getString(R.string.commerce_upload_cta_get_fee_quote_first),
                         onItemUpdated = { itemId, newStatus, updatedQuote, assetId, errMsg ->
                             queue = queue.map { entry ->
@@ -1942,8 +1943,8 @@ internal class BulkUploadController(
                     throw ce
                 } catch (err: Exception) {
                     quoteState = BatchUploadQuoteState.Failed(
-                        message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
-                        reason = UploadQuoteFailureReason.UploadFailed(err.message),
+                        message = err.toUserFacingError(ctx, R.string.commerce_upload_error_quote_failed),
+                        reason = UploadQuoteFailureReason.UploadFailed(),
                     )
                 } finally {
                     onFinishUploading()
@@ -2021,8 +2022,8 @@ internal class BulkUploadController(
                     if (entry.status == BulkUploadItemStatus.QUOTING) entry.copy(status = BulkUploadItemStatus.READY) else entry
                 }
                 quoteState = BatchUploadQuoteState.Failed(
-                    message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
-                    reason = UploadQuoteFailureReason.QuoteFetchFailed(err.message),
+                    message = err.toUserFacingError(ctx, R.string.commerce_upload_error_quote_failed),
+                    reason = UploadQuoteFailureReason.QuoteFetchFailed(),
                 )
             }
         }

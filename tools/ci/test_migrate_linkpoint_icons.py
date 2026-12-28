@@ -203,6 +203,57 @@ class MigrateLinkpointIconsTest(unittest.TestCase):
                 {raw_material_icons_allowlist_shard_name(mixed_rel): f"{mixed_rel} 2\n"},
             )
 
+    def test_migrate_automirrored_wave3_icons_and_fail_check_slack_on_excess_budget(self) -> None:
+        icons_kt = (
+            "package app.linkpoint.viewer.theme\n\n"
+            "object LinkpointIcons {\n"
+            "    object Action {\n"
+            "        val Redo: ImageVector\n"
+            "            get() = Icons.AutoMirrored.Filled.Redo\n"
+            "        val Sort: ImageVector\n"
+            "            get() = Icons.AutoMirrored.Filled.Sort\n"
+            "    }\n"
+            "}\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            icons_path = root / LINKPOINT_ICONS_REL_PATH
+            icons_path.parent.mkdir(parents=True)
+            icons_path.write_text(icons_kt, encoding="utf-8")
+
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            screen_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/SortScreen.kt"
+            (ui_dir / "SortScreen.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import androidx.compose.material.icons.Icons\n"
+                "import androidx.compose.material.icons.automirrored.filled.Redo\n"
+                "import androidx.compose.material.icons.automirrored.filled.Sort\n"
+                "import androidx.compose.material.icons.filled.SwapHoriz\n"
+                "val a = Icons.AutoMirrored.Filled.Redo\n"
+                "val b = Icons.AutoMirrored.Filled.Sort\n"
+                "val c = Icons.Filled.SwapHoriz\n",
+                encoding="utf-8",
+            )
+
+            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            allowlist_dir.mkdir(parents=True)
+            shard = allowlist_dir / raw_material_icons_allowlist_shard_name(screen_rel)
+            shard.write_text(f"{screen_rel} 4\n", encoding="utf-8")
+
+            # Excess budget (4 vs 3 observed) must fail --check-slack before ratcheting.
+            self.assertEqual(main(["--repo-root", str(root), "--check-slack"]), 1)
+
+            rc = main(["--repo-root", str(root), "--migrate", "--ratchet-allowlist", "--check-slack"])
+            self.assertEqual(rc, 0)
+            migrated = (ui_dir / "SortScreen.kt").read_text(encoding="utf-8")
+            self.assertIn("LinkpointIcons.Action.Redo", migrated)
+            self.assertIn("LinkpointIcons.Action.Sort", migrated)
+            self.assertIn("Icons.Filled.SwapHoriz", migrated)
+            self.assertNotIn("automirrored.filled.Redo", migrated)
+            self.assertNotIn("automirrored.filled.Sort", migrated)
+            self.assertEqual(shard.read_text(encoding="utf-8"), f"{screen_rel} 1\n")
+
 
 if __name__ == "__main__":
     unittest.main()
