@@ -8,6 +8,7 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.MenuAnchorType
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedPopup
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
@@ -918,7 +920,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("modal_auto_guarded_input").performClick()
         composeRule.waitForIdle()
         assertTrue(worldInput.textInputFocused)
-        assertTrue(softKeyHost.isTextInputFocused)
+        assertTrue(softKeyHost.isTextInputFocused.value)
 
         // Pressing KEYCODE_SOFT_RIGHT while focused must NOT dismiss the dialog.
         val _ = composeRule.onNodeWithTag("modal_auto_guarded_input").performKeyPress(
@@ -932,7 +934,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("modal_other_button").requestFocus()
         composeRule.waitForIdle()
         assertFalse(worldInput.textInputFocused)
-        assertFalse(softKeyHost.isTextInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
 
         val _ = composeRule.onNodeWithTag("modal_other_button").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
@@ -1078,7 +1080,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         // Standard mode: focusing a read-only ThemedTextField must not acquire text-input focus locks.
         val _ = composeRule.onNodeWithTag("readonly_themed_field").performClick()
         composeRule.waitForIdle()
-        assertFalse(softKeyHost.isTextInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
         assertFalse(worldInput.textInputFocused)
 
         // Retro-bevel mode (WIN95): focusing a read-only ThemedTextField must also leave locks false.
@@ -1086,18 +1088,18 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("readonly_themed_field").performClick()
         composeRule.waitForIdle()
-        assertFalse(softKeyHost.isTextInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
         assertFalse(worldInput.textInputFocused)
 
         // Dynamic transition from readOnly = false to readOnly = true must release both focus locks via onDetach.
         val _ = composeRule.onNodeWithTag("dynamic_readonly_field").performClick()
         composeRule.waitForIdle()
-        assertTrue(softKeyHost.isTextInputFocused)
+        assertTrue(softKeyHost.isTextInputFocused.value)
         assertTrue(worldInput.textInputFocused)
 
         composeRule.runOnUiThread { dynamicReadOnly = true }
         composeRule.waitForIdle()
-        assertFalse(softKeyHost.isTextInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
         assertFalse(worldInput.textInputFocused)
     }
 
@@ -1156,7 +1158,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("readonly_picker_anchor").performClick()
         composeRule.waitForIdle()
         assertTrue(expanded)
-        assertFalse(softKeyHost.isTextInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
         assertFalse(worldInput.textInputFocused)
         assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
 
@@ -1219,7 +1221,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("parent_editable_field").performClick()
         composeRule.waitForIdle()
-        assertTrue(softKeyHost.isTextInputFocused)
+        assertTrue(softKeyHost.isTextInputFocused.value)
         assertTrue(worldInput.textInputFocused)
 
         composeRule.runOnUiThread { dropdownExpanded = true }
@@ -1279,9 +1281,12 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
             }
         }
 
-        // Editable text field inside popup must block soft-key dismissal via popup view's onCheckIsTextEditor().
+        // Focus the editable text field inside the popup while key-rebind capture is active — dismissal must be blocked.
         val _ = composeRule.onNodeWithTag("popup_editable_input").performClick()
         composeRule.waitForIdle()
+        assertTrue(softKeyHost.isTextInputFocused.value)
+        assertTrue(worldInput.textInputFocused)
+        worldInput.captureListener = {}
         val _ = composeRule.onNodeWithTag("popup_editable_input").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
@@ -1289,20 +1294,9 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         assertEquals(0, popupDismissed)
         assertTrue(popupOpen)
 
-        // Move focus away from the text field, then enable key-rebind capture — dismissal must still be blocked.
-        val _ = composeRule.onNodeWithTag("popup_action_button").requestFocus()
-        composeRule.waitForIdle()
-        worldInput.captureListener = {}
-        val _ = composeRule.onNodeWithTag("popup_action_button").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals(0, popupDismissed)
-        assertTrue(popupOpen)
-
-        // Clearing key-rebind capture allows KEYCODE_SOFT_RIGHT to dismiss the popup normally.
+        // Clearing key-rebind capture allows KEYCODE_SOFT_RIGHT to dismiss the popup from the focused text field when IME is hidden.
         worldInput.captureListener = null
-        val _ = composeRule.onNodeWithTag("popup_action_button").performKeyPress(
+        val _ = composeRule.onNodeWithTag("popup_editable_input").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
         composeRule.waitForIdle()
@@ -1528,5 +1522,385 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals(2, childBackCount)
+    }
+
+    @Test
+    fun focusedThemedTextFieldInsideThemedDialogDismissesOnSoftRightWhenImeHidden() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { worldInput.captureListener != null },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+        )
+        var showDialog by mutableStateOf(true)
+        var dialogDismissed = 0
+        var query by mutableStateOf("")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldInputController provides worldInput) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    if (showDialog) {
+                        ThemedDialog(
+                            title = "Material Editor",
+                            onDismissRequest = {
+                                dialogDismissed++
+                                showDialog = false
+                            },
+                        ) {
+                            ThemedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                modifier = Modifier.testTag("dialog_focused_text_field"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
+
+        val _ = composeRule.onNodeWithTag("dialog_focused_text_field").performClick()
+        composeRule.waitForIdle()
+        assertTrue(worldInput.textInputFocused)
+        assertTrue(softKeyHost.isTextInputFocused.value)
+
+        val _ = composeRule.onNodeWithTag("dialog_focused_text_field").performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(1, dialogDismissed)
+        assertFalse(showDialog)
+        assertFalse(worldInput.textInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun focusedThemedTextFieldInsideThemedBottomSheetDismissesOnSoftRightWhenImeHidden() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { worldInput.captureListener != null },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+        )
+        var showSheet by mutableStateOf(true)
+        var sheetDismissed = 0
+        var command by mutableStateOf("")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldInputController provides worldInput) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    if (showSheet) {
+                        ThemedBottomSheet(
+                            title = "Debug Console",
+                            onDismissRequest = {
+                                sheetDismissed++
+                                showSheet = false
+                            },
+                        ) {
+                            ThemedTextField(
+                                value = command,
+                                onValueChange = { command = it },
+                                singleLine = true,
+                                modifier = Modifier.testTag("sheet_focused_text_field"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
+
+        val _ = composeRule.onNodeWithTag("sheet_focused_text_field").performClick()
+        composeRule.waitForIdle()
+        assertTrue(worldInput.textInputFocused)
+        assertTrue(softKeyHost.isTextInputFocused.value)
+
+        val _ = composeRule.onNodeWithTag("sheet_focused_text_field").performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(1, sheetDismissed)
+        assertFalse(showSheet)
+        assertFalse(worldInput.textInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun rightSoftKeyExitsDpadCaptureBeforeDismissingModalsPopupsAndActivityControls() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        var activeHost by mutableStateOf("dialog")
+        var captured by mutableStateOf(false)
+        var hostDismissCount = 0
+        var parentLeftCount = 0
+        var parentRightCount = 0
+
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost = softKeyHost) {
+                RegisterSoftKeys(
+                    left = SoftKeyAction("Options") { parentLeftCount++ },
+                    center = SoftKeyAction("Select", legendOnly = true),
+                    right = SoftKeyAction("Exit") { parentRightCount++ },
+                )
+                Column(Modifier.fillMaxSize()) {
+                    when (activeHost) {
+                        "dialog" -> ThemedDialog(
+                            title = "Capture Dialog",
+                            onDismissRequest = { hostDismissCount++ },
+                            softKeyLeft = SoftKeyAction("Dialog Options") { parentLeftCount++ },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .linkpointDpadCapture(
+                                        onCaptureChanged = { captured = it },
+                                        onCapturedKeyEvent = { true },
+                                    )
+                                    .testTag("capture_host_control"),
+                            )
+                        }
+
+                        "sheet" -> ThemedBottomSheet(
+                            title = "Capture Sheet",
+                            onDismissRequest = { hostDismissCount++ },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .linkpointDpadCapture(
+                                        onCaptureChanged = { captured = it },
+                                        onCapturedKeyEvent = { true },
+                                    )
+                                    .testTag("capture_host_control"),
+                            )
+                        }
+
+                        "overlay" -> AccessibleModalOverlayHost(
+                            paneTitle = "Capture Overlay",
+                            overlayTestTag = "capture_modal_overlay",
+                            onDismiss = { hostDismissCount++ },
+                            softKeyLeft = SoftKeyAction("Overlay Options") { parentLeftCount++ },
+                        ) { _, _ ->
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .linkpointDpadCapture(
+                                        onCaptureChanged = { captured = it },
+                                        onCapturedKeyEvent = { true },
+                                    )
+                                    .testTag("capture_host_control"),
+                            )
+                        }
+
+                        "popup" -> ThemedPopup(
+                            onDismissRequest = { hostDismissCount++ },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .linkpointDpadCapture(
+                                        onCaptureChanged = { captured = it },
+                                        onCapturedKeyEvent = { true },
+                                    )
+                                    .testTag("capture_host_control"),
+                            )
+                        }
+
+                        "activity" -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .linkpointDpadCapture(
+                                        onCaptureChanged = { captured = it },
+                                        onCapturedKeyEvent = { true },
+                                    )
+                                    .testTag("capture_host_control"),
+                            )
+                            SoftKeyBar(registry = softKeyHost, applySystemBarPadding = false)
+                        }
+                    }
+                }
+            }
+        }
+
+        val hosts = listOf(
+            Triple("dialog", "Close", "modal_soft_key_right"),
+            Triple("sheet", "Close", "modal_soft_key_right"),
+            Triple("overlay", "Close", "modal_soft_key_right"),
+            Triple("popup", "Close", null),
+            Triple("activity", "Exit", "soft_key_right"),
+        )
+        hosts.forEach { (hostName, expectedParentLabel, barRightTag) ->
+            hostDismissCount = 0
+            parentLeftCount = 0
+            parentRightCount = 0
+            captured = false
+            composeRule.runOnUiThread { activeHost = hostName }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Expected parent right label for $hostName before capture",
+                expectedParentLabel,
+                softKeyHost.activeEntry.value?.right?.label,
+            )
+
+            // Focus control and enter D-pad capture mode via DPAD_CENTER.
+            val control = composeRule.onNodeWithTag("capture_host_control")
+            val _ = control.requestFocus()
+            composeRule.waitForIdle()
+            val _ = control.performKeyPress(
+                ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)),
+            )
+            val _ = control.performKeyPress(
+                ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)),
+            )
+            composeRule.waitForIdle()
+            assertTrue("Expected capture active in $hostName", captured)
+            assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+            if (barRightTag != null) {
+                val _ = composeRule.onNodeWithTag(barRightTag).assertTextEquals("Back")
+            }
+
+            // While captured, SOFT_LEFT and MENU must not invoke parent left actions.
+            composeRule.runOnUiThread {
+                assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+                assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN))
+            }
+            composeRule.waitForIdle()
+            assertEquals("Parent left action must be blocked during capture in $hostName", 0, parentLeftCount)
+
+            // First SOFT_RIGHT (DOWN + UP) exits capture without dismissing the host.
+            if (hostName == "activity") {
+                composeRule.runOnUiThread {
+                    assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+                }
+                composeRule.waitForIdle()
+                composeRule.runOnUiThread {
+                    assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_UP))
+                }
+            } else {
+                val _ = control.performKeyPress(
+                    ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+                )
+                composeRule.waitForIdle()
+                val _ = control.performKeyPress(
+                    ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT)),
+                )
+            }
+            composeRule.waitForIdle()
+
+            assertFalse("First SOFT_RIGHT must exit capture in $hostName", captured)
+            assertEquals("First SOFT_RIGHT must not dismiss $hostName", 0, hostDismissCount)
+            assertEquals("First SOFT_RIGHT must not invoke parent right in $hostName", 0, parentRightCount)
+            assertEquals(expectedParentLabel, softKeyHost.activeEntry.value?.right?.label)
+            if (barRightTag != null) {
+                val _ = composeRule.onNodeWithTag(barRightTag).assertTextEquals(expectedParentLabel)
+            }
+
+            // Second SOFT_RIGHT dismisses the modal/popup or invokes the Activity screen right soft key.
+            if (hostName == "activity") {
+                composeRule.runOnUiThread {
+                    assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+                    assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_UP))
+                }
+                composeRule.waitForIdle()
+                assertEquals(1, parentRightCount)
+            } else {
+                val _ = control.performKeyPress(
+                    ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+                )
+                val _ = control.performKeyPress(
+                    ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT)),
+                )
+                composeRule.waitForIdle()
+                assertEquals("Second SOFT_RIGHT must dismiss $hostName", 1, hostDismissCount)
+            }
+        }
+    }
+
+    @Test
+    fun softKeyHostConsumesActionUpAfterActionDownPopsLastEntry() {
+        val softKeyHost = SoftKeyHost()
+        var exited = 0
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "capture_only",
+                right = SoftKeyAction("Back") {
+                    exited++
+                    softKeyHost.pop("capture_only")
+                },
+            ),
+        )
+
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(1, exited)
+        assertEquals(0, softKeyHost.depth)
+        assertTrue(
+            "Repeat ACTION_DOWN after popping last entry must remain consumed",
+            softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, repeatCount = 1),
+        )
+        assertTrue(
+            "Paired ACTION_UP after ACTION_DOWN pops last entry must be consumed",
+            softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_UP),
+        )
+        assertFalse(
+            "Unpaired subsequent ACTION_UP with empty stack must not be consumed",
+            softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_UP),
+        )
+    }
+
+    @Test
+    fun slurlWebViewRegistersRightSoftKeyWhenHistoryCanGoBack() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        val controller = SlurlWebViewController()
+        var parentCloseCount = 0
+        var webViewGoBackCount = 0
+
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost = softKeyHost) {
+                RegisterSoftKeys(
+                    right = SoftKeyAction("Close") { parentCloseCount++ },
+                )
+                SlurlWebView(
+                    url = "https://example.com/splash",
+                    reloadKey = "initial",
+                    onSlurlSelected = {},
+                    controller = controller,
+                )
+            }
+        }
+
+        // Initially canGoBack is false, so parent Close soft key stays active.
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+
+        // When WebView history becomes available, right soft key switches to Back and invokes controller.goBack().
+        composeRule.runOnUiThread {
+            controller.onGoBack = {
+                webViewGoBackCount++
+                controller.canGoBack = false
+            }
+            controller.canGoBack = true
+        }
+        composeRule.waitForIdle()
+        assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_UP))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, webViewGoBackCount)
+        assertEquals(0, parentCloseCount)
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
     }
 }

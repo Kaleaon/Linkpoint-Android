@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "provenance": {
+    "commitSha": "0833079a63d3841d293f26b50f506d808521392e",
+    "timestampUtc": "2026-12-26T21:30:00Z",
+    "deviceProfile": "panther-api34",
+    "gpuMode": "hardware_vulkan_gles"
+  },
+  "workloadContract": {
+    "manifest": "tools/ci/canonical_workloads.json",
+    "schemaVersion": 1,
+    "manifestSha256": "8ee7ae15d95e8eb29054640b915662b3ce56907430c174c9d153fccbba838b30",
+    "tierFingerprints": {
+      "teleport-churn": "bd1ed4609fa718591dc3b121e17a5fd7c14e21adf4dbd3ad8320bd35a0ceaf69",
+      "dense-pbr": "61646f096f4ea544a37a5277a40306313303261cb6c2e8bfe4005922410abf1f"
+    },
+    "pendingCalibration": {
+      "targetManifestSha256": "423871d1a026e429d9a3c64d1bdcd36a280fe6caee6b16a09fbe1040a75677d0",
+      "targetTierFingerprints": {
+        "teleport-churn": "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c",
+        "dense-pbr": "e7adb288ab33fd8094fc9a23bc3adfee577d6f0779d628d9d33a3c9596ca66fa"
+      },
+      "reason": "Pending measured physical-device thermal stability baseline recalibration after unifying AndroidLoopbackMultiRegionGrid on CanonicalLoopbackEngine with canonical teleport-churn and dense-pbr geometry, mixed textureDimensions, and periodic terse updates."
+    }
+  },
+  "defaults": {
+    "softThresholdPct": 15.0,
+    "hardThresholdPct": 35.0,
+    "minDeltaAbs": {
+      "finalEmaFrameTimeMs": 5.0,
+      "maxEmaFrameTimeMs": 8.0,
+      "pacingRatio": 0.2,
+      "jankPercent": 5.0,
+      "p95Ms": 10.0
+    }
+  },
+  "backends": {
+    "filament": {
+      "phases": {
+        "nominal": {
+          "finalEmaFrameTimeMs": 16.6,
+          "maxEmaFrameTimeMs": 28.0,
+          "pacingRatio": 1.0,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 10.0,
+          "p95Ms": 24.0
+        },
+        "elevated": {
+          "finalEmaFrameTimeMs": 22.0,
+          "maxEmaFrameTimeMs": 36.0,
+          "pacingRatio": 1.32,
+          "maxPacingRatio": 1.75,
+          "jankPercent": 15.0,
+          "p95Ms": 32.0
+        },
+        "throttling": {
+          "finalEmaFrameTimeMs": 30.0,
+          "maxEmaFrameTimeMs": 48.0,
+          "pacingRatio": 1.25,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 20.0,
+          "p95Ms": 42.0
+        },
+        "recovery": {
+          "finalEmaFrameTimeMs": 16.6,
+          "maxEmaFrameTimeMs": 28.0,
+          "pacingRatio": 1.0,
+          "maxPacingRatio": 1.25,
+          "jankPercent": 10.0,
+          "p95Ms": 24.0
+        }
+      }
+    },
+    "gles": {
+      "phases": {
+        "nominal": {
+          "finalEmaFrameTimeMs": 18.0,
+          "maxEmaFrameTimeMs": 32.0,
+          "pacingRatio": 1.08,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 12.0,
+          "p95Ms": 28.0
+        },
+        "elevated": {
+          "finalEmaFrameTimeMs": 24.0,
+          "maxEmaFrameTimeMs": 40.0,
+          "pacingRatio": 1.44,
+          "maxPacingRatio": 1.75,
+          "jankPercent": 18.0,
+          "p95Ms": 36.0
+        },
+        "throttling": {
+          "finalEmaFrameTimeMs": 32.0,
+          "maxEmaFrameTimeMs": 50.0,
+          "pacingRatio": 1.3,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 22.0,
+          "p95Ms": 45.0
+        },
+        "recovery": {
+          "finalEmaFrameTimeMs": 18.0,
+          "maxEmaFrameTimeMs": 32.0,
+          "pacingRatio": 1.08,
+          "maxPacingRatio": 1.25,
+          "jankPercent": 12.0,
+          "p95Ms": 28.0
+        }
+      }
+    }
+  }
+}

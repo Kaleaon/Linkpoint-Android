@@ -138,10 +138,20 @@ class PrefsGroupChatMuteTest {
     fun codecIgnoresMalformedEntriesAndEmptyMapRemovesKey() {
         val validGroup = UUID.randomUUID()
         val decoded = GroupChatSilenceCodec.decode(
-            "not-a-uuid=indefinite, $validGroup=indefinite, $validGroup=notanumber, =12345, ${UUID.randomUUID()}=-5",
+            "not-a-uuid=indefinite, 00000000-0000-0000-0000-000000000000=indefinite, $validGroup=indefinite, $validGroup=notanumber, =12345, ${UUID.randomUUID()}=-5",
             nowMs = 1_000L,
         )
         assertEquals(mapOf(validGroup to PersistedGroupSilence.Indefinite), decoded)
+        assertEquals(
+            "$validGroup=indefinite",
+            GroupChatSilenceCodec.encode(
+                mapOf(
+                    UUID.fromString("00000000-0000-0000-0000-000000000000") to PersistedGroupSilence.Indefinite,
+                    validGroup to PersistedGroupSilence.Indefinite,
+                ),
+                nowMs = 1_000L,
+            ),
+        )
 
         val sp = GroupMuteInMemoryPrefs()
         val prefs = Prefs(sp)

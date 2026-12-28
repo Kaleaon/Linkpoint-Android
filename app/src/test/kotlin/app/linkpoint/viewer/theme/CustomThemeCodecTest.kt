@@ -834,6 +834,91 @@ class CustomThemeCodecTest {
     }
 
     @Test
+    fun auditCustomThemeContrastHighContrastFloorSurfacesSubSevenPairsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val standardFloor = ColorContrast.textFloor(highContrast = false)
+        val highContrastFloor = ColorContrast.textFloor(highContrast = true)
+        assertEquals(4.5, standardFloor, 0.0001)
+        assertEquals(7.0, highContrastFloor, 0.0001)
+
+        var totalExtraHighContrastWarnings = 0
+        for (palette in Palettes.ALL) {
+            val colors = CustomThemeCodec.fallbackColorsForPalette(palette)
+            for (useVoid in listOf(false, true)) {
+                val standardWarnings = CustomThemeCodec.auditCustomThemeContrast(
+                    colors = colors,
+                    fallbackColors = colors,
+                    minRatio = standardFloor,
+                    useVoidBackground = useVoid,
+                    fallbackLight = palette.light,
+                )
+                val hcWarnings = CustomThemeCodec.auditCustomThemeContrast(
+                    colors = colors,
+                    fallbackColors = colors,
+                    minRatio = highContrastFloor,
+                    useVoidBackground = useVoid,
+                    fallbackLight = palette.light,
+                )
+                assertTrue(
+                    "${palette.key} (void=$useVoid) high-contrast warnings must be a superset of AA warnings",
+                    hcWarnings.size >= standardWarnings.size,
+                )
+                assertTrue(
+                    "${palette.key} (void=$useVoid) all AA warnings must have ratio < 4.5",
+                    standardWarnings.all { it.ratio < standardFloor },
+                )
+                assertTrue(
+                    "${palette.key} (void=$useVoid) all high-contrast warnings must have ratio < 7.0",
+                    hcWarnings.all { it.ratio < highContrastFloor },
+                )
+                val standardLabels = standardWarnings.map { it.labelRes }.toSet()
+                val extraWarnings = hcWarnings.filter { it.labelRes !in standardLabels }
+                assertTrue(
+                    "${palette.key} (void=$useVoid) newly surfaced high-contrast warnings must fall in [4.5, 7.0)",
+                    extraWarnings.all { it.ratio >= standardFloor && it.ratio < highContrastFloor },
+                )
+                totalExtraHighContrastWarnings += extraWarnings.size
+            }
+        }
+        assertTrue(
+            "Expected canonical palettes to surface additional [4.5, 7.0) warnings under High-Contrast floor",
+            totalExtraHighContrastWarnings > 0,
+        )
+
+        // Synthetic mid-band pair (~5.7:1 on #000000 -> #888888): passes 4.5:1 but flagged at 7.0:1.
+        val base = Palettes.byKey("ink")
+        val fallback = CustomThemeCodec.fallbackColorsForPalette(base)
+        val midBandColors = fallback.toMutableMap().apply {
+            put("bg", "#000000")
+            put("surf", "#000000")
+            put("surf2", "#000000")
+            put("ink", "#FFFFFF")
+            put("ink2", "#888888")
+        }
+        val midRatio = ColorContrast.contrastRatio(Color(0xFF888888), Color(0xFF000000))
+        assertTrue("Expected synthetic ratio in [4.5, 7.0), got $midRatio", midRatio >= standardFloor && midRatio < highContrastFloor)
+
+        val stdWarnings = CustomThemeCodec.auditCustomThemeContrast(
+            colors = midBandColors,
+            fallbackColors = fallback,
+            minRatio = standardFloor,
+        )
+        val hcWarnings = CustomThemeCodec.auditCustomThemeContrast(
+            colors = midBandColors,
+            fallbackColors = fallback,
+            minRatio = highContrastFloor,
+        )
+        assertFalse(
+            "ink2 on surf (~5.7:1) must not warn at 4.5:1",
+            stdWarnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf },
+        )
+        assertTrue(
+            "ink2 on surf (~5.7:1) must warn at 7.0:1",
+            hcWarnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf },
+        )
+    }
+
+    @Test
     fun prefsKeyRegistryRegistersCustomThemeKeyUnderAppearanceUi() {
         val spec = PrefsKeyRegistry.EXACT_KEYS.find { it.key == Prefs.KEY_CUSTOM_THEME_JSON }
         assertNotNull(spec)

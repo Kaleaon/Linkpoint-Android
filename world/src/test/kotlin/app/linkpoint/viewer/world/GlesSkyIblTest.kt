@@ -28,6 +28,8 @@ import app.linkpoint.viewer.world.gles.GlesSkyIblWorker
 import app.linkpoint.viewer.world.gles.GlesStaticIblCache
 import app.linkpoint.viewer.world.gles.PreparedStaticIblAssets
 import app.linkpoint.viewer.world.gles.shouldAllowGlesDynamicSkyIblRebuild
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1323,6 +1325,7 @@ class GlesSkyIblTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = true,
                 batterySaverEnabled = false,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = true,
                 isGpuOverloaded = false,
             ),
@@ -1331,6 +1334,7 @@ class GlesSkyIblTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = false,
                 batterySaverEnabled = false,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = true,
                 isGpuOverloaded = false,
             ),
@@ -1339,6 +1343,7 @@ class GlesSkyIblTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = true,
                 batterySaverEnabled = true,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = true,
                 isGpuOverloaded = false,
             ),
@@ -1347,6 +1352,16 @@ class GlesSkyIblTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = true,
                 batterySaverEnabled = false,
+                thermalThrottling = true,
+                budgetAllowsDynamicIblRebuilds = true,
+                isGpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowGlesDynamicSkyIblRebuild(
+                dynamicSkyIbl = true,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = false,
                 isGpuOverloaded = false,
             ),
@@ -1355,6 +1370,7 @@ class GlesSkyIblTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = true,
                 batterySaverEnabled = false,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = true,
                 isGpuOverloaded = true,
             ),
@@ -1383,7 +1399,7 @@ class GlesSkyIblTest {
         assertEquals(1, dynamicGenerateCount)
         val bytesBeforePause = manager.estimatedGpuBytes
 
-        // Pause under battery saver / CONSERVE / GPU overload with a changed ambient.
+        // Pause under battery saver / thermal throttling / CONSERVE / GPU overload with a changed ambient.
         val ambientB = floatArrayOf(0.8f, 0.6f, 0.4f)
         manager.syncEnvironment(sampleA, ambientB, dynamicEnabled = true, allowRebuild = false)
         assertEquals("Paused sync must not enqueue background work", 0, manualExecutor.runAll())
@@ -1391,7 +1407,57 @@ class GlesSkyIblTest {
         assertEquals(1, dynamicGenerateCount)
         assertTrue("Last uploaded dynamic cubemap must remain bound while paused", manager.isDynamicCubemapReady)
         assertEquals(bytesBeforePause, manager.estimatedGpuBytes)
+
+        // Recovery resumes background rebuilds and GL cubemap uploads once thermal/power pressure clears.
+        manager.syncEnvironment(sampleA, ambientB, dynamicEnabled = true, allowRebuild = true)
+        assertEquals(1, manualExecutor.runAll())
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
+        assertEquals(2, dynamicGenerateCount)
+        assertTrue(manager.isDynamicCubemapReady)
         manager.destroy()
+    }
+
+    @Test
+    fun thermalPreThrottleUnderBalancedGovernorPausesRebuildsAndRecoversWhenNormal() {
+        for (deviceTier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val governor = AdaptiveFrameGovernor(deviceTier = deviceTier)
+            val balanced = governor.recordFrameTimeNanos(
+                frameDurationNanos = 10_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.ELEVATED,
+            )
+            assertEquals(BudgetTier.BALANCED, balanced.tier)
+            assertTrue(
+                "BALANCED governor keeps allowDynamicIblRebuilds enabled under ELEVATED pressure",
+                balanced.allowDynamicIblRebuilds,
+            )
+
+            for (thermalTier in listOf(ThermalHeadroomTier.PRE_THROTTLE, ThermalHeadroomTier.THROTTLED)) {
+                val thermalThrottling = thermalTier != ThermalHeadroomTier.NORMAL
+                assertFalse(
+                    "shouldAllowGlesDynamicSkyIblRebuild must pause on $deviceTier under $thermalTier",
+                    shouldAllowGlesDynamicSkyIblRebuild(
+                        dynamicSkyIbl = true,
+                        batterySaverEnabled = false,
+                        thermalThrottling = thermalThrottling,
+                        budgetAllowsDynamicIblRebuilds = balanced.allowDynamicIblRebuilds,
+                        isGpuOverloaded = false,
+                    ),
+                )
+            }
+
+            assertTrue(
+                "shouldAllowGlesDynamicSkyIblRebuild must recover on $deviceTier when thermal returns to NORMAL",
+                shouldAllowGlesDynamicSkyIblRebuild(
+                    dynamicSkyIbl = true,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    budgetAllowsDynamicIblRebuilds = balanced.allowDynamicIblRebuilds,
+                    isGpuOverloaded = false,
+                ),
+            )
+        }
     }
 
     @Test
@@ -1432,12 +1498,17 @@ class GlesSkyIblTest {
         assertTrue("Normal trim keeps dynamic cubemap texture bound", manager.hasDynamicCubemapTexture)
         assertEquals(229_360L, manager.estimatedGpuBytes)
 
-        // 2. Aggressive trim deletes dynamic cubemap texture, shuts down idle worker, and drops dynamic bytes.
+        // 2. Aggressive trim deletes dynamic cubemap texture, shuts down idle worker, clears DynamicCubemap tables, and drops dynamic bytes.
+        assertTrue(DynamicCubemap.hasBaseLevel0Table)
+        assertTrue(DynamicCubemap.hasBaseTangentBasis)
         manager.trimMemory(aggressive = true)
         assertFalse(manager.hasDynamicCubemapTexture)
         assertFalse(manager.isDynamicCubemapReady)
         assertFalse("Aggressive trim must shut down idle lazy worker", manager.hasActiveWorkerExecutor)
         assertTrue(executors.last().isShutdown)
+        assertFalse("Aggressive trim must clear DynamicCubemap baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+        assertFalse("Aggressive trim must clear DynamicCubemap baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+        assertTrue("Aggressive trim must clear DynamicCubemap ggxTablesBySize", DynamicCubemap.cachedGgxTableSizes.isEmpty())
         assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
 
         // Re-sync lazily spawns a fresh worker and rebuilds 64x64 dynamic cubemap.
@@ -1447,14 +1518,19 @@ class GlesSkyIblTest {
         assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
         assertTrue(manager.hasRgba8ScratchBuf)
         assertTrue(manager.hasRetainedWorkerScratch)
+        assertTrue(DynamicCubemap.hasBaseLevel0Table)
+        assertTrue(DynamicCubemap.hasBaseTangentBasis)
         assertEquals(229_360L, manager.estimatedGpuBytes)
 
-        // 3. Tier downgrade (STANDARD -> CONSTRAINED) deletes dynamic cubemap, releases scratch, switches to 32x32.
+        // 3. Tier downgrade (STANDARD -> CONSTRAINED) deletes dynamic cubemap, releases scratch, drops 64x64 tables, switches to 32x32.
         manager.updateDeviceTier(DeviceTier.CONSTRAINED)
         assertEquals(32, manager.activeCubemapSize)
         assertFalse(manager.hasRgba8ScratchBuf)
         assertFalse(manager.hasRetainedWorkerScratch)
         assertFalse("Tier downgrade must delete 64x64 dynamic cubemap", manager.hasDynamicCubemapTexture)
+        assertFalse("Tier downgrade must drop 64x64 baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+        assertFalse("Tier downgrade must drop 64x64 baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+        assertFalse("Tier downgrade must drop 64x64 GGX table", DynamicCubemap.cachedGgxTableSizes.contains(64))
         assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
 
         // Rebuild at 32x32, then disable dynamicSkyIbl.

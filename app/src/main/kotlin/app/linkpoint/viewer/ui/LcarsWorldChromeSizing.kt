@@ -1,0 +1,87 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import kotlin.math.floor
+
+internal val LCARS_WORLD_MIN_RAIL_WIDTH: Dp = 48.dp
+internal const val LCARS_WORLD_TOP_BAR_DEFAULT_LINE_HEIGHT_SP = 20f
+internal const val LCARS_WORLD_TOP_BAR_VERTICAL_PADDING_DP = 16f
+internal const val LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP = 16f
+internal const val LCARS_WORLD_BOTTOM_BAR_ICON_HEIGHT_DP = 18f
+
+/**
+ * Computes the maximum World-mode LCARS start-rail width so that
+ * `spineWidth + railGap + (frameHorizontalPadding * 2)` stays within the remaining
+ * `15%` (`1 - LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION`) horizontal chrome budget whenever
+ * the viewport can fit the rail base width.
+ *
+ * Floors to integer dp to avoid sub-dp pixel rounding pushing unobstructed area below `85.0%`
+ * at `1.0x` density (e.g. `1024.dp * 0.15 - 8.dp = 145.6.dp -> 145.dp`), and never shrinks
+ * below [minRailWidth] (`48.dp`).
+ */
+internal fun resolveLcarsWorldMaxRailWidth(
+    lcarsViewportWidth: Dp,
+    railGap: Dp = 4.dp,
+    frameHorizontalPadding: Dp = 2.dp,
+    defaultMaxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
+    minRailWidth: Dp = LCARS_WORLD_MIN_RAIL_WIDTH,
+): Dp {
+    val safeMaxWidth = maxOf(minRailWidth, defaultMaxWidth)
+    if (lcarsViewportWidth <= 0.dp) return safeMaxWidth
+    val maxHorizontalChromeDp = lcarsViewportWidth.value * (1f - LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION)
+    val nonRailHorizontalChromeDp = railGap.value + (frameHorizontalPadding.value * 2f)
+    val availableForRailDp = floor(maxHorizontalChromeDp - nonRailHorizontalChromeDp).dp
+    return availableForRailDp.coerceIn(minRailWidth, safeMaxWidth)
+}
+
+/**
+ * Estimates World-mode LCARS top bar height for [resolveLcarsWorldChromePolicy] using the active
+ * [effectiveFontScale] and [titleSmallLineHeightSp] plus vertical padding, preserving the base
+ * `toolbarHeight + (panelGap / 2)` (`50.dp` non-compact / `48.dp` compact) at `1.0x` font scale.
+ */
+internal fun resolveLcarsWorldTopBarHeight(
+    toolbarHeight: Dp,
+    panelGap: Dp,
+    isCompactHeight: Boolean,
+    effectiveFontScale: Float = 1f,
+    titleSmallLineHeightSp: Float = LCARS_WORLD_TOP_BAR_DEFAULT_LINE_HEIGHT_SP,
+): Dp {
+    val safeFontScale = effectiveFontScale.coerceAtLeast(1f)
+    val safeTitleLineHeight = titleSmallLineHeightSp.takeIf { it.isFinite() && it > 0f }
+        ?: LCARS_WORLD_TOP_BAR_DEFAULT_LINE_HEIGHT_SP
+    val scaledContentHeight = (safeTitleLineHeight * safeFontScale + LCARS_WORLD_TOP_BAR_VERTICAL_PADDING_DP).dp
+    val barHeight = maxOf(toolbarHeight, scaledContentHeight)
+    val gapAfterTopBar = if (isCompactHeight) 0.dp else panelGap / 2
+    return barHeight + gapAfterTopBar
+}
+
+/**
+ * Estimates World-mode LCARS compact bottom bar height for [resolveLcarsWorldChromePolicy] using
+ * the active [effectiveFontScale], [labelSmallLineHeightSp], tab icon height (`18.dp`),
+ * [activeIndicatorHeight] (`3.dp`), and vertical padding, preserving `52.dp` at `1.0x`–`1.3x`
+ * font scale while scaling accurately at `1.5x` (`53.dp`), `1.75x` (`57.dp`), and `2.0x` (`61.dp`).
+ */
+internal fun resolveLcarsWorldBottomBarHeight(
+    dockBarHeight: Dp,
+    tabVerticalPadding: Dp = 2.dp,
+    effectiveFontScale: Float = 1f,
+    labelSmallLineHeightSp: Float = LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP,
+    activeIndicatorHeight: Dp = 3.dp,
+): Dp {
+    val safeFontScale = effectiveFontScale.coerceAtLeast(1f)
+    val safeLabelLineHeight = labelSmallLineHeightSp.takeIf { it.isFinite() && it > 0f }
+        ?: LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP
+    val safeIndicatorHeight = activeIndicatorHeight.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val scaledTabContentHeight =
+        LCARS_WORLD_BOTTOM_BAR_ICON_HEIGHT_DP.dp +
+            safeIndicatorHeight +
+            (safeLabelLineHeight * safeFontScale).dp +
+            (tabVerticalPadding * 2)
+    val tabHeight = maxOf(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, scaledTabContentHeight)
+    return maxOf(
+        dockBarHeight,
+        tabHeight + (LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING * 2),
+    )
+}

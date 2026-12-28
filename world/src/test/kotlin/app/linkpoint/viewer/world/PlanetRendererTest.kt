@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
@@ -1238,5 +1239,60 @@ class PlanetRendererTest {
             ),
             plan,
         )
+    }
+
+    @Test
+    fun `PlanetRendererConfig resolveRenderProfile enforces shared HDR buffer and dithering policy`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val normal = PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, normal.hdrColorBufferQuality)
+            assertTrue(normal.temporalDitheringEnabled)
+
+            val preThrottle = PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = tier,
+                thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+                postProcessingSupported = true,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, preThrottle.hdrColorBufferQuality)
+            assertTrue(preThrottle.temporalDitheringEnabled)
+        }
+
+        val cappedProfiles = listOf(
+            PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingSupported = true,
+            ),
+            PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                postProcessingSupported = true,
+            ),
+            PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                gameMode = AndroidGameMode.BATTERY,
+                postProcessingSupported = true,
+            ),
+            PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+                postProcessingSupported = true,
+            ),
+        )
+        for (profile in cappedProfiles) {
+            assertEquals(FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
+            assertFalse(profile.temporalDitheringEnabled)
+        }
+
+        for (tier in DeviceTier.entries) {
+            val noPostFx = PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = false,
+            )
+            assertEquals(FilamentQualityLevel.LOW, noPostFx.hdrColorBufferQuality)
+            assertFalse(noPostFx.temporalDitheringEnabled)
+        }
     }
 }

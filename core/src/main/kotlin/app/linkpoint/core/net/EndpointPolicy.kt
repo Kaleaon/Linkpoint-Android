@@ -74,17 +74,24 @@ class EndpointPolicy private constructor(
      * CGNAT / ULA proxy addresses (excluding emulator host loopback `10.0.2.2`) are permitted for
      * Linden Lab grid hostnames because TLS hostname verification still authenticates the peer.
      * Plain-UDP and cleartext HTTP callers must leave [allowTrustedGridPrivateProxy] as `false`.
+     *
+     * When [isConfiguredProxyHop] is true, the peer address is an explicitly user-configured HTTP
+     * or SOCKS5 proxy hop (which may live on loopback or LAN, such as `127.0.0.1` or `192.168.x.x`),
+     * so the proxy hop itself is permitted while target URLs and hostnames remain validated by this
+     * policy.
      */
     fun validateAddress(
         address: InetAddress,
         context: String = address.hostAddress.orEmpty(),
         allowTrustedGridPrivateProxy: Boolean = false,
+        isConfiguredProxyHop: Boolean = false,
     ) {
-        if (!isAllowed(address) && !(allowTrustedGridPrivateProxy && isTrustedGridProxyAddress(address, context))) {
-            throw EndpointBlockedException(
-                "Blocked non-public endpoint ${address.hostAddress} ($context) under public-only policy",
-            )
-        }
+        if (isConfiguredProxyHop) return
+        if (isAllowed(address)) return
+        if (allowTrustedGridPrivateProxy && !allowInsecureTls && isTrustedGridProxyAddress(address, context)) return
+        throw EndpointBlockedException(
+            "Blocked non-public endpoint ${address.hostAddress} ($context) under public-only policy",
+        )
     }
 
     /**
@@ -94,7 +101,8 @@ class EndpointPolicy private constructor(
      * authenticates the endpoint, and blocking it makes Second Life login impossible
      * on those networks. Only private-proxy ranges (excluding Android emulator loopback
      * `10.0.2.2`) are excused, only for a hostname matching [TrustedGridDomains]
-     * when the caller explicitly opts in for HTTPS; loopback, link-local, multicast,
+     * when the caller explicitly opts in for verified HTTPS and TLS verification is not bypassed;
+     * loopback, link-local, multicast,
      * reserved, plain-UDP, cleartext HTTP, and every other host stay blocked.
      */
     private fun isTrustedGridProxyAddress(address: InetAddress, context: String): Boolean = isTrustedGridHost(context) && isPrivateProxyAddress(address)
