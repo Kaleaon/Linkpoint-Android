@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_action_next_zone">下一个身体区域</string>
+    <string name="alpha_body_map_action_previous_zone">上一个身体区域</string>
+    <string name="alpha_body_map_action_toggle_zone">切换%1$s</string>
     <string name="alpha_body_map_canvas_cd">交互式 2D 化身身体区域图</string>
     <string name="alpha_body_map_channel_eyes">眼部透明</string>
     <string name="alpha_body_map_channel_hair">头发透明</string>
@@ -39,6 +42,28 @@
     <string name="alpha_body_map_view_back">背面</string>
     <string name="alpha_body_map_view_front">正面</string>
     <string name="alpha_body_map_wearable_name_label">透明穿戴物名称</string>
+    <string name="alpha_body_map_zone_abdomen">腹部</string>
+    <string name="alpha_body_map_zone_back">背部</string>
+    <string name="alpha_body_map_zone_calf_left">左小腿</string>
+    <string name="alpha_body_map_zone_calf_right">右小腿</string>
+    <string name="alpha_body_map_zone_chest">胸部</string>
+    <string name="alpha_body_map_zone_foot_left">左脚</string>
+    <string name="alpha_body_map_zone_foot_right">右脚</string>
+    <string name="alpha_body_map_zone_forearm_left">左前臂</string>
+    <string name="alpha_body_map_zone_forearm_right">右前臂</string>
+    <string name="alpha_body_map_zone_hand_left">左手</string>
+    <string name="alpha_body_map_zone_hand_right">右手</string>
+    <string name="alpha_body_map_zone_head">头部</string>
+    <string name="alpha_body_map_zone_neck">颈部</string>
+    <string name="alpha_body_map_zone_pelvis">骨盆</string>
+    <string name="alpha_body_map_zone_shoulder_left">左肩</string>
+    <string name="alpha_body_map_zone_shoulder_right">右肩</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s，已隐藏</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s，可见</string>
+    <string name="alpha_body_map_zone_thigh_left">左大腿</string>
+    <string name="alpha_body_map_zone_thigh_right">右大腿</string>
+    <string name="alpha_body_map_zone_upper_arm_left">左上臂</string>
+    <string name="alpha_body_map_zone_upper_arm_right">右上臂</string>
     <string name="automation_add_step_button">添加到例程</string>
     <string name="automation_add_step_section_title">添加步骤</string>
     <string name="automation_back_cd">返回</string>
@@ -646,6 +671,7 @@
     <string name="my_land_tier_heading">土地配额</string>
     <string name="my_land_tier_percent_used">已使用 %1$s%%</string>
     <string name="my_land_tier_used_of_total">已使用 %1$s / %2$s m²</string>
+    <string name="offline_build_asset_picker_textures_only">离线浏览仅支持本地纹理。</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
@@ -2311,6 +2337,7 @@
     <string name="world_build_studio_pbr_base_color">基色</string>
     <string name="world_build_studio_pbr_base_material">基础材料</string>
     <string name="world_build_studio_pbr_base_material_uuid">基础材料 UUID</string>
+    <string name="world_build_studio_pbr_blank_material">空白材质</string>
     <string name="world_build_studio_pbr_blue">蓝色</string>
     <string name="world_build_studio_pbr_capability_unavailable">目前区域没有PBR材料编辑(缺少MeterialParams能力)。</string>
     <string name="world_build_studio_pbr_clear">清除</string>
@@ -5129,10 +5156,6 @@
     <string name="world_tools_snapshot">快照</string>
     <string name="world_tools_stats">点数</string>
     <string name="world_tools_stats_on">目标 o</string>
-    <string name="world_tools_teleport_history_back">返回</string>
-    <string name="world_tools_teleport_history_open_full">打开完整历史</string>
-    <string name="world_tools_teleport_history_rlva_blocked">离线或受 RLVa 限制时无法传送</string>
-    <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_tools_teleports">电信</string>
     <string name="world_tools_terrain_sculpt">地形雕刻</string>
     <string name="world_tools_visual_comfort">视觉舒适</string>
