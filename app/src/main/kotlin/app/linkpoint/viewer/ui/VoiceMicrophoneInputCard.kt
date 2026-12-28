@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -38,8 +37,8 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -136,82 +135,70 @@ internal fun VoiceMicrophoneInputCard(
                     .padding(density.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
-                // Top row: Input Level label + Start/Stop Mic Check toggle button.
-                // At large font scales the unweighted button's intrinsic width
-                // would starve the weighted label to 0dp, so cap it at half
-                // the row and let its own label wrap instead.
-                val capMicCheckButton = currentEffectiveFontScale() >= 1.5f
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.social_voice_mic_input_level_label),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = cs.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(density.itemSpacing))
-                    val checkActive = meterState.tuningActive
-                    ThemedButton(
-                        onClick = {
-                            if (checkActive) {
-                                voice.stopMicCheck()
-                            } else if (micPermRequester.hasPermission()) {
-                                val _ = voice.startMicCheck()
-                            } else {
-                                micPermRequester.request(
-                                    onGranted = { val _ = voice.startMicCheck() },
-                                    onDenied = {},
-                                )
-                            }
-                        },
-                        variant = if (checkActive) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
-                        colors = if (checkActive) {
-                            ButtonDefaults.filledTonalButtonColors(
-                                containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
-                                contentColor = cs.primary,
-                            )
-                        } else {
-                            ButtonDefaults.outlinedButtonColors(
-                                containerColor = cs.surfaceContainerHigh,
-                                contentColor = cs.onSurfaceVariant,
-                            )
-                        },
-                        border = look.borderStroke(
-                            color = if (checkActive) cs.primary else cs.outlineVariant,
-                        ),
-                        modifier = Modifier
-                            .then(
-                                if (capMicCheckButton) {
-                                    Modifier.weight(1f, fill = false)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("voice_mic_check_toggle"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Media.VoiceMic,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(look.densityTokens.compactSpacing))
+                // Top row: Input Level label + Start/Stop Mic Check toggle button
+                val checkActive = meterState.tuningActive
+                AdaptiveContentActionRow(
+                    horizontalSpacing = density.itemSpacing,
+                    content = {
                         Text(
-                            text = stringResource(
-                                if (checkActive) {
-                                    R.string.social_voice_mic_check_stop
-                                } else {
-                                    R.string.social_voice_mic_check_start
-                                },
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
+                            text = stringResource(R.string.social_voice_mic_input_level_label),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurface,
                         )
-                    }
-                }
+                    },
+                    actions = {
+                        ThemedButton(
+                            onClick = {
+                                if (checkActive) {
+                                    voice.stopMicCheck()
+                                } else if (micPermRequester.hasPermission()) {
+                                    val _ = voice.startMicCheck()
+                                } else {
+                                    micPermRequester.request(
+                                        onGranted = { val _ = voice.startMicCheck() },
+                                        onDenied = {},
+                                    )
+                                }
+                            },
+                            variant = if (checkActive) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                            colors = if (checkActive) {
+                                ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
+                                    contentColor = cs.primary,
+                                )
+                            } else {
+                                ButtonDefaults.outlinedButtonColors(
+                                    containerColor = cs.surfaceContainerHigh,
+                                    contentColor = cs.onSurfaceVariant,
+                                )
+                            },
+                            border = look.borderStroke(
+                                color = if (checkActive) cs.primary else cs.outlineVariant,
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("voice_mic_check_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Media.VoiceMic,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(look.densityTokens.compactSpacing))
+                            Text(
+                                text = stringResource(
+                                    if (checkActive) {
+                                        R.string.social_voice_mic_check_stop
+                                    } else {
+                                        R.string.social_voice_mic_check_start
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    },
+                )
 
                 // Middle row: Five-segment live microphone level meter + caption
                 Column(

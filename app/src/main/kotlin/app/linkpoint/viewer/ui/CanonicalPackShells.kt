@@ -1071,7 +1071,10 @@ internal fun CyberpunkShell(
                         }
                     }
                 }
-                CyberpunkRailTelemetryStrip(state = state)
+                CyberpunkRailTelemetryStrip(
+                    state = state,
+                    allowWrappedRows = effectiveFontScale > 1f,
+                )
             }
             ThemedVerticalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.railDivider)
         }
@@ -1184,6 +1187,7 @@ internal fun CyberpunkShell(
 @Composable
 private fun CyberpunkRailTelemetryStrip(
     state: ShellChromeState,
+    allowWrappedRows: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
@@ -1249,8 +1253,8 @@ private fun CyberpunkRailTelemetryStrip(
                 color = fpsColor,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                softWrap = true,
-                maxLines = 2,
+                softWrap = allowWrappedRows,
+                maxLines = if (allowWrappedRows) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1262,8 +1266,8 @@ private fun CyberpunkRailTelemetryStrip(
                 color = statusColor,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
-                softWrap = true,
-                maxLines = 2,
+                softWrap = allowWrappedRows,
+                maxLines = if (allowWrappedRows) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1274,8 +1278,8 @@ private fun CyberpunkRailTelemetryStrip(
                 style = monoStyle,
                 color = regionColor,
                 textAlign = TextAlign.Center,
-                softWrap = true,
-                maxLines = 2,
+                softWrap = allowWrappedRows,
+                maxLines = if (allowWrappedRows) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()

@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.AutomationScheduleWindow
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -66,10 +66,10 @@ internal fun ScheduleWindowEditor(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+        AdaptiveActionButtonGroup(
+            horizontalSpacing = densityTokens.listSpacing,
+            verticalSpacing = densityTokens.listSpacing,
+        ) { itemModifier ->
             ThemedTextField(
                 value = startText,
                 onValueChange = { raw ->
@@ -81,9 +81,7 @@ internal fun ScheduleWindowEditor(
                 isError = startInvalid,
                 errorMessage = if (startInvalid) stringResource(R.string.automation_schedule_invalid_hint) else null,
                 singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("${tagPrefix}_start_input"),
+                modifier = itemModifier.testTag("${tagPrefix}_start_input"),
             )
             ThemedTextField(
                 value = endText,
@@ -96,9 +94,7 @@ internal fun ScheduleWindowEditor(
                 isError = endInvalid,
                 errorMessage = if (endInvalid) stringResource(R.string.automation_schedule_invalid_hint) else null,
                 singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("${tagPrefix}_end_input"),
+                modifier = itemModifier.testTag("${tagPrefix}_end_input"),
             )
         }
         Text(
