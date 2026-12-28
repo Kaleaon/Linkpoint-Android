@@ -57,6 +57,7 @@ internal suspend fun ViewerSession.enterSimulator(
                 scene.clear()
                 _selfAnimationSources.value = emptyList()
                 _selfActiveAnimations.value = emptySet()
+                localAnimationTracker.clear()
                 localOneShotAnimationCoordinator.reset()
                 advanceSimulatorAnimationEpoch()
                 resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)

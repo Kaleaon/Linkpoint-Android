@@ -3268,6 +3268,7 @@ class ViewerHost(
     internal val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     internal val aoLock = Any()
     internal val aoController = ClientAoController()
+    internal val pendingExternalAoAnimDecodes: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     internal val _aoMouselookActive = MutableStateFlow(false)
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())

@@ -734,6 +734,9 @@ class ViewerSession(
     /** Non-null animation UUIDs currently reported in `AvatarAnimation` for self. */
     val selfActiveAnimations: StateFlow<Set<UUID>> = _selfActiveAnimations
 
+    /** Animation UUIDs started locally by Linkpoint (AO, pose stand, typing, gestures, inventory). */
+    fun locallyStartedAnimations(): Set<UUID> = localAnimationTracker.snapshot()
+
     /**
      * Monotonically increasing epoch incremented whenever simulator-side avatar animation state
      * may have been reset (same-region teleports, region transitions, or session animation resets).
