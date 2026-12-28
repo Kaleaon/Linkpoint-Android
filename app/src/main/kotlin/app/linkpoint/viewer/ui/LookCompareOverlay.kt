@@ -49,6 +49,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -104,21 +106,209 @@ import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val SPLIT_KEYBOARD_STEP = 0.05f
+private const val SPLIT_WIPE_HINGE_RATIO_EPSILON = 1e-4f
 internal val SPLIT_WIPE_HANDLE_EXCLUSION_MAX_HALF_HEIGHT = 48.dp
+private val SPLIT_WIPE_HANDLE_ORB_SIZE = 32.dp
+private val SPLIT_WIPE_HANDLE_VERTICAL_PADDING = 8.dp
+
+/** Hinge span along the active posture axis in overlay-local pixels. */
+internal data class SplitWipeLocalHingeSpanPx(
+    val startPx: Float,
+    val endPx: Float,
+) {
+    val sizePx: Float get() = (endPx - startPx).coerceAtLeast(0f)
+    val centerPx: Float get() = (startPx + endPx) * 0.5f
+}
+
+/**
+ * Converts [WindowPostureState.hingeBoundsPx] and [resolveMinHingeGapDp] into overlay-local
+ * coordinates along the separating axis (vertical Y for `TABLETOP`, horizontal X for `BOOK`).
+ *
+ * Returns `null` for `FLAT` posture, missing/non-finite bounds, or when the hinge does not divide
+ * the overlay container (for example when a side cockpit pane already confines the viewport to one
+ * half of the display).
+ */
+internal fun resolveLocalHingeSpanPx(
+    posture: WindowPostureState,
+    containerOriginXPx: Float,
+    containerOriginYPx: Float,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    density: Float,
+): SplitWipeLocalHingeSpanPx? {
+    val bounds = posture.hingeBoundsPx ?: return null
+    val safeDensity = if (density.isFinite()) density.coerceAtLeast(0f) else 0f
+    val minHingeGapPx = resolveMinHingeGapDp(posture) * safeDensity
+    val geometry = when {
+        posture.isTabletop -> {
+            if (!containerOriginYPx.isFinite() || !containerHeightPx.isFinite() || containerHeightPx <= 0f) {
+                return null
+            }
+            computeHingeSplitGeometry(
+                containerOriginPx = containerOriginYPx,
+                containerSizePx = containerHeightPx,
+                hingeStartPx = bounds.top.toFloat(),
+                hingeEndPx = bounds.bottom.toFloat(),
+                minHingeGapPx = minHingeGapPx,
+            )
+        }
+
+        posture.isBook -> {
+            if (!containerOriginXPx.isFinite() || !containerWidthPx.isFinite() || containerWidthPx <= 0f) {
+                return null
+            }
+            computeHingeSplitGeometry(
+                containerOriginPx = containerOriginXPx,
+                containerSizePx = containerWidthPx,
+                hingeStartPx = bounds.left.toFloat(),
+                hingeEndPx = bounds.right.toFloat(),
+                minHingeGapPx = minHingeGapPx,
+            )
+        }
+
+        else -> null
+    } ?: return null
+    return SplitWipeLocalHingeSpanPx(
+        startPx = geometry.leadingSizePx,
+        endPx = geometry.leadingSizePx + geometry.hingeGapPx,
+    )
+}
+
+/**
+ * Resolves the vertical center of the `32.dp` split-wipe grab orb in overlay-local pixels.
+ *
+ * In `TABLETOP` posture, centers the orb in the upper pane above the horizontal hinge. If the
+ * upper pane is shorter than the orb plus vertical padding, places the orb in the larger vertical
+ * pane instead of clipping it. In `FLAT`/`BOOK` postures or when the hinge falls outside the
+ * overlay container, centers the orb vertically in the container.
+ */
+internal fun resolveSplitWipeHandleCenterYPx(
+    containerHeightPx: Float,
+    handleSizePx: Float,
+    posture: WindowPostureState,
+    containerOriginYPx: Float = 0f,
+    density: Float = 1f,
+    verticalPaddingPx: Float = 0f,
+): Float {
+    if (!containerHeightPx.isFinite() || containerHeightPx <= 0f) return 0f
+    val defaultCenterY = containerHeightPx * 0.5f
+    if (!posture.isTabletop) return defaultCenterY
+
+    val hingeSpan = resolveLocalHingeSpanPx(
+        posture = posture,
+        containerOriginXPx = 0f,
+        containerOriginYPx = containerOriginYPx,
+        containerWidthPx = 1f,
+        containerHeightPx = containerHeightPx,
+        density = density,
+    ) ?: return defaultCenterY
+
+    val safeHandleSize = if (handleSizePx.isFinite()) handleSizePx.coerceAtLeast(0f) else 0f
+    val safePadding = if (verticalPaddingPx.isFinite()) verticalPaddingPx.coerceAtLeast(0f) else 0f
+    val minPaneForOrb = safeHandleSize + safePadding * 2f
+
+    val upperHeight = hingeSpan.startPx.coerceAtLeast(0f)
+    val lowerTop = hingeSpan.endPx.coerceIn(0f, containerHeightPx)
+    val lowerHeight = (containerHeightPx - lowerTop).coerceAtLeast(0f)
+
+    val rawCenterY = when {
+        upperHeight >= minPaneForOrb -> upperHeight * 0.5f
+        lowerHeight > upperHeight -> lowerTop + lowerHeight * 0.5f
+        else -> upperHeight * 0.5f
+    }
+
+    val halfOrb = safeHandleSize * 0.5f
+    val minCenterY = minOf(halfOrb, defaultCenterY)
+    val maxCenterY = maxOf(containerHeightPx - halfOrb, defaultCenterY)
+    return rawCenterY.coerceIn(minCenterY, maxCenterY)
+}
+
+/**
+ * Nudges a [splitRatio] whose `48.dp` drag strip overlaps a separating vertical `BOOK` hinge to
+ * the nearest safe side within [CinematicLook.MIN_SPLIT_WIPE_RATIO]..[CinematicLook.MAX_SPLIT_WIPE_RATIO].
+ *
+ * When [preferredDirection] is negative (`-1`) or positive (`+1`), prefers jumping to the left or
+ * right safe side respectively so keyboard arrow steps skip cleanly across the hinge band. Returns
+ * the clamped [splitRatio] unchanged outside `BOOK` posture or when the hinge falls outside the
+ * overlay container.
+ */
+internal fun resolveHingeSafeSplitRatio(
+    splitRatio: Float,
+    containerWidthPx: Float,
+    handleStripWidthPx: Float,
+    posture: WindowPostureState,
+    containerOriginXPx: Float = 0f,
+    density: Float = 1f,
+    preferredDirection: Int = 0,
+): Float {
+    val clamped = CinematicLook.clampSplitRatio(splitRatio)
+    if (!posture.isBook || !containerWidthPx.isFinite() || containerWidthPx <= 0f) {
+        return clamped
+    }
+    val hingeSpan = resolveLocalHingeSpanPx(
+        posture = posture,
+        containerOriginXPx = containerOriginXPx,
+        containerOriginYPx = 0f,
+        containerWidthPx = containerWidthPx,
+        containerHeightPx = 1f,
+        density = density,
+    ) ?: return clamped
+
+    val halfStripPx = if (handleStripWidthPx.isFinite()) {
+        handleStripWidthPx.coerceAtLeast(0f) * 0.5f
+    } else {
+        0f
+    }
+    val leftSafeX = hingeSpan.startPx - halfStripPx
+    val rightSafeX = hingeSpan.endPx + halfStripPx
+    val currentX = containerWidthPx * clamped
+    if (currentX <= leftSafeX + 0.01f || currentX >= rightSafeX - 0.01f) {
+        return clamped
+    }
+
+    val leftSafeRatio = (leftSafeX / containerWidthPx).takeIf {
+        it >= CinematicLook.MIN_SPLIT_WIPE_RATIO && it <= CinematicLook.MAX_SPLIT_WIPE_RATIO
+    }
+    val rightSafeRatio = (rightSafeX / containerWidthPx).takeIf {
+        it >= CinematicLook.MIN_SPLIT_WIPE_RATIO && it <= CinematicLook.MAX_SPLIT_WIPE_RATIO
+    }
+
+    return when {
+        preferredDirection < 0 -> leftSafeRatio ?: rightSafeRatio ?: clamped
+
+        preferredDirection > 0 -> rightSafeRatio ?: leftSafeRatio ?: clamped
+
+        leftSafeRatio != null && rightSafeRatio != null -> {
+            if (abs(currentX - leftSafeX) <= abs(rightSafeX - currentX)) {
+                leftSafeRatio
+            } else {
+                rightSafeRatio
+            }
+        }
+
+        else -> leftSafeRatio ?: rightSafeRatio ?: clamped
+    }
+}
 
 internal fun computeSplitWipeHandleExclusionRect(
     stripSize: IntSize,
     maxVerticalHalfSpanPx: Float,
+    centerYPx: Float = stripSize.height * 0.5f,
 ): Rect {
     if (stripSize.width <= 0 || stripSize.height <= 0 || !maxVerticalHalfSpanPx.isFinite() || maxVerticalHalfSpanPx <= 0f) {
         return Rect.Zero
     }
     val width = stripSize.width.toFloat()
     val height = stripSize.height.toFloat()
-    val centerY = height * 0.5f
+    val centerY = if (centerYPx.isFinite()) {
+        centerYPx.coerceIn(0f, height)
+    } else {
+        height * 0.5f
+    }
     val top = (centerY - maxVerticalHalfSpanPx).coerceIn(0f, height)
     val bottom = (centerY + maxVerticalHalfSpanPx).coerceIn(0f, height)
     if (bottom <= top) {
@@ -488,10 +678,14 @@ private fun SplitWipeDividerChrome(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
+    val posture = LocalWindowPosture.current
     val clampedRatio = CinematicLook.clampSplitRatio(splitRatio)
     val splitRange = CinematicLook.MIN_SPLIT_WIPE_RATIO..CinematicLook.MAX_SPLIT_WIPE_RATIO
     val currentRatio by rememberUpdatedState(clampedRatio)
     val currentOnSplitRatioChange by rememberUpdatedState(onSplitRatioChange)
+    val currentPosture by rememberUpdatedState(posture)
+    var overlayOriginInWindow by remember { mutableStateOf<IntOffset?>(null) }
+    val currentOverlayOriginInWindow by rememberUpdatedState(overlayOriginInWindow)
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
     val hapticTracker = remember {
@@ -517,17 +711,53 @@ private fun SplitWipeDividerChrome(
     val dividerState = stringResource(R.string.phototools_compare_divider_state, percentBefore)
 
     BoxWithConstraints(
-        modifier = modifier.testTag(overlayTestTag),
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInWindow()
+                val nextOrigin = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+                if (nextOrigin != overlayOriginInWindow) {
+                    overlayOriginInWindow = nextOrigin
+                }
+            }
+            .testTag(overlayTestTag),
         contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
         val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val splitXPx = (widthPx * clampedRatio).roundToInt()
         val handleStripWidthPx = with(density) { 48.dp.roundToPx() }
+        val handleOrbSizePx = with(density) { SPLIT_WIPE_HANDLE_ORB_SIZE.toPx() }
+        val handleVerticalPaddingPx = with(density) { SPLIT_WIPE_HANDLE_VERTICAL_PADDING.toPx() }
         val maxHandleExclusionHalfHeightPx = with(density) {
             SPLIT_WIPE_HANDLE_EXCLUSION_MAX_HALF_HEIGHT.toPx()
         }
         val scrimHalfWidthPx = with(density) { 2.dp.roundToPx() }
         val lineHalfWidthPx = with(density) { 1.dp.roundToPx() }
+        val originXPx = overlayOriginInWindow?.x?.toFloat()
+        val originYPx = overlayOriginInWindow?.y?.toFloat() ?: 0f
+        val handleCenterYPx = resolveSplitWipeHandleCenterYPx(
+            containerHeightPx = heightPx,
+            handleSizePx = handleOrbSizePx,
+            posture = posture,
+            containerOriginYPx = originYPx,
+            density = density.density,
+            verticalPaddingPx = handleVerticalPaddingPx,
+        )
+
+        LaunchedEffect(posture, widthPx, originXPx) {
+            if (!posture.isBook || originXPx == null) return@LaunchedEffect
+            val safeRatio = resolveHingeSafeSplitRatio(
+                splitRatio = currentRatio,
+                containerWidthPx = widthPx,
+                handleStripWidthPx = handleStripWidthPx.toFloat(),
+                posture = posture,
+                containerOriginXPx = originXPx,
+                density = density.density,
+            )
+            if (abs(safeRatio - currentRatio) > SPLIT_WIPE_HINGE_RATIO_EPSILON) {
+                currentOnSplitRatioChange(safeRatio)
+            }
+        }
 
         // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
         // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
@@ -571,6 +801,19 @@ private fun SplitWipeDividerChrome(
                 .background(cs.inverseOnSurface.copy(alpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else 0.92f)),
         )
 
+        fun resolveBookHingeSafeRatio(
+            targetRatio: Float,
+            preferredDirection: Int = 0,
+        ): Float = resolveHingeSafeSplitRatio(
+            splitRatio = targetRatio,
+            containerWidthPx = widthPx,
+            handleStripWidthPx = handleStripWidthPx.toFloat(),
+            posture = currentPosture,
+            containerOriginXPx = currentOverlayOriginInWindow?.x?.toFloat() ?: 0f,
+            density = density.density,
+            preferredDirection = preferredDirection,
+        )
+
         // Dedicated 48dp touch strip centered on the split line so drags move the seam
         // without blocking camera orbit or pinch-to-zoom outside the strip.
         Box(
@@ -583,6 +826,7 @@ private fun SplitWipeDividerChrome(
                     computeSplitWipeHandleExclusionRect(
                         stripSize = layoutCoordinates.size,
                         maxVerticalHalfSpanPx = maxHandleExclusionHalfHeightPx,
+                        centerYPx = handleCenterYPx,
                     )
                 }
                 .linkpointDpadCapture(
@@ -592,12 +836,22 @@ private fun SplitWipeDividerChrome(
                         if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
                         when (event.key) {
                             Key.DirectionLeft -> {
-                                dispatchUserSplitRatioChange(currentRatio - SPLIT_KEYBOARD_STEP)
+                                dispatchUserSplitRatioChange(
+                                    resolveBookHingeSafeRatio(
+                                        targetRatio = currentRatio - SPLIT_KEYBOARD_STEP,
+                                        preferredDirection = -1,
+                                    ),
+                                )
                                 true
                             }
 
                             Key.DirectionRight -> {
-                                dispatchUserSplitRatioChange(currentRatio + SPLIT_KEYBOARD_STEP)
+                                dispatchUserSplitRatioChange(
+                                    resolveBookHingeSafeRatio(
+                                        targetRatio = currentRatio + SPLIT_KEYBOARD_STEP,
+                                        preferredDirection = 1,
+                                    ),
+                                )
                                 true
                             }
 
@@ -606,7 +860,20 @@ private fun SplitWipeDividerChrome(
                     },
                 )
                 .pointerInput(widthPx) {
-                    detectHorizontalDragGestures { change, dragAmount ->
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val safeRatio = resolveBookHingeSafeRatio(currentRatio)
+                            if (abs(safeRatio - currentRatio) > SPLIT_WIPE_HINGE_RATIO_EPSILON) {
+                                dispatchUserSplitRatioChange(safeRatio)
+                            }
+                        },
+                        onDragCancel = {
+                            val safeRatio = resolveBookHingeSafeRatio(currentRatio)
+                            if (abs(safeRatio - currentRatio) > SPLIT_WIPE_HINGE_RATIO_EPSILON) {
+                                dispatchUserSplitRatioChange(safeRatio)
+                            }
+                        },
+                    ) { change, dragAmount ->
                         change.consume()
                         dispatchUserSplitRatioChange(currentRatio + dragAmount / widthPx)
                     }
@@ -619,15 +886,20 @@ private fun SplitWipeDividerChrome(
                         range = splitRange,
                     )
                     setProgress { target ->
-                        dispatchUserSplitRatioChange(target)
+                        dispatchUserSplitRatioChange(resolveBookHingeSafeRatio(target))
                         true
                     }
                 }
                 .testTag(handleTestTag),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.TopCenter,
         ) {
             ThemedSurface(
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier
+                    .absoluteOffset {
+                        IntOffset(0, (handleCenterYPx - handleOrbSizePx * 0.5f).roundToInt())
+                    }
+                    .size(SPLIT_WIPE_HANDLE_ORB_SIZE)
+                    .testTag("${handleTestTag}_orb"),
                 shape = look.badgeShape,
                 containerColor = cs.hudOverlaySurface(look, cs.surfaceContainerLowest),
                 contentColor = cs.primary,
