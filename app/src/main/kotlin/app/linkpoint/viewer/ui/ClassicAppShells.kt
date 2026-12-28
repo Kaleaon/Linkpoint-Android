@@ -1731,6 +1731,7 @@ internal fun PspXmbShell(
                 containerColor = Color.Transparent,
                 topBar = {
                     val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
+                    val isTabletopPosture = LocalWindowPosture.current.kind == DevicePostureKind.TABLETOP
                     val xmbHeaderHorizontalPadding = (spacingUnit * 1.5f).coerceIn(10.dp, 16.dp)
                     ShellTopBarFrame(
                         host = state.host,
@@ -1750,7 +1751,7 @@ internal fun PspXmbShell(
                         ShellHeaderWithBottomRule(
                             overlayRule = compactPolicy.collapseHeaderToSingleLine,
                             rule = {
-                                if (!compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine) {
+                                if (!compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine && !isTabletopPosture) {
                                     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                                         viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                                     )

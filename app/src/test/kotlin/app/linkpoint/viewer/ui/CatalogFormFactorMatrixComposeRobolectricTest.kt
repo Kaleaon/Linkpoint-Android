@@ -2732,6 +2732,18 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTabletop600dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFoldablePosture(
+            configNamePrefix = "foldable_tabletop_600dp_shell_chrome_pack",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.TABLETOP,
+            screenIds = listOf("chat", "world", "inventory", "more"),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w840dp-h1200dp-port")
     fun foldableTabletop840dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
         runAll21NavChromePacksOnFoldablePosture(

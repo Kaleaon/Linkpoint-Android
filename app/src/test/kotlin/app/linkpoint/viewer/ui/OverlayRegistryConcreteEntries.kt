@@ -2997,5 +2997,66 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
+        // 130. CombatStatusSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "combat_status_sheet",
+            displayName = "Combat Status Sheet",
+            relativeFilePath = "CombatStatusSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "combat_status_sheet",
+            rendersAsDialog = true,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
+            content = { host ->
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    title = "Combat Status",
+                    sheetState = sheetState,
+                    onClose = {},
+                    closeTestTag = "combat_status_close_button",
+                    scrollableBody = false,
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                    modifier = Modifier.testTag("combat_status_sheet_host"),
+                ) {
+                    CombatStatusSheet(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            },
+        ),
+        // 131. CombatSettingsDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "combat_settings_dialog",
+            displayName = "Combat Settings Dialog",
+            relativeFilePath = "CombatSettingsDialog.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "combat_settings_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                CombatSettingsDialog(
+                    host = host,
+                    isConnected = true,
+                    canManageEstate = true,
+                    onDismiss = {},
+                    onStatus = {},
+                )
+            },
+        ),
+        // 132. HudToolbarToyboxSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "hud_toolbar_toybox_sheet",
+            displayName = "HUD Toolbar Toybox Sheet",
+            relativeFilePath = "HudToolbarToyboxSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "hud_toolbar_toybox_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                HudToolbarToyboxSheet(
+                    host = host,
+                    onDismiss = {},
+                )
+            },
+        ),
     )
 }

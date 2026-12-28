@@ -9,7 +9,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -47,6 +50,7 @@ import app.linkpoint.viewer.data.hudToolbarLayoutSettings
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import org.junit.Assert.assertEquals
@@ -57,6 +61,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Behavioral & Compose Robolectric tests for the customizable multi-edge HUD toolbar
@@ -342,6 +347,203 @@ class HudToolbarCustomizerComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hud_toolbar_menu_customize_right_$mapId").performClick()
         assertTrue(openedCustomize)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun sideToolbarDockRailsClearVerticalHingeInBookPosture() {
+        val leftPolicy = resolveWorldHudToolbarDockHingePolicy(HudToolbarDockEdge.LEFT)
+        val rightPolicy = resolveWorldHudToolbarDockHingePolicy(HudToolbarDockEdge.RIGHT)
+        val leftActionId = HudToolbarActionIds.SHORTCUT_INVENTORY
+        val rightActionId = HudToolbarActionIds.SHORTCUT_WORLD_MAP
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val postureState = CatalogScreenRegistry.buildPostureState(
+                kind = DevicePostureKind.BOOK,
+                viewportWidthPx = (600f * density).toInt(),
+                viewportHeightPx = (900f * density).toInt(),
+                hingeThicknessPx = (24f * density).toInt(),
+            )
+            CompositionLocalProvider(LocalWindowPosture provides postureState) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = leftPolicy.verticalAnchor,
+                            horizontalAnchor = leftPolicy.horizontalAnchor,
+                            paneContentAlignment = Alignment.CenterStart,
+                            paneTestTag = leftPolicy.defaultPaneTestTag,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { overlayMetrics ->
+                            WorldHudSideToolbarDockRail(
+                                edge = HudToolbarDockEdge.LEFT,
+                                buttonIds = listOf(leftActionId),
+                                displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                                activeIndicators = HudToolbarActiveIndicators(),
+                                enabled = true,
+                                recessed = false,
+                                maxRailHeightDp = overlayMetrics.paneHeightDp,
+                                maxRailWidthDp = overlayMetrics.paneWidthDp,
+                                onDispatchAction = {},
+                                onRemoveButton = {},
+                                onOpenToolbarButtons = {},
+                                onSelectDisplayMode = {},
+                            )
+                        }
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = rightPolicy.verticalAnchor,
+                            horizontalAnchor = rightPolicy.horizontalAnchor,
+                            paneContentAlignment = Alignment.CenterEnd,
+                            paneTestTag = rightPolicy.defaultPaneTestTag,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { overlayMetrics ->
+                            WorldHudSideToolbarDockRail(
+                                edge = HudToolbarDockEdge.RIGHT,
+                                buttonIds = listOf(rightActionId),
+                                displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                                activeIndicators = HudToolbarActiveIndicators(),
+                                enabled = true,
+                                recessed = false,
+                                maxRailHeightDp = overlayMetrics.paneHeightDp,
+                                maxRailWidthDp = overlayMetrics.paneWidthDp,
+                                onDispatchAction = {},
+                                onRemoveButton = {},
+                                onOpenToolbarButtons = {},
+                                onSelectDisplayMode = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hingeLeftDp = 288f
+        val hingeRightDp = 312f
+        val leftRailBounds = composeRule.onNodeWithTag("world_toolbar_rail_left").getUnclippedBoundsInRoot()
+        val rightRailBounds = composeRule.onNodeWithTag("world_toolbar_rail_right").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected left toolbar rail to stay left of vertical BOOK hinge ($hingeLeftDp dp), got $leftRailBounds",
+            leftRailBounds.right.value <= hingeLeftDp + 1f,
+        )
+        assertTrue(
+            "Expected right toolbar rail to stay right of vertical BOOK hinge ($hingeRightDp dp), got $rightRailBounds",
+            rightRailBounds.left.value >= hingeRightDp - 1f,
+        )
+        composeRule.onNodeWithTag("world_toolbar_left_$leftActionId").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("world_toolbar_right_$rightActionId").assertHeightIsAtLeast(48.dp)
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "world_hud_side_toolbar_rails_book",
+            surfaceDisplayName = "World HUD Side Toolbar Rails (BOOK)",
+            configName = "foldable_book_600dp",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            postureKind = DevicePostureKind.BOOK,
+        )
+        assertTrue(
+            "Expected zero layout violations for side toolbar rails in BOOK posture, got: $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun sideToolbarDockRailsClearHorizontalHingeInTabletopPosture() {
+        val leftPolicy = resolveWorldHudToolbarDockHingePolicy(HudToolbarDockEdge.LEFT)
+        val rightPolicy = resolveWorldHudToolbarDockHingePolicy(HudToolbarDockEdge.RIGHT)
+        val leftActionId = HudToolbarActionIds.SHORTCUT_INVENTORY
+        val rightActionId = HudToolbarActionIds.SHORTCUT_WORLD_MAP
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val postureState = CatalogScreenRegistry.buildPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                viewportWidthPx = (600f * density).toInt(),
+                viewportHeightPx = (800f * density).toInt(),
+                hingeThicknessPx = (24f * density).toInt(),
+            )
+            CompositionLocalProvider(LocalWindowPosture provides postureState) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = leftPolicy.verticalAnchor,
+                            horizontalAnchor = leftPolicy.horizontalAnchor,
+                            paneContentAlignment = Alignment.CenterStart,
+                            paneTestTag = leftPolicy.defaultPaneTestTag,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { overlayMetrics ->
+                            WorldHudSideToolbarDockRail(
+                                edge = HudToolbarDockEdge.LEFT,
+                                buttonIds = listOf(leftActionId),
+                                displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                                activeIndicators = HudToolbarActiveIndicators(),
+                                enabled = true,
+                                recessed = false,
+                                maxRailHeightDp = overlayMetrics.paneHeightDp,
+                                maxRailWidthDp = 180.dp,
+                                onDispatchAction = {},
+                                onRemoveButton = {},
+                                onOpenToolbarButtons = {},
+                                onSelectDisplayMode = {},
+                            )
+                        }
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = rightPolicy.verticalAnchor,
+                            horizontalAnchor = rightPolicy.horizontalAnchor,
+                            paneContentAlignment = Alignment.CenterEnd,
+                            paneTestTag = rightPolicy.defaultPaneTestTag,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { overlayMetrics ->
+                            WorldHudSideToolbarDockRail(
+                                edge = HudToolbarDockEdge.RIGHT,
+                                buttonIds = listOf(rightActionId),
+                                displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                                activeIndicators = HudToolbarActiveIndicators(),
+                                enabled = true,
+                                recessed = false,
+                                maxRailHeightDp = overlayMetrics.paneHeightDp,
+                                maxRailWidthDp = 180.dp,
+                                onDispatchAction = {},
+                                onRemoveButton = {},
+                                onOpenToolbarButtons = {},
+                                onSelectDisplayMode = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hingeTopDp = 388f
+        val leftRailBounds = composeRule.onNodeWithTag("world_toolbar_rail_left").getUnclippedBoundsInRoot()
+        val rightRailBounds = composeRule.onNodeWithTag("world_toolbar_rail_right").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected left toolbar rail to stay above horizontal TABLETOP hinge ($hingeTopDp dp), got $leftRailBounds",
+            leftRailBounds.bottom.value <= hingeTopDp + 1f,
+        )
+        assertTrue(
+            "Expected right toolbar rail to stay above horizontal TABLETOP hinge ($hingeTopDp dp), got $rightRailBounds",
+            rightRailBounds.bottom.value <= hingeTopDp + 1f,
+        )
+        composeRule.onNodeWithTag("world_toolbar_left_$leftActionId").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("world_toolbar_right_$rightActionId").assertHeightIsAtLeast(48.dp)
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "world_hud_side_toolbar_rails_tabletop",
+            surfaceDisplayName = "World HUD Side Toolbar Rails (TABLETOP)",
+            configName = "foldable_tabletop_600dp",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.TABLETOP,
+        )
+        assertTrue(
+            "Expected zero layout violations for side toolbar rails in TABLETOP posture, got: $violations",
+            violations.isEmpty(),
+        )
     }
 
     @Test
