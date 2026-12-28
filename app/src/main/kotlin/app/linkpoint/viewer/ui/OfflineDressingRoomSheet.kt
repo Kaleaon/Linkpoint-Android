@@ -84,8 +84,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -648,7 +647,11 @@ private fun DressingRoomViewport(
     ) {
         when {
             !loadState.loaded -> {
-                LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                SkeletonDetail(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(densityTokens.cardPadding),
+                )
             }
 
             renderer != null -> {

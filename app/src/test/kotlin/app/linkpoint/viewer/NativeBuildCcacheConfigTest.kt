@@ -197,15 +197,15 @@ class NativeBuildCcacheConfigTest {
         assertTrue(
             "app/build.gradle.kts must fail fast when skipNativeBuild is enabled for packaging/JNI/device-test tasks",
             skipGuardBlock != null &&
-                skipGuardBlock.contains("gradle.startParameter.taskNames") &&
+                skipGuardBlock.contains("tasks.configureEach") &&
+                skipGuardBlock.contains("blockedSkipNativeTaskPattern") &&
                 skipGuardBlock.contains("GradleException") &&
                 skipGuardBlock.contains("assemble") &&
                 skipGuardBlock.contains("bundle") &&
                 skipGuardBlock.contains("package") &&
                 skipGuardBlock.contains("connected") &&
                 skipGuardBlock.contains("externalNativeBuild") &&
-                skipGuardBlock.contains("JniLib") &&
-                skipGuardBlock.contains("\":app\""),
+                skipGuardBlock.contains("JniLib"),
         )
 
         assertTrue(

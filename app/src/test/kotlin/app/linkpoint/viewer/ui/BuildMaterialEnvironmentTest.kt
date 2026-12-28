@@ -12,7 +12,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.MinimalRgbaPngCodec
-import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
@@ -194,6 +193,7 @@ class BuildMaterialEnvironmentTest {
     @Test
     fun offlineSwatchSamplingAndPbrCommitRetainPfsBaseMaterialWithoutTouchingHostFetchers() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         val pfsMatId = UUID.fromString("22222222-3333-4444-5555-666666666666")
         val pfsMaterial = GltfMaterial(metallicFactor = 0.85f, roughnessFactor = 0.25f)
         val prim = state.createPrim()
@@ -205,7 +205,6 @@ class BuildMaterialEnvironmentTest {
         val offlineEnv = BuildMaterialEnvironment.Offline(
             projectBaseMaterialProvider = { id -> if (id == pfsMatId) pfsMaterial else null },
         )
-        val backend = OfflineSceneBuildBackend(state)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
@@ -248,6 +247,7 @@ class BuildMaterialEnvironmentTest {
         val saved = swatchSession.swatches.value.singleOrNull()
         assertNotNull("Expected swatch to be saved from offline face", saved)
         assertEquals(pfsMatId, saved?.pbrBaseMaterialId)
+        assertTrue("Expected swatch to retain PBR base material", saved?.hasPbr == true)
         assertEquals(pfsMaterial, saved?.pbrBaseMaterialId?.let(offlineEnv::peekBaseMaterial))
 
         // Switch to PBR mode and apply base material edit; verify undo snapshot retained .pfs material
@@ -278,16 +278,7 @@ class BuildMaterialEnvironmentTest {
             rotation = Quat.IDENTITY,
             params = PrimParams(),
             sculpt = SculptInfo(assetId = meshAssetId, type = 5),
-            textures = TextureEntry(
-                default = FaceAppearance(
-                    textureId = FaceAppearance.BLANK_ID,
-                    color = floatArrayOf(1f, 1f, 1f, 1f),
-                    repeatU = 1f,
-                    repeatV = 1f,
-                    glow = 0f,
-                ),
-                faces = emptyMap(),
-            ),
+            textures = TextureEntry(OfflineBuildStudioState.defaultFaceAppearance(), emptyMap()),
         )
         state.scene.putObject(meshObj)
 
@@ -348,6 +339,7 @@ class BuildMaterialEnvironmentTest {
             hasAlpha = true,
             pngBytes = pngBytes,
         ).first
+        val liveFace = OfflineBuildStudioState.defaultFaceAppearance().copy(textureId = liveEntry.id)
         val liveObj = SimObject(
             localId = 99L,
             fullId = UUID.randomUUID(),
@@ -356,22 +348,8 @@ class BuildMaterialEnvironmentTest {
             rotation = Quat.IDENTITY,
             params = PrimParams(),
             textures = TextureEntry(
-                default = FaceAppearance(
-                    textureId = liveEntry.id,
-                    color = floatArrayOf(1f, 1f, 1f, 1f),
-                    repeatU = 1f,
-                    repeatV = 1f,
-                    glow = 0f,
-                ),
-                faces = mapOf(
-                    0 to FaceAppearance(
-                        textureId = liveEntry.id,
-                        color = floatArrayOf(1f, 1f, 1f, 1f),
-                        repeatU = 1f,
-                        repeatV = 1f,
-                        glow = 0f,
-                    ),
-                ),
+                default = liveFace,
+                faces = mapOf(0 to liveFace),
             ),
         )
         state.scene.putObject(liveObj)
@@ -388,10 +366,10 @@ class BuildMaterialEnvironmentTest {
                             isTextureTabActive = true,
                             initialFaceIndex = 0,
                             extendedFields = createBuildStudioExtendedFields(
-                            restoredSnapshot = null,
-                            baselineObject = liveObj,
-                            inspectInfo = null,
-                        ),
+                                restoredSnapshot = null,
+                                baselineObject = liveObj,
+                                inspectInfo = null,
+                            ),
                             historyRevision = 0,
                             copiedFace = null,
                             onCopiedFaceChange = {},

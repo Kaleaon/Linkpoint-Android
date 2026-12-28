@@ -80,6 +80,8 @@ class AccessibleControlsTest {
             File("viewer-data/$relativePath"),
             File("../viewer-host/$relativePath"),
             File("viewer-host/$relativePath"),
+            File("../viewer-ui-state/$relativePath"),
+            File("viewer-ui-state/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
@@ -155,9 +157,10 @@ class AccessibleControlsTest {
         // Production triggers must not fall back to English state labels: the composable
         // dropdown selector defaults to the localized a11y resources, and the non-composable
         // modifier requires callers to pass localized labels explicitly.
-        val controlsSrc = resolveAppFile(
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt",
-        ).readText()
+        val controlsSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleToggleAndMenuControls.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleSemanticsAndAnnouncers.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         val selectorFn = controlsSrc
             .substringAfter("fun ThemedDropdownSelector(")
             .substringBefore("menuContent:")
@@ -1215,6 +1218,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapScreenDialogs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorUi.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLiveOverlayAndMinimap.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTabsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapScreenAccessibility.kt",
@@ -1226,6 +1232,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminTabs.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelector.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminStateUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelGridAccessibility.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelMediaConfigCard.kt",
@@ -1745,7 +1754,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminTabs.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelector.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
@@ -2156,7 +2166,7 @@ class AccessibleControlsTest {
     fun panelTextFieldsAttachWorldTextInputFocusGuard() {
         val guardedScreens =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt" to "map_destination_input",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt" to "map_destination_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt" to "grid_search_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt" to "poser_save_name_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to "build_texture_mode_toggle",
@@ -2885,7 +2895,7 @@ class AccessibleControlsTest {
         // Source guardrail: interactive pointerInput containers in viewer/ui/ (outside components/ and MapScreen baseline)
         // must pair with focusable()/linkpointFocusable() and onKeyEvent (passive PointerEventPass.Final observers are exempt).
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        val legacyExemptFiles = setOf("MapScreen.kt")
+        val legacyExemptFiles = emptySet<String>()
         val violations = mutableListOf<String>()
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -3867,7 +3877,7 @@ class AccessibleControlsTest {
 
     @Test
     fun allUiBasicTextFieldsAttachFocusRing() {
-        val approvedWrapperFiles = setOf("components/AccessibleControls.kt")
+        val approvedWrapperFiles = setOf("components/AccessibleFocusAndTextField.kt")
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
             if (relPath in approvedWrapperFiles) continue
@@ -3876,7 +3886,7 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 raw BasicTextField calls without linkpointFocusRing/interactionSource wiring " +
-                "outside components/AccessibleControls.kt, found:\n${violations.joinToString("\n")}",
+                "outside components/AccessibleFocusAndTextField.kt, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )
@@ -3908,7 +3918,7 @@ class AccessibleControlsTest {
 
     @Test
     fun allUiFilesAvoidRawMaterial3InteractiveControls() {
-        val excludedWrapperFiles = setOf("components/SkinNativeControls.kt")
+        val excludedWrapperFiles = setOf("components/SkinSliderControl.kt")
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
             if (relPath in excludedWrapperFiles) continue
@@ -3917,7 +3927,7 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 raw Material 3 Switch/Checkbox/RadioButton/Slider imports or calls " +
-                "outside components/SkinNativeControls.kt, found:\n${violations.joinToString("\n")}",
+                "outside components/SkinSliderControl.kt, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )

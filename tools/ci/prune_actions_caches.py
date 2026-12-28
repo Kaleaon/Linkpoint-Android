@@ -82,6 +82,19 @@ Prunes superseded caches so active repository cache usage stays well below the
      evict remaining non-``main`` caches oldest-activity-first until projected
      usage fits within the budget, without ever deleting ``refs/heads/main``
      baseline caches.
+11. Legacy Automatic Dependency Submission drift check
+    (``--check-legacy-auto-submission`` / ``--fail-on-legacy-auto-submission``):
+   - always runs *after* cache pruning finishes so active drift never blocks
+     emergency cache cleanup;
+   - queries ``repos/<owner>/<repo>/actions/workflows`` for
+     ``dynamic/dependency-graph/auto-submission`` in state ``active`` and checks
+     whether pruned ``non-main-temurin-gradle`` caches exceed
+     ``--non-main-temurin-drift-mib`` (default ``512`` MiB);
+   - prints remediation instructions referencing
+     ``docs/CI-DEFAULT-SETUP-CUTOVER.md``, writes a concise Markdown summary to
+     ``GITHUB_STEP_SUMMARY`` (or ``--step-summary-file``) when set, and exits
+     non-zero when ``--fail-on-legacy-auto-submission`` is enabled and drift is
+     detected.
 """
 
 from __future__ import annotations
@@ -90,6 +103,8 @@ import argparse
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
+import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -139,6 +154,9 @@ DEFAULT_SAVE_WINDOW_MINUTES = 60
 DEFAULT_IN_FLIGHT_BUFFER_MINUTES = 60
 DEFAULT_TEMURIN_IN_FLIGHT_BUFFER_MINUTES = 15
 DEFAULT_MAX_TOTAL_MIB = 7168
+LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH = "dynamic/dependency-graph/auto-submission"
+CUTOVER_RUNBOOK_PATH = "docs/CI-DEFAULT-SETUP-CUTOVER.md"
+DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB = 512
 
 
 @dataclass(frozen=True)
@@ -164,6 +182,28 @@ class PruneCandidate:
     ref: str
     size_in_bytes: int
     reason: str
+
+
+@dataclass(frozen=True)
+class LegacyAutoSubmissionDriftReport:
+    workflow_path: str
+    workflow_found: bool
+    workflow_id: int | None
+    workflow_name: str | None
+    workflow_state: str | None
+    workflow_active: bool
+    non_main_temurin_pruned_count: int
+    non_main_temurin_pruned_bytes: int
+    non_main_temurin_threshold_mib: int
+    temurin_threshold_exceeded: bool
+
+    @property
+    def non_main_temurin_pruned_mib(self) -> float:
+        return self.non_main_temurin_pruned_bytes / BYTES_PER_MIB
+
+    @property
+    def has_drift(self) -> bool:
+        return self.workflow_active or self.temurin_threshold_exceeded
 
 
 def _parse_iso_timestamp(raw: str | None) -> datetime | None:
@@ -635,6 +675,188 @@ def fetch_repository_caches(repo: str) -> list[dict]:
     return caches
 
 
+def fetch_repository_workflows(repo: str) -> list[dict]:
+    proc = subprocess.run(
+        [
+            "gh",
+            "api",
+            "--paginate",
+            "--slurp",
+            f"repos/{repo}/actions/workflows?per_page=100",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    pages = json.loads(proc.stdout or "[]")
+    workflows: list[dict] = []
+    for page in pages:
+        if isinstance(page, dict):
+            page_workflows = page.get("workflows")
+            if isinstance(page_workflows, list):
+                workflows.extend(page_workflows)
+    return workflows
+
+
+def evaluate_legacy_auto_submission_drift(
+    raw_workflows: Iterable[dict],
+    candidates: Iterable[PruneCandidate],
+    *,
+    workflow_path: str = LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+    non_main_temurin_threshold_mib: int = DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB,
+) -> LegacyAutoSubmissionDriftReport:
+    matched: dict | None = None
+    for item in raw_workflows:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("path") or "").strip() != workflow_path:
+            continue
+        if matched is None:
+            matched = item
+        if str(item.get("state") or "").strip().lower() == "active":
+            matched = item
+            break
+
+    workflow_found = matched is not None
+    workflow_id: int | None = None
+    workflow_name: str | None = None
+    workflow_state: str | None = None
+    workflow_active = False
+    if matched is not None:
+        raw_id = matched.get("id")
+        if raw_id is not None:
+            try:
+                workflow_id = int(raw_id)
+            except (TypeError, ValueError):
+                workflow_id = None
+        raw_name = matched.get("name")
+        workflow_name = str(raw_name).strip() if raw_name is not None else None
+        raw_state = matched.get("state")
+        workflow_state = str(raw_state).strip() if raw_state is not None else None
+        workflow_active = (workflow_state or "").lower() == "active"
+
+    temurin_candidates = [
+        c for c in candidates if c.reason == "non-main-temurin-gradle"
+    ]
+    temurin_bytes = sum(c.size_in_bytes for c in temurin_candidates)
+    threshold_bytes = max(0, non_main_temurin_threshold_mib) * BYTES_PER_MIB
+    temurin_threshold_exceeded = temurin_bytes > threshold_bytes
+
+    return LegacyAutoSubmissionDriftReport(
+        workflow_path=workflow_path,
+        workflow_found=workflow_found,
+        workflow_id=workflow_id,
+        workflow_name=workflow_name,
+        workflow_state=workflow_state,
+        workflow_active=workflow_active,
+        non_main_temurin_pruned_count=len(temurin_candidates),
+        non_main_temurin_pruned_bytes=temurin_bytes,
+        non_main_temurin_threshold_mib=non_main_temurin_threshold_mib,
+        temurin_threshold_exceeded=temurin_threshold_exceeded,
+    )
+
+
+def format_legacy_auto_submission_drift_message(
+    report: LegacyAutoSubmissionDriftReport,
+    *,
+    fail_on_drift: bool,
+) -> str:
+    state_label = report.workflow_state or ("unknown" if report.workflow_found else "not found")
+    id_suffix = f" (id={report.workflow_id})" if report.workflow_id is not None else ""
+    if not report.has_drift:
+        return (
+            f"Legacy auto-submission drift check OK: {report.workflow_path}{id_suffix} "
+            f"state={state_label}; non-main-temurin-gradle pruned="
+            f"{report.non_main_temurin_pruned_mib:.1f} MiB "
+            f"({report.non_main_temurin_pruned_count} entry(ies), "
+            f"threshold={report.non_main_temurin_threshold_mib} MiB)."
+        )
+
+    level = "ERROR" if fail_on_drift else "WARNING"
+    reasons: list[str] = []
+    if report.workflow_active:
+        reasons.append(
+            f"workflow {report.workflow_path}{id_suffix} is still active (state={state_label})"
+        )
+    if report.temurin_threshold_exceeded:
+        reasons.append(
+            f"pruned {report.non_main_temurin_pruned_count} non-main-temurin-gradle "
+            f"cache(s) totaling {report.non_main_temurin_pruned_mib:.1f} MiB "
+            f"(exceeds threshold {report.non_main_temurin_threshold_mib} MiB)"
+        )
+    return (
+        f"{level}: Legacy Automatic Dependency Submission drift detected: "
+        + "; ".join(reasons)
+        + ".\n"
+        f"Remediation ({CUTOVER_RUNBOOK_PATH}):\n"
+        "  1. In GitHub Settings -> Code security -> Dependency graph, disable "
+        "'Automatic dependency submission' (keep Dependency graph and Dependabot alerts enabled).\n"
+        "  2. Drain queued/in-progress dynamic/dependency-graph/auto-submission runs.\n"
+        "  3. Re-run prune-actions-caches.yml and verify active cache usage stays below "
+        f"{DEFAULT_MAX_TOTAL_MIB} MiB."
+    )
+
+
+def format_step_summary_markdown(
+    deleted: int,
+    freed_bytes: int,
+    *,
+    dry_run: bool,
+    drift_report: LegacyAutoSubmissionDriftReport | None,
+    fail_on_drift: bool,
+) -> str:
+    action_word = "Would prune" if dry_run else "Pruned"
+    lines = [
+        "### Actions Cache Pruning Summary",
+        "",
+        f"- **Cache cleanup:** {action_word} {deleted} superseded cache entry(ies), "
+        f"freeing {freed_bytes / BYTES_PER_MIB:.1f} MiB.",
+    ]
+    if drift_report is not None:
+        state_label = drift_report.workflow_state or (
+            "unknown" if drift_report.workflow_found else "not found"
+        )
+        id_suffix = (
+            f" (`id={drift_report.workflow_id}`)"
+            if drift_report.workflow_id is not None
+            else ""
+        )
+        status_label = (
+            "FAILED (drift detected)"
+            if drift_report.has_drift and fail_on_drift
+            else ("WARNING (drift detected)" if drift_report.has_drift else "OK")
+        )
+        lines.extend(
+            [
+                f"- **Legacy auto-submission drift check:** {status_label}",
+                f"  - Workflow `{drift_report.workflow_path}`{id_suffix}: `{state_label}`",
+                f"  - Pruned `non-main-temurin-gradle` caches: "
+                f"{drift_report.non_main_temurin_pruned_mib:.1f} MiB "
+                f"({drift_report.non_main_temurin_pruned_count} entry(ies), "
+                f"threshold: {drift_report.non_main_temurin_threshold_mib} MiB)",
+            ]
+        )
+        if drift_report.has_drift:
+            lines.extend(
+                [
+                    "",
+                    f"#### Remediation (`{CUTOVER_RUNBOOK_PATH}`)",
+                    "1. Open **Settings -> Code security -> Dependency graph** and disable **Automatic dependency submission** (keep **Dependency graph** and **Dependabot alerts** enabled).",
+                    "2. Cancel any queued or in-progress `dynamic/dependency-graph/auto-submission` runs.",
+                    f"3. Re-run `Prune Actions Caches` and confirm storage stays below {DEFAULT_MAX_TOTAL_MIB} MiB.",
+                ]
+            )
+    return "\n".join(lines) + "\n"
+
+
+def write_step_summary(summary_path: str | None, markdown: str) -> None:
+    if not summary_path:
+        return
+    path = Path(summary_path)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(markdown)
+
+
 def delete_cache_entry(repo: str, cache_id: int) -> bool:
     proc = subprocess.run(
         ["gh", "api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache_id}"],
@@ -712,11 +934,52 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Print planned deletions without invoking DELETE requests.",
     )
+    parser.add_argument(
+        "--check-legacy-auto-submission",
+        action="store_true",
+        help=(
+            f"After pruning, query repos/<owner>/<repo>/actions/workflows for "
+            f"{LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH} and check pruned "
+            "non-main-temurin-gradle cache volume."
+        ),
+    )
+    parser.add_argument(
+        "--fail-on-legacy-auto-submission",
+        action="store_true",
+        help=(
+            "Implies --check-legacy-auto-submission and exits non-zero after "
+            "pruning completes if legacy auto-submission drift is detected."
+        ),
+    )
+    parser.add_argument(
+        "--non-main-temurin-drift-mib",
+        type=int,
+        default=DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB,
+        help=(
+            "Pruned non-main-temurin-gradle cache volume threshold in MiB that "
+            "triggers a legacy auto-submission drift finding "
+            f"(default: {DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB})."
+        ),
+    )
+    parser.add_argument(
+        "--step-summary-file",
+        default=None,
+        help=(
+            "Optional path to append a concise Markdown summary "
+            "(defaults to GITHUB_STEP_SUMMARY when set in the environment)."
+        ),
+    )
     args = parser.parse_args(argv)
     if args.temurin_in_flight_buffer_minutes < 0:
         parser.error("--temurin-in-flight-buffer-minutes must be >= 0")
     if args.max_total_mib < 0:
         parser.error("--max-total-mib must be >= 0")
+    if args.non_main_temurin_drift_mib < 0:
+        parser.error("--non-main-temurin-drift-mib must be >= 0")
+
+    check_drift = (
+        args.check_legacy_auto_submission or args.fail_on_legacy_auto_submission
+    )
 
     canonical_jobs = (
         tuple(args.canonical_gradle_home_job)
@@ -733,40 +996,70 @@ def main(argv: list[str] | None = None) -> int:
         temurin_in_flight_buffer_minutes=args.temurin_in_flight_buffer_minutes,
         max_total_mib=args.max_total_mib,
     )
-    if not candidates:
-        print("No superseded GitHub Actions caches to prune.")
-        return 0
 
     deleted = 0
     freed_bytes = 0
-    for candidate in candidates:
-        if args.dry_run:
-            print(
-                f"[dry-run] Would delete cache {candidate.cache_id} ({candidate.reason}): "
-                f"{candidate.key} [{candidate.ref}] ({candidate.size_in_bytes} bytes)"
-            )
-            deleted += 1
-            freed_bytes += candidate.size_in_bytes
-            continue
+    if not candidates:
+        print("No superseded GitHub Actions caches to prune.")
+    else:
+        for candidate in candidates:
+            if args.dry_run:
+                print(
+                    f"[dry-run] Would delete cache {candidate.cache_id} ({candidate.reason}): "
+                    f"{candidate.key} [{candidate.ref}] ({candidate.size_in_bytes} bytes)"
+                )
+                deleted += 1
+                freed_bytes += candidate.size_in_bytes
+                continue
 
-        if delete_cache_entry(args.repo, candidate.cache_id):
-            print(
-                f"Deleted cache {candidate.cache_id} ({candidate.reason}): "
-                f"{candidate.key} [{candidate.ref}] ({candidate.size_in_bytes} bytes)"
-            )
-            deleted += 1
-            freed_bytes += candidate.size_in_bytes
-        else:
-            print(
-                f"Skipping cache {candidate.cache_id} ({candidate.key}): "
-                "already deleted or unavailable"
-            )
+            if delete_cache_entry(args.repo, candidate.cache_id):
+                print(
+                    f"Deleted cache {candidate.cache_id} ({candidate.reason}): "
+                    f"{candidate.key} [{candidate.ref}] ({candidate.size_in_bytes} bytes)"
+                )
+                deleted += 1
+                freed_bytes += candidate.size_in_bytes
+            else:
+                print(
+                    f"Skipping cache {candidate.cache_id} ({candidate.key}): "
+                    "already deleted or unavailable"
+                )
 
-    action_word = "Would prune" if args.dry_run else "Pruned"
-    print(
-        f"{action_word} {deleted} superseded cache entry(ies), "
-        f"freeing {freed_bytes / BYTES_PER_MIB:.1f} MiB."
-    )
+        action_word = "Would prune" if args.dry_run else "Pruned"
+        print(
+            f"{action_word} {deleted} superseded cache entry(ies), "
+            f"freeing {freed_bytes / BYTES_PER_MIB:.1f} MiB."
+        )
+
+    drift_report: LegacyAutoSubmissionDriftReport | None = None
+    if check_drift:
+        raw_workflows = fetch_repository_workflows(args.repo)
+        drift_report = evaluate_legacy_auto_submission_drift(
+            raw_workflows,
+            candidates,
+            non_main_temurin_threshold_mib=args.non_main_temurin_drift_mib,
+        )
+        drift_message = format_legacy_auto_submission_drift_message(
+            drift_report,
+            fail_on_drift=args.fail_on_legacy_auto_submission,
+        )
+        print(drift_message, file=sys.stderr if drift_report.has_drift else sys.stdout)
+
+    summary_path = args.step_summary_file or os.environ.get("GITHUB_STEP_SUMMARY") or None
+    if summary_path and (check_drift or args.step_summary_file):
+        write_step_summary(
+            summary_path,
+            format_step_summary_markdown(
+                deleted,
+                freed_bytes,
+                dry_run=args.dry_run,
+                drift_report=drift_report,
+                fail_on_drift=args.fail_on_legacy_auto_submission,
+            ),
+        )
+
+    if drift_report is not None and drift_report.has_drift and args.fail_on_legacy_auto_submission:
+        return 1
     return 0
 
 

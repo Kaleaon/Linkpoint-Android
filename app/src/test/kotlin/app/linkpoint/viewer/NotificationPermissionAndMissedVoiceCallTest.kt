@@ -5,6 +5,7 @@ import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.ui.evaluateOsNotificationsEnabled
 import app.linkpoint.viewer.ui.notificationIdentityUuid
+import app.linkpoint.viewer.ui.shouldOpenNotificationSettingsAfterDenial
 import app.linkpoint.viewer.ui.shouldRequestRuntimeNotificationPermission
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import org.junit.Assert.assertEquals
@@ -91,44 +92,54 @@ class NotificationPermissionAndMissedVoiceCallTest {
     }
 
     @Test
-    fun `shouldRequestRuntimeNotificationPermission distinguishes eligible prompt vs system settings fallback`() {
+    fun `shouldRequestRuntimeNotificationPermission launches POST_NOTIFICATIONS whenever ungranted on Android 13+`() {
         assertFalse(
             shouldRequestRuntimeNotificationPermission(
                 sdkInt = Build.VERSION_CODES.S_V2,
                 postNotificationsGranted = false,
-                alreadyRequested = false,
-                shouldShowRationale = false,
             ),
         )
         assertTrue(
             shouldRequestRuntimeNotificationPermission(
                 sdkInt = Build.VERSION_CODES.TIRAMISU,
                 postNotificationsGranted = false,
-                alreadyRequested = false,
-                shouldShowRationale = false,
-            ),
-        )
-        assertTrue(
-            shouldRequestRuntimeNotificationPermission(
-                sdkInt = Build.VERSION_CODES.TIRAMISU,
-                postNotificationsGranted = false,
-                alreadyRequested = true,
-                shouldShowRationale = true,
-            ),
-        )
-        assertFalse(
-            shouldRequestRuntimeNotificationPermission(
-                sdkInt = Build.VERSION_CODES.TIRAMISU,
-                postNotificationsGranted = false,
-                alreadyRequested = true,
-                shouldShowRationale = false,
             ),
         )
         assertFalse(
             shouldRequestRuntimeNotificationPermission(
                 sdkInt = Build.VERSION_CODES.TIRAMISU,
                 postNotificationsGranted = true,
-                alreadyRequested = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldOpenNotificationSettingsAfterDenial opens settings only on Android 13+ permanent denial`() {
+        assertFalse(
+            shouldOpenNotificationSettingsAfterDenial(
+                sdkInt = Build.VERSION_CODES.S_V2,
+                granted = false,
+                shouldShowRationale = false,
+            ),
+        )
+        assertFalse(
+            shouldOpenNotificationSettingsAfterDenial(
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                granted = true,
+                shouldShowRationale = false,
+            ),
+        )
+        assertFalse(
+            shouldOpenNotificationSettingsAfterDenial(
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                granted = false,
+                shouldShowRationale = true,
+            ),
+        )
+        assertTrue(
+            shouldOpenNotificationSettingsAfterDenial(
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                granted = false,
                 shouldShowRationale = false,
             ),
         )

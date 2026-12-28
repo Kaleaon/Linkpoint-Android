@@ -48,7 +48,8 @@ internal fun resolveBookLeadingPaneHorizontalSafeAreaSides(
  * clamping is active).
  */
 @Composable
-internal fun BoxScope.bookLeadingPaneOverlayHost(
+internal fun Modifier.bookLeadingPaneOverlayHost(
+    boxScope: BoxScope,
     bookLeadingPaneWidthDp: Dp?,
     bookAlignment: Alignment,
     defaultAlignment: Alignment,
@@ -75,8 +76,10 @@ internal fun BoxScope.bookLeadingPaneOverlayHost(
         verticalSafeAreaSide != null -> verticalSafeAreaSide
         else -> horizontalSafeAreaSides
     }
-    return Modifier
-        .align(if (isBookClamped) bookAlignment else defaultAlignment)
+    val baseModifier = this
+    return with(boxScope) {
+        baseModifier.align(if (isBookClamped) bookAlignment else defaultAlignment)
+    }
         .then(if (bookLeadingPaneWidthDp != null) Modifier.widthIn(max = bookLeadingPaneWidthDp) else Modifier)
         .then(if (startOffsetDp > 0.dp) Modifier.padding(start = startOffsetDp) else Modifier)
         .then(if (onSizeChanged != null) Modifier.onSizeChanged(onSizeChanged) else Modifier)
