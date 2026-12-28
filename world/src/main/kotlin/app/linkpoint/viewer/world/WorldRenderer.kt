@@ -1499,6 +1499,21 @@ class WorldRenderer(
             }
         }
 
+    /** Mirrors Second Life's `IgnoreFOVZoomForLODs` (default `false`). */
+    @Volatile override var ignoreFovZoomForLods: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                lastLodSyncFovDegrees = Float.NaN
+                forceSync = true
+            }
+        }
+
+    @Volatile internal var lastLodSyncFovDegrees: Float = app.linkpoint.core.scene.MeshLod.DEFAULT_FOV_DEGREES
+    internal var lastLodFovSyncNanos: Long = 0L
+
+    internal fun effectiveLodFovDegrees(activeFovDegrees: Float = fovDegrees): Float = app.linkpoint.core.scene.MeshLod.effectiveLodFovDegrees(activeFovDegrees, ignoreFovZoomForLods)
+
     /** `RenderAvatarPhysicsLODFactor` (0f..1f, wired from Settings → Graphics → Mesh & Avatars). */
     override var avatarPhysicsDetail: Float
         get() = avatarRenderer.avatarPhysicsDetail

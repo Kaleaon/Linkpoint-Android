@@ -29,6 +29,7 @@ import app.linkpoint.viewer.SpatialPinRenderScope
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.ignoreFovZoomForLods
 import app.linkpoint.viewer.mapTrimMemoryLevel
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
@@ -179,6 +180,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
     val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, lodFactor) { renderer.lodFactor = lodFactor }
+    val ignoreFovZoomForLods by host.ignoreFovZoomForLods.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, ignoreFovZoomForLods) { renderer.ignoreFovZoomForLods = ignoreFovZoomForLods }
     val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, avatarPhysicsDetail) { renderer.avatarPhysicsDetail = avatarPhysicsDetail }
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()

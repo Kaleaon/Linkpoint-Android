@@ -1878,6 +1878,8 @@
     <string name="settings_graphics_hw_bone_skinning">تكسية العظام عبر العتاد (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">تحريك الأفاتار وAnimesh على معالج الرسوميات عبر مواد Filament الأساسية</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">متوقف — استخدام تحريك المعالج CPU كبديل لجميع الشبكات الهيكلية</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_label">تجاهل تقريب مجال الرؤية (FOV) لمستويات التفاصيل (LOD)</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">إبقاء تفاصيل الشبكات مستقلة عن تقريب مجال الرؤية (يطابق IgnoreFOVZoomForLODs) لتقليل حمل معالج الرسوميات على الأجهزة الضعيفة</string>
     <string name="settings_graphics_imu_head_tracking">تتبّع الرأس بمستشعر IMU العتادي</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">يستخدم مستشعر دوران الجهاز لتوجيه العرض المجسم</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">لم يتم العثور على مستشعر دوران في هذا الجهاز</string>

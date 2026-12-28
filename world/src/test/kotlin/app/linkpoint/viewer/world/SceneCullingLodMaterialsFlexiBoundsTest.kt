@@ -182,6 +182,36 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         )
     }
 
+    @Test
+    fun fovZoomScalesWorldMeshLodAndRespectsIgnoreFovZoomForLodsOptOut() {
+        val lodFactor = 1.0f
+        val radius = 1.0f
+        val dist = 20.0f
+
+        // At 60° baseline (tan = 0.05), object renders at low_lod.
+        val baselineLod = resolveWorldMeshLod(dist, radius, lodFactor)
+        assertEquals("low_lod", baselineLod)
+        assertEquals(
+            baselineLod,
+            resolveWorldMeshLod(dist, radius, lodFactor, fovDegrees = MeshLod.DEFAULT_FOV_DEGREES),
+        )
+
+        // At 18° telephoto FOV (~3.65x zoom), apparent tan ~ 0.182 -> medium_lod.
+        val telephotoLod = resolveWorldMeshLod(dist, radius, lodFactor, fovDegrees = 18f)
+        assertEquals("medium_lod", telephotoLod)
+
+        // With IgnoreFOVZoomForLODs enabled, effective FOV reverts to 60° and restores low_lod.
+        val optOutFov = MeshLod.effectiveLodFovDegrees(fovDegrees = 18f, ignoreFovZoom = true)
+        assertEquals(MeshLod.DEFAULT_FOV_DEGREES, optOutFov, 0f)
+        assertEquals(baselineLod, resolveWorldMeshLod(dist, radius, lodFactor, fovDegrees = optOutFov))
+
+        // FakeWorldRenderEngine defaults ignoreFovZoomForLods to false and toggles cleanly.
+        val fakeEngine = FakeWorldRenderEngine()
+        assertFalse(fakeEngine.ignoreFovZoomForLods)
+        fakeEngine.ignoreFovZoomForLods = true
+        assertTrue(fakeEngine.ignoreFovZoomForLods)
+    }
+
     // ---- 3. MaterialCacheKeys & Materials isolationKey isolation -------------------------------
 
     @Test

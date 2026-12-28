@@ -221,6 +221,16 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             terrain.onRegionChanged()
             forceSync = true
         }
+        val activeLodFovDegrees = effectiveLodFovDegrees(fovDegrees)
+        if (MeshLod.shouldReevaluateForFovChange(
+                lastEvaluatedFovDegrees = lastLodSyncFovDegrees,
+                currentFovDegrees = activeLodFovDegrees,
+                nowNanos = now,
+                lastReevalNanos = lastLodFovSyncNanos,
+            )
+        ) {
+            forceSync = true
+        }
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
         val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(
@@ -602,6 +612,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
     with(host) {
         if (movedIds.isEmpty()) return
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val lodFovDegrees = effectiveLodFovDegrees(fovDegrees)
         batchScope.withLocalTransformTransaction {
             for (i in movedIds.indices) {
                 val localId = movedIds[i]
@@ -621,7 +632,13 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             val dy = wt.first.y - camPos[1]
                             val dz = wt.first.z - camPos[2]
                             val dist = sqrt(dx * dx + dy * dy + dz * dz)
-                            val desiredLod = MeshLod.selectLodName(dist, meshRadius(o), effectiveLodFactor, currentLod = currentMeshLod)
+                            val desiredLod = MeshLod.selectLodName(
+                                dist,
+                                meshRadius(o),
+                                effectiveLodFactor,
+                                currentLod = currentMeshLod,
+                                fovDegrees = lodFovDegrees,
+                            )
                             if (desiredLod != currentMeshLod) {
                                 forceSync = true
                             }
@@ -720,7 +737,13 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                         val dy = wt.first.y - camPos[1]
                         val dz = wt.first.z - camPos[2]
                         val dist = sqrt(dx * dx + dy * dy + dz * dz)
-                        val desiredLod = MeshLod.selectLodName(dist, meshRadius(o), effectiveLodFactor, currentLod = d.meshLod)
+                        val desiredLod = MeshLod.selectLodName(
+                            dist,
+                            meshRadius(o),
+                            effectiveLodFactor,
+                            currentLod = d.meshLod,
+                            fovDegrees = lodFovDegrees,
+                        )
                         if (desiredLod != d.meshLod) {
                             forceSync = true
                         }

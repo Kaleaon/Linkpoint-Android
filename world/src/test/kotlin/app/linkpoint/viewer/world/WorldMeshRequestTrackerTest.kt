@@ -143,6 +143,24 @@ class WorldMeshRequestTrackerTest {
     }
 
     @Test
+    fun telephotoFovZoomPromotesDistantMeshStreamingPriority() {
+        val baseline = WorldMeshRequestTracker.priorityForWorldMesh(
+            distanceMeters = 80f,
+            meshRadiusMeters = 2f,
+            fovDegrees = 60f,
+        )
+        val zoomed = WorldMeshRequestTracker.priorityForWorldMesh(
+            distanceMeters = 80f,
+            meshRadiusMeters = 2f,
+            fovDegrees = 18f,
+        )
+        assertEquals(MeshRequestPriority.Tier.WORLD_DISTANT, baseline.tier)
+        assertEquals(MeshRequestPriority.Tier.WORLD_FOREGROUND, zoomed.tier)
+        assertTrue("Zoomed telephoto mesh must sort ahead of unzoomed baseline", zoomed < baseline)
+        assertTrue(zoomed.screenRadiusScore > baseline.screenRadiusScore * 3f)
+    }
+
+    @Test
     fun cancelsSupersededLodAndCulledObjectsWithoutCancellingSharedVisibleInstance() = runBlocking {
         val meshBytes = sampleMeshBytes()
         val blockerNormal = UUID.randomUUID()

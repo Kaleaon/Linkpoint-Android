@@ -120,6 +120,14 @@ var Prefs.lodFactor: Float
         )
     }
 
+/**
+ * Mirrors Second Life's `IgnoreFOVZoomForLODs` setting (default `false`).
+ * When `true`, mesh LOD selection ignores camera FOV zoom to reduce GPU load on low-end devices.
+ */
+var Prefs.ignoreFovZoomForLods: Boolean
+    get() = sp.getBoolean("ignore_fov_zoom_for_lods", false)
+    set(v) = editPrefs { putBoolean("ignore_fov_zoom_for_lods", v) }
+
 /** Avatar body physics detail factor (`RenderAvatarPhysicsLODFactor`, 0.0f..1.0f). */
 var Prefs.avatarPhysicsDetail: Float
     get() = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(

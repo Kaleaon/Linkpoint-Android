@@ -12,6 +12,7 @@ data class MeshRequestPriority(
     val tier: Tier,
     val distanceMeters: Float = 0f,
     val meshRadiusMeters: Float = 1f,
+    val fovDegrees: Float = MeshLod.DEFAULT_FOV_DEGREES,
 ) : Comparable<MeshRequestPriority> {
     enum class Tier(val rank: Int) {
         SELF_AVATAR(0),
@@ -26,9 +27,11 @@ data class MeshRequestPriority(
     val safeMeshRadiusMeters: Float =
         if (meshRadiusMeters.isFinite() && meshRadiusMeters > 0f) meshRadiusMeters else 0f
 
-    /** Projected screen-radius score: `meshRadius / max(distance, 1f)`. Higher = visually larger. */
+    val fovZoomMultiplier: Float = MeshLod.fovZoomMultiplier(fovDegrees)
+
+    /** Projected screen-radius score: `(meshRadius * fovZoomMultiplier) / max(distance, 1f)`. Higher = visually larger. */
     val screenRadiusScore: Float =
-        safeMeshRadiusMeters / maxOf(safeDistanceMeters, 1f)
+        (safeMeshRadiusMeters * fovZoomMultiplier) / maxOf(safeDistanceMeters, 1f)
 
     /** True for avatar/HUD tiers eligible to use reserved high-priority permits. */
     val isHighPriority: Boolean
@@ -75,25 +78,28 @@ data class MeshRequestPriority(
         /** Backward-compatible mapping for legacy `highPriority: Boolean` callers. */
         fun fromHighPriority(highPriority: Boolean): MeshRequestPriority = if (highPriority) OTHER_AVATAR_OR_HUD_DEFAULT else WORLD_DISTANT_DEFAULT
 
-        /** Computes a continuous priority key from avatar ownership, distance, and mesh radius. */
+        /** Computes a continuous priority key from avatar ownership, distance, mesh radius, and camera FOV. */
         fun forSceneObject(
             isSelfAvatar: Boolean,
             isOtherAvatarOrHud: Boolean,
             distanceMeters: Float,
             meshRadiusMeters: Float,
             foregroundDistanceMeters: Float = FOREGROUND_DISTANCE_METERS,
+            fovDegrees: Float = MeshLod.DEFAULT_FOV_DEGREES,
         ): MeshRequestPriority {
             val safeDist = if (distanceMeters.isFinite() && distanceMeters >= 0f) distanceMeters else Float.MAX_VALUE
+            val effectiveForegroundDist = foregroundDistanceMeters * MeshLod.fovZoomMultiplier(fovDegrees)
             val tier = when {
                 isSelfAvatar -> Tier.SELF_AVATAR
                 isOtherAvatarOrHud -> Tier.OTHER_AVATAR_OR_HUD
-                safeDist < foregroundDistanceMeters -> Tier.WORLD_FOREGROUND
+                safeDist < effectiveForegroundDist -> Tier.WORLD_FOREGROUND
                 else -> Tier.WORLD_DISTANT
             }
             return MeshRequestPriority(
                 tier = tier,
                 distanceMeters = safeDist,
                 meshRadiusMeters = meshRadiusMeters,
+                fovDegrees = fovDegrees,
             )
         }
     }

@@ -133,6 +133,14 @@ interface WorldRenderEngine :
     var drawDistanceMeters: Float
     var maxDrawnObjects: Int
     var lodFactor: Float
+
+    /**
+     * Mirrors Second Life's `IgnoreFOVZoomForLODs` setting (default `false`).
+     * When `true`, mesh LOD selection ignores camera FOV zoom and evaluates at 60° baseline.
+     */
+    var ignoreFovZoomForLods: Boolean
+        get() = false
+        set(_) {}
     var avatarPhysicsDetail: Float
         get() = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
         set(_) {}

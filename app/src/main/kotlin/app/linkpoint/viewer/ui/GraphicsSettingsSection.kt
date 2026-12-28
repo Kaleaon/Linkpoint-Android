@@ -38,6 +38,8 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.ignoreFovZoomForLods
+import app.linkpoint.viewer.setIgnoreFovZoomForLods
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -211,6 +213,7 @@ internal fun GraphicsSettingsPanel(
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
     val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
+    val ignoreFovZoomForLods by host.ignoreFovZoomForLods.collectAsStateWithLifecycle()
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val vsyncMode by host.vsyncMode.collectAsStateWithLifecycle()
@@ -812,6 +815,13 @@ internal fun GraphicsSettingsPanel(
                     valueRange = WorldRenderOptimization.MIN_LOD_FACTOR..WorldRenderOptimization.MAX_LOD_FACTOR,
                     unit = SliderValueUnit.MULTIPLIER,
                     sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_graphics_ignore_fov_zoom_for_lods_label),
+                    summary = stringResource(R.string.settings_graphics_ignore_fov_zoom_for_lods_summary),
+                    checked = ignoreFovZoomForLods,
+                    onCheckedChange = { host.setIgnoreFovZoomForLods(it) },
+                    modifier = Modifier.testTag("settings_ignore_fov_zoom_for_lods_toggle"),
                 )
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_max_arc_label),

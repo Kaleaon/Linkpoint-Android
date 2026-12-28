@@ -1,8 +1,12 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MeshLod
+import app.linkpoint.core.scene.MeshRequestPriority
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.tan
 
 /** Pins the mesh LOD policy (design §6, session 235): viewer getDetailFromTan thresholds. */
 class MeshLodTest {
@@ -139,5 +143,142 @@ class MeshLodTest {
         assertEquals(16, MeshLod.sculptGridForLodName("medium_lod"))
         assertEquals(32, MeshLod.sculptGridForLodName("high_lod"))
         assertEquals(32, MeshLod.sculptGridForLodName(null))
+    }
+
+    @Test fun fovZoomMultiplierFollowsTanRatioAndClampsSafely() {
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(60f), 0f)
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(CameraRig.DEFAULT_FOV_DEGREES), 0f)
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(Float.NaN), 0f)
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(Float.POSITIVE_INFINITY), 0f)
+
+        val expected30 = (tan(30.0 * PI / 180.0) / tan(15.0 * PI / 180.0)).toFloat()
+        assertEquals(expected30, MeshLod.fovZoomMultiplier(30f), 1e-5f)
+
+        val expected18 = (tan(30.0 * PI / 180.0) / tan(9.0 * PI / 180.0)).toFloat()
+        assertEquals(expected18, MeshLod.fovZoomMultiplier(18f), 1e-5f)
+
+        val expected90 = (tan(30.0 * PI / 180.0) / tan(45.0 * PI / 180.0)).toFloat()
+        assertEquals(expected90, MeshLod.fovZoomMultiplier(90f), 1e-5f)
+
+        // Upper clamp at 4.0x for extreme telephoto (15°, 10°, and below MIN_FOV_DEGREES).
+        assertEquals(MeshLod.MAX_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(15f), 0f)
+        assertEquals(MeshLod.MAX_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(10f), 0f)
+        assertEquals(MeshLod.MAX_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(1f), 0f)
+
+        // Lower clamp at 0.5x for wide-angle lenses (120°, 150°, and above MAX_FOV_DEGREES).
+        assertEquals(MeshLod.MIN_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(120f), 0f)
+        assertEquals(MeshLod.MIN_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(150f), 0f)
+        assertEquals(MeshLod.MIN_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(200f), 0f)
+    }
+
+    @Test fun defaultSixtyDegreeFovMatchesBaselineExactly() {
+        val distances = floatArrayOf(1f, 4f, 4.2f, 8f, 15f, 16f, 20f, 28f, 29f, 40f, 100f)
+        val factors = floatArrayOf(0.5f, 1.0f, 1.5f, 2.0f)
+        for (d in distances) {
+            for (f in factors) {
+                assertEquals(
+                    MeshLod.selectDetail(d, 1f, f),
+                    MeshLod.selectDetail(d, 1f, f, fovDegrees = CameraRig.DEFAULT_FOV_DEGREES),
+                )
+                assertEquals(
+                    MeshLod.selectLodName(d, 1f, f),
+                    MeshLod.selectLodName(d, 1f, f, fovDegrees = 60f),
+                )
+            }
+        }
+    }
+
+    @Test fun narrowFovPromotesDistantMeshesAndWideFovDemotesThem() {
+        // Object of radius 1m at 16m: at 60° tan = 0.0625 -> detail 1 (low_lod).
+        assertEquals("low_lod", MeshLod.selectLodName(16f, 1f, fovDegrees = 60f))
+        // At 15° telephoto (clamped 4.0x): tan = 0.25 -> detail 3 (high_lod, +2 tiers).
+        assertEquals("high_lod", MeshLod.selectLodName(16f, 1f, fovDegrees = 15f))
+        // At 30° (~2.15x): tan ~ 0.135 -> detail 2 (medium_lod, +1 tier).
+        assertEquals("medium_lod", MeshLod.selectLodName(16f, 1f, fovDegrees = 30f))
+        // At 120° wide-angle (clamped 0.5x): tan = 0.03125 -> rounds to 0.03 -> detail 0 (lowest_lod).
+        assertEquals("lowest_lod", MeshLod.selectLodName(16f, 1f, fovDegrees = 120f))
+
+        // Telephoto portrait scenario: 1.5m avatar attachment at 20m:
+        // 60° -> tan = 0.075 (medium_lod); 18° (~3.65x) -> tan ~ 0.273 -> high_lod.
+        assertEquals("medium_lod", MeshLod.selectLodName(20f, 1.5f, fovDegrees = 60f))
+        assertEquals("high_lod", MeshLod.selectLodName(20f, 1.5f, fovDegrees = 18f))
+
+        // Returning to 60° from high_lod steps back down cleanly with hysteresis.
+        assertEquals("medium_lod", MeshLod.selectLodName(20f, 1.5f, currentLod = "high_lod", fovDegrees = 60f))
+    }
+
+    @Test fun ignoreFovZoomForLodsRestoresSixtyDegreeBaseline() {
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(15f, ignoreFovZoom = true), 0f)
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(120f, ignoreFovZoom = true), 0f)
+        assertEquals(60f, MeshLod.effectiveLodFovDegrees(15f, ignoreFovZoom = true), 0f)
+        assertEquals(15f, MeshLod.effectiveLodFovDegrees(15f, ignoreFovZoom = false), 0f)
+        assertEquals(60f, MeshLod.effectiveLodFovDegrees(Float.NaN, ignoreFovZoom = false), 0f)
+
+        val effectiveOptOutFov = MeshLod.effectiveLodFovDegrees(15f, ignoreFovZoom = true)
+        assertEquals(
+            MeshLod.selectLodName(16f, 1f),
+            MeshLod.selectLodName(16f, 1f, fovDegrees = effectiveOptOutFov),
+        )
+    }
+
+    @Test fun fovReevaluationGateEnforcesThresholdDebounceAndImmediateToggleBypass() {
+        val t0 = 1_000_000_000L
+        // Small delta (< 2°) does not trigger re-evaluation even after debounce window.
+        assertFalse(
+            MeshLod.shouldReevaluateForFovChange(
+                lastEvaluatedFovDegrees = 60f,
+                currentFovDegrees = 58.5f,
+                nowNanos = t0 + 500_000_000L,
+                lastReevalNanos = t0,
+            ),
+        )
+        // Large delta (>= 2°) inside debounce window is suppressed during continuous slider scrubbing.
+        assertFalse(
+            MeshLod.shouldReevaluateForFovChange(
+                lastEvaluatedFovDegrees = 60f,
+                currentFovDegrees = 45f,
+                nowNanos = t0 + 50_000_000L,
+                lastReevalNanos = t0,
+            ),
+        )
+        // Large delta (>= 2°) once debounce window elapses triggers re-evaluation.
+        assertTrue(
+            MeshLod.shouldReevaluateForFovChange(
+                lastEvaluatedFovDegrees = 60f,
+                currentFovDegrees = 58f,
+                nowNanos = t0 + MeshLod.FOV_LOD_REEVAL_DEBOUNCE_NS,
+                lastReevalNanos = t0,
+            ),
+        )
+        // Non-finite lastEvaluatedFovDegrees (set on IgnoreFOVZoomForLODs toggle) bypasses debounce immediately.
+        assertTrue(
+            MeshLod.shouldReevaluateForFovChange(
+                lastEvaluatedFovDegrees = Float.NaN,
+                currentFovDegrees = 60f,
+                nowNanos = t0 + 1_000L,
+                lastReevalNanos = t0,
+            ),
+        )
+    }
+
+    @Test fun meshRequestPriorityScalesWithCameraFovZoom() {
+        val baseline = MeshRequestPriority.forSceneObject(
+            isSelfAvatar = false,
+            isOtherAvatarOrHud = false,
+            distanceMeters = 80f,
+            meshRadiusMeters = 2f,
+            fovDegrees = 60f,
+        )
+        val zoomed = MeshRequestPriority.forSceneObject(
+            isSelfAvatar = false,
+            isOtherAvatarOrHud = false,
+            distanceMeters = 80f,
+            meshRadiusMeters = 2f,
+            fovDegrees = 15f,
+        )
+        assertEquals(MeshRequestPriority.Tier.WORLD_DISTANT, baseline.tier)
+        assertEquals(MeshRequestPriority.Tier.WORLD_FOREGROUND, zoomed.tier)
+        assertEquals(baseline.screenRadiusScore * 4f, zoomed.screenRadiusScore, 1e-5f)
+        assertTrue(zoomed < baseline)
     }
 }

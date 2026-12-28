@@ -83,6 +83,7 @@ import app.linkpoint.viewer.data.handheldGyroEnabled
 import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.highlightFriendsNameplates
 import app.linkpoint.viewer.data.hudToolbarLayoutSettings
+import app.linkpoint.viewer.data.ignoreFovZoomForLods
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.inputConfigRaw
 import app.linkpoint.viewer.data.inspectDebugSetting
@@ -328,6 +329,7 @@ class ViewerHostSettingsBackupController(
         host.drawDistanceMeters.value = prefs.drawDistanceMeters
         host.maxDrawnObjects.value = prefs.maxDrawnObjects
         host.lodFactor.value = prefs.lodFactor
+        host.ignoreFovZoomForLods.value = prefs.ignoreFovZoomForLods
         host.dynamicResolutionEnabled.value = prefs.dynamicResolutionEnabled
         host.batterySaverEnabled.value = prefs.batterySaverEnabled
         host.displayPowerMonitor.updateAppBatterySaver(prefs.batterySaverEnabled)
