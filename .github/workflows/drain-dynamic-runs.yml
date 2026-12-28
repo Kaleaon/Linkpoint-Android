@@ -39,6 +39,7 @@ concurrency:
 jobs:
   drain-dynamic-runs:
     name: Drain Queued dynamic/* Runs
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

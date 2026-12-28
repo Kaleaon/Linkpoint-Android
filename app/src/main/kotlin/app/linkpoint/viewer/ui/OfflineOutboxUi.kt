@@ -144,6 +144,9 @@ internal fun formatOfflineOutboxSyncFailure(
     OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY ->
         context.getString(R.string.offline_outbox_sync_error_inventory_not_ready)
 
+    OfflineOutboxSyncFailureCode.IM_BLOCKED_BY_RLVA ->
+        context.getString(R.string.offline_outbox_sync_error_im_rlva)
+
     OfflineOutboxSyncFailureCode.OUTFIT_BLOCKED_BY_RLVA ->
         context.getString(R.string.offline_outbox_sync_error_outfit_rlva)
 

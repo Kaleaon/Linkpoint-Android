@@ -75,6 +75,10 @@ internal class AttachmentStateReconciler(
     private val pendingWorldAttaches = CopyOnWriteArrayList<PendingWorldAttach>()
     private val pendingOptimisticCofAdds = ConcurrentHashMap.newKeySet<UUID>()
     private val pendingDeferredCofRemovalItemIds = ConcurrentHashMap.newKeySet<UUID>()
+    private val knownObjectIdsByItemId = ConcurrentHashMap<UUID, MutableSet<UUID>>()
+    private val knownUnmappedObjectIds = ConcurrentHashMap.newKeySet<UUID>()
+    private val pausedDetachLock = Any()
+    private val pausedSimulatorDetachedEvents = ArrayDeque<SceneStore.AttachmentLifecycleEvent.Detached>()
     private val recentOptimisticCofRemovals = ConcurrentHashMap<UUID, Long>()
     private val recentOptimisticDetaches = ConcurrentHashMap<UUID, Long>()
 
@@ -97,6 +101,103 @@ internal class AttachmentStateReconciler(
 
     /** Current immutable snapshot of tracked worn attachment item IDs. */
     fun snapshotAttachedItemIds(): Set<UUID> = attachedItemIds.toSet()
+
+    /**
+     * Current immutable snapshot of known local attachment item and object UUIDs
+     * (tracked worn item IDs, observed object fullIds, and active region-transition snapshots),
+     * used as a fallback when the local avatar is not yet present in [SceneStore].
+     */
+    fun snapshotKnownLocalAttachmentIds(): Set<UUID> {
+        val out = LinkedHashSet<UUID>(attachedItemIds)
+        for (objIds in knownObjectIdsByItemId.values) {
+            val _ = out.addAll(objIds)
+        }
+        val _ = out.addAll(knownUnmappedObjectIds)
+        synchronized(transitionLock) {
+            val transition = activeTransition
+            if (transition != null) {
+                val _ = out.addAll(transition.priorWornIds)
+                for (objIds in transition.priorObjectIdsByItemId.values) {
+                    val _ = out.addAll(objIds)
+                }
+                val _ = out.addAll(transition.priorUnmappedAttachedFullIds)
+                val _ = out.addAll(transition.confirmedItemIds)
+                val _ = out.addAll(transition.confirmedFullIds)
+                val _ = out.addAll(transition.attachedDuringTransition)
+                val _ = out.removeAll(transition.detachedDuringTransition)
+                for (detachedObjs in transition.detachedObjectIdsByItemId.values) {
+                    val _ = out.removeAll(detachedObjs)
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Buffer a non-temporary simulator [SceneStore.AttachmentLifecycleEvent.Detached] event
+     * that arrived while simulator attachment lifecycle processing was paused (e.g. during
+     * transport recovery or an in-flight teleport).
+     */
+    fun enqueuePausedSimulatorDetached(event: SceneStore.AttachmentLifecycleEvent.Detached) {
+        if (event.isTemporary) return
+        synchronized(pausedDetachLock) {
+            if (pausedSimulatorDetachedEvents.size >= MAX_PAUSED_DETACH_EVENTS) {
+                val _ = pausedSimulatorDetachedEvents.removeFirst()
+            }
+            pausedSimulatorDetachedEvents.addLast(event)
+        }
+    }
+
+    /** Whether any non-temporary simulator detach events are buffered awaiting lifecycle resume. */
+    fun hasPausedSimulatorDetached(): Boolean = synchronized(pausedDetachLock) {
+        pausedSimulatorDetachedEvents.isNotEmpty()
+    }
+
+    /** Drain and return all buffered non-temporary simulator detach events in FIFO order. */
+    fun drainPausedSimulatorDetached(): List<SceneStore.AttachmentLifecycleEvent.Detached> = synchronized(pausedDetachLock) {
+        if (pausedSimulatorDetachedEvents.isEmpty()) return emptyList()
+        val drained = ArrayList<SceneStore.AttachmentLifecycleEvent.Detached>(pausedSimulatorDetachedEvents)
+        pausedSimulatorDetachedEvents.clear()
+        drained
+    }
+
+    /**
+     * Collect simulator attachment lifecycle events to process, prepending any previously buffered
+     * paused non-temporary detaches when [canProcessLifecycle] is true.
+     */
+    fun collectLifecycleEventsForReconcile(
+        scene: SceneStore,
+        ownerLocalId: Long,
+        canProcessLifecycle: Boolean,
+    ): List<SceneStore.AttachmentLifecycleEvent> {
+        val buffered = if (canProcessLifecycle && hasPausedSimulatorDetached()) {
+            drainPausedSimulatorDetached()
+        } else {
+            emptyList()
+        }
+        val live = scene.drainAttachmentLifecycleEvents(ownerLocalId)
+        return when {
+            buffered.isEmpty() -> live
+
+            live.isEmpty() -> buffered
+
+            else -> ArrayList<SceneStore.AttachmentLifecycleEvent>(buffered.size + live.size).apply {
+                val _ = addAll(buffered)
+                val _ = addAll(live)
+            }
+        }
+    }
+
+    private fun removePausedDetachesMatching(ids: Set<UUID>) {
+        if (ids.isEmpty()) return
+        synchronized(pausedDetachLock) {
+            if (pausedSimulatorDetachedEvents.isEmpty()) return
+            val _ = pausedSimulatorDetachedEvents.removeAll { ev ->
+                (ev.attachItemId != null && ev.attachItemId in ids) ||
+                    (ev.fullId != null && ev.fullId in ids)
+            }
+        }
+    }
 
     /** Current immutable snapshot of batch/default-point items awaiting simulator point confirmation. */
     fun snapshotPendingUnknownPointItemIds(): Set<UUID> = pendingUnknownPointItemIds.toSet()
@@ -172,6 +273,8 @@ internal class AttachmentStateReconciler(
             for (replacedId in replacedIds) {
                 tracker.removeFallback(replacedId)
                 pendingOptimisticCofAdds.remove(replacedId)
+                val _ = knownObjectIdsByItemId.remove(replacedId)
+                val _ = knownUnmappedObjectIds.remove(replacedId)
                 if (recordReplacedOptimisticCofRemoval) {
                     recordOptimisticCofRemoval(replacedId)
                 }
@@ -215,6 +318,7 @@ internal class AttachmentStateReconciler(
         if (optimisticCofAddItemId != null && optimisticCofAddItemId != Messages.NULL_UUID) {
             pendingOptimisticCofAdds.add(optimisticCofAddItemId)
         }
+        removePausedDetachesMatching(itemIds.toSet())
         syncWornAttachmentIds()
     }
 
@@ -367,6 +471,8 @@ internal class AttachmentStateReconciler(
         for (id in clearSet) {
             tracker.removeFallback(id)
             pendingOptimisticCofAdds.remove(id)
+            val _ = knownObjectIdsByItemId.remove(id)
+            val _ = knownUnmappedObjectIds.remove(id)
             recentOptimisticDetaches[id] = now
             if (recordOptimisticCofRemoval) {
                 recordOptimisticCofRemoval(id)
@@ -465,6 +571,12 @@ internal class AttachmentStateReconciler(
         val basePt = attachmentPoint and ATTACHMENT_POINT_MASK
         val expanded = expandIds(setOf(attachItemId))
         pendingDeferredCofRemovalItemIds.removeAll(expanded)
+        removePausedDetachesMatching(expanded)
+        if (fullId != null && fullId != Messages.NULL_UUID) {
+            for (id in expanded) {
+                val _ = knownObjectIdsByItemId.computeIfAbsent(id) { ConcurrentHashMap.newKeySet() }.add(fullId)
+            }
+        }
         var pendingChanged = false
         if (basePt > 0) {
             pendingChanged = pendingUnknownPointItemIds.removeAll(expanded)
@@ -500,6 +612,8 @@ internal class AttachmentStateReconciler(
         for (id in idsToClear) {
             tracker.removeFallback(id)
             pendingOptimisticCofAdds.remove(id)
+            val _ = knownObjectIdsByItemId.remove(id)
+            val _ = knownUnmappedObjectIds.remove(id)
         }
         synchronized(transitionLock) {
             val transition = activeTransition
@@ -600,11 +714,22 @@ internal class AttachmentStateReconciler(
                     for (id in expanded) {
                         val bucket = objectIdsByItem.getOrPut(id) { LinkedHashSet() }
                         bucket.addAll(subtreeIds)
+                        val _ = knownObjectIdsByItemId.computeIfAbsent(id) { ConcurrentHashMap.newKeySet() }.addAll(subtreeIds)
                     }
                 } else {
                     unmappedFullIds.addAll(subtreeIds)
                 }
             }
+            knownUnmappedObjectIds.clear()
+            val _ = knownUnmappedObjectIds.addAll(unmappedFullIds)
+        } else {
+            for ((itemId, objIds) in knownObjectIdsByItemId) {
+                if (itemId in priorWorn && objIds.isNotEmpty()) {
+                    val bucket = objectIdsByItem.getOrPut(itemId) { LinkedHashSet() }
+                    val _ = bucket.addAll(objIds)
+                }
+            }
+            val _ = unmappedFullIds.addAll(knownUnmappedObjectIds)
         }
 
         for (itemId in priorWorn) {
@@ -741,8 +866,14 @@ internal class AttachmentStateReconciler(
             val expanded = expandIds(setOf(resolvedItemId))
             confirmedIds.addAll(expanded)
             pendingDeferredCofRemovalItemIds.removeAll(expanded)
+            removePausedDetachesMatching(expanded)
             resolvedFulls.add(rawId)
-            liveByFull?.fullId?.let { resolvedFulls.add(it) }
+            liveByFull?.fullId?.let { liveFullId ->
+                resolvedFulls.add(liveFullId)
+                for (id in expanded) {
+                    val _ = knownObjectIdsByItemId.computeIfAbsent(id) { ConcurrentHashMap.newKeySet() }.add(liveFullId)
+                }
+            }
 
             if (attachedItemIds.add(resolvedItemId)) {
                 wornChanged = true
@@ -846,6 +977,11 @@ internal class AttachmentStateReconciler(
         pendingWorldAttaches.clear()
         pendingOptimisticCofAdds.clear()
         pendingDeferredCofRemovalItemIds.clear()
+        knownObjectIdsByItemId.clear()
+        knownUnmappedObjectIds.clear()
+        synchronized(pausedDetachLock) {
+            pausedSimulatorDetachedEvents.clear()
+        }
         recentOptimisticCofRemovals.clear()
         recentOptimisticDetaches.clear()
         synchronized(transitionLock) {
@@ -908,6 +1044,8 @@ internal class AttachmentStateReconciler(
             for (id in prunedExpanded) {
                 tracker.removeFallback(id)
                 pendingOptimisticCofAdds.remove(id)
+                val _ = knownObjectIdsByItemId.remove(id)
+                val _ = knownUnmappedObjectIds.remove(id)
                 rlvaReleaseIds.add(id)
                 transition.priorObjectIdsByItemId[id]?.let { objIds ->
                     for (objId in objIds) {
@@ -928,6 +1066,7 @@ internal class AttachmentStateReconciler(
 
         for (unmappedFullId in transition.priorUnmappedAttachedFullIds) {
             if (unmappedFullId !in survivingFullIds && unmappedFullId !in survivingIds) {
+                val _ = knownUnmappedObjectIds.remove(unmappedFullId)
                 rlvaReleaseIds.add(unmappedFullId)
             }
         }
@@ -1028,5 +1167,6 @@ internal class AttachmentStateReconciler(
         const val DEFAULT_OPTIMISTIC_COF_DEDUP_WINDOW_MS = 10_000L
         const val DEFAULT_WORLD_ATTACH_MATCH_WINDOW_MS = 15_000L
         const val DEFAULT_REGION_TRANSITION_GRACE_MS = 5_000L
+        private const val MAX_PAUSED_DETACH_EVENTS = 512
     }
 }
