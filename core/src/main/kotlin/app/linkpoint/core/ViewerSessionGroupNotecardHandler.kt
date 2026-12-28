@@ -23,14 +23,11 @@ import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
 /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
 internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String, List<SlurlDestination>> {
-    if (isSentinelTextAssetId(assetId)) {
-        throw java.io.IOException("This notecard has no readable asset ID.")
-    }
+    requireRlvaCanViewNote()
+    if (isSentinelTextAssetId(assetId)) throw java.io.IOException("This notecard has no readable asset ID.")
     val cacheKey = "notecard_$assetId"
     val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
-    val bytes = if (cached != null) {
-        cached
-    } else {
+    val bytes = cached ?: run {
         requireConnected()
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise ViewerAsset")
@@ -38,9 +35,7 @@ internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String,
         val url = viewerAssetUrl(cap, "notecard_id", assetId)
         val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
         if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
-        withContext(Dispatchers.IO) {
-            assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
-        }
+        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen) }
         r.body
     }
     val text = ToolsNotecardParser.parseText(bytes)

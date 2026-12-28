@@ -1314,7 +1314,13 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
     system("Emptied folder")
 }
 
-internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
+internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(
+    assetId: UUID,
+    bypassRlvaViewNote: Boolean = false,
+): ByteArray {
+    if (!bypassRlvaViewNote) {
+        requireRlvaCanViewNote()
+    }
     if (isSentinelTextAssetId(assetId)) {
         throw java.io.IOException("This notecard has no readable asset ID.")
     }
@@ -1345,6 +1351,7 @@ internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(assetId: UUID): B
  * capability (`?notecard_id=<assetId>`), preserving any `LLEmbeddedItems` block.
  */
 internal suspend fun ViewerSession.fetchNotecardImpl(item: InventoryItem): ParsedNotecard {
+    requireRlvaCanViewNote()
     requireConnected()
     val resolved = _inventory.value.resolveItem(item)
     if (resolved.isLink) {

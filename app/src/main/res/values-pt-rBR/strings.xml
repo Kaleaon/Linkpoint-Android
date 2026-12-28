@@ -433,6 +433,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">Restrição RLVa ativa: não é possível teleportar sentado</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrição RLVa ativa: o objeto está além do alcance de toque de %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Tocar neste objeto está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_viewnote_restricted">Ver ou editar notas está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_viewscript_restricted">Ver ou editar scripts está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Não foi possível salvar a nova forma.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Não foi possível salvar o traje %1$s: todo o %2$d link falhou.</item>

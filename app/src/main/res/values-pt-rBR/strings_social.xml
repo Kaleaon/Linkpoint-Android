@@ -1859,6 +1859,8 @@
     <string name="social_rlva_desc_tploc">Bloquear teleportes por local</string>
     <string name="social_rlva_desc_tplure">Bloquear convites de teleporte</string>
     <string name="social_rlva_desc_unsit">Impedir levantar</string>
+    <string name="social_rlva_desc_viewnote">Bloquear a leitura ou edição de notas</string>
+    <string name="social_rlva_desc_viewscript">Bloquear a visualização ou edição de scripts</string>
     <string name="social_rlva_disable">Desativar RLVa</string>
     <string name="social_rlva_emergency_clear_all">Emergência: limpar todas as restrições</string>
     <string name="social_rlva_flag_always_run_locked">Correr sempre bloqueado</string>
@@ -1876,6 +1878,8 @@
     <string name="social_rlva_flag_sprint_locked">Corrida rápida bloqueada</string>
     <string name="social_rlva_flag_tp_lures_blocked">Iscas de TP bloqueadas</string>
     <string name="social_rlva_flag_unsit_locked">Levantar bloqueado</string>
+    <string name="social_rlva_flag_viewnote_locked">Notas bloqueadas</string>
+    <string name="social_rlva_flag_viewscript_locked">Scripts bloqueados</string>
     <string name="social_rlva_flag_vision_sphere">Esfera de visão</string>
     <string name="social_rlva_flag_world_map_locked">Mapa-múndi bloqueado</string>
     <string name="social_rlva_guard_cam_max">Câmera ≤ %1$s</string>

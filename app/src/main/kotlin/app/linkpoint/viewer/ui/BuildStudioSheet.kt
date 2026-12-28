@@ -571,22 +571,15 @@ fun BuildStudioSheet(
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
     val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, selectedObject?.localId, selectedObject?.fullId)
+    val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canViewNote() }
+    val rlvaAllowsViewScript = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canViewScript() }
 
     var assetDisplayNames by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
     var hasLoadedAssetNames by remember { mutableStateOf(false) }
     LaunchedEffect(inventoryState) {
-        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
-            queryChanged = false,
-            isCrawling = crawlProgress.isCrawling,
-            hasPreviousResult = hasLoadedAssetNames,
-        )
-        if (debounceMs > 0L) {
-            delay(debounceMs)
-        }
-        assetDisplayNames = BuildStudioTextureLogic.buildAssetDisplayNameMapOffMainThread(
-            state = inventoryState,
-            dispatcher = Dispatchers.Default,
-        )
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(false, crawlProgress.isCrawling, hasLoadedAssetNames)
+        if (debounceMs > 0L) delay(debounceMs)
+        assetDisplayNames = BuildStudioTextureLogic.buildAssetDisplayNameMapOffMainThread(inventoryState, Dispatchers.Default)
         hasLoadedAssetNames = true
     }
 
@@ -732,18 +725,17 @@ fun BuildStudioSheet(
         notecardBody = null
         notecardEmbeddedItems = emptyList()
         try {
-            val parsed = session.fetchTaskNotecard(
-                taskId = taskId,
-                itemId = card.itemId,
-                ownerId = card.ownerId,
-                assetId = card.assetId,
-            )
+            val parsed = session.fetchTaskNotecard(taskId, card.itemId, card.ownerId, card.assetId)
             notecardBody = parsed.bodyText
             notecardEmbeddedItems = parsed.embeddedItems
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notecardError = e.message?.takeIf { it.isNotBlank() } ?: notecardLoadFailedMsg
+            notecardError = if (e is IllegalStateException && !session.rlva.canViewNote()) {
+                resources.getString(R.string.core_notice_rlva_viewnote_restricted)
+            } else {
+                e.message?.takeIf { it.isNotBlank() } ?: notecardLoadFailedMsg
+            }
         } finally {
             notecardLoading = false
         }
@@ -1678,13 +1670,15 @@ fun BuildStudioSheet(
                             scriptStatusMap = scriptStatusMap,
                             host = host,
                             rlvaAllowsEdit = rlvaAllowsEdit,
+                            rlvaAllowsViewNote = rlvaAllowsViewNote,
+                            rlvaAllowsViewScript = rlvaAllowsViewScript,
                             copyingContents = copyingContents,
                             copyWearFeedback = copyWearFeedback,
                             onClearCopyWearError = { localCopyWearError = null },
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
-                            onEditScript = { editingScript = it },
-                            onViewNotecard = { readingNotecard = it },
+                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(R.string.core_notice_rlva_viewscript_restricted), isError = true) else editingScript = it },
+                            onViewNotecard = { if (!rlvaAllowsViewNote) setStatus(resources.getString(R.string.core_notice_rlva_viewnote_restricted), isError = true) else readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onOpenBulkContentPermissions = { showBulkContentPermissions = true },
                             onStatus = { msg, isError -> setStatus(msg, isError) },

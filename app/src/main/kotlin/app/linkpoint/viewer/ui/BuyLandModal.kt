@@ -242,7 +242,7 @@ fun rememberEstateCovenantState(
         }
         state = CovenantLoadState.Loading
         state = try {
-            val text = session.fetchNotecardTextByAssetId(cid)
+            val text = session.fetchEstateCovenantText(cid)
             CovenantLoadState.Loaded(text)
         } catch (e: CancellationException) {
             throw e

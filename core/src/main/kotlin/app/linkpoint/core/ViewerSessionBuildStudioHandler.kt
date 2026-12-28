@@ -1689,6 +1689,7 @@ internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID) {
  * via the region's `ViewerAsset` capability (with disk cache support).
  */
 internal suspend fun ViewerSession.fetchAssetTextImpl(assetId: UUID, assetType: Int): String {
+    if (assetType == 10) requireRlvaCanViewScript()
     if (isSentinelTextAssetId(assetId)) {
         throw java.io.IOException("This asset has no readable asset ID.")
     }
@@ -1831,6 +1832,8 @@ internal suspend fun ViewerSession.fetchTaskAssetBytesImpl(
     ownerId: UUID? = null,
     assetId: UUID? = null,
 ): ByteArray {
+    if (assetType == 7) requireRlvaCanViewNote()
+    if (assetType == 10) requireRlvaCanViewScript()
     // The null UUID and the blank/invisible/BoM texture sentinels can
     // never name a task prim or a task-inventory item: refuse before
     // sending a TransferRequest the simulator can only reject (or, for
@@ -1923,6 +1926,8 @@ internal suspend fun ViewerSession.fetchTaskAssetTextImpl(
     ownerId: UUID? = null,
     assetId: UUID? = null,
 ): String = run {
+    if (assetType == 7) requireRlvaCanViewNote()
+    if (assetType == 10) requireRlvaCanViewScript()
     String(
         fetchTaskAssetBytes(
             taskId = taskId,
@@ -1949,6 +1954,7 @@ internal suspend fun ViewerSession.fetchTaskNotecardImpl(
     ownerId: UUID? = null,
     assetId: UUID? = null,
 ): ParsedNotecard {
+    requireRlvaCanViewNote()
     // A sentinel asset id is masked, not readable: fall back to the
     // task transfer instead of failing the ViewerAsset fetch.
     val readableAssetId = assetId?.takeUnless { isSentinelTextAssetId(it) }

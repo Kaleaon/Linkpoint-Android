@@ -1740,6 +1740,9 @@ class ViewerSession(
      */
     suspend fun fetchNotecardTextByAssetId(assetId: UUID): String = fetchNotecardByAssetId(assetId).bodyText
 
+    /** Fetches an estate covenant notecard bypassing RLVa `@viewnote=n` for land purchase disclosures. */
+    suspend fun fetchEstateCovenantText(assetId: UUID): String = NotecardParser.parse(fetchNotecardBytesByAssetId(assetId, bypassRlvaViewNote = true)).bodyText
+
     suspend fun fetchNotecard(item: InventoryItem): ParsedNotecard = fetchNotecardImpl(item)
 
     /**

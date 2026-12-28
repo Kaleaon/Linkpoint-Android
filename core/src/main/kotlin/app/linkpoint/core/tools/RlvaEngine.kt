@@ -970,6 +970,8 @@ class RlvaEngine(
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
     fun canRez(): Boolean = !isRestricted("rez")
     fun canShare(recipientId: UUID? = null): Boolean = canPerformExceptable("share", recipientId)
+    fun canViewNote(): Boolean = !isRestricted("viewnote")
+    fun canViewScript(): Boolean = !isRestricted("viewscript")
 
     /**
      * True if inventory sharing is unrestricted (`@share=n` inactive) or if at least one
@@ -1726,6 +1728,8 @@ class RlvaEngine(
             "getattach",
             "getoutfit",
             "share",
+            "viewnote",
+            "viewscript",
             -> RlvaCommandCategory.OUTFIT_AND_INVENTORY
 
             "sendchat",

@@ -159,6 +159,12 @@ internal fun InventoryActionBottomSheet(
     val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
     }
+    val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewNote()
+    }
+    val rlvaAllowsViewScript = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewScript()
+    }
     val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
         inv.activeWornItemIds(
             wornWearables = wornWearables,
@@ -175,6 +181,8 @@ internal fun InventoryActionBottomSheet(
         inventoryLocked,
         rlvaAllowsRez,
         rlvaAllowsShare,
+        rlvaAllowsViewNote,
+        rlvaAllowsViewScript,
         activeWornItemIds,
         isOpenSimGrid,
         host.session.allowNoCopyRezRestoreToWorld,
@@ -189,6 +197,8 @@ internal fun InventoryActionBottomSheet(
                 isInventoryLockedByRlva = inventoryLocked,
                 rlvaAllowsRez = rlvaAllowsRez,
                 rlvaAllowsShare = rlvaAllowsShare,
+                rlvaAllowsViewNote = rlvaAllowsViewNote,
+                rlvaAllowsViewScript = rlvaAllowsViewScript,
                 activeWornItemIds = activeWornItemIds,
                 isSecondLifeGrid = !isOpenSimGrid,
                 allowNoCopyRestoreToWorld = host.session.allowNoCopyRezRestoreToWorld,
@@ -398,18 +408,31 @@ internal fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_NOTECARD -> {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_read_notecard)) },
+                                supportingContent = if (!rlvaAllowsViewNote) {
+                                    { Text(stringResource(R.string.core_notice_rlva_viewnote_restricted)) }
+                                } else {
+                                    null
+                                },
                                 leadingContent = { Icon(LinkpointIcons.Inventory.Notecard, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onPrimaryReadNotecard(item) },
+                                    .themedEnabledState(rlvaAllowsViewNote)
+                                    .audioClickable(enabled = rlvaAllowsViewNote, role = Role.Button) { onPrimaryReadNotecard(item) }
+                                    .testTag("inventory_sheet_read_notecard"),
                             )
                             if (caps.canUseItemActions && InventoryActionLogic.canEditInventoryItem(inv, item)) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
+                                    supportingContent = if (!rlvaAllowsViewNote) {
+                                        { Text(stringResource(R.string.core_notice_rlva_viewnote_restricted)) }
+                                    } else {
+                                        null
+                                    },
                                     leadingContent = { Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(role = Role.Button) { onEditNotecard(item) }
+                                        .themedEnabledState(rlvaAllowsViewNote)
+                                        .audioClickable(enabled = rlvaAllowsViewNote, role = Role.Button) { onEditNotecard(item) }
                                         .testTag("inventory_sheet_edit_notecard"),
                                 )
                             }
@@ -429,10 +452,16 @@ internal fun InventoryActionBottomSheet(
                                         ),
                                     )
                                 },
+                                supportingContent = if (!rlvaAllowsViewScript) {
+                                    { Text(stringResource(R.string.core_notice_rlva_viewscript_restricted)) }
+                                } else {
+                                    null
+                                },
                                 leadingContent = { Icon(LinkpointIcons.Action.CodeScript, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onOpenScript(item) }
+                                    .themedEnabledState(rlvaAllowsViewScript)
+                                    .audioClickable(enabled = rlvaAllowsViewScript, role = Role.Button) { onOpenScript(item) }
                                     .testTag(
                                         if (isReadOnlyScript) {
                                             "inventory_sheet_view_script"

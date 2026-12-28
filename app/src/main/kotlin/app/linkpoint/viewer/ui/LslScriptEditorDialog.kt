@@ -79,6 +79,7 @@ import app.linkpoint.core.script.ScriptOfflineLinter
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -653,6 +654,11 @@ private fun LslScriptEditorDialogContent(
         itemId = itemId,
         isConnected = isConnected,
     )
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsViewScript = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewScript()
+    }
     val effectiveHasLoadedSource = hasLoadedSource && !missingRestoredDraft
     val isDirty = !readOnly && (
         LslScriptEditorLogic.isDirty(
@@ -789,11 +795,20 @@ private fun LslScriptEditorDialogContent(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
-                    val detail = err.message?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.world_lsl_script_editor_load_error_fallback)
+                    val isRlvaBlocked = err is IllegalStateException && !host.session.rlva.canViewScript()
+                    val detail = if (isRlvaBlocked) {
+                        context.getString(R.string.core_notice_rlva_viewscript_restricted)
+                    } else {
+                        err.message?.takeIf { it.isNotBlank() }
+                            ?: context.getString(R.string.world_lsl_script_editor_load_error_fallback)
+                    }
                     hasLoadedSource = false
                     loadError = detail
-                    statusText = context.getString(R.string.world_lsl_script_editor_download_failed, detail)
+                    statusText = if (isRlvaBlocked) {
+                        detail
+                    } else {
+                        context.getString(R.string.world_lsl_script_editor_download_failed, detail)
+                    }
                     statusIsError = true
                 } finally {
                     loading = false
@@ -1663,11 +1678,16 @@ private fun LslScriptEditorDialogContent(
                             throw ce
                         } catch (err: Exception) {
                             statusIsError = true
-                            statusText = if (err is IllegalStateException) {
-                                disconnectedMsg
-                            } else {
-                                err.message?.takeIf { it.isNotBlank() }
-                                    ?: context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                            statusText = when {
+                                err is IllegalStateException && !host.session.rlva.canViewScript() ->
+                                    context.getString(R.string.core_notice_rlva_viewscript_restricted)
+
+                                err is IllegalStateException ->
+                                    disconnectedMsg
+
+                                else ->
+                                    err.message?.takeIf { it.isNotBlank() }
+                                        ?: context.getString(R.string.world_lsl_script_editor_status_save_failed)
                             }
                         } finally {
                             saving = false
@@ -1687,8 +1707,13 @@ private fun LslScriptEditorDialogContent(
                 }
                 val displayedErrors = if (formattedCompileErrors.isNotEmpty()) formattedCompileErrors else previewDiagnostics
                 val showingLocalLint = showLocalLintBanner && lintDiagnostics.isNotEmpty() && displayedErrors.isEmpty()
-                if (displayedErrors.isNotEmpty() || !statusText.isNullOrBlank() || showingLocalLint) {
-                    val hasErrorStatus = statusIsError || displayedErrors.isNotEmpty() || showingLocalLint
+                val effectiveStatusText = statusText ?: if (!rlvaAllowsViewScript) {
+                    stringResource(R.string.core_notice_rlva_viewscript_restricted)
+                } else {
+                    null
+                }
+                if (displayedErrors.isNotEmpty() || !effectiveStatusText.isNullOrBlank() || showingLocalLint) {
+                    val hasErrorStatus = statusIsError || !rlvaAllowsViewScript || displayedErrors.isNotEmpty() || showingLocalLint
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     Column(
                         modifier = Modifier
@@ -1707,7 +1732,7 @@ private fun LslScriptEditorDialogContent(
                             )
                             .testTag("lsl_status_banner"),
                     ) {
-                        statusText?.let { status ->
+                        effectiveStatusText?.let { status ->
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 verticalAlignment = Alignment.CenterVertically,

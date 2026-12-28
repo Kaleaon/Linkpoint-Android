@@ -1717,6 +1717,8 @@
     <string name="social_rlva_desc_tploc">阻止位置传送</string>
     <string name="social_rlva_desc_tplure">阻止传送邀请</string>
     <string name="social_rlva_desc_unsit">禁止站起</string>
+    <string name="social_rlva_desc_viewnote">禁止阅读或编辑记事卡</string>
+    <string name="social_rlva_desc_viewscript">禁止查看或编辑脚本</string>
     <string name="social_rlva_disable">禁用 RLVa</string>
     <string name="social_rlva_emergency_clear_all">紧急清除所有限制</string>
     <string name="social_rlva_flag_always_run_locked">持续奔跑已锁定</string>
@@ -1734,6 +1736,8 @@
     <string name="social_rlva_flag_sprint_locked">冲刺已锁定</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP 诱饵已阻止</string>
     <string name="social_rlva_flag_unsit_locked">禁止站起</string>
+    <string name="social_rlva_flag_viewnote_locked">记事卡已锁定</string>
+    <string name="social_rlva_flag_viewscript_locked">脚本已锁定</string>
     <string name="social_rlva_flag_vision_sphere">视野球</string>
     <string name="social_rlva_flag_world_map_locked">世界地图已锁定</string>
     <string name="social_rlva_guard_cam_max">相机 ≤ %1$s</string>
