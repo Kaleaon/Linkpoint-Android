@@ -507,6 +507,28 @@ internal fun ViewerHost.deleteOutfitLookbookEntryImpl(folderId: UUID) {
     scheduleAppSearchOutfitsSync(accountScope)
 }
 
+internal fun ViewerHost.scheduleAppSearchLandmarksSync(
+    accountScope: String = activeAccountKey(),
+    gridKey: String = activeGridAndResident().first,
+    residentName: String = activeGridAndResident().second,
+    persistenceScope: SessionPersistenceScope?,
+) = appSearchSyncController.scheduleLandmarksSync(
+    accountScope = accountScope,
+    gridKey = gridKey,
+    residentName = residentName,
+    persistenceScope = persistenceScope,
+)
+
+internal fun ViewerHost.scheduleAppSearchFriendsSync(
+    accountScope: String = activeAccountKey(),
+    friends: List<app.linkpoint.core.model.Friend> = session.friends.value,
+    persistenceScope: SessionPersistenceScope?,
+) = appSearchSyncController.scheduleFriendsSync(
+    accountScope = accountScope,
+    friends = friends,
+    persistenceScope = persistenceScope,
+)
+
 internal fun ViewerHost.scheduleAppSearchFullAccountSync() = appSearchSyncController.scheduleFullAccountSync()
 
 internal fun ViewerHost.cancelAppSearchFriendsSync(resetCache: Boolean) = appSearchSyncController.cancelAll(resetCache)
