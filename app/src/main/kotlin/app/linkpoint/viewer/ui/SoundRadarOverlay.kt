@@ -253,7 +253,7 @@ internal fun resolveSoundRadarContrastColors(
     reducedMotion: Boolean = false,
     highContrast: Boolean = false,
 ): SoundRadarContrastColors {
-    val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     fun resolveHalo(foreground: Color): Color = ColorContrast.bestOnColor(
         container = foreground,
         preferred = extra.reticleHalo,
@@ -271,29 +271,29 @@ internal fun resolveSoundRadarContrastColors(
     val avatarHalo = resolveHalo(avatarBase)
     val objectHalo = resolveHalo(objectBase)
 
-    val stargatePrimaryBase = ColorContrast.ensureMinContrast(
+    val stargatePrimaryBase = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = colorScheme.primary,
-        bg = guideHalo,
+        halo = guideHalo,
         minRatio = chromeFloor,
     )
-    val stargateSecondaryBase = ColorContrast.ensureMinContrast(
+    val stargateSecondaryBase = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = colorScheme.secondary,
-        bg = guideHalo,
+        halo = guideHalo,
         minRatio = chromeFloor,
     )
-    val cyberpunkPerimeterBase = ColorContrast.ensureMinContrast(
+    val cyberpunkPerimeterBase = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = colorScheme.primary,
-        bg = guideHalo,
+        halo = guideHalo,
         minRatio = chromeFloor,
     )
-    val cyberpunkCardinalTickBase = ColorContrast.ensureMinContrast(
+    val cyberpunkCardinalTickBase = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = colorScheme.primary,
-        bg = guideHalo,
+        halo = guideHalo,
         minRatio = chromeFloor,
     )
-    val cyberpunkDiagonalTickBase = ColorContrast.ensureMinContrast(
+    val cyberpunkDiagonalTickBase = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = colorScheme.secondary,
-        bg = guideHalo,
+        halo = guideHalo,
         minRatio = chromeFloor,
     )
     val artDecoMetallic = resolveArtDecoMetallicStyle(
@@ -302,12 +302,9 @@ internal fun resolveSoundRadarContrastColors(
         reducedMotion = reducedMotion,
         highContrast = highContrast,
     )
-    val guideHaloOverBlack = ColorContrast.compositeOver(guideHalo, ColorContrast.BLACK)
-    val guideHaloOverWhite = ColorContrast.compositeOver(guideHalo, ColorContrast.WHITE)
-    fun resolveArtDecoOnHalo(tint: Color): Color = ColorContrast.ensureMinContrastAgainstBoth(
+    fun resolveArtDecoOnHalo(tint: Color): Color = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = tint,
-        bg1 = guideHaloOverBlack,
-        bg2 = guideHaloOverWhite,
+        halo = guideHalo,
         minRatio = chromeFloor,
     )
     val artDecoHighlightBase = if (artDecoMetallic.useGradient && artDecoMetallic.gradientStops.size >= 3) {

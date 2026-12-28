@@ -84,10 +84,11 @@ internal fun resolveSkinSliderAlpha(
 internal fun resolveChamferedSliderInactiveStrokeColor(
     controlBorder: Color,
     trackFill: Color,
+    highContrast: Boolean = false,
 ): Color = ColorContrast.ensureMinContrast(
     controlBorder,
     trackFill,
-    ColorContrast.WCAG_AA_CHROME,
+    ColorContrast.chromeFloor(highContrast),
 )
 
 // Material 3 Slider expands horizontal semantics bounds by 10.dp on each side;

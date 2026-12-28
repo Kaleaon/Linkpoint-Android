@@ -1398,31 +1398,33 @@ internal data class Hud2dSnapGridContrastColors(
 internal fun resolveHud2dSnapGridContrastColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
+    highContrast: Boolean = false,
 ): Hud2dSnapGridContrastColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     fun resolveHalo(foreground: Color): Color = ColorContrast.bestOnColor(
         container = foreground,
         preferred = extra.reticleHalo,
         alternate = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     ).copy(alpha = HUD_2D_SNAP_GRID_HALO_ALPHA)
 
     val primaryHalo = resolveHalo(colorScheme.primary)
-    val primaryForeground = ColorContrast.ensureMinContrast(
+    val primaryForeground = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = colorScheme.primary,
-        bg = primaryHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        halo = primaryHalo,
+        minRatio = chromeFloor,
     )
     val activeSnapHalo = resolveHalo(colorScheme.tertiary)
-    val activeSnapForeground = ColorContrast.ensureMinContrast(
+    val activeSnapForeground = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = colorScheme.tertiary,
-        bg = activeSnapHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        halo = activeSnapHalo,
+        minRatio = chromeFloor,
     )
     val deflectedHalo = resolveHalo(colorScheme.secondary)
-    val deflectedForeground = ColorContrast.ensureMinContrast(
+    val deflectedForeground = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = colorScheme.secondary,
-        bg = deflectedHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        halo = deflectedHalo,
+        minRatio = chromeFloor,
     )
 
     return Hud2dSnapGridContrastColors(
@@ -1474,7 +1476,9 @@ internal fun Hud2dSnapGridOverlay(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val gridStyle = remember(layout, look) { resolveHud2dSnapGridStyle(layout, look) }
-    val colors = remember(cs, extra) { resolveHud2dSnapGridContrastColors(cs, extra) }
+    val colors = remember(cs, extra, look.highContrast) {
+        resolveHud2dSnapGridContrastColors(cs, extra, highContrast = look.highContrast)
+    }
     val framePath = remember { Path() }
 
     Canvas(
