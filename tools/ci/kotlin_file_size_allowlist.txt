@@ -56,8 +56,6 @@ core/src/main/kotlin/app/linkpoint/core/scene/CameraRig.kt 2695
 core/src/main/kotlin/app/linkpoint/core/scene/FilamentRenderPolicy.kt 2875
 core/src/main/kotlin/app/linkpoint/core/scene/PrimToColladaExporter.kt 2477
 core/src/main/kotlin/app/linkpoint/core/scene/SceneStore.kt 2941
-core/src/main/kotlin/app/linkpoint/core/scene/StudioPlanRezzer.kt 3430
-core/src/main/kotlin/app/linkpoint/core/sim/LocalGridServer.kt 3353
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt 2667
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AppAudioFocusCoordinator.kt 2317
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt 2760
