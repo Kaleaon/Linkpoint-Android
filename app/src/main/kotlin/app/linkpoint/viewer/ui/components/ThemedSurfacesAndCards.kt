@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 @Immutable
@@ -407,6 +408,57 @@ internal fun resolveThemedSurfaceCornerGeometry(
         effectiveCornerRadius = effectiveCornerRadius,
         effectiveBottomCornerRadius = effectiveBottomCornerRadius,
         asymmetricCornerRadii = asymmetricCornerRadii,
+    )
+}
+
+/**
+ * Dedicated look-driven wrapper for floating 3D viewport overlays (pills, badges, drag handles,
+ * and HUD banners rendered over `WorldSurfaceView`).
+ *
+ * Enforces [ThemedSurfaceRole.VIEWPORT_OVERLAY] so flat layout packs such as Metro always retain
+ * contrast-clamped 1dp (or 2dp high-contrast) borders instead of inheriting borderless `CARD`
+ * suppression, while defaulting [containerColor] to [hudOverlaySurface].
+ */
+@Composable
+fun ThemedViewportOverlay(
+    modifier: Modifier = Modifier,
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
+    useDefaultBorder: Boolean = true,
+    tonalElevation: Dp? = null,
+    shadowElevation: Dp? = null,
+    applySurfaceTreatment: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    allowSurfaceTreatment: Boolean = true,
+    bevelRaised: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        modifier = modifier,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        shape = shape,
+        containerColor = containerColor ?: MaterialTheme.colorScheme.hudOverlaySurface(look),
+        contentColor = contentColor,
+        border = border,
+        borderColor = borderColor,
+        useDefaultBorder = useDefaultBorder,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        applySurfaceTreatment = applySurfaceTreatment,
+        contentPadding = contentPadding,
+        allowSurfaceTreatment = allowSurfaceTreatment,
+        bevelRaised = bevelRaised,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        enabled = enabled,
+        content = content,
     )
 }
 
