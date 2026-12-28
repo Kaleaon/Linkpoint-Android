@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +48,9 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomOverlay
@@ -558,5 +562,48 @@ internal fun TranscriptList(
             onClick = autoScroll.jumpToBottom,
             availableHeight = availableHeight,
         )
+    }
+}
+
+@Composable
+internal fun PreviousSessionDivider(
+    onOpenFullLog: (() -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = density.compactSpacing, bottom = density.microSpacing)
+            .testTag("chat_previous_session_divider"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        ThemedHorizontalDivider(
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(R.string.chat_previous_session_divider),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
+        )
+        ThemedHorizontalDivider(
+            modifier = Modifier.weight(1f),
+        )
+        if (onOpenFullLog != null) {
+            ThemedButton(
+                onClick = onOpenFullLog,
+                variant = ThemedButtonVariant.TEXT,
+                contentPadding = density.textButtonContentPadding,
+                modifier = Modifier.testTag("chat_history_full_log_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_previous_session_full_log),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                )
+            }
+        }
     }
 }
