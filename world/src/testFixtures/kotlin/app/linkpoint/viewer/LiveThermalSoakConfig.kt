@@ -28,13 +28,18 @@ object LiveThermalSoakConfig {
     const val MAX_SAMPLE_INTERVAL_MS: Long = 5_000L
 
     const val DEFAULT_REGION_COUNT: Int = 8
-    const val DEFAULT_TEXTURE_SIZE_PX: Int = 512
-    const val DEFAULT_PRIM_TEXTURES_PER_REGION: Int = 32
-    const val DEFAULT_MESHES_PER_REGION: Int = 8
-    const val DEFAULT_EXTRA_AVATARS_PER_REGION: Int = 6
+    const val DEFAULT_TEXTURE_SIZE_PX: Int = 256
+    const val DEFAULT_HIGH_RES_TEXTURE_SIZE_PX: Int = 512
+    const val DEFAULT_PRIM_TEXTURES_PER_REGION: Int = 18
+    const val DEFAULT_MESHES_PER_REGION: Int = 40
+    const val DEFAULT_EXTRA_AVATARS_PER_REGION: Int = 0
+    const val DEFAULT_TOTAL_PRIMS_PER_REGION: Int = 160
+    const val DEFAULT_LINKSET_COUNT: Int = 20
+    const val DEFAULT_PRIMS_PER_LINKSET: Int = 3
+    const val DEFAULT_SCULPT_COUNT: Int = 20
     const val DEFAULT_MAX_PACING_RATIO: Float = 2.00f
     const val DEFAULT_MIN_LOCAL_ID_STRIDE: Long = 64L
-    const val FIXED_REGION_OBJECTS_ABOVE_BASE: Long = 2L
+    const val FIXED_REGION_OBJECTS_ABOVE_BASE: Long = 1L
     const val OBJECTS_PER_EXTRA_AVATAR: Long = 2L
     const val MIN_REQUIRED_SAMPLES: Int = 10
 
@@ -99,21 +104,45 @@ object LiveThermalSoakConfig {
     /**
      * Computes a collision-free per-region local-ID stride for `AndroidLoopbackMultiRegionGrid`.
      *
-     * Each region allocates `primTexturesPerRegion` prims, `meshesPerRegion` static meshes,
-     * 1 Animesh object, 1 self attachment, and 2 objects (`PCode.AVATAR` + rigged attachment)
-     * per extra remote avatar above `localIdBase`.
+     * Accounts for prims, meshes, linkset children, sculpts, animesh objects, fixed per-region
+     * objects, and 2 objects (`PCode.AVATAR` + rigged attachment) per extra remote avatar above
+     * `localIdBase`.
      */
     fun computeRegionLocalIdStride(
         primTexturesPerRegion: Int,
         meshesPerRegion: Int,
         extraAvatarsPerRegion: Int,
+        animeshPerRegion: Int = 0,
+        linksetChildrenPerRegion: Int = 0,
+        sculptsPerRegion: Int = 0,
         minStride: Long = DEFAULT_MIN_LOCAL_ID_STRIDE,
     ): Long {
         val safePrims = primTexturesPerRegion.coerceAtLeast(1).toLong()
         val safeMeshes = meshesPerRegion.coerceAtLeast(1).toLong()
+        val safeAnimesh = animeshPerRegion.coerceAtLeast(0).toLong()
+        val safeLinksetChildren = linksetChildrenPerRegion.coerceAtLeast(0).toLong()
+        val safeSculpts = sculptsPerRegion.coerceAtLeast(0).toLong()
         val safeAvatars = extraAvatarsPerRegion.coerceAtLeast(0).toLong()
-        val requiredSlots = safePrims + safeMeshes + FIXED_REGION_OBJECTS_ABOVE_BASE +
-            (safeAvatars * OBJECTS_PER_EXTRA_AVATAR)
+        val requiredSlots = safePrims + safeMeshes + safeAnimesh + safeLinksetChildren + safeSculpts +
+            FIXED_REGION_OBJECTS_ABOVE_BASE + (safeAvatars * OBJECTS_PER_EXTRA_AVATAR)
+        val safeMin = minStride.coerceAtLeast(1L)
+        if (requiredSlots <= safeMin) return safeMin
+        val alignment = 16L
+        return ((requiredSlots + alignment - 1L) / alignment) * alignment
+    }
+
+    /**
+     * Computes a collision-free per-region local-ID stride from canonical tier totals
+     * (`totalPrimCount`, which already includes root prims, linkset children, meshes, and sculpts,
+     * plus `remoteAvatarCount * 2` for remote avatars and their rigged BoM attachments).
+     */
+    fun computeCanonicalRegionLocalIdStride(
+        totalPrimsPerRegion: Int,
+        remoteAvatarsPerRegion: Int,
+        minStride: Long = DEFAULT_MIN_LOCAL_ID_STRIDE,
+    ): Long {
+        val requiredSlots = totalPrimsPerRegion.coerceAtLeast(1).toLong() +
+            (remoteAvatarsPerRegion.coerceAtLeast(0).toLong() * OBJECTS_PER_EXTRA_AVATAR)
         val safeMin = minStride.coerceAtLeast(1L)
         if (requiredSlots <= safeMin) return safeMin
         val alignment = 16L

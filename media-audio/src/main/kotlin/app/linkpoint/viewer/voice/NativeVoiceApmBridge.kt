@@ -40,6 +40,8 @@ object NativeVoiceApmBridge {
                 pipelineMultiChannelCapture = config.pipelineMultiChannelCapture,
                 sampleRateHz = config.sampleRateHz,
                 channels = config.channels,
+                preAmplifierEnabled = config.preAmplifierEnabled,
+                preAmplifierGainFactor = config.preAmplifierGainFactor,
             )
         }.getOrDefault(0L)
     }
@@ -62,6 +64,8 @@ object NativeVoiceApmBridge {
                 pipelineMultiChannelCapture = config.pipelineMultiChannelCapture,
                 sampleRateHz = config.sampleRateHz,
                 channels = config.channels,
+                preAmplifierEnabled = config.preAmplifierEnabled,
+                preAmplifierGainFactor = config.preAmplifierGainFactor,
             )
         }.getOrDefault(false)
     }
@@ -90,6 +94,8 @@ object NativeVoiceApmBridge {
         pipelineMultiChannelCapture: Boolean,
         sampleRateHz: Int,
         channels: Int,
+        preAmplifierEnabled: Boolean,
+        preAmplifierGainFactor: Float,
     ): Long
 
     private external fun nativeApplyConfig(
@@ -107,6 +113,8 @@ object NativeVoiceApmBridge {
         pipelineMultiChannelCapture: Boolean,
         sampleRateHz: Int,
         channels: Int,
+        preAmplifierEnabled: Boolean,
+        preAmplifierGainFactor: Float,
     ): Boolean
 }
 

@@ -532,7 +532,7 @@ class CommerceAccessibilityComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("object_buy_amount").assertTextContains("250", substring = true)
         val _ = composeRule.onNodeWithTag("object_buy_current_balance").assertTextContains("1,000", substring = true)
         val _ = composeRule.onNodeWithTag("object_buy_projected_balance").assertTextContains("750", substring = true)
-        val _ = composeRule.onNodeWithTag("tool_panel_close").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("object_buy_close").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("object_buy_cancel").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitForIdle()

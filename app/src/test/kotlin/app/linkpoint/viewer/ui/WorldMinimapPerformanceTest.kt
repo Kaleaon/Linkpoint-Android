@@ -3,9 +3,9 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.parcel.ParcelOverlayFlags
 import app.linkpoint.core.parcel.ParcelOverlayGrid
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
@@ -28,7 +30,10 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -73,11 +78,11 @@ class WorldMinimapPerformanceTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -151,11 +156,11 @@ class WorldMinimapPerformanceTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -229,11 +234,11 @@ class WorldMinimapPerformanceTest {
         val cameraYawFlow = MutableStateFlow(0f)
 
         composeRule.setContent {
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -306,11 +311,11 @@ class WorldMinimapPerformanceTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -459,11 +464,11 @@ class WorldMinimapPerformanceTest {
         var tappedY = -1f
 
         composeRule.setContent {
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 WorldMinimapOverlay(
                     state = MiniMapState(visible = true, rotateWithCamera = false),
@@ -501,5 +506,270 @@ class WorldMinimapPerformanceTest {
 
         assertEquals("Tap walk X must use latest live agentPosition", 160f, tappedX, 2f)
         assertEquals("Tap walk Y must use latest live agentPosition", 140f, tappedY, 2f)
+    }
+
+    @Test
+    fun parcelOverlayCacheReusesMutableBitmapOnSameDimensionMiss() {
+        val cache = MinimapParcelOverlayCache()
+        val density = Density(2f)
+        val grid = ParcelOverlayGrid()
+        val _ = grid.applyChunk(0, ByteArray(ParcelOverlayGrid.CHUNK_SIZE) { ParcelOverlayFlags.OWNER_SELF.toByte() })
+        val snap = grid.snapshot()
+
+        val firstImage = cache.getOrRender(
+            snapshot = snap,
+            showLandOwners = true,
+            showPropertyLines = false,
+            zoomScale = 2f,
+            widthPx = 160,
+            heightPx = 160,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        assertNotNull(firstImage)
+        val firstAndroid = cache.currentAndroidBitmap
+        assertNotNull(firstAndroid)
+        assertFalse(firstAndroid!!.isRecycled)
+
+        // Same-dimension cache miss must reuse and clear the existing mutable Bitmap in place.
+        val secondImage = cache.getOrRender(
+            snapshot = snap,
+            showLandOwners = false,
+            showPropertyLines = false,
+            zoomScale = 2f,
+            widthPx = 160,
+            heightPx = 160,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        assertNotNull(secondImage)
+        assertEquals(2, cache.renderCount)
+        assertSame(firstAndroid, cache.currentAndroidBitmap)
+        assertSame(firstImage, secondImage)
+        assertFalse(firstAndroid.isRecycled)
+        assertEquals(android.graphics.Color.TRANSPARENT, firstAndroid.getPixel(80, 140))
+
+        cache.clear()
+        assertTrue(firstAndroid.isRecycled)
+        assertNull(cache.currentAndroidBitmap)
+    }
+
+    @Test
+    fun parcelOverlayCacheRecyclesDisplacedBitmapOnDimensionChange() {
+        val cache = MinimapParcelOverlayCache()
+        val density = Density(2f)
+        val grid = ParcelOverlayGrid()
+        val _ = grid.applyChunk(0, ByteArray(ParcelOverlayGrid.CHUNK_SIZE) { ParcelOverlayFlags.OWNER_SELF.toByte() })
+        val snap = grid.snapshot()
+
+        val _ = cache.getOrRender(
+            snapshot = snap,
+            showLandOwners = true,
+            showPropertyLines = true,
+            zoomScale = 2f,
+            widthPx = 160,
+            heightPx = 160,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        val firstAndroid = cache.currentAndroidBitmap
+        assertNotNull(firstAndroid)
+        assertFalse(firstAndroid!!.isRecycled)
+
+        val resizedImage = cache.getOrRender(
+            snapshot = snap,
+            showLandOwners = true,
+            showPropertyLines = true,
+            zoomScale = 2f,
+            widthPx = 220,
+            heightPx = 220,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        assertNotNull(resizedImage)
+        val secondAndroid = cache.currentAndroidBitmap
+        assertNotNull(secondAndroid)
+        assertNotSame(firstAndroid, secondAndroid)
+        assertTrue("Displaced bitmap must be recycled when dimensions change", firstAndroid.isRecycled)
+        assertFalse(secondAndroid!!.isRecycled)
+        assertEquals(220, secondAndroid.width)
+        assertEquals(220, secondAndroid.height)
+
+        cache.clear()
+        assertTrue(secondAndroid.isRecycled)
+    }
+
+    @Test
+    fun parcelOverlayCacheCapsResolutionByDeviceTierAndHandlesNonPositiveBounds() {
+        val cache = MinimapParcelOverlayCache()
+        val density = Density(4f)
+        val grid = ParcelOverlayGrid()
+        val _ = grid.applyChunk(0, ByteArray(ParcelOverlayGrid.CHUNK_SIZE) { ParcelOverlayFlags.OWNER_GROUP.toByte() })
+        val snap = grid.snapshot()
+
+        assertNull(
+            cache.getOrRender(
+                snapshot = snap,
+                showLandOwners = true,
+                showPropertyLines = true,
+                zoomScale = 2f,
+                widthPx = 0,
+                heightPx = 160,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertNull(
+            cache.getOrRender(
+                snapshot = snap,
+                showLandOwners = true,
+                showPropertyLines = true,
+                zoomScale = 2f,
+                widthPx = 160,
+                heightPx = -10,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertEquals(0, cache.renderCount)
+        assertNull(cache.currentAndroidBitmap)
+
+        val constrainedImage = cache.getOrRender(
+            snapshot = snap,
+            showLandOwners = true,
+            showPropertyLines = true,
+            zoomScale = 2f,
+            widthPx = 640,
+            heightPx = 640,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertNotNull(constrainedImage)
+        val constrainedAndroid = cache.currentAndroidBitmap!!
+        assertEquals(MinimapParcelOverlayCache.MAX_DIMENSION_CONSTRAINED_PX, constrainedAndroid.width)
+        assertEquals(MinimapParcelOverlayCache.MAX_DIMENSION_CONSTRAINED_PX, constrainedAndroid.height)
+
+        val standardImage = cache.getOrRender(
+            snapshot = snap,
+            showLandOwners = true,
+            showPropertyLines = true,
+            zoomScale = 2f,
+            widthPx = 640,
+            heightPx = 640,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertNotNull(standardImage)
+        val standardAndroid = cache.currentAndroidBitmap!!
+        assertTrue("Constrained bitmap must be recycled when tier upgrades render dimensions", constrainedAndroid.isRecycled)
+        assertEquals(MinimapParcelOverlayCache.MAX_DIMENSION_STANDARD_PX, standardAndroid.width)
+        assertEquals(MinimapParcelOverlayCache.MAX_DIMENSION_STANDARD_PX, standardAndroid.height)
+
+        // HIGH_END shares the 512px cap, so the key matches and hits the cache.
+        val highEndImage = cache.getOrRender(
+            snapshot = snap,
+            showLandOwners = true,
+            showPropertyLines = true,
+            zoomScale = 2f,
+            widthPx = 640,
+            heightPx = 640,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertSame(standardImage, highEndImage)
+        assertEquals(2, cache.renderCount)
+
+        // clear() recycles the bitmap and allows clean re-allocation on the next render.
+        cache.clear()
+        assertTrue(standardAndroid.isRecycled)
+        assertNull(cache.currentAndroidBitmap)
+
+        val rebuiltImage = cache.getOrRender(
+            snapshot = snap,
+            showLandOwners = true,
+            showPropertyLines = true,
+            zoomScale = 2f,
+            widthPx = 640,
+            heightPx = 640,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertNotNull(rebuiltImage)
+        assertEquals(3, cache.renderCount)
+        assertFalse(cache.currentAndroidBitmap!!.isRecycled)
+        cache.clear()
+    }
+
+    @Test
+    fun parcelOverlayDisposesCacheOnToggleOffAndEvictsOnTrimSignal() {
+        val probe = MinimapPerfProbe()
+        val grid = ParcelOverlayGrid()
+        val _ = grid.applyChunk(0, ByteArray(ParcelOverlayGrid.CHUNK_SIZE) { ParcelOverlayFlags.OWNER_SELF.toByte() })
+        val snapshot = grid.snapshot()
+        val trimSignalFlow = MutableStateFlow(5L)
+        var showLandOwners by mutableStateOf(true)
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val selfPosState = remember { mutableStateOf(Vec3(128f, 128f, 25f)) }
+            val cameraYawState = remember { mutableFloatStateOf(0f) }
+            LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true, rotateWithCamera = false),
+                        selfPosState = selfPosState,
+                        selfId = null,
+                        cameraYawRadState = cameraYawState,
+                        nearbyAvatars = emptyList(),
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        parcelOverlaySnapshot = snapshot,
+                        showLandOwners = showLandOwners,
+                        showPropertyLines = false,
+                        deviceTier = DeviceTier.CONSTRAINED,
+                        trimSignalFlow = trimSignalFlow,
+                        onTapWalk = { _, _ -> },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val view = hostView
+        assertNotNull(view)
+        drawViewFrame(view!!)
+
+        val _ = composeRule.onNodeWithTag("minimap_parcel_overlay").assertIsDisplayed()
+        assertEquals("Initial composition must render parcel overlay once", 1, probe.parcelGridRenders)
+        assertEquals("Initial trimSignalFlow value must be dropped without clearing", 0, probe.parcelOverlayClears)
+
+        // Emit memory trim signal: cache must clear and re-render cleanly on the next draw.
+        composeRule.runOnUiThread {
+            trimSignalFlow.value = 6L
+        }
+        composeRule.waitForIdle()
+        drawViewFrame(view)
+
+        assertEquals("trimSignalFlow emission must clear parcel overlay cache once", 1, probe.parcelOverlayClears)
+        assertEquals("Next draw after trim must re-render parcel overlay once", 2, probe.parcelGridRenders)
+
+        // Toggling parcel overlays off must invoke DisposableEffect cleanup.
+        composeRule.runOnUiThread {
+            showLandOwners = false
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Disposing parcel overlay branch must clear cached bitmap", 2, probe.parcelOverlayClears)
     }
 }

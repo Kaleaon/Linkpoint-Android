@@ -2,9 +2,11 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -29,10 +31,10 @@ internal fun SettingsHudOverlayLayoutPanel(
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
     val thumbstickPlacement by host.thumbstickPlacement.collectAsStateWithLifecycle()
-    val configuration = LocalConfiguration.current
+    var showToolbarButtonsSheet by remember { mutableStateOf(false) }
     val previewOrientation = Hud2dLayoutOrientation.fromViewport(
-        viewportWidthDp = configuration.screenWidthDp.toFloat(),
-        viewportHeightDp = configuration.screenHeightDp.toFloat(),
+        viewportWidthDp = rememberWindowWidthDp().value,
+        viewportHeightDp = rememberWindowHeightDp().value,
     )
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -76,6 +78,7 @@ internal fun SettingsHudOverlayLayoutPanel(
                 resetHudOverlayLayoutSettingsWithUndo(host, ctx, scope, snackbarHost)
             },
             onEdit2dLayout = onEdit2dHudLayout,
+            onCustomizeToolbarButtons = { showToolbarButtonsSheet = true },
             tagPrefix = "settings_hud_layout",
             showSummary = true,
             visibility = hudClusterVisibility,
@@ -94,6 +97,12 @@ internal fun SettingsHudOverlayLayoutPanel(
             onHopItineraryVisibleChange = host::setHudHopItineraryVisible,
             onSoundRadarVisibleChange = host::setSoundRadarVisible,
             onShowAllClusters = host::showAllHudClusters,
+        )
+    }
+    if (showToolbarButtonsSheet) {
+        HudToolbarToyboxSheet(
+            host = host,
+            onDismiss = { showToolbarButtonsSheet = false },
         )
     }
 }

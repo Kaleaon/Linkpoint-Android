@@ -18,12 +18,16 @@ IMPORT_BUILD_PREFIXES: tuple[str, ...] = (
     "app/src/main/",
     "app/src/debug/",
     "build-logic/",
+    "wear-contract/src/main/",
     "core/src/main/",
     "core/src/mcpSchema/",
     "viewer-contracts/src/main/",
     "world/src/main/",
     "viewer-data/src/main/",
     "media-audio/src/main/",
+    "viewer-host/src/main/",
+    "viewer-theme/src/main/",
+    "viewer-ui-state/src/main/",
     "gradle/",
     "materials/",
 )
@@ -34,13 +38,18 @@ IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
         ".gitignore",
         "LICENSE",
         "app/build.gradle.kts",
+        "app/google-services.json",
         "build.gradle.kts",
         "compose_stability.conf",
+        "wear-contract/build.gradle.kts",
         "core/build.gradle.kts",
         "viewer-contracts/build.gradle.kts",
         "world/build.gradle.kts",
         "viewer-data/build.gradle.kts",
         "media-audio/build.gradle.kts",
+        "viewer-host/build.gradle.kts",
+        "viewer-theme/build.gradle.kts",
+        "viewer-ui-state/build.gradle.kts",
         "gradle.properties",
         "gradlew",
         "gradlew.bat",
@@ -53,6 +62,7 @@ IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
 
 IMPORT_BUILD_EXCLUDED_PREFIXES: tuple[str, ...] = (
     "app/src/main/design-tokens/",
+    "build-logic/src/test/",
 )
 
 IMPORT_BUILD_EXCLUDED_EXACT_FILES: frozenset[str] = frozenset(

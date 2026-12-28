@@ -10,9 +10,6 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -76,7 +73,7 @@ class RegionSearchAndFavoritesTest {
 
     @Test
     fun searchRegionsByNameAccumulatesMultiPacketMatchesUntilSentinelAndFiltersOffline() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         FakeSim().use { sim ->
             val session = ViewerSession(fakeHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(makeLogin(sim))
@@ -122,7 +119,7 @@ class RegionSearchAndFavoritesTest {
 
     @Test
     fun searchRegionsByNameReturnsAccumulatedResultsOnTimeoutWhenSentinelMissing() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         FakeSim().use { sim ->
             val session = ViewerSession(fakeHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(makeLogin(sim))
@@ -151,7 +148,7 @@ class RegionSearchAndFavoritesTest {
 
     @Test
     fun searchRegionsByNameIsIsolatedFromConcurrentTeleportLookup() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         FakeSim().use { sim ->
             sim.knownRegions += Triple("TargetSim", 1050, 1060)
             val session = ViewerSession(fakeHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
@@ -188,7 +185,7 @@ class RegionSearchAndFavoritesTest {
 
     @Test
     fun emptyMapBlockReplyDuringActiveRegionSearchDoesNotFailConcurrentTeleportLookup() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         FakeSim().use { sim ->
             val session = ViewerSession(fakeHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(makeLogin(sim))
@@ -324,7 +321,7 @@ class RegionSearchAndFavoritesTest {
 
     @Test
     fun createLandmarkHereWithAddToFavoritesPopulatesBothFoldersAndReactiveFlows() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val favId = UUID.randomUUID()
         val lmId = UUID.randomUUID()
@@ -454,7 +451,7 @@ class RegionSearchAndFavoritesTest {
 
     @Test
     fun unpinLandmarkFromFavoritesMovesToLandmarksWhenOnlyTrashedSubfolderOrLibraryCopyExists() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val favId = UUID.randomUUID()
         val lmId = UUID.randomUUID()

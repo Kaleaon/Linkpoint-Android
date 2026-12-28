@@ -37,6 +37,7 @@ internal class IndirectLightState<T : Any> {
     private var localProbeSh: FloatArray? = null
     private val fromSh = FloatArray(DynamicSH.SH_COEFFS)
     private val blendedSh = FloatArray(DynamicSH.SH_COEFFS)
+    private val candidateBlendedSh = FloatArray(DynamicSH.SH_COEFFS)
     private var hasBlendedSh = false
     private var fromReflections: T? = null
     private var targetReflections: T? = null
@@ -105,6 +106,20 @@ internal class IndirectLightState<T : Any> {
             out12[i] = if (raw.isFinite()) raw else 0f
         }
     }
+
+    /**
+     * Resolves the effective Filament IBL intensity for an arbitrary local reflection probe using
+     * the latest raw sky ambient (or [fallbackAmbient] before the first environment sync) and sky
+     * probe scale, multiplied by the probe's own clamped [probeAmbiance].
+     */
+    fun resolveEffectiveIblIntensityForProbe(
+        probeAmbiance: Float,
+        fallbackAmbient: FloatArray,
+    ): Float = IndirectLightManager.resolveEffectiveIblIntensity(
+        ambient = if (hasAmbient) lastAmbient else fallbackAmbient,
+        probeScale = lastSkyProbeScale,
+        localProbeAmbiance = probeAmbiance,
+    )
 
     /**
      * Plan an environment-sync update from outdoor sky [sh], [ambient], [reflections],
@@ -315,13 +330,6 @@ internal class IndirectLightState<T : Any> {
         } else {
             1f
         }
-        val smoothT = rawProgress * rawProgress * (3f - 2f * rawProgress)
-        val targetSh = localProbeSh ?: outdoorSh
-        for (i in 0 until DynamicSH.SH_COEFFS) {
-            blendedSh[i] = fromSh[i] + (targetSh[i] - fromSh[i]) * smoothT
-        }
-        hasBlendedSh = true
-
         val isComplete = rawProgress >= 1f
         val reflectionsChanged = fromReflections !== targetReflections
         val activeReflections = if (isComplete) targetReflections else resolveTransitionReflections()
@@ -332,6 +340,7 @@ internal class IndirectLightState<T : Any> {
             return UpdateDecision.NoOp
         }
 
+        val smoothT = rawProgress * rawProgress * (3f - 2f * rawProgress)
         transitionCrossFadeWeight = when {
             isComplete || !reflectionsChanged -> 1f
 
@@ -344,6 +353,16 @@ internal class IndirectLightState<T : Any> {
             }
         }
 
+        val targetSh = localProbeSh ?: outdoorSh
+        val candidateSh = if (isComplete) {
+            targetSh
+        } else {
+            for (i in 0 until DynamicSH.SH_COEFFS) {
+                candidateBlendedSh[i] = fromSh[i] + (targetSh[i] - fromSh[i]) * smoothT
+            }
+            candidateBlendedSh
+        }
+
         if (isComplete) {
             transitionActive = false
             transitionElapsedSeconds = 0f
@@ -352,6 +371,7 @@ internal class IndirectLightState<T : Any> {
             transitionCrossFadeWeight = 1f
             fromReflections = targetReflections
             targetSh.copyInto(blendedSh, destinationOffset = 0, startIndex = 0, endIndex = blendedSh.size)
+            hasBlendedSh = true
         }
 
         val intensity = IndirectLightManager.resolveEffectiveIblIntensity(
@@ -359,8 +379,12 @@ internal class IndirectLightState<T : Any> {
             lastSkyProbeScale,
             lastLocalProbeAmbiance,
         )
-        val decision = decide(blendedSh, intensity, activeReflections)
+        val decision = decide(candidateSh, intensity, activeReflections)
         if (decision is UpdateDecision.Rebuild) {
+            if (!isComplete) {
+                candidateSh.copyInto(blendedSh, destinationOffset = 0, startIndex = 0, endIndex = blendedSh.size)
+                hasBlendedSh = true
+            }
             transitionSinceLastShRebuildSeconds = 0f
         }
         return decision
@@ -554,6 +578,15 @@ class IndirectLightManager(
     fun copyActiveDiffuseShIrradiance(out12: FloatArray) {
         state.copyActiveDiffuseShIrradiance(out12)
     }
+
+    /**
+     * Resolves the effective IBL intensity for a local reflection probe using the latest raw sky
+     * ambient and sky probe scale, scaled by the probe's own clamped [probeAmbiance].
+     */
+    fun resolveEffectiveIblIntensityForProbe(
+        probeAmbiance: Float,
+        fallbackAmbient: FloatArray,
+    ): Float = state.resolveEffectiveIblIntensityForProbe(probeAmbiance, fallbackAmbient)
 
     /** Rebuilds since creation (surfaced as WorldStats.iblRebuilds). */
     var rebuilds: Int = 0

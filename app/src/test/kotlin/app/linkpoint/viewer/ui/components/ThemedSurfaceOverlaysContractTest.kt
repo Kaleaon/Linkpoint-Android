@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -26,10 +27,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -42,20 +45,40 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TryOnComplexitySummary
+import app.linkpoint.core.TryOnOutfitDiff
+import app.linkpoint.core.TryOnOutfitSnapshot
+import app.linkpoint.core.audio.SoundSourceOverrides
+import app.linkpoint.core.chat.AutoReplaceEdit
+import app.linkpoint.core.chat.MentionCandidate
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.GriefGuardAnomalyKind
+import app.linkpoint.core.scene.GriefGuardIncident
+import app.linkpoint.core.scene.GriefGuardIncidentDetail
+import app.linkpoint.core.scene.GriefGuardState
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.SoundRadarBlip
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -74,15 +97,47 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.ChatAutoReplaceController
+import app.linkpoint.viewer.ui.ChatAutoReplaceUndoBanner
+import app.linkpoint.viewer.ui.ChatComposerAssistController
+import app.linkpoint.viewer.ui.ChatComposerAssistStrip
+import app.linkpoint.viewer.ui.DecoratedScrollableShellRail
+import app.linkpoint.viewer.ui.GriefGuardHudBanner
 import app.linkpoint.viewer.ui.M3ExpressiveShell
 import app.linkpoint.viewer.ui.MoreProfileCard
 import app.linkpoint.viewer.ui.NavDestination
+import app.linkpoint.viewer.ui.OutgoingTranslationPreviewState
+import app.linkpoint.viewer.ui.OutgoingTranslationPreviewStrip
 import app.linkpoint.viewer.ui.PrivacyShieldScreenshotBanner
 import app.linkpoint.viewer.ui.RegionRestartCountdownBadge
+import app.linkpoint.viewer.ui.SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG
+import app.linkpoint.viewer.ui.SafeArrivalHudBanner
+import app.linkpoint.viewer.ui.ShellBottomBarContainer
 import app.linkpoint.viewer.ui.ShellChromeState
+import app.linkpoint.viewer.ui.ShellTopBarFrame
+import app.linkpoint.viewer.ui.SoundRadarQuickMutePopover
+import app.linkpoint.viewer.ui.TryOnFloatingBar
+import app.linkpoint.viewer.ui.ViewportGizmoOverlay
+import app.linkpoint.viewer.ui.WorldCaptureStatusBanner
+import app.linkpoint.viewer.ui.WorldChatBarBanners
+import app.linkpoint.viewer.ui.WorldChatDictationStatusBanner
+import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
+import app.linkpoint.viewer.voice.DictationState
+import app.linkpoint.viewer.world.shared.GizmoAxis
+import app.linkpoint.viewer.world.shared.GizmoCoordFrame
+import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.MeasurePinId
+import app.linkpoint.viewer.world.shared.ProjectedAvatarSilhouette
+import app.linkpoint.viewer.world.shared.ProjectedClearanceSpan
+import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
+import app.linkpoint.viewer.world.shared.ProjectedMeasureRuler
+import app.linkpoint.viewer.world.shared.ProjectedMeasureState
+import app.linkpoint.viewer.world.shared.ProjectedTerrainBrushRing
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -93,6 +148,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -110,7 +166,7 @@ class ThemedSurfaceOverlaysContractTest {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, scheme, extra)
-            val expectedNonShader = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 8.dp
+            val expectedNonShader = if (look.overlayShadowPolicy == ShadowPolicy.NONE) 0.dp else 8.dp
 
             assertEquals(
                 "${pack.key}: useShaderBackdrop=true must always zero shadowElevation",
@@ -123,7 +179,7 @@ class ThemedSurfaceOverlaysContractTest {
                 ),
             )
             assertEquals(
-                "${pack.key}: shadowPolicy=${look.shadowPolicy} non-shader shadowElevation mismatch",
+                "${pack.key}: overlayShadowPolicy=${look.overlayShadowPolicy} non-shader shadowElevation mismatch",
                 expectedNonShader,
                 resolveThemedSurfaceShadowElevation(
                     look = look,
@@ -300,7 +356,7 @@ class ThemedSurfaceOverlaysContractTest {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, scheme, extra)
-            val expectedNonShader = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
+            val expectedNonShader = if (look.overlayShadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
 
             assertEquals(
                 "${pack.key}: useShaderBackdrop=true must always zero tonalElevation",
@@ -313,7 +369,7 @@ class ThemedSurfaceOverlaysContractTest {
                 ),
             )
             assertEquals(
-                "${pack.key}: shadowPolicy=${look.shadowPolicy} non-shader tonalElevation mismatch",
+                "${pack.key}: overlayShadowPolicy=${look.overlayShadowPolicy} non-shader tonalElevation mismatch",
                 expectedNonShader,
                 resolveThemedSurfaceTonalElevation(
                     look = look,
@@ -328,14 +384,32 @@ class ThemedSurfaceOverlaysContractTest {
     @Test
     fun surfaceAndClickableSurfacePoliciesZeroElevationsOnFlatAndShaderPacksAndApplyTreatments() {
         val palette = Palettes.ALL.first()
-        val flatNonePacks = listOf(LayoutPacks.BRUTALIST, LayoutPacks.LCARS, LayoutPacks.METRO)
+        val flatNonePacks = listOf(
+            LayoutPacks.TERMINAL,
+            LayoutPacks.SWISS,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.LCARS,
+            LayoutPacks.METRO,
+        )
         for (pack in flatNonePacks) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} overlayShadowPolicy must be NONE", ShadowPolicy.NONE, look.overlayShadowPolicy)
             assertEquals("${pack.key} cardElevation must be 0.dp", 0.dp, look.cardElevation)
 
             for (role in ThemedSurfaceRole.entries) {
+                val directStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = scheme,
+                    role = role,
+                    elevation = 6.dp,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp,
+                )
+                assertEquals("${pack.key} [$role] direct style tonalElevation must be 0.dp", 0.dp, directStyle.tonalElevation)
+                assertEquals("${pack.key} [$role] direct style shadowElevation must be 0.dp", 0.dp, directStyle.shadowElevation)
+
                 val (style, policy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
@@ -449,9 +523,19 @@ class ThemedSurfaceOverlaysContractTest {
             val _ = enabledNode.assertHeightIsAtLeast(48.dp)
             val _ = disabledNode.assertHeightIsAtLeast(48.dp)
             assertEquals("${pack.key} child focus shape must match tileShape", expectedTileShape, observedChildFocusShape)
+            // Disabled content is dimmed by blending opaque toward the
+            // backdrop with a WCAG contrast floor (alpha stays 1f), so
+            // dimming shows as colour movement, not alpha loss.
+            val disabledColorShift = abs(disabledContentColor.red - enabledContentColor.red) +
+                abs(disabledContentColor.green - enabledContentColor.green) +
+                abs(disabledContentColor.blue - enabledContentColor.blue)
             assertTrue(
-                "${pack.key} disabled content alpha (${disabledContentColor.alpha}) must be < enabled (${enabledContentColor.alpha})",
-                disabledContentColor.alpha < enabledContentColor.alpha,
+                "${pack.key} disabled content alpha (${disabledContentColor.alpha}) must not exceed enabled (${enabledContentColor.alpha})",
+                disabledContentColor.alpha <= enabledContentColor.alpha,
+            )
+            assertTrue(
+                "${pack.key} disabled content must be dimmed from enabled (shift=$disabledColorShift)",
+                disabledColorShift > 0.01f || disabledContentColor.alpha < enabledContentColor.alpha,
             )
 
             val _ = enabledNode.performClick()
@@ -854,7 +938,7 @@ class ThemedSurfaceOverlaysContractTest {
             assertEquals("$paletteKey ThemedCard explicit tonalElevation override must apply", 2.dp, overrideCardPolicy.tonalElevation)
             assertEquals("$paletteKey ThemedCard shadowElevation must remain 4.dp", 4.dp, overrideCardPolicy.shadowElevation)
 
-            for (role in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE)) {
+            for (role in ThemedSurfaceRole.entries) {
                 val (style, policy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
@@ -864,7 +948,7 @@ class ThemedSurfaceOverlaysContractTest {
                 assertEquals("$paletteKey [$role] style tonalElevation must be 0.dp", 0.dp, style.tonalElevation)
                 assertEquals("$paletteKey [$role] policy tonalElevation must be 0.dp", 0.dp, policy.tonalElevation)
                 val expectedShadow = when (role) {
-                    ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> 4.dp
+                    ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> 4.dp
                     ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> 0.dp
                 }
                 assertEquals("$paletteKey [$role] policy shadowElevation mismatch", expectedShadow, policy.shadowElevation)
@@ -1523,7 +1607,7 @@ class ThemedSurfaceOverlaysContractTest {
             buildLinkpointColorScheme(palette, polishedPack),
             buildLinkpointExtraColors(palette, polishedPack),
         )
-        assertEquals(999.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.buttonShape))
+        assertEquals(10.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.buttonShape))
         assertEquals(999.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.chipShape))
         assertEquals(22.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.panelShape))
         assertEquals(10.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.inputShape))
@@ -2654,6 +2738,768 @@ class ThemedSurfaceOverlaysContractTest {
                 composeRule.onNodeWithTag("nested_in_surface_clickable").fetchSemanticsNode(),
             ),
         )
+    }
+
+    @Test
+    fun decoratedChromeShellContainersOmitCardBorderAndFallbackSheenWhenFrostedAndPreserveExplicitBordersWhenGlassDisabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("noir")
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        val explicitBorderColor = Color(0xFFFF00FF)
+        val explicitBorder = BorderStroke(2.dp, explicitBorderColor)
+
+        val currentPack = mutableStateOf(LayoutPacks.POLISHED)
+        val glassEnabled = mutableStateOf(true)
+        val callerBorder = mutableStateOf<BorderStroke?>(null)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = currentPack.value) {
+                val cs = MaterialTheme.colorScheme
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled.value) {
+                    Column(modifier = Modifier.width(320.dp)) {
+                        Box(modifier = Modifier.testTag("chrome_top_bar_wrapper")) {
+                            ShellTopBarFrame(
+                                host = app.host,
+                                applyStatusBarsPadding = false,
+                                applySurfaceTreatment = true,
+                                containerColor = cs.surfaceContainerHigh,
+                                contentColor = cs.onSurface,
+                                shape = RectangleShape,
+                                border = callerBorder.value,
+                                containerModifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("chrome_top_bar_surface"),
+                            ) {
+                                Text("Top Bar")
+                            }
+                        }
+                        Box(modifier = Modifier.testTag("chrome_bottom_bar_wrapper")) {
+                            ShellBottomBarContainer(
+                                minHeight = 56.dp,
+                                color = cs.surfaceContainerHigh,
+                                shape = RoundedCornerShape(16.dp),
+                                border = callerBorder.value,
+                                applySystemBarPadding = false,
+                                applySurfaceTreatment = true,
+                                containerModifier = Modifier.testTag("chrome_bottom_bar_surface"),
+                            ) {
+                                Text("Bottom Bar")
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(120.dp)
+                                .testTag("chrome_rail_wrapper"),
+                        ) {
+                            DecoratedScrollableShellRail(
+                                color = cs.surfaceContainerHigh,
+                                shape = RectangleShape,
+                                border = callerBorder.value,
+                                applySystemBarPadding = false,
+                                applySurfaceTreatment = true,
+                                modifier = Modifier.testTag("chrome_rail_surface"),
+                            ) {
+                                Text("Rail")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val surfaceTags = listOf(
+            "ShellTopBarFrame" to "chrome_top_bar_surface",
+            "ShellBottomBarContainer" to "chrome_bottom_bar_surface",
+            "DecoratedScrollableShellRail" to "chrome_rail_surface",
+        )
+
+        for (pack in frostedPacks) {
+            // 1. glassEnabled = true, border = null: no look.cardBorder, no 1dp DrawBehind sheen, single frosted shader.
+            currentPack.value = pack
+            glassEnabled.value = true
+            callerBorder.value = null
+            composeRule.waitForIdle()
+
+            for ((label, surfaceTag) in surfaceTags) {
+                val surfaceNode = composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true).fetchSemanticsNode()
+                val surfaceModifierNames = collectNodeModifierClassNames(surfaceNode.layoutInfo)
+                val innerBoxModifierNames = collectDirectChildrenModifierClassNames(surfaceNode.layoutInfo)
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=true, border=null) must not attach look.cardBorder via ThemedSurface (modifiers=$surfaceModifierNames)",
+                    0,
+                    surfaceModifierNames.count { it.contains("Border") },
+                )
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=true, border=null) must not attach 1dp DrawBehind sheen fallback from themedSurfaceTreatment (innerBoxModifiers=$innerBoxModifierNames)",
+                    0,
+                    innerBoxModifierNames.count { it == "DrawBehindElement" },
+                )
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=true, border=null) must apply exactly 1 frosted shader decoration",
+                    1,
+                    surfaceModifierNames.count { it == "ThemedLiquidGlassElement" || it == "LiquidGlassSurfaceElement" },
+                )
+            }
+
+            // 2. glassEnabled = false, border = null: still omits look.cardBorder (no unintended 4-sided card border).
+            glassEnabled.value = false
+            callerBorder.value = null
+            composeRule.waitForIdle()
+
+            for ((label, surfaceTag) in surfaceTags) {
+                val surfaceNode = composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true).fetchSemanticsNode()
+                val surfaceModifierNames = collectNodeModifierClassNames(surfaceNode.layoutInfo)
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=false, border=null) must not reintroduce look.cardBorder (modifiers=$surfaceModifierNames)",
+                    0,
+                    surfaceModifierNames.count { it.contains("Border") },
+                )
+            }
+
+            // 3. glassEnabled = false, explicit caller border: restores and paints the explicit caller border.
+            glassEnabled.value = false
+            callerBorder.value = explicitBorder
+            composeRule.waitForIdle()
+
+            for ((label, surfaceTag) in surfaceTags) {
+                val surfaceNode = composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true).fetchSemanticsNode()
+                val surfaceModifierNames = collectNodeModifierClassNames(surfaceNode.layoutInfo)
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=false, explicit border) must attach caller BorderStroke (modifiers=$surfaceModifierNames)",
+                    1,
+                    surfaceModifierNames.count { it.contains("Border") },
+                )
+                val bitmap = captureNodeBitmap(rootView, surfaceTag)
+                assertColorClose(
+                    "${pack.key} $label (glassEnabled=false, explicit border) must paint explicit border along top edge",
+                    expected = explicitBorderColor,
+                    actual = bitmap.pixelColor(bitmap.width / 2, 0),
+                    tolerance = 0.08f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun metroMigratedFloatingOverlaysAttachViewportOverlayBorderInStandardAndHighContrast() {
+        val palettes = listOf(
+            Palettes.byKey("noir"),
+            Palettes.ALL.first { it.light },
+        )
+        val currentPalette = mutableStateOf(palettes.first())
+        val highContrast = mutableStateOf(false)
+
+        val deltaGizmoFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                isPoserMode = false,
+                mode = GizmoMode.TRANSLATE,
+                coordFrame = GizmoCoordFrame.WORLD,
+                pivotScreenX = 180f,
+                pivotScreenY = 200f,
+                deltaLabel = "+0.25m X",
+            ),
+        )
+        val hintGizmoFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                isPoserMode = false,
+                mode = GizmoMode.MEASURE,
+                coordFrame = GizmoCoordFrame.WORLD,
+                measureState = ProjectedMeasureState(
+                    ruler = ProjectedMeasureRuler(
+                        pointA = ProjectedMeasurePin(
+                            pin = MeasurePinId.POINT_A,
+                            worldPoint = Vec3(0f, 0f, 0f),
+                            screenX = 140f,
+                            screenY = 220f,
+                            depth = 5f,
+                        ),
+                        pointB = null,
+                        hasSegment = false,
+                        totalMeters = 0f,
+                        deltaX = 0f,
+                        deltaY = 0f,
+                        deltaZ = 0f,
+                        midpointScreenX = 140f,
+                        midpointScreenY = 220f,
+                    ),
+                ),
+            ),
+        )
+        val measureGizmoFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                isPoserMode = false,
+                mode = GizmoMode.MEASURE,
+                coordFrame = GizmoCoordFrame.WORLD,
+                measureState = ProjectedMeasureState(
+                    ruler = ProjectedMeasureRuler(
+                        pointA = ProjectedMeasurePin(
+                            pin = MeasurePinId.POINT_A,
+                            worldPoint = Vec3(0f, 0f, 0f),
+                            screenX = 100f,
+                            screenY = 300f,
+                            depth = 5f,
+                        ),
+                        pointB = ProjectedMeasurePin(
+                            pin = MeasurePinId.POINT_B,
+                            worldPoint = Vec3(1.5f, 2.0f, 0f),
+                            screenX = 260f,
+                            screenY = 300f,
+                            depth = 5f,
+                        ),
+                        hasSegment = true,
+                        totalMeters = 2.5f,
+                        deltaX = 1.5f,
+                        deltaY = 2.0f,
+                        deltaZ = 0f,
+                        midpointScreenX = 180f,
+                        midpointScreenY = 300f,
+                    ),
+                    clearanceSpans = listOf(
+                        ProjectedClearanceSpan(
+                            fromLocalId = 1L,
+                            toLocalId = 2L,
+                            axis = GizmoAxis.Z,
+                            gapMeters = 1.85f,
+                            startWorld = Vec3(0f, 0f, 0f),
+                            endWorld = Vec3(0f, 0f, 1.85f),
+                            startScreenX = 120f,
+                            startScreenY = 240f,
+                            endScreenX = 240f,
+                            endScreenY = 240f,
+                            midpointScreenX = 180f,
+                            midpointScreenY = 240f,
+                        ),
+                    ),
+                    avatarSilhouette = ProjectedAvatarSilhouette(
+                        anchorWorld = Vec3(0f, 0f, 0f),
+                        heightMeters = 2.0f,
+                        shoulderWidthMeters = 0.48f,
+                        footScreenX = 120f,
+                        footScreenY = 340f,
+                        headScreenX = 120f,
+                        headScreenY = 190f,
+                        shoulderLeftScreenX = 100f,
+                        shoulderLeftScreenY = 220f,
+                        shoulderRightScreenX = 140f,
+                        shoulderRightScreenY = 220f,
+                        hipLeftScreenX = 106f,
+                        hipLeftScreenY = 265f,
+                        hipRightScreenX = 134f,
+                        hipRightScreenY = 265f,
+                        screenHeightPx = 150f,
+                        clearanceInsufficient = true,
+                        measuredVerticalClearanceMeters = 1.85f,
+                    ),
+                    showAvatarSilhouette = true,
+                    avatarHeightMeters = 2.0f,
+                ),
+            ),
+        )
+        val boomboxId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000420")
+        val soundBlip = SoundRadarBlip(
+            id = "sound:boombox",
+            kind = SoundRadarBlipKind.OBJECT_SOUND,
+            azimuthRad = 0f,
+            elevationRad = 0f,
+            distanceMeters = 4.5f,
+            intensity = 0.72f,
+            label = "Boombox",
+            sourceId = boomboxId,
+            mixerSourceKey = boomboxId,
+            looping = true,
+        )
+        val griefIncident = GriefGuardIncident(
+            id = 42L,
+            targetId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000421"),
+            targetType = AssetBlacklistType.OBJECT,
+            offenderName = "Particle Spammer",
+            reason = GriefGuardAnomalyKind.PARTICLE_FLOOD,
+            detail = GriefGuardIncidentDetail.ParticleFlood(spriteCount = 900, budgetSharePercent = 65),
+            timestampMs = 1_700_000_000_000L,
+            regionName = "Ahern",
+            position = Vec3(128f, 128f, 25f),
+        )
+        val tryOnState = TryOnSessionState(
+            activeDemoName = "Cyber Jacket Demo",
+            triedFolderIds = listOf(UUID.fromString("40000000-0000-4000-8000-000000000001")),
+            baseline = TryOnOutfitSnapshot(
+                capturedAtMs = 1_000L,
+                baseOutfitFolderId = null,
+                cofTargetIds = emptySet(),
+                wearableOrderDescriptions = emptyMap(),
+                wearablesBySlot = emptyMap(),
+                attachmentsByItemId = emptyMap(),
+                totalArcScore = 40_000,
+            ),
+            diff = TryOnOutfitDiff(
+                attachmentDiffs = emptyList(),
+                wearableDiffs = emptyList(),
+                complexity = TryOnComplexitySummary(
+                    baselineArc = 40_000,
+                    currentArc = 52_000,
+                    deltaArc = 12_000,
+                    percentDelta = 30,
+                ),
+            ),
+        )
+        val autoReplaceController = ChatAutoReplaceController(
+            fieldValue = TextFieldValue("@Al"),
+            pendingUndo = null,
+            onFieldValueChange = {},
+            replaceFieldValue = {},
+            onUndo = {},
+            expandForSend = { it },
+            resetTransientState = {},
+        )
+        val assistController = ChatComposerAssistController(
+            mentionSuggestions = listOf(
+                MentionCandidate(
+                    id = UUID.fromString("30000000-0000-4000-8000-000000000104"),
+                    displayName = "Alice Resident",
+                    distanceMeters = 6.0,
+                ),
+            ),
+            activeMentionQuery = null,
+            emojiSuggestions = emptyList(),
+            activeEmojiQuery = null,
+            hasHistory = false,
+            isRecalling = false,
+            canRecallPrevious = false,
+            canRecallNext = false,
+            onFieldValueChange = {},
+            handlePreviewKeyEvent = { false },
+            onRecallPrevious = {},
+            onRecallNext = {},
+            onSelectMention = {},
+            onSelectEmoji = {},
+            onInsertEmoji = {},
+            recordSent = {},
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = currentPalette.value,
+                layout = LayoutPacks.METRO,
+                highContrastOverride = highContrast.value,
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    Box(modifier = Modifier.size(360.dp, 260.dp)) {
+                        ViewportGizmoOverlay(
+                            stateFlow = deltaGizmoFlow,
+                            visible = true,
+                            onModeChange = {},
+                            onCoordFrameToggle = {},
+                            onSnapToggle = {},
+                        )
+                        ViewportGizmoOverlay(
+                            stateFlow = hintGizmoFlow,
+                            visible = true,
+                            onModeChange = {},
+                            onCoordFrameToggle = {},
+                            onSnapToggle = {},
+                        )
+                    }
+                    Box(modifier = Modifier.size(360.dp, 360.dp)) {
+                        ViewportGizmoOverlay(
+                            stateFlow = measureGizmoFlow,
+                            visible = true,
+                            onModeChange = {},
+                            onCoordFrameToggle = {},
+                            onSnapToggle = {},
+                        )
+                    }
+                    WorldCaptureStatusBanner(
+                        status = "Saved 360 snapshot",
+                        captureInProgress = false,
+                        onDismiss = {},
+                    )
+                    TryOnFloatingBar(
+                        state = tryOnState,
+                        onExpandDiff = {},
+                        onRevert = {},
+                        onKeep = {},
+                    )
+                    SoundRadarQuickMutePopover(
+                        blip = soundBlip,
+                        sourceKey = boomboxId,
+                        overrides = SoundSourceOverrides(),
+                        headerFocusRequester = remember { FocusRequester() },
+                        onSetSourceGain = {},
+                        onToggleSessionMute = {},
+                        onOpenMixer = {},
+                        onDismiss = {},
+                    )
+                    GriefGuardHudBanner(
+                        panicShield = GriefPanicShieldState(active = false),
+                        griefGuardState = GriefGuardState(
+                            incidents = listOf(griefIncident),
+                            latestBannerIncident = griefIncident,
+                        ),
+                        onOpenQuarantineTray = {},
+                        onTurnOffPanicShield = {},
+                        onUndoIncident = {},
+                        onDismissBanner = {},
+                    )
+                    SafeArrivalHudBanner(
+                        safeArrivalState = SafeArrivalOverrideState(
+                            active = true,
+                            targetRegionName = "Ahern",
+                        ),
+                        onRestoreNormalVisuals = {},
+                    )
+                    WorldChatBarBanners(
+                        commandError = "Unknown slash command: /foo",
+                        autoReplace = autoReplaceController,
+                        composerAssist = assistController,
+                        replyTranslateEnabled = false,
+                        effectiveReplyLanguage = "en",
+                        outgoingPreview = OutgoingTranslationPreviewState(),
+                        onPickLanguage = {},
+                        onCloseReplyTranslate = {},
+                    )
+                }
+            }
+        }
+
+        val all12OverlayTags = listOf(
+            "viewport_gizmo_delta_badge",
+            "viewport_gizmo_measure_badge",
+            "viewport_gizmo_measure_hint",
+            "viewport_gizmo_clearance_badge_0",
+            "viewport_gizmo_avatar_badge",
+            "world_capture_status",
+            "try_on_floating_bar",
+            SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG,
+            "world_grief_guard_banner",
+            "world_safe_arrival_banner",
+            "world_chat_error",
+            "chat_composer_assist_strip",
+        )
+
+        for (palette in palettes) {
+            for (hc in listOf(false, true)) {
+                currentPalette.value = palette
+                highContrast.value = hc
+                composeRule.waitForIdle()
+                val expectedWidth = if (hc) 2.dp else 1.dp
+
+                for (tag in all12OverlayTags) {
+                    val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+                    val widths = extractBorderWidthsDp(node.layoutInfo)
+                    assertEquals(
+                        "${palette.key} (highContrast=$hc) $tag must attach exactly 1 Metro viewportOverlayBorder of $expectedWidth (found=$widths)",
+                        listOf(expectedWidth),
+                        widths,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun metroDockedChatComposerAssistStripRemainsBorderlessWhileWorldChatBarStripHasBorder() {
+        val highContrast = mutableStateOf(false)
+        val assistController = ChatComposerAssistController(
+            mentionSuggestions = listOf(
+                MentionCandidate(
+                    id = UUID.fromString("30000000-0000-4000-8000-000000000104"),
+                    displayName = "Alice Resident",
+                    distanceMeters = 6.0,
+                ),
+            ),
+            activeMentionQuery = null,
+            emojiSuggestions = emptyList(),
+            activeEmojiQuery = null,
+            hasHistory = false,
+            isRecalling = false,
+            canRecallPrevious = false,
+            canRecallNext = false,
+            onFieldValueChange = {},
+            handlePreviewKeyEvent = { false },
+            onRecallPrevious = {},
+            onRecallNext = {},
+            onSelectMention = {},
+            onSelectEmoji = {},
+            onInsertEmoji = {},
+            recordSent = {},
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("noir"),
+                layout = LayoutPacks.METRO,
+                highContrastOverride = highContrast.value,
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    ChatComposerAssistStrip(
+                        controller = assistController,
+                        modifier = Modifier.testTag("docked_assist_strip_wrapper"),
+                    )
+                    ChatComposerAssistStrip(
+                        controller = assistController,
+                        surfaceRole = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        modifier = Modifier.testTag("floating_assist_strip_wrapper"),
+                    )
+                }
+            }
+        }
+
+        for (hc in listOf(false, true)) {
+            highContrast.value = hc
+            composeRule.waitForIdle()
+            val dockedNode = composeRule.onNodeWithTag("docked_assist_strip_wrapper", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val floatingNode = composeRule.onNodeWithTag("floating_assist_strip_wrapper", useUnmergedTree = true)
+                .fetchSemanticsNode()
+
+            assertEquals(
+                "Docked ChatComposerAssistStrip (TILE) must remain borderless in Metro (highContrast=$hc)",
+                emptyList<Dp>(),
+                extractBorderWidthsDp(dockedNode.layoutInfo),
+            )
+            val expectedWidth = if (hc) 2.dp else 1.dp
+            assertEquals(
+                "Floating ChatComposerAssistStrip (VIEWPORT_OVERLAY) must attach $expectedWidth border in Metro (highContrast=$hc)",
+                listOf(expectedWidth),
+                extractBorderWidthsDp(floatingNode.layoutInfo),
+            )
+        }
+    }
+
+    @Test
+    fun metroDockedChatBannersRemainBorderlessWhileFloatingWorldChatBannersHaveBorder() {
+        val highContrast = mutableStateOf(false)
+        val pendingEdit = AutoReplaceEdit(
+            text = "on my way ",
+            cursorPosition = 10,
+            replacementStart = 0,
+            replacementEnd = 9,
+            originalKeyword = "omw",
+            replacementText = "on my way",
+            listName = "Default",
+            originalText = "omw ",
+            originalCursorPosition = 4,
+        )
+        val previewState = OutgoingTranslationPreviewState(
+            translatedText = "Hola desde Ahern",
+            sourceText = "Hello from Ahern",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("noir"),
+                layout = LayoutPacks.METRO,
+                highContrastOverride = highContrast.value,
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    ChatAutoReplaceUndoBanner(
+                        edit = pendingEdit,
+                        onUndo = {},
+                        modifier = Modifier.testTag("docked_autoreplace_undo_wrapper"),
+                    )
+                    ChatAutoReplaceUndoBanner(
+                        edit = pendingEdit,
+                        onUndo = {},
+                        surfaceRole = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        modifier = Modifier.testTag("floating_autoreplace_undo_wrapper"),
+                    )
+                    OutgoingTranslationPreviewStrip(
+                        replyLanguageCode = "es",
+                        previewState = previewState,
+                        onPickLanguage = {},
+                        onClose = {},
+                        modifier = Modifier.testTag("docked_translation_preview_wrapper"),
+                    )
+                    OutgoingTranslationPreviewStrip(
+                        replyLanguageCode = "es",
+                        previewState = previewState,
+                        onPickLanguage = {},
+                        onClose = {},
+                        surfaceRole = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        modifier = Modifier.testTag("floating_translation_preview_wrapper"),
+                    )
+                }
+            }
+        }
+
+        for (hc in listOf(false, true)) {
+            highContrast.value = hc
+            composeRule.waitForIdle()
+            val expectedWidth = if (hc) 2.dp else 1.dp
+
+            val dockedUndoNode = composeRule.onNodeWithTag("docked_autoreplace_undo_wrapper", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val floatingUndoNode = composeRule.onNodeWithTag("floating_autoreplace_undo_wrapper", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val dockedPreviewNode = composeRule.onNodeWithTag("docked_translation_preview_wrapper", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val floatingPreviewNode = composeRule.onNodeWithTag("floating_translation_preview_wrapper", useUnmergedTree = true)
+                .fetchSemanticsNode()
+
+            assertEquals(
+                "Docked ChatAutoReplaceUndoBanner (CARD) must remain borderless in Metro (highContrast=$hc)",
+                emptyList<Dp>(),
+                extractBorderWidthsDp(dockedUndoNode.layoutInfo),
+            )
+            assertEquals(
+                "Floating ChatAutoReplaceUndoBanner (VIEWPORT_OVERLAY) must attach $expectedWidth border in Metro (highContrast=$hc)",
+                listOf(expectedWidth),
+                extractBorderWidthsDp(floatingUndoNode.layoutInfo),
+            )
+            assertEquals(
+                "Docked OutgoingTranslationPreviewStrip (CARD) must remain borderless in Metro (highContrast=$hc)",
+                emptyList<Dp>(),
+                extractBorderWidthsDp(dockedPreviewNode.layoutInfo),
+            )
+            assertEquals(
+                "Floating OutgoingTranslationPreviewStrip (VIEWPORT_OVERLAY) must attach $expectedWidth border in Metro (highContrast=$hc)",
+                listOf(expectedWidth),
+                extractBorderWidthsDp(floatingPreviewNode.layoutInfo),
+            )
+        }
+    }
+
+    @Test
+    fun metroVisualLensCropTerrainBrushAndDictationOverlaysAttachViewportOverlayBorder() {
+        val palettes = listOf(
+            Palettes.byKey("noir"),
+            Palettes.ALL.first { it.light },
+        )
+        val currentPalette = mutableStateOf(palettes.first())
+        val highContrast = mutableStateOf(false)
+        val snapshotBitmap = createBitmap(64, 64, Bitmap.Config.ARGB_8888).asImageBitmap()
+        val terrainBrushFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                terrainBrush = ProjectedTerrainBrushRing(
+                    centerWorld = Vec3(128f, 128f, 25f),
+                    centerScreenX = 180f,
+                    centerScreenY = 180f,
+                    radiusMeters = 4.0f,
+                    outerRingPoints = listOf(140f to 180f, 180f to 140f, 220f to 180f, 180f to 220f),
+                    innerRingPoints = listOf(160f to 180f, 180f to 160f, 200f to 180f, 180f to 200f),
+                    actionLabel = "Raise",
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = currentPalette.value,
+                layout = LayoutPacks.METRO,
+                highContrastOverride = highContrast.value,
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    Box(modifier = Modifier.size(360.dp, 320.dp)) {
+                        VisualLensCropOverlay(
+                            snapshotImage = snapshotBitmap,
+                            cropRect = NormalizedCropRect(0.2f, 0.25f, 0.8f, 0.75f),
+                            onCropChange = {},
+                            onConfirmScan = {},
+                            onRecapture = {},
+                            onCancel = {},
+                        )
+                    }
+                    Box(modifier = Modifier.size(360.dp, 240.dp)) {
+                        ViewportGizmoOverlay(
+                            stateFlow = terrainBrushFlow,
+                            visible = true,
+                            onModeChange = {},
+                            onCoordFrameToggle = {},
+                            onSnapToggle = {},
+                        )
+                    }
+                    WorldChatDictationStatusBanner(
+                        listeningState = DictationState.Listening(
+                            partialText = "",
+                            voiceMicTemporarilyMuted = false,
+                        ),
+                    )
+                }
+            }
+        }
+
+        val overlayTags = listOf(
+            "visual_lens_crop_header",
+            "visual_lens_crop_action_bar",
+            "viewport_terrain_brush_badge",
+            "world_chat_dictate_status",
+        )
+
+        for (palette in palettes) {
+            for (hc in listOf(false, true)) {
+                currentPalette.value = palette
+                highContrast.value = hc
+                composeRule.waitForIdle()
+                val expectedWidth = if (hc) 2.dp else 1.dp
+
+                for (tag in overlayTags) {
+                    val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+                    val widths = extractBorderWidthsDp(node.layoutInfo)
+                    assertEquals(
+                        "${palette.key} (highContrast=$hc) $tag must attach exactly 1 Metro viewportOverlayBorder of $expectedWidth (found=$widths)",
+                        listOf(expectedWidth),
+                        widths,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun extractBorderWidthsDp(layoutNode: Any): List<Dp> {
+        val modifierInfoMethod = layoutNode.javaClass.methods.firstOrNull {
+            it.name == "getModifierInfo" && it.parameterCount == 0
+        }
+        val modifierInfos = modifierInfoMethod?.invoke(layoutNode) as? List<*> ?: return emptyList()
+        return modifierInfos.mapNotNull { entry ->
+            if (entry == null) return@mapNotNull null
+            val modMethod = entry.javaClass.methods.firstOrNull {
+                it.name == "getModifier" && it.parameterCount == 0
+            }
+            val modifier = modMethod?.invoke(entry) ?: return@mapNotNull null
+            if (!modifier.javaClass.simpleName.contains("Border")) return@mapNotNull null
+            generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                .flatMap { it.declaredFields.asSequence() }
+                .firstOrNull { field ->
+                    field.name.startsWith("width") &&
+                        (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+                }
+                ?.let { field ->
+                    field.isAccessible = true
+                    (field.get(modifier) as? Float)?.dp
+                }
+        }
+    }
+
+    private fun collectNodeModifierClassNames(layoutNode: Any): List<String> {
+        val modifierInfoMethod = layoutNode.javaClass.methods.firstOrNull {
+            it.name == "getModifierInfo" && it.parameterCount == 0
+        }
+        val modifierInfos = modifierInfoMethod?.invoke(layoutNode) as? List<*> ?: return emptyList()
+        return modifierInfos.mapNotNull { entry ->
+            if (entry == null) return@mapNotNull null
+            val modMethod = entry.javaClass.methods.firstOrNull {
+                it.name == "getModifier" && it.parameterCount == 0
+            }
+            modMethod?.invoke(entry)?.javaClass?.simpleName
+        }
+    }
+
+    private fun collectDirectChildrenModifierClassNames(layoutNode: Any): List<String> {
+        val childrenMethod = layoutNode.javaClass.methods.firstOrNull {
+            (it.name == "getChildren" || it.name.startsWith("getChildren\$")) && it.parameterCount == 0
+        }
+        val children = childrenMethod?.invoke(layoutNode) as? List<*> ?: return emptyList()
+        return children.filterNotNull().flatMap(::collectNodeModifierClassNames)
     }
 
     private fun countFrostedShaderModifiersInSubtree(root: SemanticsNode): Int {

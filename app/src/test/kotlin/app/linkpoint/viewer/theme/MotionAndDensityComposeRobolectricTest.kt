@@ -347,6 +347,7 @@ class MotionAndDensityComposeRobolectricTest {
                         label = "HUD",
                         onClick = {},
                         selected = true,
+                        trailingContent = { Box(Modifier.size(24.dp)) },
                         modifier = Modifier.testTag("themed_hud_chip"),
                     )
                     ThemedHudChip(
@@ -411,7 +412,10 @@ class MotionAndDensityComposeRobolectricTest {
         )
         assertTrue("Standard FilterChip width > compact", standardFilterChip.width > compactFilterChip.width)
         assertTrue("Standard AssistChip width > compact", standardAssistChip.width > compactAssistChip.width)
-        assertTrue("Standard HudChip width > compact", standardHudChip.width > compactHudChip.width)
+        assertTrue(
+            "Standard HudChip width (${standardHudChip.width}) > compact (${compactHudChip.width})",
+            standardHudChip.width > compactHudChip.width,
+        )
 
         // Switch to COMFORTABLE
         activePack = LayoutPacks.DEFAULT.copy(key = "density_test_comfortable", densityProfile = DensityProfile.COMFORTABLE)
@@ -506,6 +510,7 @@ class MotionAndDensityComposeRobolectricTest {
     fun disabledSharedPrimitivesDimContentAndRenderAcrossRetroSkins() {
         var enabledSurfaceContentColor = Color.Unspecified
         var disabledSurfaceContentColor = Color.Unspecified
+        var surfaceContainerColor = Color.Unspecified
         var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
 
         composeRule.setContent {
@@ -513,6 +518,7 @@ class MotionAndDensityComposeRobolectricTest {
                 palette = Palettes.ALL.first(),
                 layout = activePack,
             ) {
+                surfaceContainerColor = MaterialTheme.colorScheme.surfaceContainer
                 Column {
                     ThemedClickableSurface(
                         onClick = {},
@@ -564,8 +570,18 @@ class MotionAndDensityComposeRobolectricTest {
 
         composeRule.waitForIdle()
         assertTrue(
-            "Disabled ThemedClickableSurface content alpha (${disabledSurfaceContentColor.alpha}) must be < enabled (${enabledSurfaceContentColor.alpha})",
-            disabledSurfaceContentColor.alpha < enabledSurfaceContentColor.alpha,
+            "Disabled ThemedClickableSurface content color must differ from enabled content color",
+            enabledSurfaceContentColor != disabledSurfaceContentColor,
+        )
+        val enabledContrast = ColorContrast.compositedContrastRatio(enabledSurfaceContentColor, surfaceContainerColor)
+        val disabledContrast = ColorContrast.compositedContrastRatio(disabledSurfaceContentColor, surfaceContainerColor)
+        assertTrue(
+            "Disabled ThemedClickableSurface content contrast ($disabledContrast) must be dimmed below enabled ($enabledContrast)",
+            disabledContrast < enabledContrast,
+        )
+        assertTrue(
+            "Disabled ThemedClickableSurface content contrast ($disabledContrast) must remain >= WCAG AA chrome floor",
+            disabledContrast >= ColorContrast.WCAG_AA_CHROME,
         )
 
         // Verify retro skins with custom surface modifiers compose cleanly in disabled-active state

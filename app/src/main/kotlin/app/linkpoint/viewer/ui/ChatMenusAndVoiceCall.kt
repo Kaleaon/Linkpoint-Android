@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -450,7 +448,7 @@ internal fun ChatVoiceCallIconButton(
             .testTag(testTag),
     ) {
         Icon(
-            imageVector = Icons.Filled.Call,
+            imageVector = LinkpointIcons.Comms.VoiceCall,
             contentDescription = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(label)),
         )
     }

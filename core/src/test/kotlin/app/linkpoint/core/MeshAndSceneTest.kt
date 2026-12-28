@@ -1537,6 +1537,7 @@ class MeshAndSceneTest {
         emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
         assertEquals(12, emitter.count)
     }
+
     @Test
     fun particleWireConstantsMatchOfficialAssignments() {
         // PSBlock sizes (llpartdata): legacy header, legacy block, extended.
@@ -1590,5 +1591,57 @@ class MeshAndSceneTest {
         assertEquals(9, ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA)
         assertFalse(ParticleParams.isValidBlendFunc(6))
         assertFalse(ParticleParams.isValidBlendFunc(8))
+    }
+
+    @Test
+    fun particleEmitterMaxLiveDistanceFromTracksLiveExtent() {
+        val params = ParticleParams(
+            partFlags = 0L,
+            pattern = ParticleParams.PATTERN_DROP,
+            maxAge = 0f,
+            startAge = 0f,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstRate = 0.25f,
+            burstRadius = 0f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 0f,
+            burstPartCount = 1,
+            angularVelocity = Vec3.ZERO,
+            partAcceleration = Vec3(0f, 0f, 4f),
+            textureId = UUID(1L, 2L),
+            targetId = UUID(0L, 0L),
+            dataFlags = 0L,
+            partMaxAge = 5f,
+            startColor = floatArrayOf(1f, 1f, 1f, 1f),
+            endColor = floatArrayOf(1f, 1f, 1f, 1f),
+            startScaleX = 0.5f,
+            startScaleY = 0.5f,
+            endScaleX = 0.5f,
+            endScaleY = 0.5f,
+        )
+        val emitter = ParticleEmitter(params, seed = 7L)
+        val origin = Vec3(10f, 20f, 30f)
+
+        // Empty emitter reports zero live extent.
+        assertEquals(0f, emitter.maxLiveDistanceFrom(origin.x, origin.y, origin.z), 1e-5f)
+
+        // Step twice so older particle travels farther along +Z than newer particle.
+        emitter.step(0.5f, origin, Quat.IDENTITY)
+        emitter.step(0.5f, origin, Quat.IDENTITY)
+        assertTrue(emitter.count > 0)
+
+        val expectedMax = emitter.sprites().maxOf { sprite ->
+            val dx = sprite.x - origin.x
+            val dy = sprite.y - origin.y
+            val dz = sprite.z - origin.z
+            kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+        }
+        assertTrue(expectedMax > 1f)
+        assertEquals(expectedMax, emitter.maxLiveDistanceFrom(origin.x, origin.y, origin.z), 1e-4f)
+
+        // Non-finite origin coordinates return 0f safely.
+        assertEquals(0f, emitter.maxLiveDistanceFrom(Float.NaN, origin.y, origin.z), 1e-5f)
+        assertEquals(0f, emitter.maxLiveDistanceFrom(origin.x, Float.POSITIVE_INFINITY, origin.z), 1e-5f)
     }
 }

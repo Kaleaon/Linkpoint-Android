@@ -3,29 +3,36 @@
 # .github/rulesets/main-protection.json, .github/rulesets/shared-branches-protection.json,
 # and .github/rulesets/sync-branches-protection.json,
 # enables native automatic head-branch deletion (delete_branch_on_merge=true),
-# and enforces a main-only deployment branch policy on the `production-release`
-# GitHub Environment.
+# and enforces a main-only deployment branch policy on configured GitHub
+# Environments (default: `production-release`).
 #
 # Usage:
-#   ./tools/ci/apply_main_ruleset.sh [--repo owner/repo] [--phase phase1|phase2] [--sync-branches-only] [--dry-run | --verify | --verify-effective]
+#   ./tools/ci/apply_main_ruleset.sh [--repo owner/repo] [--phase phase1|phase2] [--sync-branches-only | --environments-only] [--environment <name>]... [--dry-run | --verify | --verify-effective]
 #
 # Rollout phases and scopes:
 #   --phase phase1       Enforce deletion, non_fast_forward, and pull_request on main
 #                        (omitting required_status_checks and merge_queue while CI stabilizes),
 #                        plus shared-branches, sync-branches, delete_branch_on_merge=true,
-#                        and the production-release main-only deployment branch policy.
+#                        and the target environment main-only deployment branch policy.
 #   --phase phase2       Full declarative rulesets from .github/rulesets/ (default),
-#                        plus delete_branch_on_merge=true and production-release policy.
+#                        plus delete_branch_on_merge=true and target environment policy.
 #   --sync-branches-only Limit dry-run, apply, --verify, and --verify-effective to
 #                        .github/rulesets/sync-branches-protection.json only (skipping
 #                        main-protection.json, shared-branches-protection.json,
-#                        delete_branch_on_merge, and production-release environment calls).
+#                        delete_branch_on_merge, and environment calls).
+#   --environments-only  Limit dry-run, apply, --verify, and --verify-effective to
+#                        GitHub Environment deployment branch policies only (skipping
+#                        /rulesets, /rules/branches/, and repository merge settings).
+#   --environment <name> Target GitHub Environment name (repeatable; defaults to
+#                        `production-release` when omitted).
 #
 # Requires an authenticated GitHub CLI (`gh auth login`) with repository
 # administration and environments permissions for apply and `--verify`.
-# `--verify-effective` is read-only and only requires `GITHUB_TOKEN` (or
-# `gh auth login`) to query `GET /repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}`
-# and `GET /repos/<owner>/<repo>/environments/production-release{,/deployment-branch-policies}`.
+# `--verify-effective` (and `--environments-only --verify` on public repos or
+# with an Environments: Read-only token) is read-only and queries
+# `GET /repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}`
+# (when not `--environments-only`) and
+# `GET /repos/<owner>/<repo>/environments/<name>{,/deployment-branch-policies}`.
 
 set -euo pipefail
 
@@ -42,9 +49,11 @@ RULESET_FILES=(
 
 REPO="Kaleaon/Linkpoint-Android"
 PRODUCTION_RELEASE_ENV="production-release"
+TARGET_ENVIRONMENTS=()
 MODE="apply"
 PHASE="phase2"
 SYNC_BRANCHES_ONLY=false
+ENVIRONMENTS_ONLY=false
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -68,6 +77,24 @@ while [ "$#" -gt 0 ]; do
             SYNC_BRANCHES_ONLY=true
             shift
             ;;
+        --environments-only)
+            ENVIRONMENTS_ONLY=true
+            shift
+            ;;
+        --environment)
+            if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+                echo "apply_main_ruleset error: --environment requires a non-empty environment name." >&2
+                exit 2
+            fi
+            case "$2" in
+                */*|*[[:space:]]*)
+                    echo "apply_main_ruleset error: invalid --environment '$2' (must not contain '/' or whitespace)." >&2
+                    exit 2
+                    ;;
+            esac
+            TARGET_ENVIRONMENTS+=("$2")
+            shift 2
+            ;;
         --dry-run)
             MODE="dry-run"
             shift
@@ -81,7 +108,7 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         -h|--help)
-            sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -90,6 +117,20 @@ while [ "$#" -gt 0 ]; do
             ;;
     esac
 done
+
+if [ "$SYNC_BRANCHES_ONLY" = true ] && [ "$ENVIRONMENTS_ONLY" = true ]; then
+    echo "apply_main_ruleset error: --environments-only and --sync-branches-only cannot be combined." >&2
+    exit 2
+fi
+
+if [ "$SYNC_BRANCHES_ONLY" = true ] && [ "${#TARGET_ENVIRONMENTS[@]}" -gt 0 ]; then
+    echo "apply_main_ruleset error: --environment cannot be combined with --sync-branches-only." >&2
+    exit 2
+fi
+
+if [ "${#TARGET_ENVIRONMENTS[@]}" -eq 0 ]; then
+    TARGET_ENVIRONMENTS=("$PRODUCTION_RELEASE_ENV")
+fi
 
 case "$PHASE" in
     phase1|phase2)
@@ -100,12 +141,14 @@ case "$PHASE" in
         ;;
 esac
 
-for ruleset_file in "${RULESET_FILES[@]}"; do
-    if [ ! -f "$ruleset_file" ]; then
-        echo "apply_main_ruleset error: ruleset file not found: $ruleset_file" >&2
-        exit 1
-    fi
-done
+if [ "$ENVIRONMENTS_ONLY" != true ]; then
+    for ruleset_file in "${RULESET_FILES[@]}"; do
+        if [ ! -f "$ruleset_file" ]; then
+            echo "apply_main_ruleset error: ruleset file not found: $ruleset_file" >&2
+            exit 1
+        fi
+    done
+fi
 
 EFFECTIVE_MAIN_RULESET_FILE="$MAIN_RULESET_FILE"
 PHASE1_TEMP_FILE=""
@@ -657,7 +700,9 @@ run_json_helper() {
     python3 -c "$JSON_HELPER_PY" "$@"
 }
 
-if [ "$SYNC_BRANCHES_ONLY" = true ]; then
+if [ "$ENVIRONMENTS_ONLY" = true ]; then
+    RULESET_FILES=()
+elif [ "$SYNC_BRANCHES_ONLY" = true ]; then
     RULESET_FILES=(
         "$SYNC_RULESET_FILE"
     )
@@ -677,7 +722,13 @@ ruleset_name_for_file() {
 }
 
 if [ "$MODE" = "dry-run" ]; then
-    "$SCRIPT_DIR/check_repo_guardrails.sh" --ruleset-only
+    if [ "$ENVIRONMENTS_ONLY" = true ]; then
+        for env_name in "${TARGET_ENVIRONMENTS[@]}"; do
+            echo "[apply_main_ruleset] Dry-run OK (scope=environments-only) for ${REPO} (environment '${env_name}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
+        done
+        exit 0
+    fi
+    bash "$SCRIPT_DIR/check_repo_guardrails.sh" --ruleset-only
     for ruleset_file in "${RULESET_FILES[@]}"; do
         ruleset_name="$(ruleset_name_for_file "$ruleset_file")"
         if [ "$SYNC_BRANCHES_ONLY" = true ]; then
@@ -692,10 +743,14 @@ if [ "$MODE" = "dry-run" ]; then
     if [ "$SYNC_BRANCHES_ONLY" != true ]; then
         if [ "$PHASE" = "phase1" ]; then
             echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (repository setting: delete_branch_on_merge=true)"
-            echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (environment '${PRODUCTION_RELEASE_ENV}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
+            for env_name in "${TARGET_ENVIRONMENTS[@]}"; do
+                echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (environment '${env_name}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
+            done
         else
             echo "[apply_main_ruleset] Dry-run OK for ${REPO} (repository setting: delete_branch_on_merge=true)"
-            echo "[apply_main_ruleset] Dry-run OK for ${REPO} (environment '${PRODUCTION_RELEASE_ENV}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
+            for env_name in "${TARGET_ENVIRONMENTS[@]}"; do
+                echo "[apply_main_ruleset] Dry-run OK for ${REPO} (environment '${env_name}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
+            done
         fi
     fi
     exit 0
@@ -768,25 +823,26 @@ verify_repo_settings() {
 }
 
 verify_production_release_environment() {
+    local env_name="${1:-$PRODUCTION_RELEASE_ENV}"
     local env_json
-    if ! env_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}")"; then
-        echo "apply_main_ruleset verify error (environment ${PRODUCTION_RELEASE_ENV}): failed to query GET /repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}." >&2
+    if ! env_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${env_name}")"; then
+        echo "apply_main_ruleset verify error (environment ${env_name}): failed to query GET /repos/${REPO}/environments/${env_name}. Ensure GITHUB_TOKEN/GH_TOKEN has read access to GitHub environment policies (on private repositories, grant Environments: Read-only)." >&2
         return 1
     fi
 
     local custom_enabled
     local env_check_failed=0
-    if ! custom_enabled="$(printf '%s' "$env_json" | run_json_helper verify_env_policy "$PRODUCTION_RELEASE_ENV")"; then
+    if ! custom_enabled="$(printf '%s' "$env_json" | run_json_helper verify_env_policy "$env_name")"; then
         env_check_failed=1
     fi
 
     if [ "${custom_enabled}" = "true" ]; then
         local policies_json
-        if ! policies_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies")"; then
-            echo "apply_main_ruleset verify error (environment ${PRODUCTION_RELEASE_ENV}): failed to query GET /repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies." >&2
+        if ! policies_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${env_name}/deployment-branch-policies")"; then
+            echo "apply_main_ruleset verify error (environment ${env_name}): failed to query GET /repos/${REPO}/environments/${env_name}/deployment-branch-policies. Ensure GITHUB_TOKEN/GH_TOKEN has read access to GitHub environment deployment branch policies." >&2
             env_check_failed=1
         else
-            if ! printf '%s' "$policies_json" | run_json_helper verify_branch_policies "$PRODUCTION_RELEASE_ENV"; then
+            if ! printf '%s' "$policies_json" | run_json_helper verify_branch_policies "$env_name"; then
                 env_check_failed=1
             fi
         fi
@@ -794,19 +850,26 @@ verify_production_release_environment() {
 
     if [ "$env_check_failed" -ne 0 ]; then
         echo "" >&2
-        echo "Remediation: Environment '${PRODUCTION_RELEASE_ENV}' on ${REPO} must enforce a main-only custom deployment branch policy." >&2
-        echo "A repository administrator should dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or re-apply and verify locally with:" >&2
-        echo "  ./tools/ci/apply_main_ruleset.sh --repo ${REPO}" >&2
-        echo "  ./tools/ci/apply_main_ruleset.sh --repo ${REPO} --verify" >&2
+        echo "Remediation: Environment '${env_name}' on ${REPO} must enforce a main-only custom deployment branch policy." >&2
+        if [ "$ENVIRONMENTS_ONLY" = true ] || [ "$env_name" != "$PRODUCTION_RELEASE_ENV" ]; then
+            echo "A repository administrator should re-apply and verify locally with:" >&2
+            echo "  ./tools/ci/apply_main_ruleset.sh --repo ${REPO} --environments-only --environment ${env_name}" >&2
+            echo "  ./tools/ci/apply_main_ruleset.sh --repo ${REPO} --environments-only --environment ${env_name} --verify" >&2
+        else
+            echo "A repository administrator should dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or re-apply and verify locally with:" >&2
+            echo "  ./tools/ci/apply_main_ruleset.sh --repo ${REPO}" >&2
+            echo "  ./tools/ci/apply_main_ruleset.sh --repo ${REPO} --verify" >&2
+        fi
         return 1
     fi
 
-    echo "[apply_main_ruleset] Verified environment '${PRODUCTION_RELEASE_ENV}' deployment branch policy (main-only) on ${REPO}."
+    echo "[apply_main_ruleset] Verified environment '${env_name}' deployment branch policy (main-only) on ${REPO}."
 }
 
 apply_production_release_environment() {
+    local env_name="${1:-$PRODUCTION_RELEASE_ENV}"
     local existing_env_json
-    existing_env_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}" 2>/dev/null || true)"
+    existing_env_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${env_name}" 2>/dev/null || true)"
 
     if [ -n "$ENV_PAYLOAD_TEMP_FILE" ] && [ -f "$ENV_PAYLOAD_TEMP_FILE" ]; then
         rm -f "$ENV_PAYLOAD_TEMP_FILE"
@@ -815,11 +878,11 @@ apply_production_release_environment() {
 
     printf '%s' "$existing_env_json" | run_json_helper build_env_payload "$ENV_PAYLOAD_TEMP_FILE"
 
-    echo "[apply_main_ruleset] Configuring environment '${PRODUCTION_RELEASE_ENV}' deployment branch policy on ${REPO}..."
-    gh api --method PUT "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}" --input "$ENV_PAYLOAD_TEMP_FILE" > /dev/null
+    echo "[apply_main_ruleset] Configuring environment '${env_name}' deployment branch policy on ${REPO}..."
+    gh api --method PUT "${API_HEADERS[@]}" "/repos/${REPO}/environments/${env_name}" --input "$ENV_PAYLOAD_TEMP_FILE" > /dev/null
 
     local policies_json
-    policies_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies")"
+    policies_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${env_name}/deployment-branch-policies")"
 
     local reconcile_lines
     reconcile_lines="$(printf '%s' "$policies_json" | run_json_helper reconcile_branch_policies)"
@@ -829,13 +892,31 @@ apply_production_release_environment() {
     while IFS=' ' read -r action target_id; do
         [ -z "$action" ] && continue
         if [ "$action" = "DELETE" ]; then
-            echo "[apply_main_ruleset] Removing non-main deployment branch policy #${target_id} from '${PRODUCTION_RELEASE_ENV}'..."
-            gh api --method DELETE "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies/${target_id}" > /dev/null
+            echo "[apply_main_ruleset] Removing non-main deployment branch policy #${target_id} from '${env_name}'..."
+            gh api --method DELETE "${API_HEADERS[@]}" "/repos/${REPO}/environments/${env_name}/deployment-branch-policies/${target_id}" > /dev/null
         elif [ "$action" = "CREATE_MAIN" ]; then
-            echo "[apply_main_ruleset] Creating main-only deployment branch policy on '${PRODUCTION_RELEASE_ENV}'..."
-            gh api --method POST "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies" -f name=main -f type=branch > /dev/null
+            echo "[apply_main_ruleset] Creating main-only deployment branch policy on '${env_name}'..."
+            gh api --method POST "${API_HEADERS[@]}" "/repos/${REPO}/environments/${env_name}/deployment-branch-policies" -f name=main -f type=branch > /dev/null
         fi
     done <<< "$reconcile_lines"
+}
+
+verify_target_environments() {
+    local env_failed=0
+    local env_name
+    for env_name in "${TARGET_ENVIRONMENTS[@]}"; do
+        if ! verify_production_release_environment "$env_name"; then
+            env_failed=1
+        fi
+    done
+    return "$env_failed"
+}
+
+apply_target_environments() {
+    local env_name
+    for env_name in "${TARGET_ENVIRONMENTS[@]}"; do
+        apply_production_release_environment "$env_name"
+    done
 }
 
 apply_ruleset() {
@@ -903,13 +984,27 @@ verify_effective_rules() {
     done
 
     if [ "$SYNC_BRANCHES_ONLY" != true ]; then
-        if ! verify_production_release_environment; then
+        if ! verify_target_environments; then
             verify_failed=1
         fi
     fi
 
     return "$verify_failed"
 }
+
+if [ "$ENVIRONMENTS_ONLY" = true ]; then
+    if [ "$MODE" = "verify" ] || [ "$MODE" = "verify-effective" ]; then
+        if ! verify_target_environments; then
+            exit 1
+        fi
+        exit 0
+    fi
+    apply_target_environments
+    if ! verify_target_environments; then
+        exit 1
+    fi
+    exit 0
+fi
 
 if [ "$MODE" = "verify" ]; then
     verify_failed=0
@@ -928,7 +1023,7 @@ if [ "$MODE" = "verify" ]; then
         if ! verify_repo_settings; then
             verify_failed=1
         fi
-        if ! verify_production_release_environment; then
+        if ! verify_target_environments; then
             verify_failed=1
         fi
     fi
@@ -950,7 +1045,7 @@ if [ "$SYNC_BRANCHES_ONLY" != true ]; then
     echo "[apply_main_ruleset] Enabling delete_branch_on_merge=true on ${REPO}..."
     gh api --method PATCH "${API_HEADERS[@]}" "/repos/${REPO}" -F delete_branch_on_merge=true > /dev/null
 
-    apply_production_release_environment
+    apply_target_environments
 fi
 
 verify_failed=0
@@ -964,7 +1059,7 @@ if [ "$SYNC_BRANCHES_ONLY" != true ]; then
     if ! verify_repo_settings; then
         verify_failed=1
     fi
-    if ! verify_production_release_environment; then
+    if ! verify_target_environments; then
         verify_failed=1
     fi
 fi

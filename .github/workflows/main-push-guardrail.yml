@@ -6,10 +6,13 @@ name: Main Push Guardrail
 #   so overlapping merge bursts coalesce into one active run instead of flooding
 #   the GitHub Actions queue, and passes `--checkpoint-workflow main-push-guardrail.yml`
 #   (with `--before "${GITHUB_EVENT_BEFORE:-}"` fallback) so the surviving run
-#   audits every first-parent commit from the last successful checkpoint to
-#   `HEAD` (either a merge commit or mapped to a merged pull request via the
-#   GitHub API).
-# - On `workflow_dispatch`, supports full-range manual audits using
+#   enforces pull request provenance on every first-parent commit from the last
+#   evaluated (`success` or `failure`) checkpoint to `HEAD` (keeping cancelled,
+#   timed-out, skipped, and action_required pushes inside the blocking range),
+#   while emitting a bounded non-blocking warning and step summary for any
+#   unacknowledged historical single-parent commits between the audited anchor
+#   and the evaluated checkpoint.
+# - On `workflow_dispatch`, enforces strict full-range blocking audits using
 #   `baseline_sha` + `acknowledgment_reason` or `.github/main-push-guardrail-baseline.json`.
 # - Repository guardrails and `tools/ci` unit tests already run in
 #   `.github/workflows/reusable-verify.yml` (`repo-guardrails` and `ci-helper-tests`).
@@ -54,6 +57,7 @@ jobs:
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 50
 
       - name: Verify pull request provenance on main
