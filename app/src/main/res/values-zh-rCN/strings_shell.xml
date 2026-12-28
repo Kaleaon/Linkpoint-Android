@@ -1451,7 +1451,14 @@
     <string name="shell_dest_local_grid_running">运行中（%1$s）</string>
     <string name="shell_dest_local_grid_starting">正在启动</string>
     <string name="shell_dest_local_grid_stopped">已停止</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="other">已断开 %1$d 个父级循环</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">OAR 导出失败：%1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="other">已展平 %1$d 个嵌套图元</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">已规范化链接集：%1$s。</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="other">已导出 %1$d 个图元（%2$s）。</item>
     </plurals>

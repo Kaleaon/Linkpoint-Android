@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
@@ -68,6 +69,7 @@ internal fun GroupsListAndNoticesView(
     modals: GroupsModalState,
 ) {
     val cs = MaterialTheme.colorScheme
+    val canSetGroup = rememberRlvaCanSetGroup(host)
     val filteredGroups = remember(
         groups,
         groupSearchQuery,
@@ -109,7 +111,8 @@ internal fun GroupsListAndNoticesView(
                     profiles = profiles,
                     titlesMap = titlesMap,
                     onCreateGroup = { modals.showCreateGroup = true },
-                    onClearActiveGroup = { host.session.activateGroup(null) },
+                    onClearActiveGroup = { val _ = host.session.activateGroup(null) },
+                    canSetGroup = canSetGroup,
                 )
             }
             item(key = "groups_search_and_sort") {
@@ -148,7 +151,7 @@ internal fun GroupsListAndNoticesView(
                         groupNoticeCount = groupNoticeCount,
                         onSelectGroup = { onSelectGroup(g) },
                         onOpenChat = { host.groupTarget.value = g.id to g.name },
-                        onToggleActiveTag = { host.session.activateGroup(if (isTagActive) null else g.id) },
+                        onToggleActiveTag = { val _ = host.session.activateGroup(if (isTagActive) null else g.id) },
                         onOpenRoles = { onOpenGroupRoles(g) },
                         onToggleNotices = {
                             runGroupInlineSessionAction(prefUpdateFailedMsg) {
@@ -159,6 +162,7 @@ internal fun GroupsListAndNoticesView(
                                 )
                             }
                         },
+                        canSetGroup = canSetGroup,
                     )
                 }
             }
@@ -238,24 +242,52 @@ internal fun GroupsDialogsHost(
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
+    val canSetGroup = rememberRlvaCanSetGroup(host)
+    val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
     modals.confirmLeave?.let { grp ->
+        val leaveBlockedByRlva = !canSetGroup && grp.id == activeGroupId
         ThemedDialog(
             title = stringResource(R.string.social_info_leave_group, LocaleFormatters.isolateBidi(grp.name)),
             onDismissRequest = { modals.confirmLeave = null },
             confirmButton = {
                 ThemedButton(
+                    enabled = !leaveBlockedByRlva,
                     onClick = {
                         host.session.leaveGroup(grp.id)
                         modals.confirmLeave = null
                         onClearSelectedGroup()
                     },
+                    modifier = Modifier.testTag("group_leave_confirm_button"),
                 ) { Text(stringResource(R.string.social_chat_leave)) }
             },
             dismissButton = {
                 ThemedButton(onClick = { modals.confirmLeave = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         ) {
-            Text(stringResource(R.string.social_info_you_will_forfeit_your_group))
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+                Text(stringResource(R.string.social_info_you_will_forfeit_your_group))
+                if (leaveBlockedByRlva) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("group_leave_dialog_rlva_lock"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.social_rlva_leave_active_group_locked),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.tertiary,
+                        )
+                    }
+                }
+            }
         }
     }
 

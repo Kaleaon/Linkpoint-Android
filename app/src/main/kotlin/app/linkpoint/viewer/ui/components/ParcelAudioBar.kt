@@ -509,37 +509,7 @@ fun ParcelAudioBarContent(
             drawRim = false,
         )
 
-        look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
-            val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
-            val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
-            val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
-            Modifier.drawWithCache {
-                val sheenHeight = size.height * 0.48f
-                val sheenBrush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to aeroGlossColors.highlight.copy(alpha = upperPeak),
-                        0.85f to aeroGlossColors.highlight.copy(alpha = upperFloor),
-                        1.0f to Color.Transparent,
-                    ),
-                    startY = 0f,
-                    endY = sheenHeight,
-                )
-                val edgePx = ruleWidth.toPx()
-                val edgeColor = aeroGlossColors.highlight.copy(alpha = edgeAlpha)
-                onDrawBehind {
-                    drawRect(
-                        brush = sheenBrush,
-                        topLeft = Offset.Zero,
-                        size = Size(size.width, sheenHeight),
-                    )
-                    drawRect(
-                        color = edgeColor,
-                        topLeft = Offset.Zero,
-                        size = Size(size.width, edgePx),
-                    )
-                }
-            }
-        }
+        look.surfaceTreatment == SurfaceTreatment.GLOSS -> Modifier
 
         look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> Modifier.macAquaPorcelainSurface(
             cornerRadius = 0.dp,
@@ -563,6 +533,46 @@ fun ParcelAudioBarContent(
             chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
             includeCyberpunkCornerTicks = true,
         )
+    }
+
+    val fallbackGlossSheenModifier = if (
+        !look.retroControlBevel.enabled &&
+        !isSharpBevel &&
+        !isRoundedBevel &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        !glassEnabled
+    ) {
+        val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
+        val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
+        val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
+        Modifier.drawWithCache {
+            val sheenHeight = size.height * 0.48f
+            val sheenBrush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to aeroGlossColors.highlight.copy(alpha = upperPeak),
+                    0.85f to aeroGlossColors.highlight.copy(alpha = upperFloor),
+                    1.0f to Color.Transparent,
+                ),
+                startY = 0f,
+                endY = sheenHeight,
+            )
+            val edgePx = ruleWidth.toPx()
+            val edgeColor = aeroGlossColors.highlight.copy(alpha = edgeAlpha)
+            onDrawBehind {
+                drawRect(
+                    brush = sheenBrush,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, sheenHeight),
+                )
+                drawRect(
+                    color = edgeColor,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, edgePx),
+                )
+            }
+        }
+    } else {
+        Modifier
     }
 
     val surfaceBorder = resolveParcelAudioBarSurfaceBorder(
@@ -593,7 +603,11 @@ fun ParcelAudioBarContent(
             glassAlpha = PARCEL_AUDIO_BAR_FROSTED_ALPHA,
             refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(fallbackGlossSheenModifier),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

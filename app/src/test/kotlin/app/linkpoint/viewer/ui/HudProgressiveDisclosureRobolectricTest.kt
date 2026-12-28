@@ -18,7 +18,6 @@ import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
-import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
@@ -49,7 +48,6 @@ import java.util.UUID
 /**
  * Behavioral Robolectric Compose & unit tests for PR #225 HUD progressive disclosure:
  * - [WorldActionSheet] 6-action primary cap & collapsed-by-default accordions
- * - [WorldToolsTeleportHistoryPanel] inline teleport history sub-panel
  * - [WornHudPanel] structured HUD management bottom sheet & detached session re-attach
  */
 @RunWith(RobolectricTestRunner::class)
@@ -248,90 +246,6 @@ class HudProgressiveDisclosureRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("world_action_delete").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_action_derender_temp").performScrollTo().assertIsDisplayed()
-    }
-
-    @Test
-    fun inlineTeleportHistoryPanelSupportsBackTeleportAndFullHistoryShortcut() {
-        val entries = listOf(
-            TeleportHistoryEntry(
-                regionName = "Ahern",
-                regionHandle = 1099511628032000L,
-                x = 128f,
-                y = 128f,
-                z = 25f,
-                timestampMs = 1_700_000_000_000L,
-            ),
-            TeleportHistoryEntry(
-                regionName = "Morris",
-                regionHandle = 1099511628032256L,
-                x = 64f,
-                y = 192f,
-                z = 30f,
-                timestampMs = 1_699_999_000_000L,
-            ),
-        )
-        var backClicks = 0
-        var fullHistoryClicks = 0
-        val teleported = mutableListOf<TeleportHistoryEntry>()
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                WorldToolsTeleportHistoryPanel(
-                    entries = entries,
-                    canTeleport = true,
-                    rlvaBlocked = false,
-                    isOffline = false,
-                    onBack = { backClicks++ },
-                    onClose = {},
-                    onTeleport = { teleported += it },
-                    onOpenFullHistory = { fullHistoryClicks++ },
-                )
-            }
-        }
-
-        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_panel").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("Ahern").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(entries[0].coordinatesLabel).performScrollTo().assertIsDisplayed()
-
-        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_go_0").performScrollTo().performClick()
-        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_back").performScrollTo().performClick()
-        val _ = composeRule.onNodeWithTag("world_tools_open_full_places_history").performScrollTo().performClick()
-        composeRule.waitForIdle()
-
-        assertEquals(1, teleported.size)
-        assertEquals("Ahern", teleported.single().regionName)
-        assertEquals(1, backClicks)
-        assertEquals(1, fullHistoryClicks)
-    }
-
-    @Test
-    fun inlineTeleportHistoryPanelDisablesTeleportWhenRlvaBlocked() {
-        val entry = TeleportHistoryEntry(
-            regionName = "Sandbox Island",
-            regionHandle = 123456L,
-            x = 100f,
-            y = 100f,
-            z = 22f,
-            timestampMs = 1_700_000_000_000L,
-        )
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                WorldToolsTeleportHistoryPanel(
-                    entries = listOf(entry),
-                    canTeleport = false,
-                    rlvaBlocked = true,
-                    isOffline = false,
-                    onBack = {},
-                    onClose = {},
-                    onTeleport = {},
-                    onOpenFullHistory = {},
-                )
-            }
-        }
-
-        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_rlva_notice").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_go_0").assertIsNotEnabled()
     }
 
     @Test

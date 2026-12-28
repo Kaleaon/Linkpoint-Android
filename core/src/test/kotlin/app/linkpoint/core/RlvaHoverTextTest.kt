@@ -77,4 +77,55 @@ class RlvaHoverTextTest {
         assertEquals(RlvaCommandCategory.WORLD_AND_ENVIRONMENT, RlvaEngine.classifyCommand("showhovertexthud"))
         assertEquals(RlvaCommandCategory.WORLD_AND_ENVIRONMENT, RlvaEngine.classifyCommand("showhovertextworld"))
     }
+
+    @Test
+    fun canShowHoverTextForObjectEnforcesGlobalAndPerObjectUuidLocks() {
+        val rlva = RlvaEngine(enabled = true)
+        val lockObj = UUID.randomUUID()
+        val blockedTarget = UUID.randomUUID()
+        val allowedTarget = UUID.randomUUID()
+
+        assertTrue(rlva.canShowHoverTextForObject(blockedTarget, isHud = false))
+        assertTrue(rlva.canShowHoverTextForObject(blockedTarget, isHud = true))
+        assertTrue(rlva.canShowHoverTextForObject(null, isHud = false))
+
+        // Per-object @showhovertext:<uuid>=n blocks only that UUID.
+        val _ = rlva.processCommand(lockObj, "ObjectLock", "@showhovertext:$blockedTarget=n")
+        assertTrue(rlva.canShowHoverTextWorld())
+        assertTrue(rlva.canShowHoverTextHud())
+        assertFalse(rlva.canShowHoverTextForObject(blockedTarget, isHud = false))
+        assertFalse(rlva.canShowHoverTextForObject(blockedTarget, isHud = true))
+        assertTrue(rlva.canShowHoverTextForObject(allowedTarget, isHud = false))
+        assertTrue(rlva.canShowHoverTextForObject(allowedTarget, isHud = true))
+        assertTrue(rlva.canShowHoverTextForObject(null, isHud = false))
+
+        // Releasing the per-object lock restores visibility.
+        val _ = rlva.processCommand(lockObj, "ObjectLock", "@showhovertext:$blockedTarget=y")
+        assertTrue(rlva.canShowHoverTextForObject(blockedTarget, isHud = false))
+        assertTrue(rlva.canShowHoverTextForObject(blockedTarget, isHud = true))
+
+        // Global @showhovertextworld=n blocks world objects only, leaving HUD objects visible.
+        val _ = rlva.processCommand(lockObj, "WorldLock", "@showhovertextworld=n")
+        assertFalse(rlva.canShowHoverTextForObject(allowedTarget, isHud = false))
+        assertFalse(rlva.canShowHoverTextForObject(null, isHud = false))
+        assertTrue(rlva.canShowHoverTextForObject(allowedTarget, isHud = true))
+
+        // Global @showhovertexthud=n blocks HUD objects only, leaving world objects visible.
+        val _ = rlva.processCommand(lockObj, "WorldLock", "@showhovertextworld=y")
+        val _ = rlva.processCommand(lockObj, "HudLock", "@showhovertexthud=n")
+        assertTrue(rlva.canShowHoverTextForObject(allowedTarget, isHud = false))
+        assertFalse(rlva.canShowHoverTextForObject(allowedTarget, isHud = true))
+        assertFalse(rlva.canShowHoverTextForObject(null, isHud = true))
+
+        // Global @showhovertextall=n blocks both world and HUD objects.
+        val _ = rlva.processCommand(lockObj, "HudLock", "@showhovertexthud=y")
+        val _ = rlva.processCommand(lockObj, "AllLock", "@showhovertextall=n")
+        assertFalse(rlva.canShowHoverTextForObject(allowedTarget, isHud = false))
+        assertFalse(rlva.canShowHoverTextForObject(allowedTarget, isHud = true))
+
+        // Disabling RLVa restores all per-object checks.
+        rlva.enabled = false
+        assertTrue(rlva.canShowHoverTextForObject(allowedTarget, isHud = false))
+        assertTrue(rlva.canShowHoverTextForObject(allowedTarget, isHud = true))
+    }
 }

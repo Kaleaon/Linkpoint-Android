@@ -6,6 +6,7 @@ import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
+import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -102,6 +103,7 @@ internal suspend fun ViewerSession.createInventoryFolderAsyncImpl(parentId: UUID
     requireConnected()
     requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER))
     requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
+    requireRlvaCreateFolderAllowed(parentId)
     val clean = name.trim().ifBlank { "New Folder" }.take(63)
     val fallbackId = UUID.randomUUID()
     val returnedIdStr = inventoryRepository()
@@ -124,6 +126,7 @@ internal fun ViewerSession.createInventoryFolderImpl(parentId: UUID, name: Strin
     requireConnected()
     requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER))
     requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
+    requireRlvaCreateFolderAllowed(parentId)
     val pendingId = UUID.randomUUID()
     recordLocalInventoryIds(pendingId)
     scope.launch {
@@ -878,6 +881,7 @@ internal suspend fun ViewerSession.copyInventoryItemAsyncImpl(itemId: UUID, targ
         throw IllegalArgumentException(msg)
     }
     requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
+    requireRlvaCopyItemAllowed(itemId = itemId, item = source, targetFolderId = targetFolderId)
     val isLibrarySource = state.isLibraryItem(source)
     val sourceOwnerId = if (isLibrarySource) {
         state.libraryOwnerId
@@ -946,6 +950,8 @@ internal fun ViewerSession.copyInventoryItemImpl(itemId: UUID, targetFolderId: U
             copyInventoryItemAsync(itemId, targetFolderId, newName)
         } catch (e: CancellationException) {
             throw e
+        } catch (_: InventoryGuardException) {
+            // Guard already emitted a typed error notice.
         } catch (e: Exception) {
             _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not copy item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.COPY_ITEM, e.message?.takeIf { it.isNotBlank() })))
         }
@@ -976,6 +982,7 @@ internal suspend fun ViewerSession.copyInventoryItemsBatchAsyncImpl(
 ): InventoryCopyBatchResult {
     requireConnected()
     requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
+    requireRlvaDestinationAllowed(targetFolderId)
     if (requests.isEmpty()) return InventoryCopyBatchResult(emptyList())
 
     val initialState = _inventory.value
@@ -1022,6 +1029,11 @@ internal suspend fun ViewerSession.copyInventoryItemsBatchAsyncImpl(
                 )
                 throw IllegalArgumentException(msg)
             }
+            requireRlvaCopyItemAllowed(
+                itemId = req.itemId,
+                item = source,
+                targetFolderId = targetFolderId,
+            )
             val isLibrarySource = initialState.isLibraryItem(source)
             val sourceOwnerId = if (isLibrarySource) {
                 initialState.libraryOwnerId
@@ -1247,19 +1259,62 @@ internal suspend fun ViewerSession.replaceInventoryLinksAsyncImpl(
     links: List<InventoryItem>,
     replacementTarget: InventoryItem,
     onProgress: (LinkBulkProgress) -> Unit = {},
+): LinkBulkOperationResult = replaceInventoryLinkBatchesAsyncImpl(
+    batches = listOf(LinkReplacementBatch(links = links, replacementTarget = replacementTarget)),
+    onProgress = onProgress,
+)
+
+/**
+ * Coalesce multiple [LinkReplacementBatch] groups by destination folder, validate every
+ * replacement target, execute folders with bounded parallelism, and refresh mutated folders once.
+ */
+internal suspend fun ViewerSession.replaceInventoryLinkBatchesAsyncImpl(
+    batches: List<LinkReplacementBatch>,
+    onProgress: (LinkBulkProgress) -> Unit = {},
 ): LinkBulkOperationResult {
     requireConnected()
+    if (batches.isEmpty()) {
+        return LinkBulkOperationResult(
+            succeededCount = 0,
+            skippedCount = 0,
+            failedCount = 0,
+            cancelled = false,
+            affectedFolderIds = emptySet(),
+        )
+    }
     val state = _inventory.value
-    val resolvedReplacement = state.findItem(replacementTarget.id) ?: replacementTarget
-    requireLinkTargetEligible(
-        state = state,
-        item = resolvedReplacement,
-        linkErrorMessage = "Replacement target cannot be another link.",
-    )
-    val uniqueLinks = links.distinctBy { it.id }
-    val itemLinks = uniqueLinks.filter { it.assetType == InventoryLinkScanner.ASSET_LINK }
-    val nonItemLinkSkippedCount = uniqueLinks.size - itemLinks.size
-    if (itemLinks.isEmpty()) {
+    val validatedTargetIds = HashSet<UUID>(batches.size)
+    for (batch in batches) {
+        if (validatedTargetIds.add(batch.replacementTarget.id)) {
+            val resolvedReplacement = state.findItem(batch.replacementTarget.id) ?: batch.replacementTarget
+            requireLinkTargetEligible(
+                state = state,
+                item = resolvedReplacement,
+                linkErrorMessage = "Replacement target cannot be another link.",
+            )
+        }
+    }
+    val seenLinkIds = HashSet<UUID>()
+    var nonItemLinkSkippedCount = 0
+    val filteredBatches = ArrayList<LinkReplacementBatch>(batches.size)
+    for (batch in batches) {
+        val itemLinks = ArrayList<InventoryItem>(batch.links.size)
+        for (link in batch.links) {
+            if (!seenLinkIds.add(link.id)) continue
+            if (link.assetType == InventoryLinkScanner.ASSET_LINK) {
+                itemLinks += link
+            } else {
+                nonItemLinkSkippedCount++
+            }
+        }
+        if (itemLinks.isNotEmpty()) {
+            filteredBatches += LinkReplacementBatch(
+                links = itemLinks,
+                replacementTarget = batch.replacementTarget,
+            )
+        }
+    }
+    if (filteredBatches.isEmpty()) {
         return LinkBulkOperationResult(
             succeededCount = 0,
             skippedCount = nonItemLinkSkippedCount,
@@ -1277,10 +1332,9 @@ internal suspend fun ViewerSession.replaceInventoryLinksAsyncImpl(
             }
         },
     )
-    val result = coordinator.replaceLinks(
+    val result = coordinator.replaceLinkBatches(
         state = _inventory.value,
-        links = itemLinks,
-        replacementTarget = replacementTarget,
+        batches = filteredBatches,
         onProgress = { progress ->
             onProgress(
                 progress.copy(skippedCount = progress.skippedCount + nonItemLinkSkippedCount),

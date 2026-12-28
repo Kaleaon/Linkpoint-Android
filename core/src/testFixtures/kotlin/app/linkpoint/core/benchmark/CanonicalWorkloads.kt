@@ -278,8 +278,5 @@ object CanonicalWorkloads {
                 }
     }
 
-    private fun sha256Hex(text: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-        return digest.joinToString(separator = "") { b -> "%02x".format(b.toInt() and 0xFF) }
-    }
+    private fun sha256Hex(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).toHexString()
 }

@@ -29,7 +29,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -140,16 +139,24 @@ internal fun toggleMoreSectionCollapsed(
 
 /**
  * Computes the adaptive Metro (`NavChrome.TOP_PIVOT`) live tile column count from the available
- * container width and active [fontScale]:
+ * container width, active [fontScale], and optional [densityTokens]:
  * - `< SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT` (`360.dp`) or `fontScale >= 1.5f` -> 1 column
  * - `360.dp..599.dp` -> 2 columns (phone)
  * - `600.dp..839.dp` -> 3 columns (medium / foldable)
  * - `>= 840.dp` -> 4 columns (expanded tablet / desktop)
+ *
+ * Delegates to [moreHubTileColumnsForWidth] so looser [densityTokens] padding steps down columns
+ * whenever remaining per-tile text width falls below [MORE_HUB_TILE_MIN_TEXT_WIDTH].
  */
 internal fun metroMoreTileColumnsForWidth(
     availableWidth: Dp,
     fontScale: Float = 1f,
-): Int = moreHubTileColumnsForWidth(availableWidth = availableWidth, fontScale = fontScale)
+    densityTokens: ResolvedDensityTokens? = null,
+): Int = moreHubTileColumnsForWidth(
+    availableWidth = availableWidth,
+    fontScale = fontScale,
+    densityTokens = densityTokens,
+)
 
 internal fun metroMoreTileColorPairs(cs: ColorScheme): List<Pair<Color, Color>> = listOf(
     cs.primary to cs.onPrimary,
@@ -649,7 +656,11 @@ fun MoreScreen(
                 } else {
                     maxWidth
                 }
-            val metroColumns = metroMoreTileColumnsForWidth(availableWidth, fontScale = fontScale)
+            val metroColumns = metroMoreTileColumnsForWidth(
+                availableWidth = availableWidth,
+                fontScale = fontScale,
+                densityTokens = densityTokens,
+            )
             val tileColumns = moreHubTileColumnsForWidth(
                 availableWidth = availableWidth,
                 fontScale = fontScale,
@@ -1402,31 +1413,36 @@ private fun MetroMoreTileGrid(
     colorOffset: Int,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        tiles.chunked(columns).forEachIndexed { rowIdx, rowItems ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                rowItems.forEachIndexed { colIdx, tile ->
-                    val tileIndex = colorOffset + rowIdx * columns + colIdx
-                    val (liveBg, liveFg) = metroTileColors[tileIndex % metroTileColors.size]
-                    MetroMoreLiveTile(
-                        tile = tile,
-                        backgroundColor = liveBg,
-                        contentColor = liveFg,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                }
-                repeat(columns - rowItems.size) {
-                    Spacer(modifier = Modifier.weight(1f))
+    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val safeColumns = columns.coerceAtLeast(1)
+        val tileWidth = ((maxWidth - spacing * (safeColumns - 1)) / safeColumns).coerceAtLeast(48.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            tiles.chunked(safeColumns).forEachIndexed { rowIdx, rowItems ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    rowItems.forEachIndexed { colIdx, tile ->
+                        val tileIndex = colorOffset + rowIdx * safeColumns + colIdx
+                        val (liveBg, liveFg) = metroTileColors[tileIndex % metroTileColors.size]
+                        MetroMoreLiveTile(
+                            tile = tile,
+                            backgroundColor = liveBg,
+                            contentColor = liveFg,
+                            modifier = Modifier
+                                .width(tileWidth)
+                                .fillMaxHeight(),
+                        )
+                    }
+                    repeat(safeColumns - rowItems.size) {
+                        Spacer(modifier = Modifier.width(tileWidth))
+                    }
                 }
             }
         }
@@ -1492,7 +1508,7 @@ private fun MetroMoreLiveTile(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = contentColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (tile.subtitle.isNotBlank()) {
@@ -1503,7 +1519,7 @@ private fun MetroMoreLiveTile(
                         contentColor = contentColor,
                         backgroundColor = backgroundColor,
                     ),
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1710,7 +1726,13 @@ internal fun MoreProfileCard(
             }
 
             PreviewCardChrome.BEVEL_3D -> {
-                Modifier.retroBevelChrome(look = look)
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = rememberRetroBevelPolarity(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
+                )
             }
 
             PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
@@ -1728,7 +1750,7 @@ internal fun MoreProfileCard(
                 Modifier.artDecoSteppedFrame(
                     metallic = LocalLinkpoint.current.metallic,
                     fallbackAccent = cs.primary,
-                    surfaceBackground = hubChrome.profileSurfaceColor,
+                    surfaceBackground = hubChrome.profileSurfaceColor.takeIf { it.alpha > 0f } ?: cs.background,
                 )
             }
 
@@ -1949,100 +1971,4 @@ internal fun MoreProfileCard(
             profileContent()
         }
     }
-}
-
-internal const val MORE_SECTION_FROSTED_ALPHA: Float = 0.78f
-internal const val MORE_SECTION_FROSTED_REFRACTION: Float = 0.85f
-internal const val FROSTED_MORE_TILE_FILL_ALPHA: Float = 0.52f
-
-internal fun resolveMoreHubTileSubtitleColor(
-    isFrosted: Boolean,
-    tileSurfaceColor: Color,
-    sectionBaseColor: Color,
-    preferredSubtitleColor: Color,
-    specularHighlight: Color,
-    isLight: Boolean,
-): Color {
-    if (!isFrosted) return preferredSubtitleColor
-    val sectionTint = ColorContrast.resolveLiquidGlassTint(
-        baseTint = sectionBaseColor,
-        alpha = MORE_SECTION_FROSTED_ALPHA,
-        highlight = specularHighlight,
-        isLight = isLight,
-        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
-    )
-    val envelope = ColorContrast.liquidGlassCompositeEnvelope(
-        tint = sectionTint,
-        highlight = specularHighlight,
-        isLight = isLight,
-        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
-    )
-    val compositedBackgrounds = envelope.map { sectionBg ->
-        tileSurfaceColor.compositeOver(sectionBg)
-    }
-    return ColorContrast.ensureMinContrastAgainstAll(
-        fg = preferredSubtitleColor,
-        backgrounds = compositedBackgrounds,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-}
-
-internal fun resolveMoreProfileAvatarBorder(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): BorderStroke? = when (look.previewCardChrome) {
-    PreviewCardChrome.BRUTALIST_FRAME,
-    PreviewCardChrome.SWISS_HAIRLINE,
-    PreviewCardChrome.ART_DECO_STEPPED,
-    PreviewCardChrome.CYBERPUNK_CHAMFER,
-    PreviewCardChrome.STARGATE_COMMAND,
-    PreviewCardChrome.CRT_TERMINAL,
-    -> look.borderStroke(color = look.controlBorder, width = look.controlBorderWidth)
-
-    PreviewCardChrome.LCARS_CAP -> look.borderStroke(color = look.cardAccentBarColor, width = look.lcars.hudSurfaceBorderWidth)
-
-    PreviewCardChrome.SKEUOMORPH_TACTILE,
-    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-    -> look.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
-
-    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: look.borderStroke(color = look.liquidGlassRimBorder, width = 1.dp)
-
-    PreviewCardChrome.LIQUID_GLASS,
-    PreviewCardChrome.BEVEL_3D,
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
-    PreviewCardChrome.METRO_FLAT,
-    PreviewCardChrome.STANDARD,
-    -> null
-}
-
-internal fun resolveMoreQuickTileIconBadgeShape(
-    navChrome: NavChrome,
-    shapes: Shapes,
-): Shape = when (navChrome) {
-    NavChrome.LIQUID_GLASS,
-    NavChrome.M3_EXPRESSIVE,
-    NavChrome.FRUTIGER_AERO,
-    NavChrome.ORBITAL_HUD,
-    -> shapes.medium
-
-    NavChrome.WINAMP_CLASSIC,
-    NavChrome.WIN95_CLASSIC,
-    NavChrome.BRUTALIST,
-    NavChrome.SWISS_GRID,
-    NavChrome.CYBERPUNK,
-    NavChrome.TOP_PIVOT,
-    -> RectangleShape
-
-    NavChrome.BOTTOM_DOCK,
-    NavChrome.LCARS_SPLIT_FRAME,
-    NavChrome.LEFT_RAIL,
-    NavChrome.BOTTOM_EDITORIAL,
-    NavChrome.BOTTOM_TERMINAL,
-    NavChrome.COMPACT_DOCK,
-    NavChrome.PIP_BOY,
-    NavChrome.STARGATE_COMMAND,
-    NavChrome.PSP_XMB,
-    NavChrome.MAC_AQUA,
-    NavChrome.SKEUOMORPH,
-    -> shapes.small
 }
