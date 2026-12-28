@@ -319,6 +319,21 @@ class CinematicLookComparisonTest {
         assertFalse(gles3Constrained.available)
         assertEquals(LiveSplitWipeFallbackReason.CONSTRAINED_DEVICE, gles3Constrained.fallbackReason)
 
+        // A GLES 3 backend may be selected but post-processing unavailable at runtime.
+        // Keep the actual unsupported capability as the explanation, before tier/GPU fallback.
+        val gles3PostFxOverTierAndGpu = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            isGles3PostProcessSupported = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            gpuOverloadedOrConserve = true,
+            postProcessingSupported = false,
+        )
+        assertFalse(gles3PostFxOverTierAndGpu.available)
+        assertEquals(LiveSplitWipeFallbackReason.POST_PROCESSING_UNSUPPORTED, gles3PostFxOverTierAndGpu.fallbackReason)
+
         val gles3Conserve = CinematicLook.resolveLiveSplitWipeAvailability(
             batterySaverEnabled = false,
             thermalThrottling = false,

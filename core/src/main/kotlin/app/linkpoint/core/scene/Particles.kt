@@ -699,7 +699,13 @@ class ParticleBatchSet(initialBatchCapacity: Int = DEFAULT_INITIAL_BATCH_CAPACIT
  * emission, expiry (O(1) swap-with-last for billboards, single-pass chronological compaction for
  * ribbons), and sprite packing perform zero per-particle heap allocations.
  */
-class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime(), private val maxLive: Int = 400) {
+class ParticleEmitter(
+    params: ParticleParams,
+    seed: Long = System.nanoTime(),
+    private val maxLive: Int = 400,
+) {
+    var params: ParticleParams = params
+        private set
     private val rnd = java.util.Random(seed)
     private val capacity = maxLive.coerceAtLeast(0)
     private val px = FloatArray(capacity)
@@ -722,7 +728,44 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
     private var spinW = 1f
     val count: Int get() = liveCount
 
+    /**
+     * Return the largest Euclidean distance from `(originX, originY, originZ)` across all live
+     * particles without allocating. Returns `0f` when no live particles exist or the origin is
+     * non-finite.
+     */
+    fun maxLiveDistanceFrom(originX: Float, originY: Float, originZ: Float): Float {
+        if (liveCount <= 0 || !originX.isFinite() || !originY.isFinite() || !originZ.isFinite()) {
+            return 0f
+        }
+        var maxDistSq = 0f
+        for (i in 0 until liveCount) {
+            val dx = px[i] - originX
+            val dy = py[i] - originY
+            val dz = pz[i] - originZ
+            val distSq = dx * dx + dy * dy + dz * dz
+            if (distSq.isFinite() && distSq > maxDistSq) {
+                maxDistSq = distSq
+            }
+        }
+        return if (maxDistSq > 0f) sqrt(maxDistSq) else 0f
+    }
+
     private fun rand() = rnd.nextFloat()
+
+    /**
+     * Update emitter parameters in place without discarding live particles, burst cadence,
+     * origin tracking, or accumulated spin.
+     *
+     * Matches `LLViewerPartSourceScript::unpackPSS`: for finite emitters (`newParams.maxAge > 0f`),
+     * resets local elapsed `systemAge` only when `maxAge` or `startAge` changes.
+     */
+    fun updateParams(newParams: ParticleParams) {
+        val prevParams = params
+        params = newParams
+        if (newParams.maxAge > 0f && (newParams.maxAge != prevParams.maxAge || newParams.startAge != prevParams.startAge)) {
+            systemAge = 0f
+        }
+    }
 
     /**
      * Advance by [dt] seconds; the emitter sits at [origin] with orientation [rot], optional
@@ -783,7 +826,7 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
         val effQw = rot.w * spinW - rot.x * spinX - rot.y * spinY - rot.z * spinZ
 
         systemAge += dt
-        val active = systemAge >= params.startAge && (params.maxAge <= 0f || systemAge <= params.maxAge + params.startAge)
+        val active = params.maxAge <= 0f || params.startAge.coerceAtLeast(0f) + systemAge <= params.maxAge
         if (active) {
             sinceBurst += dt
             val rate = params.burstRate.coerceAtLeast(0.01f)

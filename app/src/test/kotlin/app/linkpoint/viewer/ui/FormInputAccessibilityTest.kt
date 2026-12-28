@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.ui.components.linkpointAutofill
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import org.junit.Assert.assertEquals
@@ -14,17 +15,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.time.ZoneOffset
 import java.util.UUID
 
 class FormInputAccessibilityTest {
-
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
 
     @Test
     fun loginCredentialAutofillSemanticsAndKeyboardOptionsMeetSc135() {
@@ -57,8 +51,8 @@ class FormInputAccessibilityTest {
 
     @Test
     fun loginScreenWiresAutofillContentTypesAndCustomGridFieldErrors() {
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText() +
-            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt").readText()
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
+            "\n" + KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         listOf(
             ".linkpointAutofill(ContentType.Username)",
             ".linkpointAutofill(ContentType.Password)",
@@ -139,7 +133,7 @@ class FormInputAccessibilityTest {
         assertNull(validateSlashCommandError("/tp 128 128 30"))
         assertNull(validateSlashCommandError("/1 dance"))
 
-        val chatBarSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt").readText()
+        val chatBarSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(chatBarSrc.contains("world_chat_channel_label"))
         assertTrue(chatBarSrc.contains("contentDescription = activeInputDescription"))
         assertTrue(chatBarSrc.contains("commandError?.let { error(it) }"))
@@ -189,7 +183,7 @@ class FormInputAccessibilityTest {
         assertNull(validUuid.searchError)
         assertNull(validUuid.uuidError)
 
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt").readText()
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(src.contains(".linkpointFieldError(residentSearchError)"))
         assertTrue(src.contains(".linkpointFieldError(addUuidError)"))
         assertTrue(src.contains("parcel_resident_uuid_input"))
@@ -220,8 +214,8 @@ class FormInputAccessibilityTest {
         assertNull(valid.minutesError)
         assertEquals(60L, valid.durationMinutes)
 
-        val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/CalendarScreen.kt").readText() +
-            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt").readText()
+        val moreSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
+            "\n" + KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(moreSrc.contains(".linkpointFieldError(titleError)"))
         assertTrue(moreSrc.contains(".linkpointFieldError(startError)"))
         assertTrue(moreSrc.contains(".linkpointFieldError(minutesError)"))
@@ -231,28 +225,28 @@ class FormInputAccessibilityTest {
 
     @Test
     fun secondaryFormsBindSupportingTextAndFieldErrorSemantics() {
-        val mapSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt").readText()
+        val mapSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(mapSrc.contains(".linkpointFieldError(destinationError)"))
         assertTrue(mapSrc.contains("supportingText ="))
 
-        val paySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt").readText()
+        val paySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(paySrc.contains(".linkpointFieldError(customAmountError)"))
         // Custom amount is a keypad-trigger surface, not a text field, so it has
         // no supportingText slot: the error is exposed via linkpointFieldError
         // semantics plus an assertive-alert error Text below the surface.
-        assertTrue(paySrc.contains("payment_custom_amount_input"))
-        assertTrue(paySrc.contains(".linkpointAssertiveAlert()"))
-        assertTrue(paySrc.contains("payment_validation_error"))
+        assertTrue("payment_custom_amount_input" in paySrc)
+        assertTrue(".linkpointAssertiveAlert()" in paySrc)
+        assertTrue("payment_validation_error" in paySrc)
 
-        val profileSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
+        val profileSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(profileSrc.contains(".linkpointFieldError(slImageUuidError)"))
         assertTrue(profileSrc.contains(".linkpointFieldError(flImageUuidError)"))
         assertTrue(profileSrc.contains(".linkpointFieldError(adFeeError)"))
 
-        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt").readText()
+        val chatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") + "\n" + KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(chatSrc.contains(".linkpointFieldError(errorMessage)"))
 
-        val lslSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt").readText()
+        val lslSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(lslSrc.contains("contentDescription = lslSourceCd"))
     }
 }

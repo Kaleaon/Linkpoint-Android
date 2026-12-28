@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -74,7 +72,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -180,7 +177,7 @@ fun WorldAoDrawer(
     DisposableEffect(host) {
         onDispose {
             host.clearLocalPreviewAnimationForSelf()
-            host.setDanceDeckVisible(false)
+            host.danceDeck.setDanceDeckVisible(false)
         }
     }
 
@@ -235,7 +232,7 @@ fun WorldAoDrawer(
     }
 
     LaunchedEffect(collapsed, selectedTab) {
-        host.setDanceDeckVisible(!collapsed && selectedTab == AoDrawerTab.DANCE_DECK)
+        host.danceDeck.setDanceDeckVisible(!collapsed && selectedTab == AoDrawerTab.DANCE_DECK)
     }
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -294,7 +291,7 @@ fun WorldAoDrawer(
         accentColor = cs.primary,
         onClose = {
             host.clearLocalPreviewAnimationForSelf()
-            host.setDanceDeckVisible(false)
+            host.danceDeck.setDanceDeckVisible(false)
             onClose()
         },
         showBody = !collapsed,
@@ -348,15 +345,15 @@ fun WorldAoDrawer(
                     danceDeck = danceDeck,
                     syncedDance = syncedDance,
                     activePreviewAnimId = activePreviewAnimId,
-                    onTapTempo = host::tapDanceTempo,
-                    onClearManualTempo = host::clearManualDanceTempo,
-                    onSelectBarInterval = host::setDanceBarInterval,
-                    onTogglePlayback = host::toggleDanceDeckPlayback,
-                    onStartSyncedGroup = host::startSyncedGroupDance,
+                    onTapTempo = host.danceDeck::recordTapTempo,
+                    onClearManualTempo = host.danceDeck::clearManualTempo,
+                    onSelectBarInterval = host.danceDeck::setBarInterval,
+                    onTogglePlayback = host.danceDeck::togglePlayback,
+                    onStartSyncedGroup = host.danceDeck::startSyncedGroupDance,
                     onOpenInviteNearby = { showInviteNearbyDialog = true },
-                    onAcceptSyncInvite = host::acceptSyncedDanceInvite,
-                    onDeclineSyncInvite = host::declineSyncedDanceInvite,
-                    onLeaveSyncedGroup = host::leaveSyncedGroupDance,
+                    onAcceptSyncInvite = host.danceDeck::acceptSyncedDanceInvite,
+                    onDeclineSyncInvite = host.danceDeck::declineSyncedDanceInvite,
+                    onLeaveSyncedGroup = host.danceDeck::leaveSyncedGroupDance,
                     onAddDance = {
                         animPickerTarget = AoAnimPickerTarget.DANCE_DECK
                         animSearch = ""
@@ -367,10 +364,10 @@ fun WorldAoDrawer(
                             loadAnimFolder(animFolder.id)
                         }
                     },
-                    onPlayDanceNow = host::playDanceNow,
+                    onPlayDanceNow = host.danceDeck::playDanceNow,
                     onTogglePreviewDance = ::toggleLocalPreview,
-                    onMoveDance = host::moveDanceInDeck,
-                    onRemoveDance = host::removeDanceFromDeck,
+                    onMoveDance = host.danceDeck::moveDance,
+                    onRemoveDance = host.danceDeck::removeDance,
                 )
             } else {
                 AoTransportBar(
@@ -421,7 +418,7 @@ fun WorldAoDrawer(
                                     .testTag("ao_delete_set_button"),
                             ) {
                                 Icon(
-                                    Icons.Filled.DeleteOutline,
+                                    LinkpointIcons.Action.DeleteOutline,
                                     contentDescription = stringResource(R.string.world_ao_delete_active_set_cd),
                                     tint = cs.error,
                                 )
@@ -448,7 +445,7 @@ fun WorldAoDrawer(
                 ThemedFlowActionRow(
                     horizontalSpacing = 6.dp,
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.world_ao_new_set_chip),
                         icon = LinkpointIcons.Action.Add,
                         onClick = {
@@ -457,7 +454,7 @@ fun WorldAoDrawer(
                         },
                         modifier = Modifier.testTag("ao_new_set_button"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.world_world_ao_import_notecard),
                         icon = LinkpointIcons.Inventory.Notecard,
                         onClick = {
@@ -552,7 +549,7 @@ fun WorldAoDrawer(
             nearbyAvatars = nearbyAvatars,
             selfId = host.session.selfId,
             alreadyJoinedIds = syncedDance.participants.map { it.agentId }.toSet(),
-            onInvite = host::inviteNearbyToSyncedDance,
+            onInvite = host.danceDeck::inviteNearbyToSyncedDance,
             onDismiss = { showInviteNearbyDialog = false },
         )
     }
@@ -666,7 +663,7 @@ fun WorldAoDrawer(
                     state = animPickerState,
                     modifier = Modifier.fillMaxWidth(),
                     loadingLabel = loadingAnimsMsg,
-                    loadingLayout = LinkpointLoadingLayout.Inline,
+                    loadingLayout = LinkpointLoadingLayout.Block,
                     emptyMessage = stringResource(R.string.world_world_ao_no_loaded_animations_found_browse),
                     emptyAction = if (animFolder != null) {
                         {
@@ -730,7 +727,7 @@ fun WorldAoDrawer(
                                     .audioClickable(role = Role.Button) {
                                         when (animPickerTarget) {
                                             AoAnimPickerTarget.AO_SLOT -> host.addAnimationToAo(selectedSlot, item)
-                                            AoAnimPickerTarget.DANCE_DECK -> host.addDanceToDeck(item)
+                                            AoAnimPickerTarget.DANCE_DECK -> host.danceDeck.addDance(item)
                                         }
                                         showAnimPicker = false
                                     },
@@ -792,7 +789,7 @@ fun WorldAoDrawer(
                     state = notecardPickerState,
                     modifier = Modifier.fillMaxWidth(),
                     loadingLabel = loadingNotecardsMsg,
-                    loadingLayout = LinkpointLoadingLayout.Inline,
+                    loadingLayout = LinkpointLoadingLayout.Block,
                     emptyMessage = stringResource(R.string.world_world_ao_no_loaded_notecards_found),
                     emptyAction = if (notecardFolder != null) {
                         {
@@ -862,84 +859,105 @@ fun WorldAoDrawer(
     }
 
     importResult?.let { result ->
-        ThemedDialog(
-            title = stringResource(R.string.world_world_ao_import_result_title),
-            onDismissRequest = { importResult = null },
-            modifier = Modifier.testTag("ao_import_result_dialog"),
-            scrollableBody = false,
-            confirmButton = {
-                ThemedButton(
-                    onClick = { importResult = null },
-                    modifier = Modifier.testTag("ao_import_result_done"),
-                ) { Text(stringResource(R.string.world_world_ao_done)) }
-            },
+        AoImportResultDialog(
+            setName = result.setName,
+            importedCount = result.importedCount,
+            populatedSlotCount = result.populatedSlotCount,
+            missingAnimations = result.missingAnimations,
+            onDismiss = { importResult = null },
+        )
+    }
+}
+
+@Composable
+internal fun AoImportResultDialog(
+    setName: String,
+    importedCount: Int,
+    populatedSlotCount: Int,
+    missingAnimations: List<String>,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedDialog(
+        title = stringResource(R.string.world_world_ao_import_result_title),
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("ao_import_result_dialog"),
+        scrollableBody = false,
+        confirmButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("ao_import_result_done"),
+            ) { Text(stringResource(R.string.world_world_ao_done)) }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                if (result.importedCount > 0) {
-                    val animCountLabel =
-                        pluralStringResource(
-                            R.plurals.world_world_ao_animation_count,
-                            result.importedCount,
-                            result.importedCount,
+            if (importedCount > 0) {
+                val animCountLabel =
+                    pluralStringResource(
+                        R.plurals.world_world_ao_animation_count,
+                        importedCount,
+                        importedCount,
+                    )
+                val slotCountLabel =
+                    pluralStringResource(
+                        R.plurals.world_world_ao_slot_count,
+                        populatedSlotCount,
+                        populatedSlotCount,
+                    )
+                Text(
+                    text =
+                    stringResource(
+                        R.string.world_world_ao_import_summary,
+                        animCountLabel,
+                        slotCountLabel,
+                        setName,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.world_world_ao_import_none_matched, setName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.error,
+                )
+            }
+            if (missingAnimations.isNotEmpty()) {
+                Text(
+                    text =
+                    stringResource(
+                        R.string.world_world_ao_import_missing_heading,
+                        missingAnimations.size,
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Column(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 180.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                ) {
+                    for (missingName in missingAnimations) {
+                        Text(
+                            text = "• $missingName",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
                         )
-                    val slotCountLabel =
-                        pluralStringResource(
-                            R.plurals.world_world_ao_slot_count,
-                            result.populatedSlotCount,
-                            result.populatedSlotCount,
-                        )
-                    Text(
-                        text =
-                        stringResource(
-                            R.string.world_world_ao_import_summary,
-                            animCountLabel,
-                            slotCountLabel,
-                            result.setName,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.world_world_ao_import_none_matched, result.setName),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
-                    )
-                }
-                if (result.missingAnimations.isNotEmpty()) {
-                    Text(
-                        text =
-                        stringResource(
-                            R.string.world_world_ao_import_missing_heading,
-                            result.missingAnimations.size,
-                        ),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
-                    )
-                    Column(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        for (missingName in result.missingAnimations) {
-                            Text(
-                                text = "• $missingName",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
                     }
-                    Text(
-                        text = stringResource(R.string.world_world_ao_import_missing_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
                 }
+                Text(
+                    text = stringResource(R.string.world_world_ao_import_missing_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
             }
         }
     }
@@ -1035,11 +1053,23 @@ internal fun AoNotecardImportStatus(
 }
 
 @Composable
+private fun resolveExternalAoFallbackLabel(kind: app.linkpoint.core.tools.ExternalAoConflictKind?): String = when (kind) {
+    app.linkpoint.core.tools.ExternalAoConflictKind.BODY_ATTACHMENT ->
+        stringResource(R.string.world_ao_body_attachment_fallback)
+
+    app.linkpoint.core.tools.ExternalAoConflictKind.SERVER_OVERRIDE ->
+        stringResource(R.string.world_ao_server_override_fallback)
+
+    app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null ->
+        stringResource(R.string.world_ao_hud_fallback)
+}
+
+@Composable
 private fun resolveAoLiveSubtitle(
     runtime: app.linkpoint.core.tools.AoRuntimeState,
     activeSet: app.linkpoint.core.tools.AoSet,
 ): String {
-    val hudAoFallback = stringResource(R.string.world_ao_hud_fallback)
+    val externalAoFallback = resolveExternalAoFallbackLabel(runtime.externalAoConflictKind)
     val activePlayingName = runtime.playingName
     return when {
         !runtime.enabled -> {
@@ -1053,7 +1083,7 @@ private fun resolveAoLiveSubtitle(
         }
 
         runtime.yieldedToHudAo -> {
-            val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: hudAoFallback
+            val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: externalAoFallback
             stringResource(R.string.world_ao_subtitle_yielded, src)
         }
 
@@ -1061,10 +1091,15 @@ private fun resolveAoLiveSubtitle(
 
         runtime.yieldedToFurnitureSit -> resolveFurnitureYieldSubtitle(runtime.furnitureSitSourceName)
 
-        runtime.hudAoConflictDetected && activePlayingName != null -> {
-            val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: hudAoFallback
+        runtime.externalAoConflictDetected && activePlayingName != null -> {
+            val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: externalAoFallback
+            val conflictRes = when (runtime.externalAoConflictKind) {
+                app.linkpoint.core.tools.ExternalAoConflictKind.BODY_ATTACHMENT -> R.string.world_ao_subtitle_body_ao_conflict
+                app.linkpoint.core.tools.ExternalAoConflictKind.SERVER_OVERRIDE -> R.string.world_ao_subtitle_server_ao_conflict
+                app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null -> R.string.world_ao_subtitle_hud_conflict
+            }
             stringResource(
-                R.string.world_ao_subtitle_hud_conflict,
+                conflictRes,
                 stringResource(runtime.detectedSlot.shortLabelRes()),
                 activePlayingName,
                 src,
@@ -1172,7 +1207,7 @@ private fun AoTransportBar(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.GraphicEq,
+                imageVector = LinkpointIcons.Media.AudioEqualizer,
                 contentDescription = null,
                 tint = if (enabled && runtime.playingAssetId != null) cs.primary else cs.onSurfaceVariant,
             )
@@ -1246,7 +1281,7 @@ private fun AoSelectedSlotPane(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_ao_add_animation_chip),
             icon = LinkpointIcons.Action.Add,
             onClick = onAddAnimation,
@@ -1367,67 +1402,67 @@ private fun AoSelectedSlotPane(
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                             verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                         ) {
-                        ThemedIconButton(
-                            onClick = { onTogglePreviewAnimation(anim.assetId, anim.name) },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("ao_preview_anim_${anim.assetId}"),
-                        ) {
-                            Icon(
-                                imageVector = if (isPreviewing) {
-                                    LinkpointIcons.Action.VisibilityOff
-                                } else {
-                                    LinkpointIcons.Action.VisibilityOn
-                                },
-                                contentDescription = if (isPreviewing) {
-                                    stringResource(R.string.world_ao_stop_preview_anim_cd, anim.name)
-                                } else {
-                                    stringResource(R.string.world_ao_preview_anim_cd, anim.name)
-                                },
-                                tint = if (isPreviewing) cs.primary else cs.onSurfaceVariant,
-                            )
-                        }
-                        if (slotAnims.size > 1) {
                             ThemedIconButton(
-                                onClick = { onMoveAnimation(index, index - 1) },
-                                enabled = index > 0,
+                                onClick = { onTogglePreviewAnimation(anim.assetId, anim.name) },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("ao_move_up_anim_${anim.assetId}"),
+                                    .testTag("ao_preview_anim_${anim.assetId}"),
                             ) {
                                 Icon(
-                                    imageVector = LinkpointIcons.Nav.ChevronUp,
-                                    contentDescription = stringResource(R.string.world_ao_move_up_cd, anim.name),
+                                    imageVector = if (isPreviewing) {
+                                        LinkpointIcons.Action.VisibilityOff
+                                    } else {
+                                        LinkpointIcons.Action.VisibilityOn
+                                    },
+                                    contentDescription = if (isPreviewing) {
+                                        stringResource(R.string.world_ao_stop_preview_anim_cd, anim.name)
+                                    } else {
+                                        stringResource(R.string.world_ao_preview_anim_cd, anim.name)
+                                    },
+                                    tint = if (isPreviewing) cs.primary else cs.onSurfaceVariant,
                                 )
+                            }
+                            if (slotAnims.size > 1) {
+                                ThemedIconButton(
+                                    onClick = { onMoveAnimation(index, index - 1) },
+                                    enabled = index > 0,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("ao_move_up_anim_${anim.assetId}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.ChevronUp,
+                                        contentDescription = stringResource(R.string.world_ao_move_up_cd, anim.name),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { onMoveAnimation(index, index + 1) },
+                                    enabled = index < slotAnims.lastIndex,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("ao_move_down_anim_${anim.assetId}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                                        contentDescription = stringResource(R.string.world_ao_move_down_cd, anim.name),
+                                    )
+                                }
                             }
                             ThemedIconButton(
-                                onClick = { onMoveAnimation(index, index + 1) },
-                                enabled = index < slotAnims.lastIndex,
+                                onClick = { onRemoveAnimation(anim.assetId) },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("ao_move_down_anim_${anim.assetId}"),
+                                    .testTag("ao_remove_anim_${anim.assetId}"),
                             ) {
                                 Icon(
-                                    imageVector = LinkpointIcons.Nav.ChevronDown,
-                                    contentDescription = stringResource(R.string.world_ao_move_down_cd, anim.name),
+                                    LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(
+                                        R.string.world_ao_remove_from_slot_cd,
+                                        anim.name,
+                                        stringResource(selectedSlot.labelRes()),
+                                    ),
                                 )
                             }
-                        }
-                        ThemedIconButton(
-                            onClick = { onRemoveAnimation(anim.assetId) },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("ao_remove_anim_${anim.assetId}"),
-                        ) {
-                            Icon(
-                                LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(
-                                    R.string.world_ao_remove_from_slot_cd,
-                                    anim.name,
-                                    stringResource(selectedSlot.labelRes()),
-                                ),
-                            )
-                        }
                         }
                     }
                 }

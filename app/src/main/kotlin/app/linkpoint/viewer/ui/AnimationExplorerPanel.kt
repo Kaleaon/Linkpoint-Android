@@ -443,8 +443,9 @@ private fun AnimationExplorerRowItem(
     } else {
         stringResource(R.string.world_animation_explorer_state_stopped)
     }
-    val priorityLabel = if (row.priority != null) {
-        stringResource(R.string.world_animation_explorer_priority_value, row.priority)
+    val rowPriority = row.priority
+    val priorityLabel = if (rowPriority != null) {
+        stringResource(R.string.world_animation_explorer_priority_value, rowPriority)
     } else {
         stringResource(R.string.world_animation_explorer_priority_unknown)
     }
@@ -456,7 +457,7 @@ private fun AnimationExplorerRowItem(
     }
     val metadataLine = "$statusWord · $priorityLabel · $tailLabel"
 
-    val rowBg = if (expanded) cs.surfaceContainerHigh.copy(alpha = 0.5f) else Color.Transparent
+    val rowBg = if (expanded) look.sectionSurface else Color.Transparent
 
     val density = look.densityTokens
     Column(
@@ -586,7 +587,7 @@ private fun AnimationExplorerRowItem(
                     enabled = blacklistEnabled,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                    border = LocalLinkpointLook.current.borderStroke(color = if (blacklistEnabled) cs.error.copy(alpha = 0.55f) else cs.error.copy(alpha = 0.25f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = if (blacklistEnabled) cs.error else cs.error),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("animation_explorer_action_blacklist_${row.animationId}"),

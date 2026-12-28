@@ -7,7 +7,7 @@ material {
     name : avatar_skin_sss_mask,
     shadingModel : subsurface,
     vertexDomain : object,
-    reflections : screenspace,
+    reflections : default,
     blending : masked,
     maskThreshold : 0.5,
     alphaToCoverage : true,

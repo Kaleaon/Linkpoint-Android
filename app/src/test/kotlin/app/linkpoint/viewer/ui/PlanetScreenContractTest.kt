@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * JVM contract tests verifying that the offline My World flow (`PlanetScreen` and the
@@ -13,15 +13,9 @@ import java.io.File
  */
 class PlanetScreenContractTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
-
     @Test
     fun planetScreenUsesThemedControlsAndLocalLinkpointLookWithoutRawM3Surfaces() {
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt").readText()
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         assertFalse("PlanetScreen must not import raw Material 3 Surface", src.contains("import androidx.compose.material3.Surface"))
         assertFalse("PlanetScreen must not import raw Material 3 Button", src.contains("import androidx.compose.material3.Button"))
@@ -35,7 +29,7 @@ class PlanetScreenContractTest {
 
     @Test
     fun planetScreenPreservesAllRequiredTestTagsAndLocalizedStrings() {
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt").readText()
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         val requiredTags = listOf(
             "planet_surface",
@@ -81,7 +75,7 @@ class PlanetScreenContractTest {
 
     @Test
     fun loginScreenMyWorldBranchUsesThemedControlsAndLocalizedResources() {
-        val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val myWorldBranch = loginSrc
             .substringAfter("if (grid.kind == DestinationKind.LINKPOINT_WORLD) {")
             .substringBefore("} else {")
@@ -97,7 +91,7 @@ class PlanetScreenContractTest {
 
     @Test
     fun themedHoldActionButtonUsesWcagTwoColorFocusRing() {
-        val accessibleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText()
+        val accessibleSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.components")
         val holdButtonBody = accessibleSrc.substringAfter("fun ThemedHoldActionButton(")
         val usesGlobalFocusIndication = holdButtonBody.contains("LocalFocusRingShape") &&
             holdButtonBody.contains("LocalIndication.current")

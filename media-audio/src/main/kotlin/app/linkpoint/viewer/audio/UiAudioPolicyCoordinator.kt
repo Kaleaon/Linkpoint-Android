@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.audio
 
 import android.content.Context
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Coordinates system audio policy checks ([SystemAudioPolicyGate]) and reference-counted
@@ -44,6 +45,25 @@ class UiAudioPolicyCoordinator constructor(
     val activeLeases: Int
         get() = audioFocusCoordinator.activeUiChimeLeases
 
+    val policyState: StateFlow<SystemAudioPolicyGate.PolicyState>
+        get() = policyGate.policyState
+
+    val isPolicyCacheWarm: Boolean
+        get() = policyGate.policyState.value.isCacheWarm
+
+    val voiceOrRingtoneFocusRevision: StateFlow<Long>
+        get() = audioFocusCoordinator.voiceOrRingtoneFocusRevision
+
+    internal fun canDeferWhilePolicyCold(volume: Float): Boolean {
+        if (policyGate.policyState.value.isCacheWarm) return false
+        if (volume <= MIN_VOLUME) return false
+        if (!isAppInForeground()) return false
+        if (isVoiceActive()) return false
+        if (audioFocusCoordinator.hasHigherThanMediaFocus) return false
+        if (audioFocusCoordinator.isExternalMediaFocusPaused) return false
+        return true
+    }
+
     /**
      * Evaluates in-app and Android OS policy gates for viewer event chimes ([effect]) without
      * acquiring audio focus. Viewer event chimes are gated by foreground, voice/call/ringtone,
@@ -76,9 +96,13 @@ class UiAudioPolicyCoordinator constructor(
      * Evaluates Android OS audio policy for active foreground UI chimes without gating on the
      * system touch-sound preference (`Settings.System.SOUND_EFFECTS_ENABLED`).
      */
-    fun allowsActiveUiChime(bypassDnd: Boolean = false): Boolean = policyGate.allowsUiChime(
+    fun allowsActiveUiChime(
+        bypassDnd: Boolean = false,
+        refreshIfCold: Boolean = true,
+    ): Boolean = policyGate.allowsUiChime(
         respectSoundEffectsSetting = false,
         bypassDnd = bypassDnd,
+        refreshIfCold = refreshIfCold,
     )
 
     private fun canPlayBase(
@@ -90,6 +114,7 @@ class UiAudioPolicyCoordinator constructor(
         if (!isAppInForeground()) return false
         if (isVoiceActive()) return false
         if (audioFocusCoordinator.hasHigherThanMediaFocus) return false
+        if (audioFocusCoordinator.isExternalMediaFocusPaused) return false
         return policyGate.allowsUiChime(
             respectSoundEffectsSetting = respectSoundEffectsSetting,
             bypassDnd = bypassDnd,
@@ -146,13 +171,15 @@ class UiAudioPolicyCoordinator constructor(
     }
 
     /**
-     * Immediately abandons any held UI chime transient focus when the app leaves the foreground,
-     * invalidates cached OS audio policy state, and invalidates outstanding leases so late
-     * `finally` releases do not double-abandon.
+     * Immediately abandons any held UI chime transient focus when the app leaves the foreground
+     * and invalidates outstanding leases so late `finally` releases do not double-abandon.
+     *
+     * Policy cache invalidation is owned by [SystemAudioPolicyGate.stopObserving] so active
+     * background observers (such as spoken readout, DND presence sync, or Commute Mode) keep the
+     * policy cache warm across UI background transitions.
      */
     fun abandonFocusOnBackground() {
         abandonFocus()
-        policyGate.invalidateCachedState()
     }
 
     /** Single-use reference-counted lease token returned by [acquireFocusLease]. */

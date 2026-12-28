@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -14,6 +13,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -136,7 +137,7 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
 
         composeRule.setContent {
             val scope = rememberCoroutineScope()
-            val layout by host.hudOverlayLayoutSettings.collectAsState()
+            val layout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 CompositionLocalProvider(LocalSnackbarHostState provides snackbarHost) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -165,6 +166,12 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         val resetBtn = composeRule.onNodeWithTag("world_hud_2d_edit_reset")
         val _ = resetBtn.assertIsDisplayed()
         val _ = resetBtn.assertIsEnabled()
+        val _ = resetBtn.assertTextEquals(
+            app.getString(
+                R.string.hud_layout_edit_2d_reset_button,
+                app.getString(R.string.hud_layout_orientation_portrait),
+            ),
+        )
         val _ = resetBtn.performClick()
         composeRule.waitForIdle()
 
@@ -186,7 +193,12 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
             1e-4f,
         )
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.hud_layout_edit_2d_reset_undo)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            app.getString(
+                R.string.hud_layout_edit_2d_reset_undo,
+                app.getString(R.string.hud_layout_orientation_portrait),
+            ),
+        ).assertIsDisplayed()
         val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()
@@ -211,7 +223,7 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
 
         composeRule.setContent {
             capturedScope = rememberCoroutineScope()
-            val layout by host.hudOverlayLayoutSettings.collectAsState()
+            val layout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 Hud2dLayoutEditBanner(
                     hasCustomPositions = layout.hasCustomClusterPositions,
@@ -266,6 +278,12 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         val _ = resetBtn.performScrollTo()
         val _ = resetBtn.assertIsDisplayed()
         val _ = resetBtn.assertIsEnabled()
+        val _ = resetBtn.assertTextEquals(app.getString(R.string.hud_layout_reset_button))
+        val showPrimaryBtn = composeRule.onNodeWithTag("settings_hud_layout_show_all_button")
+        val _ = showPrimaryBtn.performScrollTo()
+        val _ = showPrimaryBtn.assertIsDisplayed()
+        val _ = showPrimaryBtn.assertTextEquals(app.getString(R.string.hud_visibility_show_all_button))
+        val _ = resetBtn.performScrollTo()
         val _ = resetBtn.performClick()
         composeRule.waitForIdle()
 
@@ -344,12 +362,13 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         val snackbarHost = SnackbarHostState()
         composeRule.setContent {
             val scope = rememberCoroutineScope()
-            val layout by host.hudOverlayLayoutSettings.collectAsState()
+            val layout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 CompositionLocalProvider(LocalSnackbarHostState provides snackbarHost) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Hud2dLayoutEditBanner(
                             hasCustomPositions = layout.hasCustomClusterPositions(Hud2dLayoutOrientation.LANDSCAPE),
+                            orientation = Hud2dLayoutOrientation.LANDSCAPE,
                             onResetLayout = {
                                 resetHud2dClusterPositionsWithUndo(
                                     host = host,
@@ -373,6 +392,12 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
 
         val resetBtn = composeRule.onNodeWithTag("world_hud_2d_edit_reset")
         val _ = resetBtn.assertIsEnabled()
+        val _ = resetBtn.assertTextEquals(
+            app.getString(
+                R.string.hud_layout_edit_2d_reset_button,
+                app.getString(R.string.hud_layout_orientation_landscape),
+            ),
+        )
         val _ = resetBtn.performClick()
         composeRule.waitForIdle()
 
@@ -388,6 +413,12 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         )
         assertEquals(initialLayout.globalScale, afterReset.globalScale, 1e-4f)
 
+        val _ = composeRule.onNodeWithText(
+            app.getString(
+                R.string.hud_layout_edit_2d_reset_undo,
+                app.getString(R.string.hud_layout_orientation_landscape),
+            ),
+        ).assertIsDisplayed()
         val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()

@@ -2,9 +2,9 @@ name: Physical Device Lab (Vulkan & OpenGL ES)
 
 on:
   schedule:
-    # Nightly at 07:00 UTC on main to run physical ARM64 Vulkan & OpenGL ES benchmarks and soak tests.
+    # Sun/Mon/Wed/Fri at 07:00 UTC on main to run physical ARM64 Vulkan & OpenGL ES benchmarks and soak tests.
     # On Sundays (day 7 UTC), also refreshes the trace-captured ART baseline profile on physical hardware.
-    - cron: '0 7 * * *'
+    - cron: '0 7 * * 0,1,3,5'
   workflow_dispatch:
     inputs:
       suite:
@@ -85,7 +85,7 @@ on:
         default: '5'
         type: string
 
-# Read-only repository permissions: unprivileged build/report jobs hold only contents: read,
+# Read-only repository permissions: ftl-preflight, build, and report jobs hold only contents: read,
 # while checkout-free FTL dispatch jobs request id-token: write inside the physical-device-lab
 # environment on refs/heads/main only.
 permissions:
@@ -96,8 +96,82 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  ftl-preflight:
+    name: Preflight Firebase Test Lab Configuration
+    if: >-
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main'
+    environment: physical-device-lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      ftl_configured: ${{ steps.check-config.outputs.ftl_configured }}
+    steps:
+      - name: Check Firebase Test Lab environment configuration
+        id: check-config
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          ROWS=""
+          check_cfg() {
+            local label="$1"
+            local val="$2"
+            if [ -n "${val}" ]; then
+              ROWS+="| \`${label}\` | configured |"$'\n'
+            else
+              ROWS+="| \`${label}\` | MISSING |"$'\n'
+              MISSING+=("${label}")
+            fi
+          }
+          check_cfg "secrets.GCP_WORKLOAD_IDENTITY_PROVIDER" "${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+          check_cfg "secrets.GCP_SERVICE_ACCOUNT" "${GCP_SERVICE_ACCOUNT}"
+          check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
+          check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
+          if [ "${#MISSING[@]}" -eq 0 ]; then
+            echo "ftl_configured=true" >> "${GITHUB_OUTPUT}"
+            STATUS_LINE="Configured — Firebase Test Lab dispatch jobs enabled."
+          else
+            echo "ftl_configured=false" >> "${GITHUB_OUTPUT}"
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+              STATUS_LINE="Unconfigured — failing fast on manual workflow_dispatch."
+            else
+              STATUS_LINE="Unconfigured — APK build jobs will run; Firebase Test Lab dispatch jobs will be skipped."
+            fi
+          fi
+          {
+            echo "### Physical Device Lab Preflight Status"
+            echo ""
+            echo "- Event: \`${EVENT_NAME}\`"
+            echo "- Environment: \`physical-device-lab\`"
+            echo "- Status: ${STATUS_LINE}"
+            echo ""
+            echo "| Setting | Status |"
+            echo "| --- | --- |"
+            printf '%s' "${ROWS}"
+            if [ "${#MISSING[@]}" -gt 0 ]; then
+              echo ""
+              echo "Provision the missing \`physical-device-lab\` environment settings using [docs/PHYSICAL-DEVICE-LAB.md](https://github.com/Kaleaon/Linkpoint-Android/blob/main/docs/PHYSICAL-DEVICE-LAB.md)."
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+              echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. See docs/PHYSICAL-DEVICE-LAB.md to provision GCP Workload Identity Federation secrets/variables before dispatching Firebase Test Lab."
+              exit 1
+            fi
+            echo "::warning::Physical Device Lab environment 'physical-device-lab' is unconfigured (missing: ${MISSING[*]}). APK build jobs will still run; Firebase Test Lab dispatch jobs (ftl-instrumentation, ftl-macrobenchmark, ftl-baseline-profile) will be skipped. See docs/PHYSICAL-DEVICE-LAB.md for provisioning instructions."
+          fi
+
   build-instrumentation-apks:
     name: Build ARM64 Instrumentation APKs
+    needs: [ftl-preflight]
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
       github.ref == 'refs/heads/main' &&
@@ -110,6 +184,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Set up JDK 21
@@ -135,33 +210,62 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Set up and restore ccache (build-instrumentation-apks)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+          profile: debug-arm64
 
       - name: Build ARM64 debug and instrumentation APKs
+        id: build-instrumentation-apks
         timeout-minutes: 30
-        run: >-
-          ./gradlew
-          :app:assembleDebug
-          :app:assembleDebugAndroidTest
-          -Plinkpoint.debugAbis=arm64-v8a
-          "-Plinkpoint.ccachePath=$(command -v ccache)"
-          --dependency-verification=strict
-          --build-cache
-          --no-daemon
-          --stacktrace
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports/physical-lab
+          rm -f build/reports/physical-lab/instrumentation-build-gradle.log
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            :app:assembleDebug \
+            :app:assembleDebugAndroidTest \
+            -Plinkpoint.debugAbis=arm64-v8a \
+            -Plinkpoint.enableSpotless=false \
+            --dependency-verification=strict \
+            --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
+            --no-configuration-cache \
+            --no-daemon \
+            --stacktrace 2>&1 | tee build/reports/physical-lab/instrumentation-build-gradle.log
+
+      - name: Publish ARM64 instrumentation build failure log tail
+        if: failure() && !cancelled() && steps.build-instrumentation-apks.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          LOG_FILE="build/reports/physical-lab/instrumentation-build-gradle.log"
+          if [ -f "${LOG_FILE}" ]; then
+            {
+              echo "### ARM64 Instrumentation APK Gradle Console Log (tail)"
+              echo ""
+              echo '```'
+              tail -n 120 "${LOG_FILE}"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Upload ARM64 instrumentation build failure logs
+        if: failure() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: physical-lab-instrumentation-build-logs-${{ github.run_id }}
+          path: build/reports/physical-lab/instrumentation-build-gradle.log
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
 
       - name: Stage ARM64 instrumentation APKs
         run: |
@@ -191,10 +295,11 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   build-benchmark-apks:
     name: Build ARM64 Benchmark APKs
+    needs: [ftl-preflight]
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
       github.ref == 'refs/heads/main' &&
@@ -219,6 +324,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Set up JDK 21
@@ -244,33 +350,63 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Set up and restore ccache (build-benchmark-apks)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+          profile: benchmark-arm64
+          fallback_profiles: debug-arm64
 
       - name: Build ARM64 benchmark APKs
+        id: build-benchmark-apks
         timeout-minutes: 30
-        run: >-
-          ./gradlew
-          :app:assembleBenchmark
-          :macrobenchmark:assembleBenchmark
-          -Plinkpoint.benchmarkAbis=arm64-v8a
-          "-Plinkpoint.ccachePath=$(command -v ccache)"
-          --dependency-verification=strict
-          --build-cache
-          --no-daemon
-          --stacktrace
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports/physical-lab
+          rm -f build/reports/physical-lab/benchmark-build-gradle.log
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            :app:assembleBenchmark \
+            :macrobenchmark:assembleBenchmark \
+            -Plinkpoint.benchmarkAbis=arm64-v8a \
+            -Plinkpoint.enableSpotless=false \
+            --dependency-verification=strict \
+            --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
+            --no-configuration-cache \
+            --no-daemon \
+            --stacktrace 2>&1 | tee build/reports/physical-lab/benchmark-build-gradle.log
+
+      - name: Publish ARM64 benchmark build failure log tail
+        if: failure() && !cancelled() && steps.build-benchmark-apks.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          LOG_FILE="build/reports/physical-lab/benchmark-build-gradle.log"
+          if [ -f "${LOG_FILE}" ]; then
+            {
+              echo "### ARM64 Benchmark APK Gradle Console Log (tail)"
+              echo ""
+              echo '```'
+              tail -n 120 "${LOG_FILE}"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Upload ARM64 benchmark build failure logs
+        if: failure() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: physical-lab-benchmark-build-logs-${{ github.run_id }}
+          path: build/reports/physical-lab/benchmark-build-gradle.log
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
 
       - name: Stage ARM64 benchmark APKs
         run: |
@@ -300,14 +436,15 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   ftl-instrumentation:
     name: Physical ARM64 Instrumentation Dispatch (FTL)
-    needs: [build-instrumentation-apks]
+    needs: [ftl-preflight, build-instrumentation-apks]
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
       github.ref == 'refs/heads/main' &&
+      needs.ftl-preflight.outputs.ftl_configured == 'true' &&
       (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'instrumentation')
     environment: physical-device-lab
     runs-on: ubuntu-latest
@@ -444,7 +581,7 @@ jobs:
             --test "${TEST_APK}" \
             --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
             --timeout "${DEVICE_TIMEOUT}" \
-            --environment-variables "linkpoint.requireHardwareVulkan=true" \
+            --environment-variables "linkpoint.requireHardwareVulkan=true,linkpoint.enableLiveThermalSoak=true" \
             --test-targets "class app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest,class app.linkpoint.viewer.ThermalStabilityInstrumentationTest" \
             --directories-to-pull "/sdcard/Android/data/app.linkpoint.viewer/files" \
             --results-bucket "gs://${FTL_RESULTS_BUCKET}" \
@@ -502,6 +639,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Download raw Firebase Test Lab instrumentation results
@@ -525,13 +663,16 @@ jobs:
           GPU_MODE="hardware_vulkan_gles"
           PSS_SOAK_ARGS=()
           THERMAL_ARGS=()
-          if [ "${REFRESH_BASELINES}" = "true" ]; then
-            if [ -z "${DEVICE_MODEL}" ] || [ -z "${DEVICE_OS_VERSION}" ]; then
-              echo "::error::Missing validated physical device identity for candidate provenance."
-              exit 1
-            fi
+          if [ -n "${DEVICE_MODEL}" ] && [ -n "${DEVICE_OS_VERSION}" ]; then
             PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json)
             THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json)
+          elif [ "${REFRESH_BASELINES}" = "true" ]; then
+            echo "::error::Missing validated physical device identity for candidate provenance."
+            exit 1
+          fi
+          if [ "${REFRESH_BASELINES}" = "true" ]; then
+            PSS_SOAK_ARGS+=(--no-fail-on-regression)
+            THERMAL_ARGS+=(--no-fail-on-regression)
           fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \
@@ -540,6 +681,8 @@ jobs:
           python3 tools/ci/report_pss_soak.py \
             --title "Physical Device Lab — Multi-Teleport PSS Soak (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
+            --baseline tools/ci/pss_soak_baseline_physical.json \
+            --require-hardware-soak \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --provenance-commit-sha "${GITHUB_SHA}" \
@@ -562,6 +705,8 @@ jobs:
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "Physical Device Lab — Thermal Stability (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
+            --baseline tools/ci/thermal_stability_baseline_physical.json \
+            --require-hardware-soak \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --provenance-commit-sha "${GITHUB_SHA}" \
@@ -595,10 +740,11 @@ jobs:
 
   ftl-macrobenchmark:
     name: Physical ARM64 Macrobenchmarks Dispatch (FTL)
-    needs: [build-benchmark-apks]
+    needs: [ftl-preflight, build-benchmark-apks]
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
       github.ref == 'refs/heads/main' &&
+      needs.ftl-preflight.outputs.ftl_configured == 'true' &&
       (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'macrobenchmark')
     environment: physical-device-lab
     runs-on: ubuntu-latest
@@ -819,6 +965,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Download raw Firebase Test Lab macrobenchmark results
@@ -831,7 +978,6 @@ jobs:
         env:
           STEP_OUTCOME: ${{ needs.ftl-macrobenchmark.outputs.ftl_outcome }}
           REFRESH_BASELINES: ${{ inputs.refresh_baselines || false }}
-          PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '0'
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '15' }}
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '35' }}
           P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '25' }}
@@ -844,8 +990,13 @@ jobs:
           if [ "${REFRESH_BASELINES}" = "true" ]; then
             CANDIDATE_ALIGNMENT_ARGS+=(--check-refresh-workflow .github/workflows/physical-device-lab.yml)
             BENCHMARK_ARGS+=(--no-fail-on-regression --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" --hard-threshold-pct "${HARD_THRESHOLD_PCT}" --p95-soft-threshold-pct "${P95_SOFT_THRESHOLD_PCT}" --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" --min-samples "${MIN_SAMPLES}" --max-p95-to-median-ratio 3.0)
-          elif [ "${PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW}" = "1" ] || python3 -c 'import json, sys; d = json.load(open("tools/ci/macrobenchmark_baseline_physical.json", encoding="utf-8")); b = d.get("benchmarks") or {}; c = d.get("commit") or {}; sys.exit(0 if (c.get("benchmarksSha256") or any(".rendererFrameDurationMs." in k for k in b)) else 1)'; then
-            BENCHMARK_ARGS+=(--fail-on-new)
+          else
+            # Resolve the explicit ratchet or benchmark provenance (benchmarksSha256).
+            RATCHET_ENABLED="$(python3 tools/ci/device_baseline_ratchet.py tools/ci/device_baseline_ratchet.json tools/ci/macrobenchmark_baseline_physical.json physicalMacrobenchmarkFailOnNew)"
+            if [ "$RATCHET_ENABLED" = "1" ]; then
+              BENCHMARK_ARGS+=(--fail-on-new)
+              BENCHMARK_ARGS+=(--fail-on-new-renderer-traces)
+            fi
           fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Macrobenchmarks (JUnit)" \
@@ -887,10 +1038,11 @@ jobs:
 
   ftl-baseline-profile:
     name: Physical ARM64 ART Baseline Profile Dispatch (FTL)
-    needs: [build-benchmark-apks]
+    needs: [ftl-preflight, build-benchmark-apks]
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
       github.ref == 'refs/heads/main' &&
+      needs.ftl-preflight.outputs.ftl_configured == 'true' &&
       (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'baseline-profile') &&
       needs.build-benchmark-apks.outputs.run_baseline_profile == 'true'
     environment: physical-device-lab
