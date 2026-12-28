@@ -1579,6 +1579,7 @@ internal fun DesktopTaskbar(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RectangleShape)
                                     .background(cs.surface)
+                                    .shellTabFocusRing(startInteractionSource, RectangleShape)
                                     .retroBevelChrome(state.look, startBevelPolarity)
                                     .semantics { selected = startSelected }
                                     .themedInteractiveState(
@@ -1588,7 +1589,6 @@ internal fun DesktopTaskbar(
                                         pointerIcon = PointerIcon.Hand,
                                         drawBorder = false,
                                     )
-                                    .shellTabFocusRing(startInteractionSource, RectangleShape)
                                     .audioClickable(
                                         interactionSource = startInteractionSource,
                                         indication = ripple(),

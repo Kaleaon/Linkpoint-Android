@@ -343,7 +343,11 @@ internal fun LoginCardShell(
 
 internal fun resolveLoginCardShellChamferSize(
     layout: app.linkpoint.viewer.theme.LayoutPack,
-): Dp = layout.cornerMedium.coerceAtLeast(6.dp)
+): Dp = if (layout.key == app.linkpoint.viewer.theme.LayoutPacks.CYBERPUNK.key) {
+    app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
+} else {
+    layout.cornerMedium.coerceAtLeast(6.dp)
+}
 
 internal fun resolveLoginCardShellBorder(
     layout: app.linkpoint.viewer.theme.LayoutPack,

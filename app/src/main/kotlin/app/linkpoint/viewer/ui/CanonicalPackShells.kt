@@ -768,6 +768,10 @@ internal data class CyberpunkShellChromeColors(
     val activeTabContainer: Color,
     val activeTabContent: Color,
     val inactiveTabBorder: Color,
+    val inactiveTabLabel: Color,
+    val inactiveTabIcon: Color,
+    val headerTitle: Color,
+    val headerSubtitle: Color,
     val railDivider: Color,
     val topBarDivider: Color,
 )
@@ -855,6 +859,26 @@ internal fun resolveCyberpunkShellChromeColors(
             cs.outlineVariant,
             cs.surfaceContainer,
             chromeFloor,
+        ),
+        inactiveTabLabel = ColorContrast.ensureMinContrast(
+            cs.onSurfaceVariant,
+            cs.surfaceContainer,
+            textFloor,
+        ),
+        inactiveTabIcon = ColorContrast.ensureMinContrast(
+            cs.secondary,
+            cs.surfaceContainer,
+            chromeFloor,
+        ),
+        headerTitle = ColorContrast.ensureMinContrast(
+            cs.primary,
+            cs.surfaceContainerLow,
+            textFloor,
+        ),
+        headerSubtitle = ColorContrast.ensureMinContrast(
+            cs.secondary,
+            cs.surfaceContainerLow,
+            textFloor,
         ),
         railDivider = ColorContrast.ensureMinContrast(
             cs.primary,
@@ -1007,7 +1031,7 @@ internal fun CyberpunkShell(
                         selected = active,
                         shape = navShape,
                         color = if (active) cyberpunkChrome.activeTabContainer else cs.surfaceContainer,
-                        contentColor = if (active) cyberpunkChrome.activeTabContent else cs.onSurfaceVariant,
+                        contentColor = if (active) cyberpunkChrome.activeTabContent else cyberpunkChrome.inactiveTabLabel,
                         border = state.look.borderStroke(
                             color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                             width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
@@ -1019,60 +1043,36 @@ internal fun CyberpunkShell(
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
-                        if (isCompressed) {
-                            Column(
-                                modifier = Modifier.padding(
-                                    vertical = LocalLinkpointDensity.current.microSpacing,
-                                    horizontal = 2.dp,
-                                ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
-                                    iconSize = 16.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = allowCompressedLabelWrap,
-                                    maxLines = if (allowCompressedLabelWrap) 2 else 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier.padding(
-                                    vertical = LocalLinkpointDensity.current.compactSpacing,
-                                    horizontal = 2.dp,
-                                ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
-                                    iconSize = 18.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        ShellVerticalRailItemContent(
+                            destination = dest,
+                            badgeCount = state.badgeCount(dest),
+                            active = active,
+                            isCompressed = isCompressed,
+                            iconTint = if (active) cyberpunkChrome.activeTabContent else cyberpunkChrome.inactiveTabIcon,
+                            labelText = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                            modifier = Modifier.padding(
+                                vertical = if (isCompressed) {
+                                    LocalLinkpointDensity.current.microSpacing
+                                } else {
+                                    LocalLinkpointDensity.current.compactSpacing
+                                },
+                                horizontal = 2.dp,
+                            ),
+                            labelModifier = if (isCompressed) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("nav_tab_label_${dest.testTagKey}")
+                            } else {
+                                Modifier.testTag("nav_tab_label_${dest.testTagKey}")
+                            },
+                            iconSize = if (isCompressed) 16.dp else 18.dp,
+                            activeTabContainerColor = cyberpunkChrome.activeTabContainer,
+                            labelFontWeight = FontWeight.Bold,
+                            labelMaxLines = 2,
+                            compressedLabelMaxLines = if (allowCompressedLabelWrap) 2 else 1,
+                            labelSoftWrap = if (isCompressed) allowCompressedLabelWrap else true,
+                            uncompressedVerticalSpacing = 0.dp,
+                        )
                     }
                 }
                 CyberpunkRailTelemetryStrip(
@@ -1104,9 +1104,9 @@ internal fun CyberpunkShell(
                             titleText = state.title.uppercase(),
                             subtitleText = state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.primary,
+                            titleColor = cyberpunkChrome.headerTitle,
                             titleFontWeight = FontWeight.Bold,
-                            subtitleColor = cs.secondary,
+                            subtitleColor = cyberpunkChrome.headerSubtitle,
                         )
                     }
                 }
@@ -1145,7 +1145,7 @@ internal fun CyberpunkShell(
                             selected = active,
                             shape = navShape,
                             color = if (active) cyberpunkChrome.activeTabContainer else cs.surfaceContainer,
-                            contentColor = if (active) cyberpunkChrome.activeTabContent else cs.onSurfaceVariant,
+                            contentColor = if (active) cyberpunkChrome.activeTabContent else cyberpunkChrome.inactiveTabLabel,
                             border = state.look.borderStroke(
                                 color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                                 width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
@@ -1167,9 +1167,10 @@ internal fun CyberpunkShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
+                                    tint = if (active) cyberpunkChrome.activeTabContent else cyberpunkChrome.inactiveTabIcon,
                                     iconSize = 18.dp,
                                     active = active,
+                                    activeTabContainerColor = cyberpunkChrome.activeTabContainer,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
