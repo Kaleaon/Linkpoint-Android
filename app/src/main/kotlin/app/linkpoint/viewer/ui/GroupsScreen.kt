@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
@@ -806,7 +807,7 @@ internal fun PostGroupNoticeDialogContent(
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
@@ -1043,7 +1044,7 @@ internal fun InviteGroupMemberDialog(
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {

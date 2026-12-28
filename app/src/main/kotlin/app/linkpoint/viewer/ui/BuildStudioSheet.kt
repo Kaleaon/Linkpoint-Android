@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EditHistoryStack
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -1246,7 +1247,7 @@ fun BuildStudioSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .verticalScroll(tabScrollState)
+                .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(tabScrollState))
                 .testTag("build_studio_tab_body"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

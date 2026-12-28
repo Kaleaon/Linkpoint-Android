@@ -35,6 +35,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -98,7 +99,7 @@ internal fun TransactionsDetailInspector(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
@@ -237,7 +238,7 @@ internal fun MuteListDetailInspector(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             when (selected) {

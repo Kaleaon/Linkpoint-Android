@@ -539,7 +539,7 @@ class CatalogScreenMatrixCompletenessTest {
         val CANONICAL_MORE_SCREEN_TO_CATALOG_ID: Map<String, String> = mapOf(
             "INVENTORY" to "inventory",
             "OUTFITS" to "outfits",
-            "TELEPORT" to "teleport",
+            "PLACES" to "teleport",
             "AREA_SEARCH" to "objects",
             "PARCEL" to "parcel",
             "PROFILE" to "profile",
@@ -560,11 +560,12 @@ class CatalogScreenMatrixCompletenessTest {
             "ChatScreen.kt" to listOf("chat"),
             "GridSearchScreen.kt" to listOf("search"),
             "GroupsScreen.kt" to listOf("groups"),
-            "InfoScreens.kt" to listOf("notices", "transactions", "offline_grid", "grid_console"),
+            "InfoScreens.kt" to listOf("notices", "transactions", "grid_console"),
             "InventoryScreen.kt" to listOf("inventory"),
             "LoginScreen.kt" to listOf("login"),
             "MapScreen.kt" to listOf("map"),
             "MoreScreens.kt" to listOf("more", "cache", "diagnostics"),
+            "OfflineGridScreen.kt" to listOf("offline_grid"),
             "OutfitsAppearanceScreen.kt" to listOf("outfits"),
             "ParcelAdminScreen.kt" to listOf("parcel"),
             "PeopleScreens.kt" to listOf("friends", "radar", "objects"),
@@ -576,10 +577,8 @@ class CatalogScreenMatrixCompletenessTest {
 
         val NON_SCREEN_FILE_ALLOWLIST: Set<String> = setOf(
             "ChatScreenTopBanners.kt",
-            "LoginScreenLogic.kt",
             "MapScreenAccessibility.kt",
             "MapScreenDialogs.kt",
-            "PlanetScreenAccessibility.kt",
             "WorldScreenActiveContent.kt",
             "WorldScreenHudClusterLayout.kt",
             "WorldScreenHudTestHostAndSnapshot.kt",

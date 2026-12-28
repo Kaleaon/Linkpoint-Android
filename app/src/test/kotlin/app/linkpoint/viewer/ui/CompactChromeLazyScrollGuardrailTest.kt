@@ -529,4 +529,117 @@ class CompactChromeLazyScrollGuardrailTest {
             CompactChromeLazyScrollGuardrailScanner.scanUiSource("ProfileLikeDialog.kt", nonScrollingDialog).isEmpty(),
         )
     }
+
+    @Test
+    fun scannerFlagsUnguardedVerticalScrollInAdaptiveThemedBottomSheetAndToolPanel() {
+        val badSheet =
+            """
+            @Composable
+            fun BadScrollSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    paneTitleText = "Bad Scroll Sheet",
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val badPanel =
+            """
+            @Composable
+            fun BadScrollPanel() {
+                ThemedToolPanel(title = "Bad Scroll Panel") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text("Panel body")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val sheetViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("BadScrollSheet.kt", badSheet)
+        assertFalse(
+            "Expected unguarded verticalScroll inside adaptive ThemedBottomSheet to fail",
+            sheetViolations.isEmpty(),
+        )
+
+        val panelViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("BadScrollPanel.kt", badPanel)
+        assertFalse(
+            "Expected unguarded verticalScroll inside adaptive ThemedToolPanel to fail",
+            panelViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsUnguardedScrollContainersAfterClosedIfOrElseBranch() {
+        val afterClosedElse =
+            """
+            @Composable
+            fun ClosedElseSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Closed Else",
+                    scrollableBody = false,
+                ) {
+                    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    if (unifiedScroll) {
+                        Column { Text("Unified") }
+                    } else {
+                        LazyColumn(modifier = Modifier.weight(1f)) {
+                            item { Text("Guarded") }
+                        }
+                    }
+                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                        item { Text("Unguarded after closed else") }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val afterClosedNegatedIf =
+            """
+            @Composable
+            fun ClosedNegatedIfSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Closed Negated If",
+                    scrollableBody = false,
+                ) {
+                    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    if (!unifiedScroll) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            Text("Guarded")
+                        }
+                    }
+                    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("Unguarded after closed if")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val elseViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("ClosedElseSheet.kt", afterClosedElse)
+        assertFalse(
+            "Expected LazyColumn after closed else block to fail; got: $elseViolations",
+            elseViolations.isEmpty(),
+        )
+
+        val ifViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("ClosedNegatedIfSheet.kt", afterClosedNegatedIf)
+        assertFalse(
+            "Expected verticalScroll after closed if (!unifiedScroll) block to fail; got: $ifViolations",
+            ifViolations.isEmpty(),
+        )
+    }
 }

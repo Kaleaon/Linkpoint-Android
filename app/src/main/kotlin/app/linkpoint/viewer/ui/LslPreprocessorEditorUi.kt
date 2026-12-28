@@ -43,6 +43,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -372,7 +373,7 @@ internal fun LslPreprocessedPreviewPane(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(previewVScroll)
+                        .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(previewVScroll))
                         .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 ) {
                     Text(

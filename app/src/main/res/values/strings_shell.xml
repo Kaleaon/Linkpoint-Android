@@ -1770,6 +1770,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_sgc_dialing_console_grid_link">SGC DIALING CONSOLE // GRID LINK</string>
     <string name="shell_login_show_password_cd">Show password</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid Sign-In</string>
+    <string name="shell_login_sound">Sound</string>
     <string name="shell_login_start_at">Start at</string>
     <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>

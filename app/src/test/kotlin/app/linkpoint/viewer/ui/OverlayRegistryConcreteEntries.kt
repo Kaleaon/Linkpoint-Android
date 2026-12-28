@@ -41,6 +41,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.LandStatReportState
 import app.linkpoint.core.model.LandStatReportType
 import app.linkpoint.core.model.LandmarkFolderTree
+import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.model.PathfindingLinkset
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingWalkability
@@ -54,13 +55,17 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CompiledPoseAnim
+import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.core.scene.SpatialPinColor
+import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualComfortSettings
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.SlurlDestination
@@ -71,6 +76,7 @@ import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.viewer.CrowdReadinessLevel
 import app.linkpoint.viewer.CrowdReadinessThresholds
 import app.linkpoint.viewer.DisconnectNotice
+import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.PendingSpatialPinImport
 import app.linkpoint.viewer.PendingUriAgentAction
 import app.linkpoint.viewer.PreTeleportOrigin
@@ -93,12 +99,14 @@ import app.linkpoint.viewer.lens.VisualLensScanResult
 import app.linkpoint.viewer.lens.VisualLensScanState
 import app.linkpoint.viewer.lens.VisualLensSourceKind
 import app.linkpoint.viewer.lens.VisualLensTranslationState
+import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheetContent
 import app.linkpoint.viewer.ui.lens.VisualLensSheet
 import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
@@ -2991,12 +2999,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 127. VoiceControlsSheet.kt#VoiceControlsSheet
+        // 127. VoiceControlsSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "voice_controls_sheet",
             displayName = "Voice Controls Sheet",
             relativeFilePath = "VoiceControlsSheet.kt",
-            composableSymbol = "VoiceControlsSheet",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "voice_controls_sheet",
             content = { host ->
@@ -3180,6 +3187,216 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     statusMessage = null,
                     statusIsError = false,
                     onWriteFeedback = { _, _, _ -> },
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 136. ContactSheetStudioSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "contact_sheet_studio_sheet",
+            displayName = "Contact Sheet Studio Sheet",
+            relativeFilePath = "ContactSheetStudioSheet.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "contact_sheet_studio",
+            rendersAsDialog = true,
+            content = { host ->
+                ContactSheetStudioSheet(
+                    host = host,
+                    tiles = emptyList(),
+                    preset = TurnaroundPreset.LOOKBOOK_4,
+                    studioBackdrop = StudioBackdropMode.STUDIO_BLACK,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 137. GridSearchDetailDialogs.kt#GridSearchPlaceDetailDialog
+        ConcreteOverlayEntry(
+            surfaceId = "grid_search_detail_dialogs",
+            displayName = "Grid Search Place Detail Dialog",
+            relativeFilePath = "GridSearchDetailDialogs.kt",
+            composableSymbol = "GridSearchPlaceDetailDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "grid_search_place_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                GridSearchPlaceDetailDialog(
+                    info = ParcelDirectoryInfo(
+                        parcelId = OverlayFixtureFactory.PARCEL_ID,
+                        ownerId = OverlayFixtureFactory.PARTNER_ID,
+                        name = "Ahern Welcome Plaza",
+                        description = "Public sandbox plaza and PBR lighting showcase.",
+                        actualArea = 4096,
+                        billableArea = 4096,
+                        flags = 0,
+                        globalX = 256128f,
+                        globalY = 256128f,
+                        globalZ = 24f,
+                        simName = "Ahern",
+                        snapshotId = UUID(0L, 0L),
+                        dwell = 1420f,
+                        salePrice = 0,
+                        auctionId = 0,
+                    ),
+                    parcelFallbackLabel = "Parcel",
+                    isConnected = true,
+                    onOpenOwnerProfile = {},
+                    onShowOnMap = {},
+                    onTeleport = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 138. OfflineColladaExportDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "offline_collada_export_dialog",
+            displayName = "Offline COLLADA Export Dialog",
+            relativeFilePath = "OfflineColladaExportDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "offline_build_collada_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                OfflineColladaExportDialog(
+                    allPrims = emptyList(),
+                    selectedLocalIds = emptyList(),
+                    isExporting = false,
+                    meshBytesProvider = { null },
+                    sculptBytesProvider = { null },
+                    decodedMeshProvider = { _, _ -> null },
+                    decodedSculptProvider = { null },
+                    baseMaterialProvider = { null },
+                    materialOverridesProvider = { null },
+                    localTextureExists = { false },
+                    maxMeshInflatedBytes = 1_048_576,
+                    maxSculptSourcePixels = 65_536L,
+                    onDismiss = {},
+                    onConfirmExport = { _, _, _ -> },
+                )
+            },
+        ),
+        // 139. ParcelVenueProfileSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "parcel_venue_profile_sheet",
+            displayName = "Parcel Venue Profile Sheet",
+            relativeFilePath = "ParcelVenueProfileSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "venue_profile_sheet",
+            content = { host ->
+                ParcelVenueProfileSheet(
+                    host = host,
+                    onClose = {},
+                )
+            },
+        ),
+        // 140. ShoppingWishlistDrawer.kt
+        ConcreteOverlayEntry(
+            surfaceId = "shopping_wishlist_drawer",
+            displayName = "Shopping Wishlist Drawer",
+            relativeFilePath = "ShoppingWishlistDrawer.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "shopping_wishlist_drawer",
+            rendersAsDialog = true,
+            setup = { app ->
+                OverlayFixtureFactory.seedBaseHost(app)
+                app.host.openShoppingWishlist()
+            },
+            content = { host ->
+                ShoppingWishlistDrawerHost(host = host)
+            },
+        ),
+        // 141. WorldObjectDetailsDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_object_details_dialog",
+            displayName = "World Object Details Dialog",
+            relativeFilePath = "WorldObjectDetailsDialog.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                ObjectDetailsDialog(
+                    host = host,
+                    hit = OverlayFixtureFactory.samplePickHit(),
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 142. components/UnifiedSoundSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "unified_sound_sheet",
+            displayName = "Unified Sound Sheet",
+            relativeFilePath = "components/UnifiedSoundSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "topbar_sound_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                UnifiedSoundSheetDialog(
+                    host = host,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 143. GriefGuardOverlays.kt#VisualComfortShieldSheet
+        ConcreteOverlayEntry(
+            surfaceId = "visual_comfort_shield_sheet",
+            displayName = "Visual Comfort Shield Sheet",
+            relativeFilePath = "GriefGuardOverlays.kt",
+            composableSymbol = "VisualComfortShieldSheet",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "visual_comfort_shield_sheet",
+            content = { _ ->
+                VisualComfortShieldSheet(
+                    settings = VisualComfortSettings(),
+                    panicShieldActive = false,
+                    activeQuarantineCount = 0,
+                    onSelectMode = {},
+                    onToggleStrobeRateCap = {},
+                    onToggleGlareCeiling = {},
+                    onToggleSmoothSkyLightning = {},
+                    onToggleAutoQuarantineStrobes = {},
+                    onOpenQuarantineTray = {},
+                    onTogglePanicShield = {},
+                    onClose = {},
+                )
+            },
+        ),
+        // 144. GriefGuardOverlays.kt#GriefGuardQuarantineTraySheet
+        ConcreteOverlayEntry(
+            surfaceId = "grief_guard_quarantine_tray_sheet",
+            displayName = "Grief Guard Quarantine Tray Sheet",
+            relativeFilePath = "GriefGuardOverlays.kt",
+            composableSymbol = "GriefGuardQuarantineTraySheet",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            content = { _ ->
+                GriefGuardQuarantineTraySheet(
+                    panicShield = GriefPanicShieldState(),
+                    griefGuardState = GriefGuardState(),
+                    onSetPanicShieldActive = {},
+                    onRestoreIncident = {},
+                    onPromotePermanent = {},
+                    onReportAbuse = {},
+                )
+            },
+        ),
+        // 145. GestureStepEditorDialogs.kt#GestureStepEditorDialog
+        ConcreteOverlayEntry(
+            surfaceId = "gesture_step_editor_dialogs",
+            displayName = "Gesture Step Editor Dialog",
+            relativeFilePath = "GestureStepEditorDialogs.kt",
+            composableSymbol = "GestureStepEditorDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "gesture_step_chat_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                GestureStepEditorDialog(
+                    request = GestureStepEditorRequest(kind = GestureStepKind.CHAT),
+                    inventoryItems = emptyList(),
+                    animationItems = emptyList(),
+                    soundItems = emptyList(),
+                    isCrawling = false,
+                    animationPickerLoadState = AssetPickerLoadState(),
+                    soundPickerLoadState = AssetPickerLoadState(),
+                    onReloadAnimations = null,
+                    onReloadSounds = null,
+                    textFieldModifier = { Modifier },
+                    onConfirm = {},
                     onDismiss = {},
                 )
             },

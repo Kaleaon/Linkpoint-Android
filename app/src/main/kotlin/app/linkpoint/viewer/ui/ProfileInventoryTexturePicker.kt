@@ -37,6 +37,7 @@ import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -398,7 +399,7 @@ internal fun InventoryTexturePickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
+                        .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
                 ) {
                     SkeletonCardList(
                         modifier = Modifier.fillMaxWidth(),
@@ -412,7 +413,7 @@ internal fun InventoryTexturePickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
+                        .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState()))
                         .padding(vertical = LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -702,7 +703,7 @@ internal fun ProfileGroupInspectorDialog(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .then(
-                    if (groupState !is AsyncLoadState.Loaded) {
+                    if (groupState !is AsyncLoadState.Loaded && !LocalCompactChromeUnifiedScroll.current) {
                         Modifier.verticalScroll(rememberScrollState())
                     } else {
                         Modifier
@@ -775,7 +776,7 @@ internal fun ProfileGroupInspectorDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState()),
+                            .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
                     ) {
                         Text(
                             text = gp.charter.ifBlank { stringResource(R.string.social_profile_group_charter_empty) },

@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -627,7 +628,7 @@ internal fun ParcelBudgetInspectorSheet(
         onDismissLandResources = { landResourcesFeedback = AsyncActionFeedback.Idle },
         returnFeedback = returnFeedback,
         onDismissReturnFeedback = { returnFeedback = AsyncActionFeedback.Idle },
-        modifier = modifier.verticalScroll(rememberScrollState()),
+        modifier = modifier.then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState())),
     )
 
     val returnTarget = pendingReturnRow

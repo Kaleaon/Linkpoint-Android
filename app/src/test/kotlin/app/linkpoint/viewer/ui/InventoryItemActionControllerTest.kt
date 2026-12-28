@@ -387,6 +387,7 @@ class InventoryItemActionControllerTest {
         assertEquals(rootId, gateway.inventory.findItem(notecardItem.id)?.parentId)
         assertNull(undoCoordinator.state.value.peekUndo)
     }
+
     @Test
     fun staleInspectorUndoUsesActualLiveNameAndParent() = runBlocking {
         val initial = baseState()
@@ -407,6 +408,7 @@ class InventoryItemActionControllerTest {
         assertTrue(controller.trashItem(notecardItem) is InventoryItemTrashResult.Trashed)
         assertTrue(controller.undoLastMutation() is InventoryUndoOutcome.Applied)
         assertEquals(objectsId, gateway.inventory.findItem(notecardItem.id)?.parentId)
+    }
 
     @Test
     fun undoLastMutationWithExpectedCommandSkipsWhenSupersededAndAppliesWhenTopMatches() = runBlocking {
