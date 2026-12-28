@@ -19,12 +19,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.net.GridPlatform
+import app.linkpoint.core.previewAttachConflict
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
@@ -75,6 +77,7 @@ internal fun InventoryActionBottomSheet(
     onTryOnFolderOutfit: (InventoryFolder) -> Unit = {},
     onRemoveFolderOutfit: (InventoryFolder) -> Unit = {},
     onOpenAttachmentPicker: (InventoryItem) -> Unit,
+    onAttachConflict: ((AttachConflictPreview) -> Unit)? = null,
     onOutfitNotice: (String) -> Unit,
     onOutfitError: (String) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
@@ -155,6 +158,9 @@ internal fun InventoryActionBottomSheet(
     }
     val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
+    }
+    val rlvaAllowsViewTexture = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewTexture()
     }
     val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canViewNote()
@@ -380,10 +386,20 @@ internal fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_TEXTURE -> {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_preview_texture)) },
+                                supportingContent = if (!rlvaAllowsViewTexture) {
+                                    { Text(stringResource(R.string.world_rlva_texture_view_locked_message)) }
+                                } else {
+                                    null
+                                },
                                 leadingContent = { Icon(LinkpointIcons.Inventory.Texture, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onPreviewTexture(resolved) }
+                                    .themedEnabledState(rlvaAllowsViewTexture)
+                                    .audioClickable(enabled = rlvaAllowsViewTexture, role = Role.Button) {
+                                        if (rlvaAllowsViewTexture) {
+                                            onPreviewTexture(resolved)
+                                        }
+                                    }
                                     .testTag("inventory_sheet_preview_texture"),
                             )
                         }
@@ -588,11 +604,17 @@ internal fun InventoryActionBottomSheet(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(enabled = canAddAttachment, role = Role.Button) {
-                                            onDismiss()
-                                            val isLibraryItem = inv.isLibraryItem(resolved)
-                                            val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                                            routeOutfitOutcome(res, attachFailedMsg) { ok ->
-                                                formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
+                                            val preview = host.session.previewAttachConflict(item, attachmentPt = 0, add = true)
+                                            if (preview.requiresResolution && onAttachConflict != null) {
+                                                onDismiss()
+                                                onAttachConflict(preview)
+                                            } else {
+                                                onDismiss()
+                                                val isLibraryItem = inv.isLibraryItem(resolved)
+                                                val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
+                                                routeOutfitOutcome(res, attachFailedMsg) { ok ->
+                                                    formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
+                                                }
                                             }
                                         }
                                         .testTag("inventory_sheet_add_attachment"),
@@ -621,11 +643,17 @@ internal fun InventoryActionBottomSheet(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(enabled = canWearAttachment, role = Role.Button) {
-                                            onDismiss()
-                                            val isLibraryItem = inv.isLibraryItem(resolved)
-                                            val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
-                                            routeOutfitOutcome(res, attachFailedMsg) { ok ->
-                                                formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_attached_item, item.name)
+                                            val preview = host.session.previewAttachConflict(item, attachmentPt = 0, add = false)
+                                            if (preview.requiresResolution && onAttachConflict != null) {
+                                                onDismiss()
+                                                onAttachConflict(preview)
+                                            } else {
+                                                onDismiss()
+                                                val isLibraryItem = inv.isLibraryItem(resolved)
+                                                val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
+                                                routeOutfitOutcome(res, attachFailedMsg) { ok ->
+                                                    formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_attached_item, item.name)
+                                                }
                                             }
                                         }
                                         .testTag("inventory_sheet_wear_attachment"),

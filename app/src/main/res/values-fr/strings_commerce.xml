@@ -634,8 +634,10 @@
     <string name="inventory_share_group_notice_copy_transfer_required">Les pièces jointes d\'annonces de groupe exigent les droits Copie et Transfert.</string>
     <string name="notecard_attach_copy_transfer_required">L\'objet requiert les droits Copie et Transfert pour être intégré.</string>
     <string name="transactions_30d_inflow">Recettes (30 j)</string>
+    <string name="transactions_30d_net">Net (30 jours)</string>
     <string name="transactions_30d_outflow">Dépenses (30 j)</string>
     <string name="transactions_7d_inflow">Recettes (7 j)</string>
+    <string name="transactions_7d_net">Net (7 jours)</string>
     <string name="transactions_7d_outflow">Dépenses (7 j)</string>
     <string name="transactions_action_profile">Profil</string>
     <string name="transactions_action_view_profile">Voir le profil</string>
@@ -658,6 +660,7 @@
     <string name="transactions_clear_history_done">Journal L$ local effacé.</string>
     <string name="transactions_clear_history_message">Cela supprime définitivement les reçus L$ locaux enregistrés pour le compte actif sur cet appareil.</string>
     <string name="transactions_clear_history_title">Effacer le journal L$ ?</string>
+    <string name="transactions_copy_summary_button">Copier le résumé</string>
     <string name="transactions_daily_budget_over">Limite quotidienne atteinte (+L$ %1$d)</string>
     <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d aujourd\'hui</string>
     <string name="transactions_daily_budget_title">Budget quotidien L$</string>
@@ -693,10 +696,22 @@
     <string name="transactions_guardrails_single_limit_label">Seuil d\'alerte par paiement (L$, 0 = désactivé)</string>
     <string name="transactions_guardrails_title">Limites de dépenses L$</string>
     <string name="transactions_hero_approx_usd_format">≈ %1$s $ USD (env., ~%2$s L$/USD)</string>
+    <string name="transactions_insights_mode_inflow">Recettes</string>
+    <string name="transactions_insights_mode_net">Flux net</string>
+    <string name="transactions_insights_mode_outflow">Dépenses</string>
     <string name="transactions_insights_title">Analyses et limites</string>
     <string name="transactions_net_flow">Flux net</string>
+    <string name="transactions_summary_copied">Résumé copié dans le presse-papiers</string>
+    <string name="transactions_summary_export_30d">30 jours : Recettes %1$s | Dépenses %2$s | Net %3$s</string>
+    <string name="transactions_summary_export_7d">7 jours : Recettes %1$s | Dépenses %2$s | Net %3$s</string>
+    <string name="transactions_summary_export_heading">Résumé des recettes et dépenses L$</string>
+    <string name="transactions_summary_export_today">Aujourd\'hui : Recettes %1$s | Dépenses %2$s | Net %3$s</string>
+    <string name="transactions_summary_export_top_payer_entry">- %1$s (%2$s) : %3$s</string>
+    <string name="transactions_summary_export_top_payers">Principaux payeurs :</string>
     <string name="transactions_today_inflow">Recettes du jour</string>
+    <string name="transactions_today_net">Net du jour</string>
     <string name="transactions_today_outflow">Dépenses du jour</string>
+    <string name="transactions_top_payers_title">Principaux payeurs</string>
     <string name="transactions_top_recipients_title">Principaux destinataires</string>
     <string name="transactions_window_30d">30 jours</string>
     <string name="transactions_window_7d">7 jours</string>

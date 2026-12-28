@@ -224,6 +224,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             {
                 "DesignPackShells.kt",
                 "PeopleScreens.kt",
+                "PipBoyConsoleShell.kt",
                 "components/ThemedSegmentedSubViewBar.kt",
             }
         ),

@@ -543,6 +543,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SCRIPT_DEBUG_LSL_MACROS, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_LINDEN_SALES, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_EVENT_THRESHOLD, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_WINDOW_SECONDS, SettingsCategory.SOCIAL_AO, PrefValueType.INT))

@@ -464,7 +464,12 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onOpenAttachmentPicker = { item ->
                     activeSheetTarget = null
+                    attachPickerInitialFilter = AttachmentPointFilter.ALL
                     attachPickerItem = item
+                },
+                onAttachConflict = { preview ->
+                    activeSheetTarget = null
+                    pendingAttachConflict = preview
                 },
                 onOutfitNotice = ::showOutfitNotice,
                 onOutfitError = ::showOutfitError,

@@ -35,6 +35,9 @@ class HeadingSemanticsContractTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        if (file.name == "GestureEditorDialog.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        }
         val files = when (file.name) {
             "MapScreen.kt" -> listOf(
                 file,
@@ -42,7 +45,7 @@ class HeadingSemanticsContractTest {
                 File(file.parentFile, "MapInspectorTeleportHeader.kt"),
             )
 
-            "PlacesDrawer.kt" -> return loadPackage("app", "app.linkpoint.viewer.ui")
+            "ChatScreen.kt", "PlacesDrawer.kt" -> return loadPackage("app", "app.linkpoint.viewer.ui")
 
             else -> listOf(file)
         }

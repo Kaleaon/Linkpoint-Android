@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.Friend
@@ -136,7 +137,7 @@ class PeopleHubAndBadgesTest {
             "ui/RootLcarsShell.kt",
             "ui/RootOrbitalShell.kt",
         ).joinToString("\n") { File(uiDir(), it).readText() }
-        val designPacksSrc = File(uiDir(), "ui/DesignPackShells.kt").readText()
+        val designPacksSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val classicSrc = File(uiDir(), "ui/ClassicAppShells.kt").readText()
         val canonicalSrc = File(uiDir(), "ui/CanonicalPackShells.kt").readText()
 

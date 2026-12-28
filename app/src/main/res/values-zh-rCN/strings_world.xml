@@ -4708,6 +4708,7 @@
     <string name="world_rlva_location_locked_message">当前有效的 RLVa 会话隐藏了区域位置详情。</string>
     <string name="world_rlva_location_locked_title">位置已隐藏</string>
     <string name="world_rlva_locked_state">已被 RLVa 锁定</string>
+    <string name="world_rlva_texture_view_locked_message">当前有效的 RLVa 会话限制了纹理预览。</string>
     <string name="world_rlva_world_map_locked_message">当前有效的 RLVa 会话限制了世界地图访问。</string>
     <string name="world_rlva_world_map_locked_title">世界地图</string>
     <string name="world_screen_banner_focused_on">已聚焦于 %1$s</string>

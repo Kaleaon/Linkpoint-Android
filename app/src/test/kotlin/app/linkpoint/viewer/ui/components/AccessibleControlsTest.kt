@@ -1211,6 +1211,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatLocalSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatMessagesSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/RadarPresenceComponents.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt",
@@ -1231,6 +1233,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatVoiceBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
@@ -1252,6 +1256,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedInlineStatusBanner.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/HoldActionAccessibility.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsSavedSubView.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt",
@@ -2067,13 +2073,9 @@ class AccessibleControlsTest {
 
     @Test
     fun savedOutfitCardsUseTwoTierLayoutAnd48DpActionTargets() {
-        val outfitsFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
         val actionBarFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt")
-        assertTrue(outfitsFile.exists())
         assertTrue(actionBarFile.exists())
-        val source = outfitsFile.readText() +
-            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
-            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val source = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val actionBarSource = actionBarFile.readText()
 
         assertTrue(

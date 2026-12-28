@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -37,9 +38,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
@@ -58,13 +62,16 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -271,8 +278,16 @@ fun RenameOutfitDialog(
     }
 }
 
+enum class AttachmentPointFilter {
+    ALL,
+    FREE_ONLY,
+    OCCUPIED,
+    HUD,
+}
+
 /**
- * Shared attachment-point picker dialog with an Add vs Replace mode toggle.
+ * Shared attachment-point picker dialog with an Add vs Replace mode toggle, occupancy filter chips,
+ * live occupancy badges showing worn item names, and a displacement preview bar in Replace mode.
  * When Add is selected, encodes the attachment point with the `0x80` add flag (`ptId or 0x80`).
  * Optional [pointBlockReason] disables restricted destination points and displays their lock
  * explanation for the active Add or Replace mode.
@@ -284,8 +299,27 @@ fun AttachmentPointPickerDialog(
     onSelect: (encodedAttachmentPt: Int, pointName: String, add: Boolean) -> Unit,
     pointBlockReason: ((attachmentPt: Int, add: Boolean) -> String?)? = null,
     selectionEnabled: Boolean = true,
+    occupancySnapshot: AttachmentOccupancySnapshot? = null,
+    initialFilter: AttachmentPointFilter = AttachmentPointFilter.ALL,
+    initialAddMode: Boolean = true,
 ) {
-    var addMode by remember { mutableStateOf(true) }
+    val cs = MaterialTheme.colorScheme
+    var addMode by remember(initialAddMode) { mutableStateOf(initialAddMode) }
+    var activeFilter by remember(initialFilter) { mutableStateOf(initialFilter) }
+    var pendingReplacePoint by remember { mutableStateOf<Pair<Int, String>?>(null) }
+
+    val filteredPoints = remember(occupancySnapshot, activeFilter) {
+        AttachmentPoints.ALL.filter { (ptId, _) ->
+            val slot = if (ptId > 0) occupancySnapshot?.slotsByPointId?.get(ptId) else null
+            when (activeFilter) {
+                AttachmentPointFilter.ALL -> true
+                AttachmentPointFilter.FREE_ONLY -> ptId > 0 && (slot == null || !slot.isOccupied)
+                AttachmentPointFilter.OCCUPIED -> ptId > 0 && slot?.isOccupied == true
+                AttachmentPointFilter.HUD -> AttachmentPoints.isHud(ptId)
+            }
+        }
+    }
+
     ThemedDialog(
         title = stringResource(R.string.social_outfit_attach_item_title, itemName),
         onDismissRequest = onDismiss,
@@ -312,7 +346,10 @@ fun AttachmentPointPickerDialog(
                 ),
             ),
             selectedValue = addMode,
-            onSelect = { addMode = it },
+            onSelect = { nextAdd ->
+                addMode = nextAdd
+                if (nextAdd) pendingReplacePoint = null
+            },
             role = Role.RadioButton,
             compact = true,
             minTouchTargetHeight = 48.dp,
@@ -326,34 +363,178 @@ fun AttachmentPointPickerDialog(
                 },
             ),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = cs.onSurfaceVariant,
         )
-        LazyColumn(
+        val densityTokens = LocalLinkpointLook.current.densityTokens
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .adaptiveDialogListHeight(
-                    columnScope = this,
-                    unifiedScrollMaxHeight = 300.dp,
-                ),
+                .testTag("attach_picker_filters"),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         ) {
-            items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
-                val blockReason = pointBlockReason?.invoke(ptId, addMode)
-                val pointEnabled = selectionEnabled && blockReason == null
-                SafeListItem(
-                    headlineContent = { Text(ptName) },
-                    supportingContent = blockReason?.let { reason ->
-                        { Text(reason) }
+            val filterChips = listOf(
+                Triple(AttachmentPointFilter.ALL, R.string.attach_picker_filter_all, "attach_picker_filter_all"),
+                Triple(AttachmentPointFilter.FREE_ONLY, R.string.attach_picker_filter_free, "attach_picker_filter_free"),
+                Triple(AttachmentPointFilter.OCCUPIED, R.string.attach_picker_filter_occupied, "attach_picker_filter_occupied"),
+                Triple(AttachmentPointFilter.HUD, R.string.attach_picker_filter_hud, "attach_picker_filter_hud"),
+            )
+            filterChips.forEach { (filter, labelRes, tag) ->
+                ThemedChip(
+                    label = stringResource(labelRes),
+                    selected = activeFilter == filter,
+                    onClick = {
+                        activeFilter = filter
+                        pendingReplacePoint = null
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .themedEnabledState(pointEnabled)
-                        .audioClickable(enabled = pointEnabled, role = Role.Button) {
-                            if (!pointEnabled) return@audioClickable
-                            val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
-                            onSelect(encoded, ptName, addMode)
-                        }
-                        .testTag("attach_picker_point_$ptId"),
+                        .testTag(tag),
                 )
+            }
+        }
+
+        val pendingSlot = pendingReplacePoint?.let { (ptId, _) ->
+            occupancySnapshot?.slotsByPointId?.get(ptId)
+        }?.takeIf { !addMode && it.isOccupied }
+        if (pendingReplacePoint != null && pendingSlot != null) {
+            val (pendingPtId, pendingPtName) = pendingReplacePoint!!
+            val displacedNames = pendingSlot.items.joinToString(", ") { it.name }
+            val confirmBlockReason = pointBlockReason?.invoke(pendingPtId, false)
+            val canConfirmReplace = selectionEnabled && confirmBlockReason == null
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                shape = MaterialTheme.shapes.small,
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
+                borderColor = cs.tertiary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("attach_picker_displacement_preview"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(densityTokens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.attach_picker_displacement_preview,
+                            pendingPtName,
+                            displacedNames,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurface,
+                    )
+                    ThemedButton(
+                        onClick = {
+                            if (!canConfirmReplace) return@ThemedButton
+                            val encoded = InventoryActionLogic.encodeAttachmentPoint(pendingPtId, add = false)
+                            onSelect(encoded, pendingPtName, false)
+                        },
+                        enabled = canConfirmReplace,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("attach_picker_confirm_replace"),
+                    ) {
+                        Text(
+                            pluralStringResource(
+                                R.plurals.attach_picker_confirm_replace_items,
+                                pendingSlot.items.size,
+                                pendingSlot.items.size,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filteredPoints.isEmpty()) {
+            Text(
+                text = stringResource(R.string.attach_picker_no_matching_points),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = densityTokens.rowVerticalPadding)
+                    .testTag("attach_picker_empty_filter"),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .adaptiveDialogListHeight(
+                        columnScope = this,
+                        unifiedScrollMaxHeight = 300.dp,
+                    ),
+            ) {
+                items(filteredPoints, key = { it.first }) { (ptId, ptName) ->
+                    val slot = if (ptId > 0) occupancySnapshot?.slotsByPointId?.get(ptId) else null
+                    val blockReason = pointBlockReason?.invoke(ptId, addMode)
+                    val pointEnabled = selectionEnabled && blockReason == null
+                    val occupiedNamesSummary = slot?.items?.joinToString(", ") { it.name }.orEmpty()
+                    val supportingText: String? = when {
+                        blockReason != null -> blockReason
+                        slot == null -> null
+                        !slot.isOccupied -> stringResource(R.string.attach_picker_point_free)
+                        slot.count == 1 -> stringResource(R.string.attach_picker_point_occupied_single, occupiedNamesSummary)
+                        else -> stringResource(R.string.attach_picker_point_occupied_multiple, slot.count, occupiedNamesSummary)
+                    }
+                    SafeListItem(
+                        headlineContent = { Text(ptName) },
+                        supportingContent = supportingText?.let { text ->
+                            {
+                                Text(
+                                    text = text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = when {
+                                        blockReason != null -> cs.error
+                                        slot?.isStacked == true -> cs.tertiary
+                                        slot?.isOccupied == true -> cs.primary
+                                        else -> cs.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        },
+                        trailingContent = slot?.let { currentSlot ->
+                            {
+                                val badgeColor = when {
+                                    currentSlot.isStacked -> cs.tertiary
+                                    currentSlot.isOccupied -> cs.primary
+                                    else -> cs.outline
+                                }
+                                val badgeText = when {
+                                    currentSlot.isStacked -> stringResource(R.string.outfits_hud_anchor_stacked, currentSlot.count)
+                                    currentSlot.isOccupied -> stringResource(R.string.outfits_hud_anchor_count, currentSlot.count)
+                                    else -> stringResource(R.string.attach_picker_point_free)
+                                }
+                                Text(
+                                    text = badgeText,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = if (currentSlot.isOccupied) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = badgeColor,
+                                    modifier = Modifier.testTag("attach_picker_badge_$ptId"),
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .themedEnabledState(pointEnabled)
+                            .audioClickable(enabled = pointEnabled, role = Role.Button) {
+                                if (!pointEnabled) return@audioClickable
+                                if (!addMode && slot?.isOccupied == true && pendingReplacePoint?.first != ptId) {
+                                    pendingReplacePoint = ptId to ptName
+                                } else {
+                                    val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
+                                    onSelect(encoded, ptName, addMode)
+                                }
+                            }
+                            .testTag("attach_picker_point_$ptId"),
+                    )
+                }
             }
         }
     }

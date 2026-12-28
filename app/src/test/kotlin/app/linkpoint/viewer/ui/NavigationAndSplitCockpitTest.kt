@@ -377,6 +377,8 @@ class NavigationAndSplitCockpitTest {
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
             "DesignPackShells.kt",
+            "PipBoyConsoleShell.kt",
+            "StargateCommandShell.kt",
             "ClassicAppShells.kt",
             "CanonicalPackShells.kt",
         ).forEach { fileName ->

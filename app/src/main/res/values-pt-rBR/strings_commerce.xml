@@ -634,8 +634,10 @@
     <string name="inventory_share_group_notice_copy_transfer_required">Anexos de avisos de grupo exigem permissões de Cópia e Transferência.</string>
     <string name="notecard_attach_copy_transfer_required">O item exige permissões de Cópia e Transferência para ser incorporado.</string>
     <string name="transactions_30d_inflow">Entradas (30 dias)</string>
+    <string name="transactions_30d_net">Líquido (30 dias)</string>
     <string name="transactions_30d_outflow">Saídas (30 dias)</string>
     <string name="transactions_7d_inflow">Entradas (7 dias)</string>
+    <string name="transactions_7d_net">Líquido (7 dias)</string>
     <string name="transactions_7d_outflow">Saídas (7 dias)</string>
     <string name="transactions_action_profile">Perfil</string>
     <string name="transactions_action_view_profile">Ver perfil</string>
@@ -658,6 +660,7 @@
     <string name="transactions_clear_history_done">Registro local de L$ limpo.</string>
     <string name="transactions_clear_history_message">Isso exclui permanentemente os recibos locais de L$ salvos para a conta ativa neste dispositivo.</string>
     <string name="transactions_clear_history_title">Limpar histórico de L$?</string>
+    <string name="transactions_copy_summary_button">Copiar resumo</string>
     <string name="transactions_daily_budget_over">Limite diário atingido (+L$ %1$d)</string>
     <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d hoje</string>
     <string name="transactions_daily_budget_title">Orçamento diário L$</string>
@@ -693,10 +696,22 @@
     <string name="transactions_guardrails_single_limit_label">Alerta de pagamento único (L$, 0 = desativado)</string>
     <string name="transactions_guardrails_title">Limites de gasto L$</string>
     <string name="transactions_hero_approx_usd_format">≈ US$ %1$s (aprox., ~%2$s L$/USD)</string>
+    <string name="transactions_insights_mode_inflow">Entradas</string>
+    <string name="transactions_insights_mode_net">Fluxo líquido</string>
+    <string name="transactions_insights_mode_outflow">Saídas</string>
     <string name="transactions_insights_title">Análises e limites</string>
     <string name="transactions_net_flow">Fluxo líquido</string>
+    <string name="transactions_summary_copied">Resumo copiado para a área de transferência</string>
+    <string name="transactions_summary_export_30d">30 dias: Entradas %1$s | Saídas %2$s | Líquido %3$s</string>
+    <string name="transactions_summary_export_7d">7 dias: Entradas %1$s | Saídas %2$s | Líquido %3$s</string>
+    <string name="transactions_summary_export_heading">Resumo de entradas e saídas em L$</string>
+    <string name="transactions_summary_export_today">Hoje: Entradas %1$s | Saídas %2$s | Líquido %3$s</string>
+    <string name="transactions_summary_export_top_payer_entry">- %1$s (%2$s): %3$s</string>
+    <string name="transactions_summary_export_top_payers">Principais pagadores:</string>
     <string name="transactions_today_inflow">Entradas hoje</string>
+    <string name="transactions_today_net">Líquido hoje</string>
     <string name="transactions_today_outflow">Saídas hoje</string>
+    <string name="transactions_top_payers_title">Principais pagadores</string>
     <string name="transactions_top_recipients_title">Principais destinatários</string>
     <string name="transactions_window_30d">30 dias</string>
     <string name="transactions_window_7d">7 dias</string>

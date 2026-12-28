@@ -87,6 +87,8 @@ interface ViewerHostNotificationsDomain {
     val notifyGroupChat: MutableStateFlow<Boolean>
     val notifyLocalChat: MutableStateFlow<Boolean>
     val notifyInventoryOffers: MutableStateFlow<Boolean>
+    val notifyLindenSales: MutableStateFlow<Boolean>
+    val lindenSalesMinThreshold: MutableStateFlow<Int>
     val notifyWorldAlerts: MutableStateFlow<Boolean>
     val notifyRadarAlerts: MutableStateFlow<Boolean>
     val notifyMcpApprovals: MutableStateFlow<Boolean>
@@ -511,6 +513,8 @@ internal class ViewerHostNotificationsDomainImpl(
     override val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
 
     override val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
+    override val notifyLindenSales = MutableStateFlow(prefs.notifyLindenSales)
+    override val lindenSalesMinThreshold = MutableStateFlow(prefs.lindenSalesMinThreshold)
 
     override val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
 

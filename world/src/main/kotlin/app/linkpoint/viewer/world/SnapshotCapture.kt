@@ -1030,6 +1030,85 @@ object SnapshotCapture {
         }
     }
 
+    internal data class Resolved2dSnapshotSource(
+        val bitmap: Bitmap,
+        val renderResolution: SnapshotResolution,
+        val renderCustomSize: CustomSnapshotSize?,
+        val usedOffscreenCapture: Boolean,
+        val clampedByDeviceLimit: Boolean,
+    )
+
+    internal suspend fun resolve2dSnapshotSource(
+        liveViewportWidth: Int,
+        liveViewportHeight: Int,
+        resolution: SnapshotResolution,
+        framingMode: SnapshotFramingMode,
+        deviceTier: DeviceTier,
+        customSize: CustomSnapshotSize?,
+        showUiInSnapshot: Boolean,
+        maxOffscreenDimensionPx: Int = MAX_CUSTOM_DIMENSION_STANDARD_PX,
+        offscreenCaptureProvider: (suspend (width: Int, height: Int) -> Bitmap?)? = null,
+        onResolutionClamped: ((requestedWidth: Int, requestedHeight: Int, actualWidth: Int, actualHeight: Int) -> Unit)? = null,
+        fallbackPixelCopy: suspend () -> Bitmap?,
+    ): Resolved2dSnapshotSource? {
+        val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
+        val plan = OffscreenHiResSnapshotPolicy.planCapture(
+            liveViewportWidth = liveViewportWidth,
+            liveViewportHeight = liveViewportHeight,
+            resolution = effectiveResolution,
+            customSize = customSize,
+            framingMode = framingMode,
+            showUiInSnapshot = showUiInSnapshot,
+            passthroughActive = false,
+            offscreenCaptureSupported = offscreenCaptureProvider != null,
+            deviceTier = deviceTier,
+            maxOffscreenDimensionPx = maxOffscreenDimensionPx,
+        )
+        if (plan.useOffscreen && offscreenCaptureProvider != null) {
+            val offscreenBmp = try {
+                offscreenCaptureProvider(plan.renderWidth, plan.renderHeight)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+            if (offscreenBmp != null && !offscreenBmp.isRecycled) {
+                if (plan.clampedByDeviceLimit) {
+                    onResolutionClamped?.invoke(
+                        plan.requestedWidth,
+                        plan.requestedHeight,
+                        plan.clampedTargetWidth,
+                        plan.clampedTargetHeight,
+                    )
+                }
+                val (renderRes, renderCustom) = when (framingMode) {
+                    SnapshotFramingMode.CROP -> SnapshotResolution.NATIVE to null
+
+                    SnapshotFramingMode.FIT -> SnapshotResolution.CUSTOM to CustomSnapshotSize(
+                        width = plan.clampedTargetWidth,
+                        height = plan.clampedTargetHeight,
+                        lockAspectRatio = false,
+                    )
+                }
+                return Resolved2dSnapshotSource(
+                    bitmap = offscreenBmp,
+                    renderResolution = renderRes,
+                    renderCustomSize = renderCustom,
+                    usedOffscreenCapture = true,
+                    clampedByDeviceLimit = plan.clampedByDeviceLimit,
+                )
+            }
+        }
+        val fallbackBmp = fallbackPixelCopy() ?: return null
+        return Resolved2dSnapshotSource(
+            bitmap = fallbackBmp,
+            renderResolution = effectiveResolution,
+            renderCustomSize = customSize,
+            usedOffscreenCapture = false,
+            clampedByDeviceLimit = false,
+        )
+    }
+
     /** Capture a 2D snapshot as encoded image bytes ([SnapshotFormat.JPEG], [SnapshotFormat.ULTRA_HDR], or [SnapshotFormat.PNG]). */
     suspend fun capture2dBytes(
         surfaceView: SurfaceView,
@@ -1044,10 +1123,27 @@ object SnapshotCapture {
         thermalProtectionActive: Boolean = false,
         showUiInSnapshot: Boolean = false,
         hostWindowView: View? = null,
+        offscreenCaptureProvider: (suspend (width: Int, height: Int) -> Bitmap?)? = null,
+        maxOffscreenDimensionPx: Int = MAX_CUSTOM_DIMENSION_STANDARD_PX,
+        onResolutionClamped: ((requestedWidth: Int, requestedHeight: Int, actualWidth: Int, actualHeight: Int) -> Unit)? = null,
     ): ByteArray? {
-        val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
         val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled, thermalProtectionActive = thermalProtectionActive)
-        val bmp = captureSnapshotSourceBitmap(surfaceView, showUiInSnapshot, hostWindowView, preferredColorSpace) ?: return null
+        val resolved = resolve2dSnapshotSource(
+            liveViewportWidth = surfaceView.width,
+            liveViewportHeight = surfaceView.height,
+            resolution = resolution,
+            framingMode = framingMode,
+            deviceTier = deviceTier,
+            customSize = customSize,
+            showUiInSnapshot = showUiInSnapshot,
+            maxOffscreenDimensionPx = maxOffscreenDimensionPx,
+            offscreenCaptureProvider = offscreenCaptureProvider,
+            onResolutionClamped = onResolutionClamped,
+            fallbackPixelCopy = {
+                captureSnapshotSourceBitmap(surfaceView, showUiInSnapshot, hostWindowView, preferredColorSpace)
+            },
+        ) ?: return null
+        val bmp = resolved.bitmap
         return try {
             if (!showUiInSnapshot && effectiveFormat == SnapshotFormat.ULTRA_HDR && hdrLinearFrameProvider != null) {
                 val hdrFrame = hdrLinearFrameProvider()
@@ -1058,11 +1154,11 @@ object SnapshotCapture {
             renderSnapshotBytes(
                 bitmap = bmp,
                 format = effectiveFormat,
-                resolution = effectiveResolution,
+                resolution = resolved.renderResolution,
                 framingMode = framingMode,
                 deviceTier = deviceTier,
                 batterySaverEnabled = batterySaverEnabled,
-                customSize = customSize,
+                customSize = resolved.renderCustomSize,
                 thermalProtectionActive = thermalProtectionActive,
             )
         } finally {
@@ -1271,6 +1367,9 @@ object SnapshotCapture {
         thermalProtectionActive: Boolean = false,
         showUiInSnapshot: Boolean = false,
         hostWindowView: View? = null,
+        offscreenCaptureProvider: (suspend (width: Int, height: Int) -> Bitmap?)? = null,
+        maxOffscreenDimensionPx: Int = MAX_CUSTOM_DIMENSION_STANDARD_PX,
+        onResolutionClamped: ((requestedWidth: Int, requestedHeight: Int, actualWidth: Int, actualHeight: Int) -> Unit)? = null,
     ): String? {
         val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled, thermalProtectionActive = thermalProtectionActive)
         val rawBytes = capture2dBytes(
@@ -1285,6 +1384,9 @@ object SnapshotCapture {
             thermalProtectionActive = thermalProtectionActive,
             showUiInSnapshot = showUiInSnapshot,
             hostWindowView = hostWindowView,
+            offscreenCaptureProvider = offscreenCaptureProvider,
+            maxOffscreenDimensionPx = maxOffscreenDimensionPx,
+            onResolutionClamped = onResolutionClamped,
         ) ?: return null
         val bytes = if ((effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) && metadata != null) {
             withContext(Dispatchers.Default) { injectJpegMetadata(rawBytes, metadata) }

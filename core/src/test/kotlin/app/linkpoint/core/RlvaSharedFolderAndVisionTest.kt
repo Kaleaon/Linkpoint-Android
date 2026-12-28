@@ -30,6 +30,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaAuditOutcome
+import app.linkpoint.core.tools.RlvaCommandCategory
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaVisionSphereState
@@ -2912,14 +2913,19 @@ class RlvaSharedFolderAndVisionTest {
         )
         assertFalse(camDrawEngine.visionSphereState().active)
 
-        // Unbacked CAMERA_AND_VISION commands log UNSUPPORTED without entering byObject.
-        val unsupportedEngine = RlvaEngine(enabled = true)
+        // Supported CAMERA_AND_VISION commands log APPLIED and expose live queries.
+        val camEngine = RlvaEngine(enabled = true)
         val relayId = UUID.randomUUID()
-        val _ = unsupportedEngine.processCommand(relayId, "Relay", "@camavdist:5=n,camtextures=n,setcam=n")
-        assertTrue("Unsupported commands must not enter activeRestrictions", unsupportedEngine.activeRestrictions().isEmpty())
-        val audit = unsupportedEngine.auditLog()
+        val _ = camEngine.processCommand(relayId, "Relay", "@camavdist:5=n,camtextures=n,setcam=n")
+        assertEquals(3, camEngine.activeCount)
+        assertEquals(5f, camEngine.maxAvatarVisibleDistanceMeters() ?: -1f, 1e-4f)
+        assertEquals(true, camEngine.cameraTextureOverride()?.active)
+        assertTrue(camEngine.isSetCamRestricted())
+        assertFalse(camEngine.canUnlockCamera())
+        val audit = camEngine.auditLog()
         assertEquals(3, audit.size)
-        assertTrue(audit.all { it.outcome == RlvaAuditOutcome.UNSUPPORTED })
+        assertTrue(audit.all { it.outcome == RlvaAuditOutcome.APPLIED })
+        assertTrue(audit.all { it.category == RlvaCommandCategory.CAMERA_AND_VISION })
     }
 
     @Test
@@ -3107,6 +3113,40 @@ class RlvaSharedFolderAndVisionTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun `viewtexture restriction toggles canViewTexture reports in getstatus and respects enabled state`() {
+        val rlva = RlvaEngine(enabled = true)
+        val controllerId = UUID.randomUUID()
+
+        assertTrue("Expected canViewTexture() to default to true", rlva.canViewTexture())
+
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@viewtexture=n", timestampMs = 1_000L)
+        assertFalse("Expected @viewtexture=n to block texture viewing", rlva.canViewTexture())
+        assertEquals(RlvaAuditOutcome.APPLIED, rlva.auditLog().first().outcome)
+        assertEquals("@viewtexture=n", rlva.auditLog().first().rawCommand)
+
+        val statusEffects = rlva.processCommand(controllerId, "Blindfold", "@getstatus=4242", timestampMs = 1_500L)
+        val statusReply = statusEffects.filterIsInstance<RlvaEffect.ReplyOnChannel>().single()
+        assertEquals(4242, statusReply.channel)
+        assertTrue("Expected @getstatus to include viewtexture, got ${statusReply.message}", statusReply.message.contains("viewtexture"))
+
+        // Disabling RLVa restores texture viewing immediately without mutating restrictions.
+        rlva.enabled = false
+        assertTrue("Expected disabled RLVa engine to allow texture viewing", rlva.canViewTexture())
+        rlva.enabled = true
+        assertFalse("Expected re-enabled RLVa engine to restore @viewtexture=n lock", rlva.canViewTexture())
+
+        // @viewtexture=y releases the restriction.
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@viewtexture=y", timestampMs = 2_000L)
+        assertTrue("Expected @viewtexture=y to release texture viewing", rlva.canViewTexture())
+
+        // Re-apply and verify @clear also releases it.
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@viewtexture=n", timestampMs = 2_500L)
+        assertFalse(rlva.canViewTexture())
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@clear", timestampMs = 3_000L)
+        assertTrue("Expected @clear to release @viewtexture=n", rlva.canViewTexture())
     }
 
     @Test
