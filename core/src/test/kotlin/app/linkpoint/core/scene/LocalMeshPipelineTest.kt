@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.applyLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshes
