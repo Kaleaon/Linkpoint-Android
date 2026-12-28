@@ -2184,13 +2184,26 @@
     <string name="settings_music_beat_haptics_summary_off">Desactivada — la música de la parcela no activará vibraciones rítmicas</string>
     <string name="settings_music_beat_haptics_summary_on">Activada — los graves de la música en directo pulsan en el teléfono o mando en primer plano</string>
     <string name="settings_music_beat_haptics_title">Háptica reactiva al ritmo musical</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Barra compacta configurada en %1$d espacio</item>
+        <item quantity="many">Barra compacta configurada en %1$d espacios</item>
+        <item quantity="other">Barra compacta configurada en %1$d espacios</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">Se ocultó %1$s de la navegación</string>
     <string name="settings_nav_layout_announce_moved">Se movió %1$s a la posición %2$d</string>
     <string name="settings_nav_layout_announce_preset">Se aplicó el ajuste preestablecido de diseño de navegación %1$s</string>
+    <string name="settings_nav_layout_announce_reset_restored">Se restauró el diseño de navegación anterior</string>
     <string name="settings_nav_layout_announce_shown">Se mostró %1$s en la navegación</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Se canceló el intercambio de %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Selecciona otro destino para intercambiar con %1$s</string>
     <string name="settings_nav_layout_announce_swapped">Se intercambiaron %1$s y %2$s</string>
+    <string name="settings_nav_layout_compact_preview_title">Vista previa de la barra compacta</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d espacio</item>
+        <item quantity="many">%1$d espacios</item>
+        <item quantity="other">%1$d espacios</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Espacios de la barra compacta</string>
     <string name="settings_nav_layout_description">Reordena, intercambia u oculta destinos de navegación. Mundo 3D y Más (Ajustes) permanecen accesibles para recuperación.</string>
     <string name="settings_nav_layout_destinations_title">Destinos</string>
     <string name="settings_nav_layout_hide_cd">Ocultar %1$s</string>
@@ -2217,6 +2230,7 @@
     <string name="settings_nav_layout_status_hidden">Oculto</string>
     <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>
     <string name="settings_nav_layout_status_rail_only">Riel ancho y desbordamiento</string>
+    <string name="settings_nav_layout_status_swap_source">Seleccionado para intercambiar · elige otro destino</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar intercambio de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Intercambiar %1$s con %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Intercambiar %1$s con otro destino</string>

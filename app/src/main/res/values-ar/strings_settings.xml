@@ -2331,13 +2331,32 @@
     <string name="settings_music_beat_haptics_summary_off">متوقف — لن تؤدي تدفقات موسيقى القطعة إلى تشغيل اهتزازات الإيقاع</string>
     <string name="settings_music_beat_haptics_summary_on">مفعّل — تنبض ضربات الباص المباشرة لموسيقى القطعة على الهاتف أو ذراع التحكم أثناء وجود التطبيق في المقدمة</string>
     <string name="settings_music_beat_haptics_title">اهتزاز تفاعلي مع إيقاع الموسيقى</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="zero">تم ضبط الشريط المضغوط على %1$d خانة</item>
+        <item quantity="one">تم ضبط الشريط المضغوط على خانة واحدة (%1$d)</item>
+        <item quantity="two">تم ضبط الشريط المضغوط على خانتين (%1$d)</item>
+        <item quantity="few">تم ضبط الشريط المضغوط على %1$d خانات</item>
+        <item quantity="many">تم ضبط الشريط المضغوط على %1$d خانة</item>
+        <item quantity="other">تم ضبط الشريط المضغوط على %1$d خانة</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">تم إخفاء %1$s من التنقل</string>
     <string name="settings_nav_layout_announce_moved">تم نقل %1$s إلى الموضع %2$d</string>
     <string name="settings_nav_layout_announce_preset">تم تطبيق إعداد تخطيط التنقل المسبق %1$s</string>
+    <string name="settings_nav_layout_announce_reset_restored">تمت استعادة تخطيط التنقل السابق</string>
     <string name="settings_nav_layout_announce_shown">تم إظهار %1$s في التنقل</string>
     <string name="settings_nav_layout_announce_swap_cancelled">تم إلغاء التبديل لـ %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">اختر وجهة أخرى للتبديل مع %1$s</string>
     <string name="settings_nav_layout_announce_swapped">تم تبديل %1$s و%2$s</string>
+    <string name="settings_nav_layout_compact_preview_title">معاينة الشريط المضغوط</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="zero">%1$d خانة</item>
+        <item quantity="one">خانة واحدة (%1$d)</item>
+        <item quantity="two">خانتان (%1$d)</item>
+        <item quantity="few">%1$d خانات</item>
+        <item quantity="many">%1$d خانة</item>
+        <item quantity="other">%1$d خانة</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">خانات الشريط المضغوط</string>
     <string name="settings_nav_layout_description">أعد ترتيب وجهات التنقل أو بدّلها أو أخفها. يظل العالم ثلاثي الأبعاد والمزيد (الإعدادات) قابلين للوصول دائماً للاسترداد.</string>
     <string name="settings_nav_layout_destinations_title">الوجهات</string>
     <string name="settings_nav_layout_hide_cd">إخفاء %1$s</string>
@@ -2367,6 +2386,7 @@
     <string name="settings_nav_layout_status_hidden">مخفي</string>
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
+    <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
     <string name="settings_nav_layout_swap_cancel_cd">إلغاء التبديل لـ %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">تبديل %1$s مع %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">تبديل %1$s مع وجهة أخرى</string>

@@ -2086,13 +2086,22 @@
     <string name="settings_music_beat_haptics_summary_off">关闭 — 地块音乐流不会触发节拍振动</string>
     <string name="settings_music_beat_haptics_summary_on">已开启 — 前台播放时，地块音乐的低音节拍将在手机或手柄上产生脉冲反馈</string>
     <string name="settings_music_beat_haptics_title">音乐节拍触觉反馈</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="other">紧凑栏已设为 %1$d 个槽位</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">已从导航中隐藏%1$s</string>
     <string name="settings_nav_layout_announce_moved">已将%1$s移至第%2$d位</string>
     <string name="settings_nav_layout_announce_preset">已应用%1$s导航布局预设</string>
+    <string name="settings_nav_layout_announce_reset_restored">已恢复之前的导航布局</string>
     <string name="settings_nav_layout_announce_shown">已在导航中显示%1$s</string>
     <string name="settings_nav_layout_announce_swap_cancelled">已取消%1$s的位置互换</string>
     <string name="settings_nav_layout_announce_swap_started">请选择另一个导航项以与%1$s互换</string>
     <string name="settings_nav_layout_announce_swapped">已互换%1$s和%2$s</string>
+    <string name="settings_nav_layout_compact_preview_title">紧凑栏预览</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="other">%1$d 个槽位</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">紧凑栏槽位</string>
     <string name="settings_nav_layout_description">重新排序、互换或隐藏导航目标。3D 世界和更多（设置）始终保持可访问以便恢复。</string>
     <string name="settings_nav_layout_destinations_title">导航目标</string>
     <string name="settings_nav_layout_hide_cd">隐藏%1$s</string>
@@ -2117,6 +2126,7 @@
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
+    <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
     <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
     <string name="settings_nav_layout_swap_complete_cd">将%1$s与%2$s互换</string>
     <string name="settings_nav_layout_swap_start_cd">将%1$s与另一个导航项互换</string>

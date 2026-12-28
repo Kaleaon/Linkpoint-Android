@@ -2233,13 +2233,28 @@
     <string name="settings_music_beat_haptics_summary_off">Выключено — музыкальный поток участка не вызывает ритмичную вибрацию</string>
     <string name="settings_music_beat_haptics_summary_on">Включено — басовые импульсы музыки участка ощущаются на телефоне или геймпаде в активном окне</string>
     <string name="settings_music_beat_haptics_title">Тактильный отклик в ритм музыки</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Компактная панель: %1$d слот</item>
+        <item quantity="few">Компактная панель: %1$d слота</item>
+        <item quantity="many">Компактная панель: %1$d слотов</item>
+        <item quantity="other">Компактная панель: %1$d слота</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">Раздел %1$s скрыт из навигации</string>
     <string name="settings_nav_layout_announce_moved">Раздел %1$s перемещён на позицию %2$d</string>
     <string name="settings_nav_layout_announce_preset">Применён пресет макета навигации «%1$s»</string>
+    <string name="settings_nav_layout_announce_reset_restored">Восстановлен предыдущий макет навигации</string>
     <string name="settings_nav_layout_announce_shown">Раздел %1$s показан в навигации</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Обмен для %1$s отменён</string>
     <string name="settings_nav_layout_announce_swap_started">Выберите другой раздел для обмена с %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s и %2$s поменялись местами</string>
+    <string name="settings_nav_layout_compact_preview_title">Предпросмотр компактной панели</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d слот</item>
+        <item quantity="few">%1$d слота</item>
+        <item quantity="many">%1$d слотов</item>
+        <item quantity="other">%1$d слота</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Слоты компактной панели</string>
     <string name="settings_nav_layout_description">Изменяйте порядок, меняйте местами или скрывайте разделы навигации. 3D-мир и Ещё (Настройки) всегда остаются доступными для восстановления.</string>
     <string name="settings_nav_layout_destinations_title">Разделы</string>
     <string name="settings_nav_layout_hide_cd">Скрыть %1$s</string>
@@ -2267,6 +2282,7 @@
     <string name="settings_nav_layout_status_hidden">Скрыто</string>
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
+    <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
     <string name="settings_nav_layout_swap_cancel_cd">Отменить обмен для %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Поменять %1$s местами с %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Поменять %1$s местами с другим разделом</string>
