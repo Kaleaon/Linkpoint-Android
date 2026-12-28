@@ -1377,6 +1377,154 @@
     <string name="inventory_folder_meta_folder">Dossier · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">Bibliothèque (lecture seule) · %1$s</string>
     <string name="inventory_folder_meta_system">Dossier système · %1$s</string>
+    <string name="inventory_hygiene_action_failed">Certaines actions ont échoué. Réessayez après synchronisation.</string>
+    <string name="inventory_hygiene_badge_folder_protected">Dossier protégé</string>
+    <string name="inventory_hygiene_badge_keep">Conserver</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">Non copiable · Protégé</string>
+    <string name="inventory_hygiene_badge_worn_protected">Porté · Protégé</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">Aucun dossier personnel rempli à classer pour le moment.</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">Lien circulaire</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="one">%1$d lien cassé supprimé.</item>
+        <item quantity="many">%1$d liens cassés supprimés.</item>
+        <item quantity="other">%1$d liens cassés supprimés.</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">Aucun lien cassé détecté dans l\'inventaire.</string>
+    <string name="inventory_hygiene_broken_links_caption">Les liens cassés sont supprimés directement</string>
+    <string name="inventory_hygiene_broken_null_target">Identifiant cible manquant</string>
+    <string name="inventory_hygiene_broken_target_missing">Cible introuvable</string>
+    <string name="inventory_hygiene_clean_badge">Propre</string>
+    <string name="inventory_hygiene_confirm_action">Confirmer</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="one">Supprimer définitivement %1$d lien cassé ?</item>
+        <item quantity="many">Supprimer définitivement %1$d liens cassés ?</item>
+        <item quantity="other">Supprimer définitivement %1$d liens cassés ?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="one">Déplacer %1$d élément démo vers la Corbeille ?</item>
+        <item quantity="many">Déplacer %1$d éléments démo vers la Corbeille ?</item>
+        <item quantity="other">Déplacer %1$d éléments démo vers la Corbeille ?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="one">Déplacer %1$d doublon vers la Corbeille ? Vous pourrez le restaurer ou annuler.</item>
+        <item quantity="many">Déplacer %1$d doublons vers la Corbeille ? Vous pourrez les restaurer ou annuler.</item>
+        <item quantity="other">Déplacer %1$d doublons vers la Corbeille ? Vous pourrez les restaurer ou annuler.</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="one">Déplacer %1$d dossier vide vers la Corbeille ?</item>
+        <item quantity="many">Déplacer %1$d dossiers vides vers la Corbeille ?</item>
+        <item quantity="other">Déplacer %1$d dossiers vides vers la Corbeille ?</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">Confirmer le nettoyage</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="one">%1$d copie</item>
+        <item quantity="many">%1$d exemplaires</item>
+        <item quantity="other">%1$d exemplaires</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="one">%1$d lien · Copiable</item>
+        <item quantity="many">%1$d liens · Copiable</item>
+        <item quantity="other">%1$d liens · Copiable</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">%1$d sur %2$d dossiers personnels analysés. Analysez les dossiers restants pour un résultat complet.</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="one">Supprimer %1$d lien cassé</item>
+        <item quantity="many">Supprimer %1$d liens cassés</item>
+        <item quantity="other">Supprimer %1$d liens cassés</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">Aucun objet ou dossier de démo trouvé.</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">Aucun doublon détecté dans les dossiers chargés.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">Analysez les dossiers restants avant de nettoyer afin de ne pas marquer des branches non chargées comme vides.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">Analyse des dossiers vides en pause</string>
+    <string name="inventory_hygiene_empty_folders_none">Aucun dossier utilisateur vide trouvé.</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="one">%1$d résultat</item>
+        <item quantity="many">%1$d résultats</item>
+        <item quantity="other">%1$d résultats</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="one">%1$d dossier personnel analysé</item>
+        <item quantity="many">Les %1$d dossiers personnels ont été analysés</item>
+        <item quantity="other">Les %1$d dossiers personnels ont été analysés</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="one">%1$d élément</item>
+        <item quantity="many">%1$d éléments</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">Ouvrir le dossier dans l\'inventaire</string>
+    <string name="inventory_hygiene_jump_to_item_cd">Aller à l\'élément dans l\'inventaire</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="one">Conserver · %1$d lien</item>
+        <item quantity="many">Conserver · %1$d liens</item>
+        <item quantity="other">Conserver · %1$d liens</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="one">Conserver · %1$d lien de tenue</item>
+        <item quantity="many">Conserver · %1$d liens de tenue</item>
+        <item quantity="other">Conserver · %1$d liens de tenue</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">Élément protégé</string>
+    <string name="inventory_hygiene_menu_item">Hygiène de l\'inventaire…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="one">Déplacer %1$d copie vers la Corbeille</item>
+        <item quantity="many">Déplacer %1$d copies vers la Corbeille</item>
+        <item quantity="other">Déplacer %1$d copies vers la Corbeille</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="one">Déplacer %1$d démo vers la Corbeille</item>
+        <item quantity="many">Déplacer %1$d démos vers la Corbeille</item>
+        <item quantity="other">Déplacer %1$d démos vers la Corbeille</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="one">Déplacer %1$d dossier vers la Corbeille</item>
+        <item quantity="many">Déplacer %1$d dossiers vers la Corbeille</item>
+        <item quantity="other">Déplacer %1$d dossiers vers la Corbeille</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="one">Inclut %1$d sous-dossier vide</item>
+        <item quantity="many">Inclut %1$d sous-dossiers vides</item>
+        <item quantity="other">Inclut %1$d sous-dossiers vides</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">Ouvrir l\'hygiène complète de l\'inventaire</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="one">Rediriger %1$d lien vers la copie conservée avant suppression</item>
+        <item quantity="many">Rediriger %1$d liens vers la copie conservée avant suppression</item>
+        <item quantity="other">Rediriger %1$d liens vers la copie conservée avant suppression</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">Réversible — déplacé vers la Corbeille</string>
+    <string name="inventory_hygiene_scanning">Analyse de l\'inventaire…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="one">%1$d sous-dossier</item>
+        <item quantity="many">%1$d sous-dossiers</item>
+        <item quantity="other">%1$d sous-dossiers</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="one">%1$d surplus sélectionné</item>
+        <item quantity="many">%1$d surplus sélectionnés</item>
+        <item quantity="other">%1$d surplus sélectionnés</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">Volume</string>
+    <string name="inventory_hygiene_tab_broken">Cassés</string>
+    <string name="inventory_hygiene_tab_demos">Démos</string>
+    <string name="inventory_hygiene_tab_duplicates">Doublons</string>
+    <string name="inventory_hygiene_tab_empty">Vides</string>
+    <string name="inventory_hygiene_title">Hygiène de l\'inventaire</string>
+    <string name="inventory_hygiene_type_animation">Anim.</string>
+    <string name="inventory_hygiene_type_body_part">Partie du corps</string>
+    <string name="inventory_hygiene_type_clothing">Vêtement</string>
+    <string name="inventory_hygiene_type_gesture">Geste</string>
+    <string name="inventory_hygiene_type_item">Élément</string>
+    <string name="inventory_hygiene_type_landmark">Repère</string>
+    <string name="inventory_hygiene_type_mesh">Maillage</string>
+    <string name="inventory_hygiene_type_notecard">Note</string>
+    <string name="inventory_hygiene_type_object">Objet</string>
+    <string name="inventory_hygiene_type_script">Code LSL</string>
+    <string name="inventory_hygiene_type_sound">Son</string>
+    <string name="inventory_hygiene_type_texture">Image</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d élément indexé</item>
         <item quantity="many">Éléments %1$d indexés</item>

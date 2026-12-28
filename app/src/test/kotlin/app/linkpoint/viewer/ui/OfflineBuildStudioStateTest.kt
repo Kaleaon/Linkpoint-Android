@@ -1657,14 +1657,24 @@ class OfflineBuildStudioStateTest {
             )
             val retainedMatId = UUID.randomUUID()
             val lookupMatId = UUID.randomUUID()
+            val orphanMatId = UUID.randomUUID()
+            val orphanPbrTexId = UUID.randomUUID()
             val meshAssetId = UUID.randomUUID()
+            val stdJ2kTexId = UUID.randomUUID()
+            val orphanAssetId = UUID.randomUUID()
 
             val prim = state.createPrim(OfflinePrimShapePreset.BOX)
             val _ = state.updateFaceAppearance(prim.localId, 0) {
                 it.copy(textureId = primDiffuseEntry.id)
             }
+            val _ = state.updateFaceAppearance(prim.localId, 1) {
+                it.copy(textureId = stdJ2kTexId)
+            }
             state.scene.updateObjectLocal(prim.localId) {
-                it.copy(materialIds = listOf(retainedMatId, lookupMatId))
+                it.copy(
+                    materialIds = listOf(retainedMatId, lookupMatId),
+                    sculpt = SculptInfo(assetId = meshAssetId, type = 5),
+                )
             }
 
             val retainedMaterial = GltfMaterial(
@@ -1674,19 +1684,48 @@ class OfflineBuildStudioStateTest {
             val lookupMaterial = GltfMaterial(
                 roughnessFactor = 0.25f,
             )
+            val orphanMaterial = GltfMaterial(
+                textures = mapOf(TextureSlot.BASE_COLOR to orphanPbrTexId),
+            )
             val meshAsset = PfsBundledAsset(
                 id = meshAssetId,
                 extension = "llmesh",
                 bytes = byteArrayOf(1, 2, 3, 4),
                 kind = PfsAssetKind.MESH,
             )
+            val stdJ2kAsset = PfsBundledAsset(
+                id = stdJ2kTexId,
+                extension = "j2k",
+                bytes = byteArrayOf(5, 6, 7, 8),
+                kind = PfsAssetKind.TEXTURE,
+            )
+            val orphanPbrTexAsset = PfsBundledAsset(
+                id = orphanPbrTexId,
+                extension = "j2k",
+                bytes = byteArrayOf(9, 10),
+                kind = PfsAssetKind.TEXTURE,
+            )
+            val orphanAsset = PfsBundledAsset(
+                id = orphanAssetId,
+                extension = "sculpt",
+                bytes = byteArrayOf(11, 12),
+                kind = PfsAssetKind.SCULPT,
+            )
 
             val project = buildFallbackPrimforgeProject(
                 projectName = "FallbackParityTest",
                 state = state,
                 textureStore = store,
-                retainedPbrMaterials = mapOf(retainedMatId to retainedMaterial),
-                retainedNonTextureAssets = mapOf(meshAssetId to meshAsset),
+                retainedPbrMaterials = mapOf(
+                    retainedMatId to retainedMaterial,
+                    orphanMatId to orphanMaterial,
+                ),
+                retainedBundledAssets = mapOf(
+                    meshAssetId to meshAsset,
+                    stdJ2kTexId to stdJ2kAsset,
+                    orphanPbrTexId to orphanPbrTexAsset,
+                    orphanAssetId to orphanAsset,
+                ),
                 baseMaterialLookup = { id -> if (id == lookupMatId) lookupMaterial else null },
             )
 
@@ -1696,9 +1735,13 @@ class OfflineBuildStudioStateTest {
             assertEquals(retainedMaterial, project.pbrMaterials[retainedMatId])
             assertEquals(lookupMaterial, project.pbrMaterials[lookupMatId])
             assertTrue(project.assets.containsKey(meshAssetId))
+            assertTrue(project.assets.containsKey(stdJ2kTexId))
             assertTrue(project.assets.containsKey(primDiffuseEntry.id))
             assertTrue(project.assets.containsKey(pbrBaseColorEntry.id))
+            assertFalse(project.assets.containsKey(orphanPbrTexId))
+            assertFalse(project.assets.containsKey(orphanAssetId))
             assertEquals(PfsAssetKind.MESH, project.assets[meshAssetId]?.kind)
+            assertEquals(PfsAssetKind.TEXTURE, project.assets[stdJ2kTexId]?.kind)
             assertEquals(PfsAssetKind.TEXTURE, project.assets[primDiffuseEntry.id]?.kind)
             assertEquals(PfsAssetKind.TEXTURE, project.assets[pbrBaseColorEntry.id]?.kind)
         } finally {

@@ -694,12 +694,7 @@ fun BuildStudioSheet(
         notecardBody = null
         notecardEmbeddedItems = emptyList()
         try {
-            val parsed = session.fetchTaskNotecard(
-                taskId = taskId,
-                itemId = card.itemId,
-                ownerId = card.ownerId,
-                assetId = card.assetId,
-            )
+            val parsed = session.fetchTaskNotecard(taskId, card.itemId, card.ownerId, card.assetId)
             notecardBody = parsed.bodyText
             notecardEmbeddedItems = parsed.embeddedItems
         } catch (e: CancellationException) {
@@ -708,7 +703,7 @@ fun BuildStudioSheet(
             notecardError = if (e is IllegalStateException && !session.rlva.canViewNote()) {
                 resources.getString(R.string.core_notice_rlva_viewnote_restricted)
             } else {
-                e.toUserFacingError(context, fallbackMessage = notecardLoadFailedMsg)
+                e.toUserFacingError(errorContext, fallbackMessage = notecardLoadFailedMsg)
             }
         } finally {
             notecardLoading = false
@@ -1639,20 +1634,8 @@ fun BuildStudioSheet(
                             onClearCopyWearError = { localCopyWearError = null },
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
-                            onEditScript = {
-                                if (!rlvaAllowsViewScript) {
-                                    setStatus(resources.getString(R.string.core_notice_rlva_viewscript_restricted), isError = true)
-                                } else {
-                                    editingScript = it
-                                }
-                            },
-                            onViewNotecard = {
-                                if (!rlvaAllowsViewNote) {
-                                    setStatus(resources.getString(R.string.core_notice_rlva_viewnote_restricted), isError = true)
-                                } else {
-                                    readingNotecard = it
-                                }
-                            },
+                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(R.string.core_notice_rlva_viewscript_restricted), isError = true) else editingScript = it },
+                            onViewNotecard = { if (!rlvaAllowsViewNote) setStatus(resources.getString(R.string.core_notice_rlva_viewnote_restricted), isError = true) else readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onOpenBulkContentPermissions = { showBulkContentPermissions = true },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
