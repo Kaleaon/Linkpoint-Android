@@ -52,6 +52,10 @@ SOURCE_SCRAPING_EXCLUDED_ROOTS: dict[Path, str] = {
         "Shared viewer/world test harness and static scanner fixtures "
         "(e.g. TabletLayoutCoverageScanner), not unit tests."
     ),
+    Path("viewer-ui-state/src/testFixtures/kotlin"): (
+        "Shared HUD slot layout geometry oracle fixtures for JVM and "
+        "Robolectric tests, not unit tests."
+    ),
 }
 
 # Modules excluded from unit-test forkEvery and Robolectric guardrails.

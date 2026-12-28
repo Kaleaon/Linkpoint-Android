@@ -16,29 +16,6 @@ data class HudRect(
     fun overlaps(other: HudRect): Boolean = left < other.right && right > other.left && top < other.bottom && bottom > other.top
 }
 
-/** Resolved top-region HUD slot bounding boxes for collision verification. */
-data class WorldHudTopLayoutGeometry(
-    val topStartBounds: HudRect?,
-    val topEndBounds: HudRect,
-    val bannerBounds: HudRect?,
-    val minimapBounds: HudRect?,
-    val minimapCollapsedToPill: Boolean = false,
-    val topStartContentWidthDp: Float = topStartBounds?.width ?: 0f,
-    val perfLagBounds: HudRect? = null,
-    val hopItineraryBounds: HudRect? = null,
-)
-
-/** Resolved bottom-region HUD slot bounding boxes for collision verification. */
-data class WorldHudBottomLayoutGeometry(
-    val movementPadBounds: HudRect,
-    val actionClusterBounds: HudRect,
-    val standButtonBounds: HudRect?,
-    val chatBarBounds: HudRect?,
-    val standButtonBottomPaddingDp: Float,
-    val compactActionRows: Boolean,
-    val joystickDiameterDp: Float = HUD_COMPACT_JOYSTICK_DIAMETER.value,
-)
-
 /** Resolved one-handed thumb-arc HUD geometry for JVM collision and reachability verification. */
 data class WorldHudOneHandedLayoutGeometry(
     val effectiveMode: OneHandedHudMode,
