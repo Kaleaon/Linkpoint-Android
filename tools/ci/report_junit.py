@@ -13,6 +13,7 @@ Uses only the Python standard library and works with `permissions: contents: rea
 import argparse
 from datetime import datetime, timezone
 import glob
+import hashlib
 import json
 import math
 import os
@@ -365,6 +366,10 @@ MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
 MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 10.0
 PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
+HANDSHAKE_OPERATION_NAMES = frozenset({"region_handshake", "relogin_region_handshake"})
+MIN_HANDSHAKE_BASELINE_ELAPSED_MS = 1.0
+LIVE_TEST_INSTRUMENTATION_DIR = "core/src/liveTest"
+LIVE_LATENCY_METRICS_FILE = "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt"
 DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
 DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
 DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
@@ -372,6 +377,7 @@ DEFAULT_ASSET_COMPLETION_WARN_DELTA = 0.02
 DEFAULT_ASSET_COMPLETION_FAIL_DELTA = 0.10
 
 _RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 _WORKFLOW_INPUT_DEFAULT_RE = re.compile(r"^\s+default:\s*['\"]?([^'\"\s#]+)['\"]?\s*(?:#.*)?$")
 _WORKFLOW_ENV_FALLBACK_RE = re.compile(
     r"^\s+([A-Z0-9_]+):\s*\$\{\{\s*inputs\.([a-z0-9_]+)\s*\|\|\s*['\"]([^'\"]+)['\"]\s*\}\}\s*(?:#.*)?$"
@@ -381,6 +387,59 @@ _WORKFLOW_PERMISSION_ENTRY_RE = re.compile(r"^\s+([a-z0-9_-]+):\s*([a-z0-9_-]+)\
 
 def is_valid_run_id(run_id):
     return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
+
+
+def is_valid_sha256_hex(value):
+    return isinstance(value, str) and bool(_SHA256_HEX_RE.fullmatch(value.strip()))
+
+
+def compute_live_instrumentation_digest(repo_root=None):
+    """Compute a deterministic SHA-256 digest of live-test instrumentation files.
+
+    Covers all regular files under ``core/src/liveTest/**`` and
+    ``core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt``.
+    """
+    root = os.path.abspath(
+        os.fspath(repo_root) if repo_root is not None else os.path.join(_CI_DIR, "..", "..")
+    )
+    live_test_dir = os.path.join(root, *LIVE_TEST_INSTRUMENTATION_DIR.split("/"))
+    metrics_file = os.path.join(root, *LIVE_LATENCY_METRICS_FILE.split("/"))
+    if not os.path.isdir(live_test_dir):
+        raise FileNotFoundError(
+            f"Live-test instrumentation directory not found: {live_test_dir}"
+        )
+    if not os.path.isfile(metrics_file):
+        raise FileNotFoundError(
+            f"Live latency metrics file not found: {metrics_file}"
+        )
+
+    entries = []
+    for dirpath, dirnames, filenames in os.walk(live_test_dir):
+        dirnames.sort()
+        for filename in sorted(filenames):
+            abs_path = os.path.join(dirpath, filename)
+            if not os.path.isfile(abs_path):
+                continue
+            rel_posix = os.path.relpath(abs_path, root).replace(os.sep, "/")
+            entries.append((rel_posix, abs_path))
+
+    if not entries:
+        raise ValueError(
+            f"No live-test instrumentation files found under {live_test_dir}"
+        )
+
+    entries.append((LIVE_LATENCY_METRICS_FILE, metrics_file))
+    entries.sort(key=lambda item: item[0])
+
+    hasher = hashlib.sha256()
+    for rel_posix, abs_path in entries:
+        with open(abs_path, "rb") as fh:
+            content = fh.read().replace(b"\r\n", b"\n")
+        header = f"{rel_posix}\n{len(content)}\n".encode("utf-8")
+        hasher.update(header)
+        hasher.update(content)
+        hasher.update(b"\n")
+    return hasher.hexdigest()
 
 
 def _round_ms_metric(value):
@@ -441,6 +500,8 @@ def validate_latency_baseline_document(
     source="<latency-baseline>",
     *,
     require_run_provenance=False,
+    expected_instrumentation_sha256=None,
+    allow_pending_calibration=False,
 ):
     """Strictly validate a live-latency baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -457,7 +518,49 @@ def validate_latency_baseline_document(
             f"(expected {LATENCY_BASELINE_SCHEMA_VERSION})"
         )
 
-    if "commit" in data or require_run_provenance:
+    if expected_instrumentation_sha256 is not None:
+        if not is_valid_sha256_hex(expected_instrumentation_sha256):
+            raise ValueError(
+                f"Expected instrumentationSha256 must be a 64-character lowercase hexadecimal "
+                f"SHA-256 digest (got {expected_instrumentation_sha256!r})"
+            )
+        expected_instrumentation_sha256 = expected_instrumentation_sha256.strip()
+
+    has_pending_calibration = "pendingCalibration" in data
+    if has_pending_calibration:
+        if require_run_provenance and not allow_pending_calibration:
+            raise ValueError(
+                f"Latency baseline file {source!r} must not contain 'pendingCalibration'; "
+                "re-run the refresh workflow and promote a calibrated baseline."
+            )
+        pending = data.get("pendingCalibration")
+        if not isinstance(pending, dict):
+            raise ValueError(
+                f"Latency baseline file {source!r} 'pendingCalibration' must be a JSON object"
+            )
+        reason = pending.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration.reason must be a non-empty string"
+            )
+        target_digest = pending.get("targetInstrumentationSha256")
+        if not is_valid_sha256_hex(target_digest):
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration.targetInstrumentationSha256 "
+                f"must be a 64-character lowercase hexadecimal SHA-256 digest (got {target_digest!r})"
+            )
+        if (
+            expected_instrumentation_sha256 is not None
+            and target_digest.strip() != expected_instrumentation_sha256
+        ):
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration.targetInstrumentationSha256 "
+                f"({target_digest.strip()}) does not match current instrumentation digest "
+                f"({expected_instrumentation_sha256})."
+            )
+
+    commit_info = None
+    if "commit" in data or require_run_provenance or expected_instrumentation_sha256 is not None:
         commit_info = data.get("commit")
         if not isinstance(commit_info, dict):
             raise ValueError(f"Latency baseline file {source!r} 'commit' must be a JSON object")
@@ -479,6 +582,28 @@ def validate_latency_baseline_document(
                 raise ValueError(
                     f"Latency baseline file {source!r} commit.runId must be a positive integer "
                     f"GitHub Actions run ID string (got {run_id_val!r})"
+                )
+        if (
+            "instrumentationSha256" in commit_info
+            or (require_run_provenance and not has_pending_calibration)
+            or (expected_instrumentation_sha256 is not None and not has_pending_calibration)
+        ):
+            digest_val = commit_info.get("instrumentationSha256")
+            if not is_valid_sha256_hex(digest_val):
+                raise ValueError(
+                    f"Latency baseline file {source!r} commit.instrumentationSha256 must be a "
+                    f"64-character lowercase hexadecimal SHA-256 digest (got {digest_val!r})"
+                )
+            if (
+                expected_instrumentation_sha256 is not None
+                and not has_pending_calibration
+                and digest_val.strip() != expected_instrumentation_sha256
+            ):
+                raise ValueError(
+                    f"Latency baseline file {source!r} commit.instrumentationSha256 "
+                    f"({digest_val.strip()}) does not match current instrumentation digest "
+                    f"({expected_instrumentation_sha256}); re-run the baseline refresh workflow "
+                    "on main before promoting."
                 )
 
     if "environment" in data and not isinstance(data.get("environment"), dict):
@@ -630,6 +755,7 @@ def validate_latency_baseline_document(
         )
 
     placeholder_login_keys = []
+    sub_ms_handshake_entries = []
 
     for key, entry in metrics.items():
         if not isinstance(key, str) or not key.strip():
@@ -654,6 +780,11 @@ def validate_latency_baseline_document(
             abs_tol=1e-9,
         ):
             placeholder_login_keys.append(key)
+        if (
+            operation_name in HANDSHAKE_OPERATION_NAMES
+            and entry_elapsed < MIN_HANDSHAKE_BASELINE_ELAPSED_MS
+        ):
+            sub_ms_handshake_entries.append((key, entry_elapsed))
         allow_zero_elapsed = False
         if "allowZeroElapsedMs" in entry:
             raw_allow_zero = entry["allowZeroElapsedMs"]
@@ -800,6 +931,36 @@ def validate_latency_baseline_document(
             f"{PLACEHOLDER_LOGIN_ELAPSED_MS:.1f} ms placeholder cluster across "
             f"{len(placeholder_login_keys)} login metric(s) ({sample_keys}{suffix}); "
             "refresh the baseline from a live CI run before enabling --require-run-provenance"
+        )
+
+    if require_run_provenance and not has_pending_calibration and sub_ms_handshake_entries:
+        sample_items = ", ".join(
+            f"{k!r} ({val:.3f}ms)" for k, val in sub_ms_handshake_entries[:5]
+        )
+        suffix = (
+            f", ... (+{len(sub_ms_handshake_entries) - 5} more)"
+            if len(sub_ms_handshake_entries) > 5
+            else ""
+        )
+        raise ValueError(
+            f"Latency baseline file {source!r} contains {len(sub_ms_handshake_entries)} "
+            f"sub-millisecond (< {MIN_HANDSHAKE_BASELINE_ELAPSED_MS:.1f} ms) handshake "
+            f"baseline(s) ({sample_items}{suffix}); post-connect polling artifacts cannot "
+            "pass --require-run-provenance"
+        )
+
+    if (
+        has_pending_calibration
+        and expected_instrumentation_sha256 is not None
+        and isinstance(commit_info, dict)
+        and isinstance(commit_info.get("instrumentationSha256"), str)
+        and commit_info["instrumentationSha256"].strip() == expected_instrumentation_sha256
+        and not sub_ms_handshake_entries
+    ):
+        raise ValueError(
+            f"Latency baseline file {source!r} already matches instrumentationSha256 "
+            f"({expected_instrumentation_sha256}) with calibrated handshakes, but still "
+            "carries a stale 'pendingCalibration' block; remove pendingCalibration."
         )
 
     if "telemetry" in data:
@@ -1062,7 +1223,13 @@ def validate_latency_baseline_workflow_alignment(
         )
 
 
-def load_latency_baseline(baseline_path, *, require_run_provenance=False):
+def load_latency_baseline(
+    baseline_path,
+    *,
+    require_run_provenance=False,
+    expected_instrumentation_sha256=None,
+    allow_pending_calibration=False,
+):
     if not baseline_path:
         return None
     if not os.path.isfile(baseline_path):
@@ -1072,6 +1239,8 @@ def load_latency_baseline(baseline_path, *, require_run_provenance=False):
         data,
         source=baseline_path,
         require_run_provenance=require_run_provenance,
+        expected_instrumentation_sha256=expected_instrumentation_sha256,
+        allow_pending_calibration=allow_pending_calibration,
     )
 
 
@@ -1193,6 +1362,8 @@ def build_latency_baseline_document(
     commit_branch=None,
     provenance_workflow=None,
     provenance_run_id=None,
+    instrumentation_sha256=None,
+    repo_root=None,
     opensim_version="0.9.3.0",
     generated_at_utc=None,
 ):
@@ -1380,6 +1551,16 @@ def build_latency_baseline_document(
         commit_obj["workflow"] = workflow_candidate
     if run_id_candidate:
         commit_obj["runId"] = run_id_candidate
+    instrumentation_candidate = (instrumentation_sha256 or "").strip()
+    if not instrumentation_candidate and (commit_obj or repo_root is not None):
+        try:
+            instrumentation_candidate = compute_live_instrumentation_digest(repo_root)
+        except (FileNotFoundError, ValueError):
+            if repo_root is not None:
+                raise
+            instrumentation_candidate = ""
+    if instrumentation_candidate:
+        commit_obj["instrumentationSha256"] = instrumentation_candidate
     if commit_obj:
         doc["commit"] = commit_obj
 
@@ -2183,7 +2364,17 @@ def build_arg_parser():
     ap.add_argument(
         "--require-run-provenance",
         action="store_true",
-        help="When used with --validate-latency-baseline, require commit.workflow, commit.runId, and 40-char commit.sha.",
+        help="When used with --validate-latency-baseline, require commit.workflow, commit.runId, commit.instrumentationSha256, and 40-char commit.sha.",
+    )
+    ap.add_argument(
+        "--check-instrumentation-root",
+        default="",
+        help="When used with --validate-latency-baseline, verify commit.instrumentationSha256 matches live-test instrumentation files under this repo root.",
+    )
+    ap.add_argument(
+        "--allow-pending-calibration",
+        action="store_true",
+        help="When used with --validate-latency-baseline, allow a bounded pendingCalibration block targeting the current instrumentation digest.",
     )
     ap.add_argument(
         "--write-latency-baseline",
@@ -2237,6 +2428,11 @@ def build_arg_parser():
         help="GitHub Actions run ID to record in commit.runId when using --write-latency-baseline.",
     )
     ap.add_argument(
+        "--instrumentation-sha256",
+        default="",
+        help="Optional explicit live-test instrumentation SHA-256 digest to record in commit.instrumentationSha256 when using --write-latency-baseline.",
+    )
+    ap.add_argument(
         "--opensim-version",
         default="0.9.3.0",
         help="OpenSim version to record in environment.opensimVersion when using --write-latency-baseline.",
@@ -2280,9 +2476,16 @@ def main(argv=None):
 
     if args.validate_latency_baseline:
         try:
+            expected_digest = (
+                compute_live_instrumentation_digest(args.check_instrumentation_root)
+                if args.check_instrumentation_root
+                else None
+            )
             baseline_doc = load_latency_baseline(
                 args.validate_latency_baseline,
                 require_run_provenance=args.require_run_provenance,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=args.allow_pending_calibration,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:
@@ -2345,7 +2548,10 @@ def main(argv=None):
     latency_baseline = None
     if args.latency_baseline:
         try:
-            latency_baseline = load_latency_baseline(args.latency_baseline)
+            latency_baseline = load_latency_baseline(
+                args.latency_baseline,
+                allow_pending_calibration=True,
+            )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(
                 f"Latency baseline validation failed for {args.latency_baseline}: {exc}",
@@ -2367,6 +2573,7 @@ def main(argv=None):
                 commit_branch=args.commit_branch or None,
                 provenance_workflow=args.provenance_workflow or None,
                 provenance_run_id=args.provenance_run_id or None,
+                instrumentation_sha256=args.instrumentation_sha256 or None,
                 opensim_version=args.opensim_version,
             )
             out_parent = os.path.dirname(os.path.abspath(args.write_latency_baseline))

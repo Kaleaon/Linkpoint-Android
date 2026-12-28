@@ -409,6 +409,17 @@ jobs:
                               or provenance.get("sha" if uses_commit else "commitSha") != sha
                               or provenance.get("workflow") != workflow):
                           raise ValueError(f"Candidate provenance does not match verified run: {name}")
+                      if suite == "opensim-live-latency":
+                          ci_dir = str(Path("tools/ci").resolve())
+                          if ci_dir not in sys.path:
+                              sys.path.insert(0, ci_dir)
+                          import report_junit
+                          expected_instrumentation_sha256 = report_junit.compute_live_instrumentation_digest(Path.cwd())
+                          if provenance.get("instrumentationSha256") != expected_instrumentation_sha256:
+                              raise ValueError(
+                                  f"Candidate instrumentationSha256 ({provenance.get('instrumentationSha256')!r}) "
+                                  f"does not match current main ({expected_instrumentation_sha256}): {name}"
+                              )
                   (dest / name).write_bytes(content)
           PY
             printf "%s | run %s attempt %s | commit %s | artifact %s | sha256:%s\n" \
