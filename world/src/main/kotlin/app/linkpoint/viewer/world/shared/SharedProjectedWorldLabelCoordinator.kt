@@ -39,7 +39,7 @@ class SharedProjectedWorldLabelCoordinator {
 
     @Volatile private var lastProjectedLabelsNanos = 0L
 
-    @Volatile var showHoverTextLabels: Boolean = true
+    @Volatile var showWorldHoverTextLabels: Boolean = true
         set(value) {
             if (field != value) {
                 field = value
@@ -48,6 +48,24 @@ class SharedProjectedWorldLabelCoordinator {
                     pruneProjectedLabelsImmediate()
                 }
             }
+        }
+
+    @Volatile var showHudHoverTextLabels: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    var showHoverTextLabels: Boolean
+        get() = showWorldHoverTextLabels && showHudHoverTextLabels
+        set(value) {
+            showWorldHoverTextLabels = value
+            showHudHoverTextLabels = value
         }
 
     @Volatile var showAvatarNameplateLabels: Boolean = true
@@ -430,7 +448,9 @@ class SharedProjectedWorldLabelCoordinator {
         isRiggedProvider: (SimObject) -> Boolean = { false },
         riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
     ) {
-        val allowHover = showHoverTextLabels
+        val allowWorldHover = showWorldHoverTextLabels
+        val allowHudHover = showHudHoverTextLabels
+        val allowAnyHover = allowWorldHover || allowHudHover
         val nameplateConfig = avatarNameplateConfig
         val showAvatars = showAvatarNameplateLabels && nameplateConfig.mode.isEnabled
         val allowAvatarNames = allowAvatarNameplateLabels
@@ -461,7 +481,7 @@ class SharedProjectedWorldLabelCoordinator {
             }
             return
         }
-        if (!allowHover && !allowAvatars && !includeBubbles && !includeVoiceBubbles && !includeSpatialPins && !includeObjectBudget) {
+        if (!allowAnyHover && !allowAvatars && !includeBubbles && !includeVoiceBubbles && !includeSpatialPins && !includeObjectBudget) {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
             }
@@ -485,7 +505,7 @@ class SharedProjectedWorldLabelCoordinator {
         val isStereo = stereoPreviewEnabled && viewportWidth >= 2
         val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
         val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
-        if (allowHover || allowAvatars || includeBubbles || includeVoiceBubbles || includeSpatialPins || includeObjectBudget) {
+        if (allowAnyHover || allowAvatars || includeBubbles || includeVoiceBubbles || includeSpatialPins || includeObjectBudget) {
             val briefRevealSnapshot = if (showAvatars && allowAvatarNames && nameplateConfig.mode == AvatarNameplateMode.BRIEFLY) {
                 updateBriefRevealTimestamps(
                     scene = scene,
@@ -508,7 +528,7 @@ class SharedProjectedWorldLabelCoordinator {
                 selfLocalId = selfLocalId,
                 width = viewportWidth,
                 height = viewportHeight,
-                showHoverText = allowHover,
+                showHoverText = allowWorldHover,
                 showAvatarNameplates = showAvatars,
                 allowAvatarNames = allowAvatarNames,
                 nowNanos = nowNanos,
@@ -544,7 +564,7 @@ class SharedProjectedWorldLabelCoordinator {
                 avatarNameplateConfig = nameplateConfig,
                 briefRevealTimestampsMs = briefRevealSnapshot,
             )
-            val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
+            val hudLabels = if (allowHudHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
             } else {
                 emptyList()
@@ -683,18 +703,20 @@ class SharedProjectedWorldLabelCoordinator {
     private fun pruneProjectedLabelsImmediate() {
         val current = _projectedWorldLabels.value
         if (current.isEmpty()) return
-        val allowHover = showHoverTextLabels
+        val allowWorldHover = showWorldHoverTextLabels
+        val allowHudHover = showHudHoverTextLabels
+        val allowAnyHover = allowWorldHover || allowHudHover
         val allowAvatars = (showAvatarNameplateLabels && avatarNameplateConfig.mode.isEnabled && allowAvatarNameplateLabels) || showComplexityXRay
         val allowBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val allowVoiceBubbles = showVoiceCaptionBubbles && allowVoiceCaptionBubbles && voiceCaptionInputs.isNotEmpty()
         val allowSpatialPins = showSpatialPinLabels && spatialPins.isNotEmpty()
         val allowObjectBudget = showObjectBudgetXRay && objectBudgetBadges.isNotEmpty()
-        val filtered = if (!allowHover && !allowAvatars && !allowBubbles && !allowVoiceBubbles && !allowSpatialPins && !allowObjectBudget) {
+        val filtered = if (!allowAnyHover && !allowAvatars && !allowBubbles && !allowVoiceBubbles && !allowSpatialPins && !allowObjectBudget) {
             emptyList()
         } else {
             current.mapNotNull { label ->
                 when (label.kind) {
-                    ProjectedWorldLabelKind.HOVER_TEXT -> label.takeIf { allowHover }
+                    ProjectedWorldLabelKind.HOVER_TEXT -> label.takeIf { if (label.isHud) allowHudHover else allowWorldHover }
 
                     ProjectedWorldLabelKind.AVATAR_NAMEPLATE -> {
                         if (!allowAvatars) {

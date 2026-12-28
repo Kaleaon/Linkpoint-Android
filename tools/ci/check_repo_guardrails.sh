@@ -2319,6 +2319,7 @@ else
   end
 
   heavy_android_jobs = %w[
+    android-spotless
     app-compile-debug
     app-checks
     app-unit-tests
@@ -2599,6 +2600,7 @@ else
 
   fast_wave_jobs = %w[
     ci-helper-tests
+    android-spotless
     app-compile-debug
     app-checks
     app-unit-tests
@@ -3433,7 +3435,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 

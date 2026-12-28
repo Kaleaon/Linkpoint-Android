@@ -286,6 +286,7 @@ class GlesWorldRenderer(
     )
     internal val riggedCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, List<IntArray?>>()
     internal val riggedMeshCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, IntArray>()
+    internal var jellyDollSilhouetteBufs: List<GlesMeshBuffer>? = null
     internal val riggedMeshCache = BoundedGpuGeometryCache<GlesRiggedMeshCacheKey, GlesMeshBuffer>(
         maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
@@ -1355,6 +1356,7 @@ class GlesWorldRenderer(
         ownerKey: Long,
         maxBonesSupported: Int = GlesShaderCatalog.MAX_GPU_BONES_ES3,
         attachmentPoint: Int = 0,
+        isJellyDolled: Boolean = false,
     ): Int = computeGlesObjectSignature(
         o = o,
         lod = lod,
@@ -1364,6 +1366,7 @@ class GlesWorldRenderer(
         attachmentPoint = attachmentPoint,
         animeshRootLocalId = session.scene.animeshRoot(o)?.localId ?: 0L,
         foliageTerrainKey = if (o.isGrass) FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap) else 0L,
+        isJellyDolled = isJellyDolled,
     )
 
     override fun trimMemory(aggressive: Boolean) {

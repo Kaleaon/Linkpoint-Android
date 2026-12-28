@@ -608,7 +608,7 @@ internal fun ParcelBudgetInspectorSheet(
                     canManage = latestCanManage,
                     objectLabel = objLabel,
                 ) {
-                    host.session.returnObject(returnTarget.localId)
+                    val _ = host.session.returnObject(returnTarget.localId)
                 }
             },
             onDismiss = { pendingReturnRow = null },

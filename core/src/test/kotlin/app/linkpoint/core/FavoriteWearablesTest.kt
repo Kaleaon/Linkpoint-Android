@@ -192,7 +192,7 @@ class FavoriteWearablesTest {
         )
 
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.connect(
                 makeLogin(
                     sim = sim,
@@ -286,7 +286,7 @@ class FavoriteWearablesTest {
         )
 
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.connect(
                 makeLogin(
                     sim = sim,
@@ -375,7 +375,7 @@ class FavoriteWearablesTest {
             )
 
             FakeSim().use { sim ->
-                val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(
                     makeLogin(
                         sim = sim,
@@ -473,7 +473,7 @@ class FavoriteWearablesTest {
             )
 
             FakeSim().use { sim ->
-                val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(
                     makeLogin(
                         sim = sim,
@@ -541,7 +541,7 @@ class FavoriteWearablesTest {
             )
 
             FakeSim().use { sim ->
-                val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(
                     makeLogin(
                         sim = sim,
@@ -601,7 +601,7 @@ class FavoriteWearablesTest {
             )
 
             FakeSim().use { sim ->
-                val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(
                     makeLogin(
                         sim = sim,

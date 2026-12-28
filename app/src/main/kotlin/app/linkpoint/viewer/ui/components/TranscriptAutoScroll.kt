@@ -248,16 +248,15 @@ class TranscriptAutoScrollController internal constructor(
         get() = state.showJumpPill
 }
 
+/** Non-message chrome participates in LazyColumn indices, but not unread-message accounting. */
+internal fun transcriptLayoutItemCount(messageCount: Int, extraLayoutItems: Int): Int = messageCount.coerceAtLeast(0) + extraLayoutItems.coerceAtLeast(0)
+
 /**
  * Remembers and wires a [TranscriptAutoScrollController] to [listState].
  *
  * Isolates all [LazyListState.layoutInfo] and [LazyListState.canScrollForward] reads inside
  * `derivedStateOf` and `snapshotFlow` so scrolling never triggers full transcript recompositions.
  */
-/** Non-message chrome participates in LazyColumn indices, but not unread-message accounting. */
-internal fun transcriptLayoutItemCount(messageCount: Int, extraLayoutItems: Int): Int =
-    messageCount.coerceAtLeast(0) + extraLayoutItems.coerceAtLeast(0)
-
 @Composable
 fun rememberTranscriptAutoScrollState(
     listState: LazyListState,
@@ -469,7 +468,7 @@ fun TranscriptJumpToBottomPill(
                 modifier = Modifier.size(20.dp),
             )
             if (unreadBelowCount > 0) {
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 if (compact) {
                     LinkpointBadge(
                         count = unreadBelowCount,
