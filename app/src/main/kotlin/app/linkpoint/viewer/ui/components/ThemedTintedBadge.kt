@@ -44,6 +44,7 @@ fun ThemedTintedBadge(
     textStyle: TextStyle = MaterialTheme.typography.labelSmall,
     fontWeight: FontWeight? = null,
     maxLines: Int = 1,
+    softWrap: Boolean = true,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     horizontalPadding: Dp? = null,
     verticalPadding: Dp = 2.dp,
@@ -85,6 +86,7 @@ fun ThemedTintedBadge(
                 fontWeight = fontWeight,
                 color = resolved.contentColor,
                 maxLines = maxLines,
+                softWrap = softWrap,
                 overflow = overflow,
                 modifier = Modifier.padding(horizontal = effectiveHorizontalPadding, vertical = verticalPadding),
             )
@@ -101,6 +103,7 @@ fun ThemedTintedBadge(
                     fontWeight = fontWeight,
                     color = resolved.contentColor,
                     maxLines = maxLines,
+                    softWrap = softWrap,
                     overflow = overflow,
                 )
                 trailingContent?.invoke(resolved.secondaryContentColor)
