@@ -921,6 +921,7 @@ internal fun MetroPivotShell(
                                     Modifier
                                 },
                                 forceScroll = true,
+                                overflowFadeColor = cs.background,
                                 contentPadding = resolveMetroCompactPivotContentPadding(
                                     spacingUnit = spacingUnit,
                                     compactPhoneMode = compactPhoneMode,
@@ -970,6 +971,7 @@ internal fun MetroPivotShell(
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
+                            overflowFadeColor = cs.surfaceContainerLow,
                             overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             overflowLabelCasing = ShellTabLabelCasing.LOWERCASE,
                             overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
