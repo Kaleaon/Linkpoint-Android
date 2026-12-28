@@ -44,7 +44,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt 2207
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 2143
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2139
 core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 3580
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt 2320
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2376
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2735
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryFetchHandler.kt 2440
